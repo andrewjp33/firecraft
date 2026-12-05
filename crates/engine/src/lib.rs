@@ -13,6 +13,7 @@ mod filters;
 pub use filters::filter_image;
 mod animation;
 mod history;
+mod lasso;
 mod live_marquee;
 pub use live_marquee::LiveTool;
 mod masks;
@@ -1155,6 +1156,12 @@ impl DocState {
         // and is cut to the canvas when the button is let go, also when adding to a selection.
         // The feather comes first, so a feathered marquee reaching past the canvas stays fully
         // selected up to the canvas's edge (Fireworks MX, measured 2026-11-26).
+        self.cut_to_canvas(ml, mt, &mut mask);
+        (ml, mt, mask)
+    }
+
+    /// Unselect the part of `mask` (its top-left pixel at canvas `ml`, `mt`) off the canvas.
+    pub(crate) fn cut_to_canvas(&self, ml: i64, mt: i64, mask: &mut Mask) {
         let (cw, ch) = (i64::from(self.doc.width), i64::from(self.doc.height));
         for py in 0..mask.height() as i64 {
             let off_y = !(0..ch).contains(&(mt + py));
@@ -1164,7 +1171,6 @@ impl DocState {
                 }
             }
         }
-        (ml, mt, mask)
     }
 
     /// Whether canvas point (`x`, `y`) is inside the pixel selection.

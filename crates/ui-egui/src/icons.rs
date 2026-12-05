@@ -164,6 +164,19 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             p.add(Shape::line(pts, s));
             p.line_segment([at(0.3, 0.6), at(0.25, 0.95)], s);
         }
+        // A loop of straight sides, as the Lasso's, with its tail.
+        Tool::PolygonLasso => {
+            let pts = vec![
+                at(0.15, 0.25),
+                at(0.55, 0.12),
+                at(0.9, 0.3),
+                at(0.75, 0.62),
+                at(0.3, 0.6),
+                at(0.15, 0.25),
+            ];
+            p.add(Shape::line(pts, s));
+            p.line_segment([at(0.3, 0.6), at(0.25, 0.95)], s);
+        }
         // Turned as the Magic Wand's cursor (and Fireworks' icon): the sparkle top left, the
         // stick down to the right.
         Tool::MagicWand => {

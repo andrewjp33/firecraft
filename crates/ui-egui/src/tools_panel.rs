@@ -45,6 +45,7 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
     match t {
         Tool::Pointer => &[Tool::SelectBehind],
         Tool::Marquee => &[Tool::OvalMarquee],
+        Tool::Lasso => &[Tool::PolygonLasso],
         Tool::Scale => &[Tool::Skew, Tool::Distort, Tool::NineSlice],
         Tool::Rectangle => &[Tool::Ellipse],
         Tool::PaintBucket => &[Tool::Gradient],

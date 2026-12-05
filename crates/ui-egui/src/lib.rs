@@ -30,6 +30,7 @@ mod fpui;
 mod gradient_ui;
 mod icons;
 mod inspector;
+mod lasso_tool;
 mod library;
 mod menus;
 mod nine;
@@ -610,6 +611,8 @@ struct View {
     marquee_drag: bool,
     /// The Pointer drag in progress is a selection band (pressed on empty canvas).
     band: bool,
+    /// The Lasso drag or Polygon Lasso in progress.
+    lasso: Option<lasso_tool::Drawing>,
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
@@ -1503,14 +1506,17 @@ impl FireCraftApp {
         prof.lap("canvas");
     }
 
-    /// Escape that nothing else wanted stops playback, or else ends bitmap editing (as in
-    /// Fireworks MX).
+    /// Escape that nothing else wanted stops playback, drops a Polygon Lasso being drawn, or else
+    /// ends bitmap editing (as in Fireworks MX).
     fn escape(&mut self, escape_free: bool, ctx: &egui::Context) {
         if escape_free && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             let id = self.session.active_doc().map(|d| d.id);
-            match id.and_then(|id| self.views.get_mut(&id)).filter(|v| v.playing) {
-                Some(view) => view.playing = false,
-                None => {
+            let view = id.and_then(|id| self.views.get_mut(&id));
+            match view {
+                Some(view) if view.playing => view.playing = false,
+                // A Polygon Lasso being drawn is dropped (bitmap editing goes on).
+                Some(view) if view.lasso.is_some() => view.lasso = None,
+                _ => {
                     if let Some(d) = self.session.active_doc_mut() {
                         d.exit_bitmap_mode();
                     }

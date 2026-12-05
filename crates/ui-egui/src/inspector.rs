@@ -140,7 +140,7 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             // dragged), as Fireworks MX shows it with the transform tools.
             Tool::Scale | Tool::Skew | Tool::Distort if has_selection => object(app, ui),
             t @ (Tool::Scale | Tool::Skew | Tool::Distort) => crate::transform_tool::inspector(app, ui, t),
-            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso => marquee(app, ui, tool),
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso => marquee(app, ui, tool),
             Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Pen if !has_selection => {
                 shape_tool(app, ui, tool)
             }
@@ -325,7 +325,12 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 .on_disabled_hover_text("The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.");
         });
     });
-    // The Lasso has only the Edge (Fireworks MX); its selections aren't built yet.
+    // The Lasso and Polygon Lasso have only the Edge (Fireworks MX), their own and shared.
+    let lasso = matches!(tool, Tool::Lasso | Tool::PolygonLasso);
+    if lasso {
+        lasso_options(app, ui);
+        return;
+    }
     let live_tool = match tool {
         Tool::Marquee => Some(LiveTool::Marquee),
         Tool::OvalMarquee => Some(LiveTool::OvalMarquee),
@@ -378,6 +383,24 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
         && app.session.options.marquee_edge != edge
     {
         live_marquee(app, ui, t);
+    }
+}
+
+/// The Lasso and Polygon Lasso's Edge (Hard, as Fireworks MX starts) and Live marquee.
+fn lasso_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let o = &mut app.session.options;
+    let edge = o.lasso_edge;
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            edge_combo(ui, "lasso_edge", &mut o.lasso_edge);
+            ui.add_space(8.0);
+            ui.checkbox(&mut o.lasso_live, "Live marquee")
+                .on_hover_text("Changing the Edge redoes the selection this tool just made");
+        });
+        ui.weak("Shift: add to selection   Alt: subtract   Shift+Alt: intersect");
+    });
+    if app.session.options.lasso_live && app.session.options.lasso_edge != edge {
+        live_marquee(app, ui, LiveTool::Lasso);
     }
 }
 

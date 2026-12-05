@@ -1,4 +1,4 @@
-# Pixel selections (marquee, Magic Wand)
+# Pixel selections (marquee, Lasso, Magic Wand)
 
 Measured in Fireworks MX under Wine on 2026-11-15. Document: 200 x 150 canvas, a red bitmap at
 10,10 100x80 on Layer 1 and a blue one at 80,50 100x80 on Layer 2. The marquee ran from 60,30 to
@@ -70,8 +70,7 @@ default):
   fields agree). A marquee added with Shift is cut the same way. With Feather 10 the feather
   comes first: the same drag then Delete left alpha 0 right up to the canvas's left edge
   (no fade along it), the fade only at the right, top and bottom; the bounds read 0,30 70x80.
-  The Lasso is cut too (a polygon from -30,40 to 38,100 gave 0,40 38x60); FireCraft's Lasso
-  doesn't select yet.
+  The Lasso is cut too (a polygon from -30,40 to 38,100 gave 0,40 38x60), in FireCraft as well.
 * **The marching ants are screen pixels**, whatever the zoom: 4 black, 4 white, in diagonal
   stripes across the screen (the colour follows x - y: a marquee's top row at y 457 was black
   from x 443 to 446, its bottom row at y 516 from 446 to 449; measured 2026-11-26). FireCraft
@@ -106,7 +105,7 @@ The Property inspector of the Marquee and Oval Marquee has **Style** (Normal, Fi
 Size) with two numbers under it, a width (↔) and a height (↕), grayed and showing 0 for Normal.
 They are stored as `MarqueeToolMode` (0, 1, 2), `MarqueeToolModeRatioX/Y` and
 `MarqueeToolModeWidthX/Y`; both Fireworks MX's and CS6's preferences start at 1:2 and 64 x 64.
-The Lasso's inspector has only the Edge.
+The Lasso's inspector has only the Edge ([below](#lasso-and-polygon-lasso)).
 
 Measured on 2026-11-26 in Fireworks MX and in CS6, which behave the same (a 200 x 150 document at
 100%, the inspector's marquee X/Y/W/H read after each drag):
@@ -172,12 +171,81 @@ settings"). Fireworks MX doesn't have it. Measured in CS6 on 2026-11-26:
   setting, also after undoing the Move or a live change.
 * Changing the Style or the Fixed Size numbers does nothing to the selection.
 
-FireCraft does the same for the Marquee, Oval Marquee and Magic Wand (`DocState::live_reselect`,
-crates/engine/src/live_marquee.rs; the Lasso doesn't select yet). It also redoes the wand when its
+FireCraft does the same for the Marquee, Oval Marquee, Lasso, Polygon Lasso (one setting for both
+Lassos) and Magic Wand (`DocState::live_reselect`, crates/engine/src/live_marquee.rs). It also
+redoes the wand when its
 FireCraft-only Anti-alias style changes. While a slider or number is dragged, its changes amend a
 single undo step instead of one step for every value passed (FireCraft's choice: Fireworks takes
 only typed or picked values). The checkboxes are the tools' own settings (`marquee_live`,
-`wand_live`), on by default as in CS6.
+`lasso_live`, `wand_live`), on by default as in CS6.
+
+## Lasso and Polygon Lasso
+
+Measured in Fireworks MX under Wine on 2026-12-04: a 200 x 150 opaque bitmap at 100%, shapes drawn
+with xin.py (a drag through given points, or clicks), then Delete and a save; the deleted amount
+(255 minus the alpha left) is the selection. The canvas's pixel (X, Y) sat at screen
+(97 + X, 124 + Y), and a pointer on that screen pixel gives the point (X, Y), the pixel's corner.
+Probes and scripts were in the session scratchpad; the shapes are in the tests
+(crates/engine/src/lasso.rs) and `crates/stroke/examples/lasso_probe.rs` rasterizes any polygon
+the way each Edge does, for comparing with a Fireworks result.
+
+**The tools.** The Polygon Lasso shares the Lasso's slot (its flyout) and its settings: one Edge
+for both (`LassoToolAntiAliased`, `LassoToolFeatherAmount`), **Hard** by default, separate from the
+Marquee's. L picks either. The inspector has only the Edge (and in Fireworks CS, Live marquee).
+
+**Lasso.** A drag selects the inside of the line the pointer drew, closed back to where it began
+when the button is let go ("Select Pixels"). A click without dragging ends the selection, inside
+it or out ("Select Pixels"). Pressed inside the selection, a drag moves the selection, as with the
+Marquee.
+
+**Polygon Lasso.**
+
+* Each click adds a corner; the sides show in the path blue, with one more to the pointer.
+* A drag adds two corners, where it was pressed and where it was let go (what it passed over in
+  between doesn't count).
+* A click on the first corner closes the polygon, and so does a double-click (the point clicked
+  twice is one corner). "On" is a few screen pixels: 5 every way closed; 6 to the right or up
+  closed, 6 to the left or down didn't, nor 7 to the right. The closing click adds its own
+  point as a corner (clicked 4, 3 from the first corner, the selection had that corner). FireCraft
+  closes within 5 screen pixels every way, at any zoom.
+* Shift, Alt or both are read at the first click: Shift there and none at the end added to the
+  selection; Shift only on the closing click replaced it.
+* A click inside the selection before a polygon is begun ends the selection (no polygon starts).
+* Escape dropped the unfinished polygon and also ended bitmap editing, choosing the Pointer tool;
+  choosing another tool dropped it too (the history then showed only "Edit Bitmap", from the first
+  click entering bitmap mode). FireCraft drops it with either and keeps bitmap editing and the
+  tool on Escape (as Escape ends the Pen's path first); Enter closes it too (FireCraft's
+  addition).
+
+**Which pixels.** The polygon is filled with the **nonzero winding rule**: a pentagram drawn as one
+loop kept its middle (wound twice) selected, with every Edge.
+
+* **Hard**: the pixels whose centre is inside, only 0 and 255. All of a triangle (3917 pixels),
+  pentagon, rectangle (30,30 to 150,100 selected pixels 30-149 by 30-99), triangle with a
+  horizontal side and the Polygon Lasso's shapes matched exactly. A centre exactly on the outline
+  counted at the right end of a row's span and not at the left, the opposite of Fireworks' path
+  fills (`coverage_lasso_hard`); on one side of a bow tie Fireworks MX took 11 such ties the other
+  way (rounding in its arithmetic).
+* **Anti-alias**: 4 x 4 samples per pixel, 16 per sample, as Fireworks' path fills, with the even-
+  odd fills' accounting (a span inside one pixel counts; in a pixel's top sample row each
+  contribution is one less, so values are 16k or 16k − 1) but the nonzero rule's spans
+  (`coverage_lasso`). The triangle differed in 3 pixels of 25,000, the pentagon in 4, the star in
+  20, by one sample (16), where a side crosses a sample row exactly between two samples.
+* **Feather**: the anti-aliased selection, feathered. FireCraft's feather is the Marquee's (three
+  box blurs); against Fireworks MX's Feather 10 it is a little wider and differs by about 8 levels
+  on average across the edge. Matching Fireworks' feather is open, for all the selection tools.
+* Cut to the canvas after the feather, as the Marquee.
+
+**A Fireworks MX quirk not copied.** The Hard pentagram came out 2 pixels lower than drawn (its
+bottom points cut off at the row the drawn points reached), reproducibly and whichever corner it
+started from; the same star with Anti-alias, and every shape without a doubly wound part, came out
+where drawn. FireCraft selects where the lasso was drawn.
+
+FireCraft: `DocState::lasso` (crates/engine/src/lasso.rs) makes the selection from the points;
+the canvas keeps them while they're drawn (crates/ui-egui/src/lasso_tool.rs). Not measured: the
+Lasso's points when zoomed in (FireCraft takes the pointer's canvas position, so sub-pixel), and
+what Fireworks MX draws while a Lasso is dragged (FireCraft: the line in the path blue).
+
 
 ## The canvas context menu; New Bitmap Via Copy/Cut
 

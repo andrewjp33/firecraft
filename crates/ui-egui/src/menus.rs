@@ -1025,7 +1025,7 @@ fn delete_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
         let marquee_tool = matches!(
             app.session.tool,
-            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::MagicWand
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MagicWand
         );
         if marquee_tool && app.session.active_doc().is_some_and(|d| d.pixels.is_some()) {
             with_doc(app, |d| d.move_pixel_selection(sx, sy));
@@ -1062,7 +1062,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::U, &[Tool::Rectangle, Tool::Ellipse]),
         (Key::H, &[Tool::Hand]),
         (Key::Z, &[Tool::Zoom]),
-        (Key::L, &[Tool::Lasso]),
+        (Key::L, &[Tool::Lasso, Tool::PolygonLasso]),
         (Key::P, &[Tool::Pen]),
         (Key::T, &[Tool::Text]),
         (Key::B, &[Tool::Brush]),

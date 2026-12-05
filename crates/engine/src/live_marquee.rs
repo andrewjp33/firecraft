@@ -1,6 +1,6 @@
 //! Live marquee (Fireworks CS3 and later; measured in Fireworks CS6 on 2026-11-26): with the
-//! Property inspector's "Live marquee" ticked, changing the Edge of the Marquee or Oval Marquee,
-//! or the Magic Wand's Tolerance or Edge, redoes the selection the tool just made with the new
+//! Property inspector's "Live marquee" ticked, changing the Edge of the Marquee, Oval Marquee
+//! or Lasso, or the Magic Wand's Tolerance or Edge, redoes the selection the tool just made with the new
 //! settings. Each change is a new undo step with the tool's own name ("Select Pixels", "Magic
 //! Wand Tool").
 //!
@@ -27,24 +27,29 @@ use crate::{DocState, ElementRef, PixelSelection, ToolOptions};
 pub enum LiveTool {
     Marquee,
     OvalMarquee,
+    /// The Lasso and Polygon Lasso (they share their settings).
+    Lasso,
     MagicWand,
 }
 
 /// What the selection step did, to do it again.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum LiveOp {
     /// A marquee over the pixel-grid box `rect`.
     Marquee { rect: (f64, f64, f64, f64), oval: bool },
     /// A Magic Wand click at canvas (`x`, `y`).
     Wand { x: f64, y: f64 },
+    /// A Lasso or Polygon Lasso through `points`.
+    Lasso { points: crate::lasso::LassoPoints },
 }
 
 impl LiveOp {
-    fn tool(self) -> LiveTool {
+    fn tool(&self) -> LiveTool {
         match self {
             Self::Marquee { oval: false, .. } => LiveTool::Marquee,
             Self::Marquee { oval: true, .. } => LiveTool::OvalMarquee,
             Self::Wand { .. } => LiveTool::MagicWand,
+            Self::Lasso { .. } => LiveTool::Lasso,
         }
     }
 }
@@ -101,12 +106,13 @@ impl DocState {
         let Some(live) = self.live_selection.take() else {
             return false;
         };
-        let redo = match live.op {
-            LiveOp::Marquee { rect, oval } => {
+        let redo = match &live.op {
+            &LiveOp::Marquee { rect, oval } => {
                 let (x, y, mask) = self.marquee_mask(rect, oval, opts.marquee_edge);
                 Some(("Select Pixels", x, y, mask))
             }
-            LiveOp::Wand { x, y } => self.wand_mask(live.target, x, y, opts).map(|(bx, by, mask)| ("Magic Wand Tool", bx, by, mask)),
+            LiveOp::Lasso { points } => self.lasso_mask(points, opts.lasso_edge).map(|(x, y, mask)| ("Select Pixels", x, y, mask)),
+            &LiveOp::Wand { x, y } => self.wand_mask(live.target, x, y, opts).map(|(bx, by, mask)| ("Magic Wand Tool", bx, by, mask)),
         };
         let Some((label, x, y, mask)) = redo else {
             return false;

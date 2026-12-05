@@ -14,8 +14,9 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   ([parity.md](parity.md))
 - Tools: Pointer, Select Behind, Subselection (path points; members inside groups), Scale /
   Skew / Distort / rotate with live preview, 9-slice Scaling tool, Marquee / Oval Marquee (Normal,
-  Fixed Ratio and Fixed Size styles), Magic Wand (Classic + Smooth anti-alias), Live marquee for
-  both (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
+  Fixed Ratio and Fixed Size styles), Lasso and Polygon Lasso (Fireworks MX's pixels exactly for
+  Hard and Anti-alias), Magic Wand (Classic + Smooth anti-alias), Live marquee for all of them
+  (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
   Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Paint Bucket ([behavior/painting.md](behavior/painting.md))
 - Crop tool, Edit > Crop Document and Crop Selected Bitmap, saved as Fireworks MX saves a crop
   (moved canvas origin) ([behavior/crop.md](behavior/crop.md))
@@ -77,7 +78,10 @@ Other items keep their numbers.
 2. **Group members, the rest**: Group, Ungroup, Break Apart and Convert to Symbol work for members
    that share one group or mask (and the Layers panel lists, selects and drags them); members from
    different groups or masks still do nothing
-3. **Lasso and Polygon Lasso** (the Crop tool is done); the Export Area tool
+3. **The Export Area tool** (the Crop tool, Lasso and Polygon Lasso are done)
+   - **Feather as Fireworks MX's** for every selection tool (Marquee, Lasso, Magic Wand): FireCraft's
+     three box blurs come out a little wider, about 8 levels off a Lasso's Feather 10 on average
+     ([behavior/selection.md](behavior/selection.md#lasso-and-polygon-lasso))
    - **Transforming selected pixels**: the Marquee tools' W/H/X/Y only show the bounds today. In
      Fireworks MX (measured 2026-11-27) typing there scales or moves the pixels inside the marquee
      ("Transform" steps): they lift out, leaving a transparent hole, and float until the selection
@@ -157,8 +161,6 @@ Other items keep their numbers.
       (`PolygonToolSides`, `PolygonToolIsStar`, `PolygonToolIsAuto`, `PolygonToolSpikiness`)
     - **Freeform tool** (item 1): Push/Pull size and pressure, Reshape Area size, strength and
       pressure, preview (`FreeFormPushNPull*`, `FreeFormGrav*`)
-    - **Lasso and Polygon Lasso** (item 3): edge and feather, kept apart from the Marquee's
-      (`LassoToolAntiAliased`, `LassoToolFeatherAmount`)
     - **Crop tool's constraint**, once it has one (`CropTool_Constraint`, `CropTool_Horiz`,
       `CropTool_Vert`)
     - **Modify > Alter Path and Select menu amounts** (item 1 and later): Simplify, Expand Stroke,
@@ -208,8 +210,6 @@ Other items keep their numbers.
 18. **Tool cursors for the tools not built yet** (the built tools have theirs: lookalikes drawn from
     shapes in `crates/ui-egui/src/cursors.rs`, never Fireworks' artwork). Seen in Fireworks MX
     over the canvas, 2026-11-26; give each tool its cursor when it's built:
-    - **Lasso and Polygon Lasso** (item 3): a lasso loop; Shift/Alt/Shift+Alt add the marquee's
-      + / − / × marks (`Badge`), and over the selection the move-selection cursor, as the Marquee
     - **Blur, Sharpen, Dodge, Burn, Smudge** (item 4): no pointer, the tip's outline in the
       selection blue, as the Brush and Eraser (`tip_outline` in canvas.rs)
     - **Rubber Stamp** (item 4): a small circled target with ticks (where the source is taken

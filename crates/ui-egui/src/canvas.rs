@@ -900,7 +900,32 @@ fn shape_points(tool: Tool, a: (f64, f64), b: (f64, f64), mods: egui::Modifiers)
 
 /// Tools that drag the marquee when pressed inside it (Fireworks MX).
 fn marquee_moves(tool: Tool) -> bool {
-    matches!(tool, Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::MagicWand)
+    matches!(tool, Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MagicWand)
+}
+
+/// A Polygon Lasso press, release or click at screen point `at`: the first corner of a new
+/// polygon (combining as `combine` says, the modifiers held now), the next corner, or, on the
+/// first corner, the last one, closing it into a selection.
+fn polygon_corner(
+    view: &mut View,
+    d: &mut DocState,
+    at: Pos2,
+    vp: Viewport,
+    ppp: f32,
+    options: &firecraft_engine::ToolOptions,
+    combine: Combine,
+) {
+    let q = vp.to_doc(at);
+    match view.lasso.as_mut() {
+        None => view.lasso = Some(crate::lasso_tool::Drawing::new(q, combine)),
+        Some(l) if l.closes_at(at, vp, ppp) => {
+            l.push(q);
+            if let Some(l) = view.lasso.take() {
+                l.finish(d, options);
+            }
+        }
+        Some(l) => l.push(q),
+    }
 }
 
 /// How far in from the view's edge a guide can always be grabbed, in screen points.
@@ -926,6 +951,16 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         return;
     };
     let view = app.views.entry(d.id).or_default();
+    // A Polygon Lasso being drawn goes when another tool is chosen (Fireworks MX); a Lasso
+    // drawing lasts as long as its drag. (Space's Hand keeps it.)
+    let keep_lasso = match app.session.tool {
+        Tool::PolygonLasso => true,
+        Tool::Lasso => view.drag_start.is_some(),
+        _ => false,
+    };
+    if !keep_lasso {
+        view.lasso = None;
+    }
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 0.0, theme::pal().pasteboard);
 
@@ -1152,6 +1187,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Marquee
             | Tool::OvalMarquee
             | Tool::Lasso
+            | Tool::PolygonLasso
             | Tool::MagicWand
             | Tool::Rectangle
             | Tool::Ellipse
@@ -1173,6 +1209,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         // Over the pixel selection a marquee tool or the Magic Wand drags it.
         let plain = !ctx.input(|i| i.modifiers.shift || i.modifiers.alt);
         let over_marquee = marquee_moves(tool)
+            && view.lasso.is_none()
             && (view.marquee_drag
                 || plain
                     && resp.hover_pos().is_some_and(|pos| {
@@ -1211,6 +1248,22 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             Tool::MagicWand if !over_marquee => {
                 Some(crate::cursors::Cur::MagicWand(crate::cursors::Badge::for_selection(ctx.input(|i| i.modifiers))))
+            }
+            // The badge says how the shape being drawn will combine (it was decided when it
+            // began), else what the modifiers held now would do.
+            Tool::Lasso | Tool::PolygonLasso if !over_marquee => {
+                let badge = match view.lasso.as_ref().map(|l| l.combine) {
+                    Some(Combine::Add) => crate::cursors::Badge::Plus,
+                    Some(Combine::Subtract) => crate::cursors::Badge::Minus,
+                    Some(Combine::Intersect) => crate::cursors::Badge::Cross,
+                    Some(Combine::Replace) => crate::cursors::Badge::None,
+                    None => crate::cursors::Badge::for_selection(ctx.input(|i| i.modifiers)),
+                };
+                Some(if tool == Tool::Lasso {
+                    crate::cursors::Cur::Lasso(badge)
+                } else {
+                    crate::cursors::Cur::PolygonLasso(badge)
+                })
             }
             _ => None,
         };
@@ -1378,10 +1431,23 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         // (Fireworks MX); with Shift or Alt it draws one to add, subtract or intersect.
         view.marquee_drag = marquee_moves(tool)
             && combine == Combine::Replace
+            && view.lasso.is_none()
             && view.drag_start.is_some_and(|pos| {
                 let (x, y) = vp.to_doc(pos);
                 d.pixels_contain(x, y)
             });
+        // The Lasso starts its loop where it was pressed; the Polygon Lasso takes the press as
+        // a corner (and the release as another).
+        if !view.marquee_drag
+            && !view.drag_secondary
+            && let Some(pos) = view.drag_start
+        {
+            match tool {
+                Tool::Lasso => view.lasso = Some(crate::lasso_tool::Drawing::new(vp.to_doc(pos), combine)),
+                Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine),
+                _ => {}
+            }
+        }
         if matches!(tool, Tool::Pointer | Tool::SelectBehind)
             && let Some(pos) = view.drag_start
         {
@@ -1423,6 +1489,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     let drag_now = resp.interact_pointer_pos();
     let dragging = resp.dragged() && view.drag_start.is_some();
+    // The Lasso follows the pointer.
+    if dragging
+        && tool == Tool::Lasso
+        && let (Some(l), Some(pos)) = (view.lasso.as_mut(), drag_now)
+    {
+        l.push(vp.to_doc(pos));
+    }
     // Alt pressed or let go during the drag: what Alt says at the release decides between
     // moving and duplicating (Fireworks MX), so switch the live drag now.
     if let Some((dx, dy)) = view.live_move
@@ -1470,6 +1543,18 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 }
                 Tool::Pointer | Tool::SelectBehind => {
                     d.move_selection((bx - ax).round(), (by - ay).round(), "Move")
+                }
+                // The Lasso closes back to where it began.
+                Tool::Lasso => {
+                    if let Some(mut l) = view.lasso.take() {
+                        l.push((bx, by));
+                        l.finish(d, &options);
+                    }
+                }
+                Tool::PolygonLasso if view.lasso.is_some() => {
+                    if let Some(b) = drag_now.or(hover) {
+                        polygon_corner(view, d, b, vp, ppp, &options, combine);
+                    }
                 }
                 // The tool's Style decides the box (Normal: the drag's).
                 Tool::Marquee | Tool::OvalMarquee => {
@@ -1614,11 +1699,19 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 let r = firecraft_engine::DocState::marquee_drag_box((x, y), (x, y), &options);
                 d.marquee(r, tool == Tool::OvalMarquee, &options, combine);
             }
-            Tool::Marquee | Tool::OvalMarquee => {
+            // A click ends the selection, with the Lasso anywhere (Fireworks MX, "Select Pixels").
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso => {
                 if combine == Combine::Replace {
                     d.deselect_pixels();
                 }
             }
+            // The Polygon Lasso: inside the selection, before a polygon is begun, a click ends
+            // the selection (Fireworks MX); otherwise it adds a corner, or closes the polygon on
+            // its first one.
+            Tool::PolygonLasso if view.lasso.is_none() && combine == Combine::Replace && d.pixels_contain(x, y) => {
+                d.deselect_pixels();
+            }
+            Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine),
             Tool::Zoom => {
                 let f = if mods.alt { 0.5 } else { 2.0 };
                 zoom_at(d, view, rect, Some(pos), f);
@@ -1635,8 +1728,23 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             _ => {}
         }
     }
+    // The Polygon Lasso closes on a double-click (Fireworks MX), or with Enter (FireCraft).
+    if tool == Tool::PolygonLasso
+        && view.lasso.is_some()
+        && (resp.double_clicked() || keys_free && ctx.input(|i| i.key_pressed(egui::Key::Enter)))
+        && let Some(l) = view.lasso.take()
+    {
+        l.finish(d, &options);
+    }
 
     // ---- Overlays ----------------------------------------------------------------------
+    // The Lasso's loop as it's drawn; the Polygon Lasso's sides and the next one, to the pointer.
+    if matches!(tool, Tool::Lasso | Tool::PolygonLasso)
+        && let Some(l) = &view.lasso
+    {
+        let to = if tool == Tool::PolygonLasso { hover } else { None };
+        l.draw(&p, vp, to);
+    }
     // The Brush and Eraser show their tip instead of a pointer, as Fireworks MX does: a 1 px
     // outline in the selection blue, round (or a square Eraser), the tip's size on screen
     // rounded up to an even number of pixels, centred on the pointer (measured 2026-11-26: a

@@ -23,6 +23,8 @@ pub enum Tool {
     Marquee,
     OvalMarquee,
     Lasso,
+    /// Fireworks MX's Polygon Lasso (the Lasso's flyout): clicks add corners.
+    PolygonLasso,
     MagicWand,
     Brush,
     Pencil,
@@ -64,6 +66,7 @@ impl Tool {
             Tool::Marquee => "Marquee tool",
             Tool::OvalMarquee => "Oval Marquee tool",
             Tool::Lasso => "Lasso tool",
+            Tool::PolygonLasso => "Polygon Lasso tool",
             Tool::MagicWand => "Magic Wand tool",
             Tool::Brush => "Brush tool",
             Tool::Pencil => "Pencil tool",
@@ -95,7 +98,7 @@ impl Tool {
             Tool::Scale | Tool::Skew | Tool::Distort | Tool::NineSlice => 'Q',
             Tool::Crop => 'C',
             Tool::Marquee | Tool::OvalMarquee => 'M',
-            Tool::Lasso => 'L',
+            Tool::Lasso | Tool::PolygonLasso => 'L',
             Tool::MagicWand => 'W',
             Tool::Brush => 'B',
             Tool::Pencil => 'Y',
@@ -138,6 +141,8 @@ impl Tool {
                 | Tool::NineSlice
                 | Tool::Marquee
                 | Tool::OvalMarquee
+                | Tool::Lasso
+                | Tool::PolygonLasso
                 | Tool::MagicWand
                 | Tool::Line
                 | Tool::Rectangle
@@ -242,6 +247,11 @@ pub struct ToolOptions {
     /// Live marquee for the Marquee and Oval Marquee: changing the Edge redoes the selection
     /// the tool just made.
     pub marquee_live: bool,
+    /// The Lasso and Polygon Lasso's Edge (Fireworks MX's `LassoToolAntiAliased` and
+    /// `LassoToolFeatherAmount`; Hard by default) and Live marquee (Fireworks CS6's
+    /// `LassoToolLiveRedo`).
+    pub lasso_edge: Edge,
+    pub lasso_live: bool,
     /// Stroke colour (`None` = no stroke), as the Tools panel's colour boxes.
     pub stroke: Option<Rgba>,
     pub fill: Option<Rgba>,
@@ -316,6 +326,8 @@ impl Default for ToolOptions {
             marquee_ratio: (1, 2),
             marquee_size: (64, 64),
             marquee_live: true,
+            lasso_edge: Edge::Hard,
+            lasso_live: true,
             stroke: Some(Rgba::BLACK),
             fill: Some(Rgba::new(0x99, 0x99, 0x99, 255)),
             stroke_size: 1,

@@ -4,7 +4,7 @@
 //! `FillCurrentColor`, `WandToolTolerance`, `EraserToolDiameter`, `Text_Font`, ...) and starts the
 //! next session with them. FireCraft does the same for everything new objects and the painting
 //! tools take from [`ToolOptions`] (colors, stroke category, size and edge, fill category and
-//! gradient, textures, text formatting, Eraser/Paint Bucket/Magic Wand/Marquee settings), and for
+//! gradient, textures, text formatting, Eraser/Paint Bucket/Magic Wand/Marquee/Lasso settings), and for
 //! each effect's last settings (the values an effect or filter starts from when next added).
 //!
 //! Both are `key=value` text, like the preferences: unknown keys are ignored and missing ones keep
@@ -161,6 +161,8 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("marquee_ratio", format!("{},{}", o.marquee_ratio.0, o.marquee_ratio.1)),
         ("marquee_size", format!("{},{}", o.marquee_size.0, o.marquee_size.1)),
         ("marquee_live", o.marquee_live.to_string()),
+        ("lasso_edge", edge_text(o.lasso_edge)),
+        ("lasso_live", o.lasso_live.to_string()),
         ("paint_opacity", p.opacity.to_string()),
         ("paint_blend", p.blend.fw_code().to_string()),
         ("paint_preserve_transparency", p.preserve_transparency.to_string()),
@@ -283,6 +285,8 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "marquee_edge" => o.marquee_edge = parse_edge(v).unwrap_or(o.marquee_edge),
             "wand_live" => set(&mut o.wand_live, v),
             "marquee_live" => set(&mut o.marquee_live, v),
+            "lasso_edge" => o.lasso_edge = parse_edge(v).unwrap_or(o.lasso_edge),
+            "lasso_live" => set(&mut o.lasso_live, v),
             "marquee_style" => {
                 if let Some(st) = v.parse().ok().and_then(MarqueeStyle::from_code) {
                     o.marquee_style = st;
@@ -512,6 +516,8 @@ mod tests {
             marquee_ratio: (3, 4),
             marquee_size: (120, 30),
             marquee_live: false,
+            lasso_edge: Edge::Feather(12),
+            lasso_live: false,
             wand_live: false,
             text_anti_alias: 2,
             text_auto_kern: false,

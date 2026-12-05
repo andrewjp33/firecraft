@@ -81,6 +81,11 @@ pub enum Cur {
     Marquee(Badge),
     /// The Magic Wand: a wand with a sparkle at its tip, the hotspot; badges as the marquee's.
     MagicWand(Badge),
+    /// The Lasso: a round loop with a tail, the hotspot at the tail's end; badges as the
+    /// marquee's.
+    Lasso(Badge),
+    /// The Polygon Lasso: the Lasso's cursor with a loop of straight sides.
+    PolygonLasso(Badge),
     /// The Pen: a nib pointing up, the hotspot at its tip, with a badge for what a click does.
     Pen(Badge),
     /// The Pencil: a pencil, its point (the hotspot) bottom left.
@@ -147,6 +152,8 @@ impl Cur {
             | Cur::Crop
             | Cur::Marquee(_)
             | Cur::MagicWand(_)
+            | Cur::Lasso(_)
+            | Cur::PolygonLasso(_)
             | Cur::Pen(_)
             | Cur::Pencil
             | Cur::Eyedropper
@@ -422,6 +429,31 @@ fn design(cur: Cur) -> Design {
             parts.push(line((S + STICK.0, S + STICK.0), (S + STICK.1, S + STICK.1), 1.1));
             parts.extend(badge(b, 4.0, 17.0));
             plain(parts, (S - 0.5, S - 0.5))
+        }
+        // The Lasso tools: a loop top right, its tail running down to the hotspot bottom left;
+        // a badge below the loop, right of the tail.
+        Cur::Lasso(b) | Cur::PolygonLasso(b) => {
+            const HOT: (f32, f32) = (3.5, 20.5);
+            const HALF: f32 = 0.55;
+            let mut parts = Vec::new();
+            let knot = if let Cur::Lasso(_) = cur {
+                let c = (14.5, 8.5);
+                let r = 6.0;
+                parts.push(Part::Arc(c, r, HALF, 0.0, std::f32::consts::TAU));
+                let a = 0.75 * std::f32::consts::PI; // down to the left
+                (c.0 + r * a.cos(), c.1 + r * a.sin())
+            } else {
+                let corners = [(9.5, 4.5), (16.5, 2.5), (21.5, 7.5), (18.5, 13.5), (10.5, 12.5)];
+                for (k, &a) in corners.iter().enumerate() {
+                    let b = corners[(k + 1) % corners.len()];
+                    parts.push(line(a, b, HALF));
+                }
+                corners[4]
+            };
+            // Just past the hotspot, so its pixel is solid.
+            parts.push(line(knot, (HOT.0 - 0.6, HOT.1 + 0.6), HALF));
+            parts.extend(badge(b, 18.0, 19.0));
+            plain(parts, (HOT.0 - 0.5, HOT.1 - 0.5))
         }
         // The Pen: a white nib, outlined black (and haloed white), pointing up to the hotspot,
         // a slit down its middle and a black collar below; a badge below right of it.
@@ -841,6 +873,15 @@ mod tests {
         assert_eq!(at(&cross, 17, 17), [0, 255]);
         assert_eq!(at(&cross, 21, 17), [0, 255]);
         assert_eq!(at(&image(Cur::MagicWand(Badge::Minus), true, 24), 4, 17), [0, 255]);
+        // The Lasso tools: the hotspot at the tail's end, bottom left; the loop top right.
+        for cur in [Cur::Lasso(Badge::None), Cur::PolygonLasso(Badge::None)] {
+            let img = image(cur, true, 24);
+            assert_eq!(img.hotspot, [3, 20]);
+            let end = at(&img, 3, 20);
+            assert!(end[0] < 64 && end[1] == 255, "the tail's end is dark: {end:?}");
+        }
+        assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 14, 2), [0, 255], "the loop's top");
+        assert_eq!(at(&image(Cur::Lasso(Badge::Plus), true, 24), 18, 19), [0, 255], "a badge");
         let pen = image(Cur::Pen(Badge::None), true, 24);
         assert_eq!(pen.hotspot, [6, 1]);
         assert_eq!(at(&pen, 6, 1), [0, 255], "the nib's tip");

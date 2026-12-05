@@ -353,6 +353,109 @@ pub fn coverage_winding(polys: &[&[Vec2]], rect: IRect) -> Coverage {
     cov
 }
 
+/// FireCraft addition: the anti-aliased Lasso selection of Fireworks MX (measured 2026-12-04,
+/// docs/behavior/selection.md). Spans follow the nonzero winding rule over all contours, as
+/// [`coverage_winding`], but pixels add up as in [`coverage_xor`]: a span inside one pixel
+/// counts, and every contribution in sub-row 0 is one less (a full pixel there gives 63).
+pub fn coverage_lasso(polys: &[&[Vec2]], rect: IRect) -> Coverage {
+    let mut cov = Coverage::new(rect);
+    let (w, h) = (cov.width(), cov.height());
+    if w == 0 || h == 0 {
+        return cov;
+    }
+    let b = RowBuckets::new(polys, rect.top, h);
+    let x0s = rect.left as i64 * SUBSAMPLES;
+    let ws = w as i64 * SUBSAMPLES;
+    cov.data.chunks_mut(w).enumerate().for_each(|(j, out)| {
+        let row = &b.rows[j];
+        if row.is_empty() {
+            return;
+        }
+        let mut xs = Vec::new();
+        for sr in 0..SUBSAMPLES {
+            let y = sub_y(rect.top, j, sr);
+            crossings(&b, row, y, None, &mut xs);
+            let full: u8 = if sr == 0 { 63 } else { 64 };
+            let dec: u8 = u8::from(sr == 0);
+            let n = xs.len();
+            let mut i = 0;
+            while i < n {
+                let (xa, mut wn) = xs[i];
+                i += 1;
+                let mut xb = xa;
+                while i < n {
+                    let (x, dd) = xs[i];
+                    xb = x;
+                    wn += dd;
+                    i += 1;
+                    if wn == 0 {
+                        break;
+                    }
+                }
+                let s = (fw_round(xa * SUBSAMPLES as f64) - x0s).max(0);
+                let e = (fw_round(xb * SUBSAMPLES as f64) - x0s).min(ws);
+                if s >= ws || s >= e {
+                    continue;
+                }
+                let (mut ps, pe) = ((s >> 2) as usize, (e >> 2) as usize);
+                if ps == pe {
+                    out[ps] = out[ps].wrapping_add(((e - s) * 16) as u8 - dec);
+                    continue;
+                }
+                if s & 3 != 0 {
+                    out[ps] = out[ps].wrapping_add(((4 - (s & 3)) * 16) as u8 - dec);
+                    ps += 1;
+                }
+                for v in &mut out[ps..pe] {
+                    *v = v.wrapping_add(full);
+                }
+                if e & 3 != 0 {
+                    out[pe] = out[pe].wrapping_add(((e & 3) * 16) as u8 - dec);
+                }
+            }
+        }
+    });
+    cov
+}
+
+/// FireCraft addition: the Hard-edged Lasso selection of Fireworks MX (measured 2026-12-04):
+/// one sample per pixel centre and the nonzero winding rule, as [`coverage_hard`], but a centre
+/// exactly on the outline counts at a span's right end and not at its left (`a < x + 0.5 ≤ b`).
+pub fn coverage_lasso_hard(polys: &[&[Vec2]], rect: IRect) -> Coverage {
+    let mut cov = Coverage::new(rect);
+    let (w, h) = (cov.width(), cov.height());
+    if w == 0 || h == 0 {
+        return cov;
+    }
+    let b = RowBuckets::new(polys, rect.top, h);
+    let x0 = rect.left as f64;
+    cov.data.chunks_mut(w).enumerate().for_each(|(j, out)| {
+        let row = &b.rows[j];
+        if row.is_empty() {
+            return;
+        }
+        let y = (rect.top as i64 + j as i64) as f64 + 0.5;
+        let mut xs = Vec::new();
+        crossings(&b, row, y, None, &mut xs);
+        let mut wn = 0;
+        let mut st = 0.0;
+        for &(x, d) in &xs {
+            if wn == 0 {
+                st = x;
+            }
+            wn += d;
+            if wn == 0 {
+                let s = sat_i64((st - x0 - 0.5).floor() + 1.0).max(0);
+                let e = sat_i64((x - x0 - 0.5).floor() + 1.0).min(w as i64);
+                if e > s {
+                    out[s as usize..e as usize].fill(255);
+                }
+            }
+        }
+    });
+    cov
+}
+
 /// Eckpunkte auf das 16.16-Raster runden (Python `round` = halbe Werte zur geraden Zahl).
 pub fn agm_snap(polys: &[&[Vec2]]) -> Vec<Vec<Vec2>> {
     polys

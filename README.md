@@ -63,6 +63,7 @@ Highlights of recent work (the full list is in the release notes):
 - **Faster painting**: Brush, Pencil and Eraser redraw only what they touch, so big canvases and
   big tips stay smooth.
 - **Whole-pixel editing**, sub-pixel with Ctrl.
+- **Lasso and Polygon Lasso**, selecting exactly the pixels Fireworks MX selects.
 
 ### Only in FireCraft
 
@@ -231,7 +232,6 @@ Things no version of Fireworks has:
 
 From [docs/roadmap.md](docs/roadmap.md), roughly in order:
 - Combine/Alter Path, Knife, Polygon/Star.
-- Lasso and Polygon Lasso tools.
 - Blur, Sharpen, Dodge, Burn, Smudge and Rubber Stamp.
 - Export: 2-Up/4-Up previews, GIF loss, animated WebP; WebP and the PNG
   optimizer in the browser version; 16-bit (PNG 64) export, which needs a 16-bit pipeline.
