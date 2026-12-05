@@ -216,9 +216,12 @@ fn gsetting(key: &str) -> Option<String> {
     (!v.is_empty()).then_some(v)
 }
 
+/// Cursor bitmaps by (cursor, dark, size): pixels and hotspot.
+type CursorCache = HashMap<(Cur, bool, u32), (Arc<[u8]>, [u16; 2])>;
+
 /// The bitmap for a cursor (cached: the same `Arc` each time, which egui-winit dedupes on).
 pub fn image(cur: Cur, dark: bool, size: u32) -> egui::CustomCursorImage {
-    static CACHE: OnceLock<Mutex<HashMap<(Cur, bool, u32), (Arc<[u8]>, [u16; 2])>>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<CursorCache>> = OnceLock::new();
     let n = size.clamp(12, 256);
     // Windows draws its 32 px cursors at about the size of a 24 px X cursor.
     let scale = if cfg!(windows) { 1.0 } else { n as f32 / 24.0 };

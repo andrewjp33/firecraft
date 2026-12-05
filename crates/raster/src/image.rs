@@ -171,7 +171,7 @@ impl RgbaImage {
     /// From tightly packed RGBA bytes.
     pub fn from_rgba_bytes(width: u32, height: u32, bytes: &[u8]) -> Option<Self> {
         let px = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .map(|c| Rgba::new(c[0], c[1], c[2], c[3]))
             .collect();
         Self::from_pixels(width, height, px)
@@ -218,10 +218,10 @@ impl RgbaImage {
     }
 
     pub fn set(&mut self, x: i64, y: i64, p: Rgba) {
-        if let Some(i) = self.index(x, y) {
-            if let Some(d) = self.writable().get_mut(i) {
-                *d = p;
-            }
+        if let Some(i) = self.index(x, y)
+            && let Some(d) = self.writable().get_mut(i)
+        {
+            *d = p;
         }
     }
 

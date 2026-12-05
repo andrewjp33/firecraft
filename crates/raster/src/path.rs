@@ -83,14 +83,14 @@ pub fn fill_polygons_with(
                 }
             }
             xs.sort_by(f64::total_cmp);
-            for pair in xs.chunks_exact(2) {
+            for pair in xs.as_chunks::<2>().0 {
                 let (l, r) = (pair[0], pair[1]);
                 for sx in 0..(w as i64 * ss) {
                     let x = x0 as f64 + (sx as f64 + 0.5) / ss as f64;
-                    if x >= l && x < r {
-                        if let Some(c) = cov.get_mut((sx / ss) as usize) {
-                            *c += 1;
-                        }
+                    if x >= l && x < r
+                        && let Some(c) = cov.get_mut((sx / ss) as usize)
+                    {
+                        *c += 1;
                     }
                 }
             }

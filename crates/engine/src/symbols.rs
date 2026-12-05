@@ -14,6 +14,9 @@ use instant::SystemTime;
 
 use crate::{DocState, ElementRef, Session};
 
+/// x, y, width, height.
+type Bounds = (f64, f64, f64, f64);
+
 /// A document that is a symbol being edited.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SymbolLink {
@@ -158,7 +161,7 @@ fn refresh_instances(doc: &mut Document, id: u32) {
     // Symbols containing it changed size too: refresh nested instances, then every instance
     // from its symbol's (possibly new) content.
     firecraft_doc::refresh_nested_instance_bounds(Arc::make_mut(&mut doc.symbols).as_mut_slice());
-    let info: Vec<(u32, Option<(f64, f64, f64, f64)>)> =
+    let info: Vec<(u32, Option<Bounds>)> =
         doc.symbols.iter().map(|s| (s.id, s.content_bounds())).collect();
     for cell in all_cells(doc) {
         for (sid, content) in &info {
@@ -262,7 +265,7 @@ impl DocState {
     /// An instance's outline: its symbol's content rectangle under the instance's matrix (a
     /// distorted instance has a distorted outline), corners clockwise from top-left. Also the
     /// symbol-space rectangle it comes from.
-    pub fn instance_quad(&self, r: ElementRef) -> Option<([(f64, f64); 4], (f64, f64, f64, f64))> {
+    pub fn instance_quad(&self, r: ElementRef) -> Option<([(f64, f64); 4], Bounds)> {
         let ElementKind::Instance { symbol, matrix, .. } = &self.element(r)?.kind else {
             return None;
         };

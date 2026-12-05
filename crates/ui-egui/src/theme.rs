@@ -616,7 +616,7 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind, accent: Option<Color32>) {
                 egui::Visuals::light().window_shadow
             };
         }
-        for (_, font) in s.text_styles.iter_mut() {
+        for font in s.text_styles.values_mut() {
             font.size = (font.size - 2.0).max(10.0);
         }
     });

@@ -174,10 +174,10 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
         clipboard_shortcuts: false,
         ..Default::default()
     };
-    if renderer == eframe::Renderer::Wgpu && std::env::var_os("WGPU_BACKEND").is_none() {
-        if let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
-            create.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
-        }
+    if renderer == eframe::Renderer::Wgpu && std::env::var_os("WGPU_BACKEND").is_none()
+        && let eframe::egui_wgpu::WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup
+    {
+        create.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
     }
     options
 }

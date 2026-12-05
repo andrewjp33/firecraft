@@ -369,6 +369,9 @@ impl PixelSelection {
     }
 }
 
+/// (from, to, area) of [`DocState::paint_damage`]: revisions, and the area as (x0, y0, x1, y1).
+pub type PaintDamage = (u64, u64, (i64, i64, i64, i64));
+
 /// One open document and its editing state.
 #[derive(Clone, Debug)]
 pub struct DocState {
@@ -412,7 +415,7 @@ pub struct DocState {
     /// x1, y1; canvas pixels). A brush stroke sets it, so the canvas redraws and uploads only
     /// what the stroke touched rather than its whole canvas-sized bitmap. The canvas takes it
     /// as it draws; the stroke's next update starts a new one.
-    pub paint_damage: Option<(u64, u64, (i64, i64, i64, i64))>,
+    pub paint_damage: Option<PaintDamage>,
     /// How bitmaps are resampled when objects are scaled, rotated, skewed or distorted
     /// (Fireworks MX's Preferences > General > Interpolation, `EditTransformMode`; the app sets
     /// it from its preferences).
@@ -724,10 +727,7 @@ impl DocState {
             canvas_textures: false,
         };
         let mut r = self.hit_test(x, y)?;
-        'down: loop {
-            let Some(children) = self.element(r).and_then(members) else {
-                break;
-            };
+        'down: while let Some(children) = self.element(r).and_then(members) {
             for (i, c) in children.iter().enumerate().rev() {
                 if c.visible
                     && !c.locked
@@ -1402,10 +1402,10 @@ impl DocState {
                 }
             };
             self.selection.iter_mut().for_each(shift);
-            if let Some(p) = self.pixels.as_mut() {
-                if let Some(t) = &mut p.target {
-                    shift(t);
-                }
+            if let Some(p) = self.pixels.as_mut()
+                && let Some(t) = &mut p.target
+            {
+                shift(t);
             }
             if let Some(t) = &mut self.bitmap_edit {
                 shift(t);

@@ -22,12 +22,15 @@ pub(crate) fn argb(v: u32) -> Rgba {
     Rgba::new((v >> 16) as u8, (v >> 8) as u8, v as u8, (v >> 24) as u8)
 }
 
+/// x, y, width, height.
+type Bounds = (f64, f64, f64, f64);
+
 struct Ctx<'a> {
     tiles: &'a HashMap<u32, Tile>,
     /// Canvas origin in document space (root `XLCf`/`YLCf`).
     origin: (f64, f64),
     /// Symbol id -> (name, content bounds in symbol space), for instances.
-    symbols: HashMap<u32, (String, Option<(f64, f64, f64, f64)>)>,
+    symbols: HashMap<u32, (String, Option<Bounds>)>,
 }
 
 pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
@@ -330,53 +333,52 @@ fn read_group(n: &Node, ctx: &Ctx, depth: usize) -> ElementKind {
             else {
                 // A bitmap mask has no MRMv: the first (top) ELMv child is the mask itself, stored
                 // inverted (Fireworks keeps 255 - value; measured: a white mask is saved black).
-                if kids.len() >= 2 && kids.first().is_some_and(|k| k.is("IMG")) {
-                    if let Some(mut mask) = read_element(kids.remove(0), ctx, depth + 1) {
-                        if let ElementKind::Bitmap(b) = &mut mask.kind {
-                            invert_mask_bitmap(&mut b.image);
-                        }
-                        let content = kids
-                            .iter()
-                            .rev()
-                            .filter_map(|c| read_element(c, ctx, depth + 1))
-                            .collect();
-                        return ElementKind::Masked {
-                            content,
-                            mask: Box::new(mask),
-                            mode: MaskMode::Grayscale,
-                            cache: None,
-                            cache_key: 0,
-                            flags,
-                        };
+                if kids.len() >= 2 && kids.first().is_some_and(|k| k.is("IMG"))
+                    && let Some(mut mask) = read_element(kids.remove(0), ctx, depth + 1)
+                {
+                    if let ElementKind::Bitmap(b) = &mut mask.kind {
+                        invert_mask_bitmap(&mut b.image);
                     }
+                    let content = kids
+                        .iter()
+                        .rev()
+                        .filter_map(|c| read_element(c, ctx, depth + 1))
+                        .collect();
+                    return ElementKind::Masked {
+                        content,
+                        mask: Box::new(mask),
+                        mode: MaskMode::Grayscale,
+                        cache: None,
+                        cache_key: 0,
+                        flags,
+                    };
                 }
                 return plain_group(n, ctx, depth);
             };
             // The cache is an IMGv on top covering the mask: its bounds, grown by as far as the
             // mask's strokes and effects reach (769_edit2: a glowing mask, cache 5 px wider).
             let mut cache = None;
-            if let (Some(first), Some(mb)) = (kids.first(), mask.bounds()) {
-                if first.is("IMG") {
-                    if let Some(b) = read_bitmap(first, ctx) {
-                        let reach = mask.visual_bounds(&firecraft_doc::RenderCtx::EMPTY).unwrap_or(mb);
-                        let (l, t) = (b.x as f64, b.y as f64);
-                        let (r, bt) = (l + b.image.width() as f64, t + b.image.height() as f64);
-                        let tol = 1.5;
-                        if l <= mb.0 + tol
-                            && t <= mb.1 + tol
-                            && r >= mb.0 + mb.2 - tol
-                            && bt >= mb.1 + mb.3 - tol
-                            && l >= reach.0 - tol
-                            && t >= reach.1 - tol
-                            && r <= reach.0 + reach.2 + tol
-                            && bt <= reach.1 + reach.3 + tol
-                        {
-                            let mut e = Element::new(ElementKind::Bitmap(b));
-                            e.raw = Some((*first).clone());
-                            cache = Some(Box::new(e));
-                            kids.remove(0);
-                        }
-                    }
+            if let (Some(first), Some(mb)) = (kids.first(), mask.bounds())
+                && first.is("IMG")
+                && let Some(b) = read_bitmap(first, ctx)
+            {
+                let reach = mask.visual_bounds(&firecraft_doc::RenderCtx::EMPTY).unwrap_or(mb);
+                let (l, t) = (b.x as f64, b.y as f64);
+                let (r, bt) = (l + b.image.width() as f64, t + b.image.height() as f64);
+                let tol = 1.5;
+                if l <= mb.0 + tol
+                    && t <= mb.1 + tol
+                    && r >= mb.0 + mb.2 - tol
+                    && bt >= mb.1 + mb.3 - tol
+                    && l >= reach.0 - tol
+                    && t >= reach.1 - tol
+                    && r <= reach.0 + reach.2 + tol
+                    && bt <= reach.1 + reach.3 + tol
+                {
+                    let mut e = Element::new(ElementKind::Bitmap(b));
+                    e.raw = Some((*first).clone());
+                    cache = Some(Box::new(e));
+                    kids.remove(0);
                 }
             }
             let content = kids

@@ -613,8 +613,8 @@ pub fn canvas(
         p.rect_filled(r, 0.0, Color32::WHITE);
         p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::HANDLE_BLUE), StrokeKind::Inside);
     };
-    for k in 0..4 {
-        handle(pts[k]);
+    for (k, &pt) in pts.iter().enumerate() {
+        handle(pt);
         handle(to_screen(mid(edit.quad[edge(k).0], edit.quad[edge(k).1])));
     }
     // The pivot (drag it to rotate about another point).

@@ -208,7 +208,7 @@ fn coverage_in(layout: &TextLayout, b: IRect) -> Mask {
         .iter()
         .map(|&c| lut[(c as usize).min(lut.len() - 1)])
         .collect();
-    Mask::from_raw(b, data).unwrap_or_else(|_| Mask::empty_at(b.left, b.top))
+    Mask::from_raw(b, data).unwrap_or_else(|| Mask::empty_at(b.left, b.top))
 }
 
 /// Run colours of the visible ink (glyphs first, then decorations) in first-seen order: the
@@ -241,7 +241,7 @@ pub fn color_coverage(layout: &TextLayout, bounds: IRect, color: Rgba8) -> Mask 
         .iter()
         .map(|&c| lut[(c as usize).min(lut.len() - 1)])
         .collect();
-    Mask::from_raw(b, data).unwrap_or_else(|_| Mask::empty_at(b.left, b.top))
+    Mask::from_raw(b, data).unwrap_or_else(|| Mask::empty_at(b.left, b.top))
 }
 
 /// Trefferzahlen (0…N²) und N der Glättungseinstellung, z. B. für Vergleiche mit Render-Caches.
@@ -324,7 +324,7 @@ fn render_in(layout: &TextLayout, b: IRect) -> RgbaImage {
         let a = (alpha * c.a as u32 + 127) / 255;
         *px = [c.r, c.g, c.b, a as u8];
     }
-    RgbaImage::from_raw(b, data).unwrap_or_else(|_| RgbaImage::empty_at(b.left, b.top))
+    RgbaImage::from_raw(b, data).unwrap_or_else(|| RgbaImage::empty_at(b.left, b.top))
 }
 
 /// Konturen aller sichtbaren Glyphen in Dokumentkoordinaten (je Glyphe eine Liste), für

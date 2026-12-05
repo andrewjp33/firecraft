@@ -937,7 +937,7 @@ impl Element {
                     x1 = x1.max(x);
                     y1 = y1.max(y);
                 }
-                (x0 <= x1).then(|| (x0, y0, x1 - x0, y1 - y0))
+                (x0 <= x1).then_some((x0, y0, x1 - x0, y1 - y0))
             }
             // Only what the mask reveals can show: its bounds bound the result.
             // A disabled mask shows all of the content.
@@ -952,7 +952,7 @@ impl Element {
                 let y0 = bs.iter().map(|b| b.1).fold(f64::MAX, f64::min);
                 let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::MIN, f64::max);
                 let y1 = bs.iter().map(|b| b.1 + b.3).fold(f64::MIN, f64::max);
-                (!bs.is_empty()).then(|| (x0, y0, x1 - x0, y1 - y0))
+                (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
             }
             _ => None,
         }
@@ -2051,9 +2051,14 @@ fn strip_paint(e: &mut Element, keep_stroke: bool) -> bool {
         e.effects.clear();
     }
     match &mut e.kind {
-        ElementKind::Group(children) => children
-            .iter_mut()
-            .fold(false, |any, c| strip_paint(c, keep_stroke) || any),
+        ElementKind::Group(children) => {
+            // Every child is stripped: not `any`, which would stop at the first.
+            let mut any = false;
+            for c in children.iter_mut() {
+                any |= strip_paint(c, keep_stroke);
+            }
+            any
+        }
         ElementKind::Path(p) => {
             if keep_stroke {
                 p.fill = None;

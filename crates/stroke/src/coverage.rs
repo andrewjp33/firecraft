@@ -92,7 +92,7 @@ impl Coverage {
 
     /// Als [`crate::support::raster::Mask`] (gleiche Lage); `None`, wenn das Rechteck zu groß ist.
     pub fn into_mask(self) -> Option<Mask> {
-        Mask::from_raw(self.rect, self.data).ok()
+        Mask::from_raw(self.rect, self.data)
     }
 }
 

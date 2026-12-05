@@ -899,10 +899,10 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         ui.separator();
     }
-    if let Some(d) = app.session.active_doc_mut() {
-        if let Some(c) = fill_choice {
-            d.set_fill_color(c);
-        }
+    if let Some(d) = app.session.active_doc_mut()
+        && let Some(c) = fill_choice
+    {
+        d.set_fill_color(c);
     }
     // Fireworks CS's stroke controls (FirePixel's layout).
     let is_text = matches!(paint.as_ref().map(|e| &e.kind), Some(ElementKind::Text(_)));
@@ -1077,9 +1077,10 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             ui.label("Color math:");
             let mut math = color_math;
             if crate::dialogs::color_math_combo(ui, "doc_color_math", &mut math)
-                && let Some(d) = app.session.active_doc_mut() {
-                    d.set_color_math(math);
-                }
+                && let Some(d) = app.session.active_doc_mut()
+            {
+                d.set_color_math(math);
+            }
         })
         .response
         .on_hover_text("FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math.");

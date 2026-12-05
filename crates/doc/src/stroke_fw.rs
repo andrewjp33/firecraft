@@ -291,7 +291,6 @@ fn engine_stroke(stroke: &Stroke, raw: Option<&Node>) -> FwStroke {
     fw.texture = stroke.texture.as_ref().and_then(|t| {
         let r = IRect::new(0, 0, t.width as i32, t.height as i32);
         firecraft_stroke::support::raster::Mask::from_raw(r, t.mask.to_vec())
-            .ok()
             .map(|m| StrokeTexture {
                 mask: std::sync::Arc::new(m),
             })
@@ -385,7 +384,7 @@ pub fn fill_coverage(path: &Path, raw: Option<&Node>, off: (f64, f64), (w, h): (
 /// does. `raw` is the path's original Fireworks node, if any.
 pub fn draw(layer: &mut RgbaImage, path: &Path, stroke: &Stroke, raw: Option<&Node>, off: (f64, f64)) {
     let (w, h) = (layer.width(), layer.height());
-    if w == 0 || h == 0 || !(stroke.diameter > 0.0) {
+    if w == 0 || h == 0 || stroke.diameter.is_nan() || stroke.diameter <= 0.0 {
         return;
     }
     let flag = |t: &str| raw.and_then(|r| r.int_of(t));

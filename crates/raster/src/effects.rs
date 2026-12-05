@@ -676,13 +676,13 @@ fn distance_to(set: &[bool], w: u32, h: u32) -> Vec<f32> {
     let mut f = vec![0f32; w.max(h)];
     let mut out = vec![0f32; w.max(h)];
     for x in 0..w {
-        for y in 0..h {
-            f[y] = d.get(y * w + x).copied().unwrap_or(INF);
+        for (y, fy) in f[..h].iter_mut().enumerate() {
+            *fy = d.get(y * w + x).copied().unwrap_or(INF);
         }
         edt_1d(&f[..h], &mut out[..h]);
-        for y in 0..h {
+        for (y, &o) in out[..h].iter().enumerate() {
             if let Some(v) = d.get_mut(y * w + x) {
-                *v = out[y];
+                *v = o;
             }
         }
     }
@@ -912,7 +912,7 @@ pub fn gaussian_sigma(radius: f32) -> Option<f32> {
 /// the window's pixels with alpha above 0 (not alpha-weighted).
 pub fn gaussian_blur(img: &mut RgbaImage, sigma: f32) {
     let (w, h) = (img.width() as usize, img.height() as usize);
-    if w == 0 || h == 0 || !(sigma > 0.0) {
+    if w == 0 || h == 0 || sigma.is_nan() || sigma <= 0.0 {
         return;
     }
     let s = sigma as f64;
@@ -1055,12 +1055,14 @@ fn shift_plane(a: &[f32], w: u32, h: u32, dx: i64, dy: i64, fill: f32) -> Vec<f3
     for y in 0..h {
         for x in 0..w {
             let (sx, sy) = (x - dx, y - dy);
-            if sx >= 0 && sy >= 0 && sx < w && sy < h {
-                if let (Some(o), Some(&v)) =
+            if sx >= 0
+                && sy >= 0
+                && sx < w
+                && sy < h
+                && let (Some(o), Some(&v)) =
                     (out.get_mut((y * w + x) as usize), a.get((sy * w + sx) as usize))
-                {
-                    *o = v;
-                }
+            {
+                *o = v;
             }
         }
     }

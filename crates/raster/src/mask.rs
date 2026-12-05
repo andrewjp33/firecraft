@@ -52,10 +52,10 @@ impl Mask {
     }
 
     pub fn set(&mut self, x: i64, y: i64, v: u8) {
-        if let Some(i) = self.index(x, y) {
-            if let Some(d) = self.data.get_mut(i) {
-                *d = v;
-            }
+        if let Some(i) = self.index(x, y)
+            && let Some(d) = self.data.get_mut(i)
+        {
+            *d = v;
         }
     }
 

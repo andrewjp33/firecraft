@@ -61,22 +61,22 @@ impl Mask {
             data: Vec::new(),
         }
     }
-    pub fn from_raw(bounds: IRect, data: Vec<u8>) -> Result<Self, ()> {
-        let (w, h) = (bounds.width().max(0) as usize, bounds.height().max(0) as usize);
+    pub fn from_raw(bounds: IRect, data: Vec<u8>) -> Option<Self> {
+        let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         if data.len() == w * h {
-            Ok(Self { bounds, data })
+            Some(Self { bounds, data })
         } else {
-            Err(())
+            None
         }
     }
     pub fn bounds(&self) -> IRect {
         self.bounds
     }
     pub fn width(&self) -> usize {
-        self.bounds.width().max(0) as usize
+        self.bounds.width() as usize
     }
     pub fn height(&self) -> usize {
-        self.bounds.height().max(0) as usize
+        self.bounds.height() as usize
     }
     pub fn data(&self) -> &[u8] {
         &self.data
@@ -92,8 +92,8 @@ impl Mask {
         self.data[(y - b.top) as usize * self.width() + (x - b.left) as usize]
     }
     /// The part of the mask inside `r` (outside the mask counts as 0).
-    pub fn copy_rect(&self, r: IRect) -> Result<Self, ()> {
-        let mut data = Vec::with_capacity(r.width().max(0) as usize * r.height().max(0) as usize);
+    pub fn copy_rect(&self, r: IRect) -> Option<Self> {
+        let mut data = Vec::with_capacity(r.width() as usize * r.height() as usize);
         for y in r.top..r.bottom {
             for x in r.left..r.right {
                 data.push(self.get(x, y));
@@ -117,22 +117,22 @@ impl RgbaImage {
             data: Vec::new(),
         }
     }
-    pub fn from_raw(bounds: IRect, data: Vec<[u8; 4]>) -> Result<Self, ()> {
-        let (w, h) = (bounds.width().max(0) as usize, bounds.height().max(0) as usize);
+    pub fn from_raw(bounds: IRect, data: Vec<[u8; 4]>) -> Option<Self> {
+        let (w, h) = (bounds.width() as usize, bounds.height() as usize);
         if data.len() == w * h {
-            Ok(Self { bounds, data })
+            Some(Self { bounds, data })
         } else {
-            Err(())
+            None
         }
     }
     pub fn bounds(&self) -> IRect {
         self.bounds
     }
     pub fn width(&self) -> usize {
-        self.bounds.width().max(0) as usize
+        self.bounds.width() as usize
     }
     pub fn height(&self) -> usize {
-        self.bounds.height().max(0) as usize
+        self.bounds.height() as usize
     }
     pub fn data(&self) -> &[[u8; 4]] {
         &self.data
@@ -163,10 +163,10 @@ impl RgbaImage {
         IRect::new(l + x0 as i32, t + y0 as i32, l + x1 as i32, t + y1 as i32)
     }
     /// The part of the image inside `r` (outside the image counts as transparent).
-    pub fn copy_rect(&self, r: IRect) -> Result<Self, ()> {
+    pub fn copy_rect(&self, r: IRect) -> Option<Self> {
         let b = self.bounds;
         let w = self.width();
-        let mut data = Vec::with_capacity(r.width().max(0) as usize * r.height().max(0) as usize);
+        let mut data = Vec::with_capacity(r.width() as usize * r.height() as usize);
         for y in r.top..r.bottom {
             for x in r.left..r.right {
                 let inside = x >= b.left && y >= b.top && x < b.right && y < b.bottom;

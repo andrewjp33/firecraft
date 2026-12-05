@@ -10,6 +10,9 @@ use firecraft_raster::nine::Insets;
 
 use crate::{FireCraftApp, View, theme};
 
+/// x, y, width, height.
+type Bounds = (f64, f64, f64, f64);
+
 const GUIDE: Color32 = Color32::from_rgb(0, 120, 220);
 
 /// Guides and target size being edited for the current selection.
@@ -48,7 +51,7 @@ fn key(d: &DocState, b: (f64, f64, f64, f64)) -> (u64, [i64; 4]) {
 fn sync<'a>(
     nine: &'a mut Option<NineEdit>,
     d: &DocState,
-) -> Option<(&'a mut NineEdit, (f64, f64, f64, f64))> {
+) -> Option<(&'a mut NineEdit, Bounds)> {
     let b = d.selection_bounds()?;
     let k = key(d, b);
     if nine.as_ref().is_none_or(|n| n.key != k) {

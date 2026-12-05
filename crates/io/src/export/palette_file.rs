@@ -55,7 +55,7 @@ fn act_palette(bytes: &[u8]) -> PaletteFile {
         None => (256, None),
     };
     let colors = bytes[..768]
-        .chunks_exact(3)
+        .as_chunks::<3>().0.iter()
         .take(count)
         .map(|c| Rgba::new(c[0], c[1], c[2], 255))
         .collect();
@@ -66,7 +66,7 @@ fn act_palette(bytes: &[u8]) -> PaletteFile {
 }
 
 fn from_rgb(rgb: &[u8]) -> Vec<Rgba> {
-    rgb.chunks_exact(3).map(|c| Rgba::new(c[0], c[1], c[2], 255)).collect()
+    rgb.as_chunks::<3>().0.iter().map(|c| Rgba::new(c[0], c[1], c[2], 255)).collect()
 }
 
 /// A GIF's global color table, or its first frame's own.

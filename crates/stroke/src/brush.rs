@@ -494,7 +494,7 @@ pub(crate) fn walk_simple_from(
     n_tip: i64,
     aa: bool,
     mut dash: Option<&mut Dash>,
-    mut resume: Option<&mut Option<i64>>,
+    resume: Option<&mut Option<i64>>,
 ) -> Vec<SimpleStep> {
     let mut out = Vec::new();
     if pts.is_empty() {
@@ -600,7 +600,7 @@ pub(crate) fn walk_simple_from(
             mj += step_major;
         }
     }
-    if let Some(r) = resume.as_deref_mut() {
+    if let Some(r) = resume {
         *r = Some(acc);
     }
     out

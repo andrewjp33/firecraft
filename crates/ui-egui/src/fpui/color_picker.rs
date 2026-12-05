@@ -712,8 +712,7 @@ pub fn show(
         return None;
     }
     let mut s = ctx.data(|d| d.get_temp::<CpState>(sid)).unwrap_or_else(|| {
-        let s = CpState::new(popup_pos(anchor, anchor.left(), screen), color, pass);
-        s
+        CpState::new(popup_pos(anchor, anchor.left(), screen), color, pass)
     });
     // offen halten (egui schließt Popups, die ein Bild lang nicht gezeigt werden)
     egui::Popup::open_id(&ctx, pid);

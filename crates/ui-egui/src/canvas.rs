@@ -1053,7 +1053,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             o.highlight = Some((c, o.frame, tex));
         }
     }
-    let highlighted = held.and_then(|_| view.optimized.as_ref()).and_then(|o| o.highlight.as_ref()).map(|h| &h.2);
+    let highlighted = held.and(view.optimized.as_ref()).and_then(|o| o.highlight.as_ref()).map(|h| &h.2);
     let shown = if view.preview { view.optimized.as_ref().and_then(|o| o.texture.as_ref()) } else { None };
     if let Some(tex) = highlighted.or(shown).or(view.texture.as_ref().map(|t| &t.1)) {
         tex.paint(&p, canvas_rect);

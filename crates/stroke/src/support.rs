@@ -19,8 +19,6 @@ pub mod geom {
         }
     }
 
-    /// Achsenparalleles Rechteck (links/oben inklusiv, rechts/unten exklusiv bei Pixelrastern).
-
     // fp-geom/src/vec2.rs
 
     /// Punkt bzw. Vektor mit `f64`-Koordinaten.
@@ -520,21 +518,21 @@ pub mod raster {
     }
 
     impl Mask {
-        pub fn from_raw(bounds: IRect, data: Vec<u8>) -> Result<Self, ()> {
-            let (w, h) = (bounds.width().max(0) as usize, bounds.height().max(0) as usize);
+        pub fn from_raw(bounds: IRect, data: Vec<u8>) -> Option<Self> {
+            let (w, h) = (bounds.width() as usize, bounds.height() as usize);
             if data.len() != w * h {
-                return Err(());
+                return None;
             }
-            Ok(Self { bounds, data })
+            Some(Self { bounds, data })
         }
         pub fn bounds(&self) -> IRect {
             self.bounds
         }
         pub fn width(&self) -> usize {
-            self.bounds.width().max(0) as usize
+            self.bounds.width() as usize
         }
         pub fn height(&self) -> usize {
-            self.bounds.height().max(0) as usize
+            self.bounds.height() as usize
         }
         pub fn data(&self) -> &[u8] {
             &self.data

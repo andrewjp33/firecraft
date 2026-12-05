@@ -370,7 +370,7 @@ pub fn curve_table(points: &[(f32, f32)]) -> [u8; 256] {
     };
     let pts: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x as f64, y as f64)).collect();
     let (fx, fy) = (fx as f64, fy as f64);
-    if !(fx < 255.0) {
+    if fx.is_nan() || fx >= 255.0 {
         return tab;
     }
     if 0.0 < fx {
@@ -378,13 +378,14 @@ pub fn curve_table(points: &[(f32, f32)]) -> [u8; 256] {
         loop {
             tab[i] = byte_of(fy);
             i += 1;
-            if !((i as f32 as f64) < fx) || i > 255 {
+            // fx is a number here (NaN returned above).
+            if (i as f32 as f64) >= fx || i > 255 {
                 break;
             }
         }
     }
     let (lx, ly) = pts[pts.len() - 1];
-    if !(0.0 < lx) {
+    if lx.is_nan() || lx <= 0.0 {
         return tab;
     }
     let start = lx.trunc();

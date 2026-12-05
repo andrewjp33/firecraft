@@ -217,7 +217,7 @@ fn web_safe(c: Rgba) -> Rgba {
 }
 
 fn is_web_safe(c: Rgba) -> bool {
-    c.r % 51 == 0 && c.g % 51 == 0 && c.b % 51 == 0
+    c.r.is_multiple_of(51) && c.g.is_multiple_of(51) && c.b.is_multiple_of(51)
 }
 
 /// Transparent on (if any selected color isn't) or off.

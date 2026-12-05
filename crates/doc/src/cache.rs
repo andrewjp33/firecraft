@@ -381,15 +381,15 @@ fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) {
         }
         return;
     }
-    if let Some((rx, ry, rw, rh)) = el.full_region(ctx) {
-        if let Some((img, x, y)) = el.pixels(rx, ry, rw, rh, ctx) {
-            out.push(Piece {
-                image: Arc::new(img),
-                dx: rx + x,
-                dy: ry + y,
-                blend: Some((el.opacity_byte(), el.blend)),
-            });
-        }
+    if let Some((rx, ry, rw, rh)) = el.full_region(ctx)
+        && let Some((img, x, y)) = el.pixels(rx, ry, rw, rh, ctx)
+    {
+        out.push(Piece {
+            image: Arc::new(img),
+            dx: rx + x,
+            dy: ry + y,
+            blend: Some((el.opacity_byte(), el.blend)),
+        });
     }
 }
 

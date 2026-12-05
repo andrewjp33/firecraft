@@ -311,7 +311,7 @@ impl DocState {
                 .map(|s| s.id)
                 .filter(|&id| crate::symbols::symbol_reaches(&clip.symbols, id, link.symbol))
                 .collect();
-            let mut next = self
+            let first_free = self
                 .doc
                 .symbols
                 .iter()
@@ -320,9 +320,7 @@ impl DocState {
                 .max()
                 .unwrap_or(0)
                 + 1;
-            for from in looping {
-                let to = next;
-                next += 1;
+            for (to, from) in (first_free..).zip(looping) {
                 clip.elements.iter_mut().for_each(|e| renumber(e, from, to));
                 for sym in &mut clip.symbols {
                     if sym.id == from {
@@ -1017,10 +1015,10 @@ impl DocState {
             for r in &mut s.selection {
                 r.layer = map(r.layer);
             }
-            if let Some(p) = &mut s.pixels {
-                if let Some(t) = &mut p.target {
-                    t.layer = map(t.layer);
-                }
+            if let Some(p) = &mut s.pixels
+                && let Some(t) = &mut p.target
+            {
+                t.layer = map(t.layer);
             }
             if let Some(t) = &mut s.bitmap_edit {
                 t.layer = map(t.layer);

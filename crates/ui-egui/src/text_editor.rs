@@ -13,6 +13,11 @@ use crate::FireCraftApp;
 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
 use crate::text_tool::{TextTool, apply_editing, editing_style};
 
+/// What the preview was drawn for: (revision, view, width).
+type PreviewKey = (u64, bool, bool, u32);
+/// A change the editor's controls make to the selected runs.
+type RunChange = Box<dyn Fn(&mut TextRun)>;
+
 /// The text area's inner margin, in points.
 const MARGIN: f64 = 6.0;
 
@@ -23,7 +28,7 @@ pub struct TextEditor {
     work: DocState,
     tool: TextTool,
     /// The drawn working copy, for (revision, view, width).
-    preview: Option<((u64, bool, bool, u32), egui::TextureHandle, egui::Pos2)>,
+    preview: Option<(PreviewKey, egui::TextureHandle, egui::Pos2)>,
 }
 
 /// Whether Text > Editor... has something to edit.
@@ -130,7 +135,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             let Some(t) = work.text_at(e.r) else { return };
             let style = editing_style(e, t);
             let (aa, kern) = (t.anti_alias, t.auto_kern);
-            let mut change: Option<Box<dyn Fn(&mut TextRun)>> = None;
+            let mut change: Option<RunChange> = None;
             ui.horizontal(|ui| {
                 if let Some(name) =
                     crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts)
