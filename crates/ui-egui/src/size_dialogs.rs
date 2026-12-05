@@ -85,6 +85,31 @@ fn unit_combo(ui: &mut Ui, id: &str, unit: &mut Unit, choices: &[Unit], enabled:
     *unit != before
 }
 
+/// Room in the layout for the unit list `id`, filled later with `fill`: Tab follows the order
+/// widgets are made, so the number boxes are made first and Tab goes down them (Width, Height)
+/// before across to the units, as in New Document and the Property inspector. Sized as the list
+/// was last frame.
+fn reserve(ui: &mut Ui, id: &str) -> Rect {
+    let size = ui.data(|d| d.get_temp(egui::Id::unique(("unit_combo_size", id))));
+    let size = size.unwrap_or(vec2(130.0, ui.spacing().interact_size.y));
+    ui.allocate_exact_size(size, Sense::hover()).0
+}
+
+/// Draws `add` in the room `reserve` kept for `id`.
+fn fill<R>(ui: &mut Ui, rect: Rect, id: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+    let r = add(&mut child);
+    let size = child.min_rect().size();
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(("unit_combo_size", id)), size));
+    r
+}
+
+/// `unit_combo` in the room `reserve` kept for it.
+fn unit_combo_in(ui: &mut Ui, rect: Rect, id: &str, unit: &mut Unit, choices: &[Unit], enabled: bool) -> bool {
+    fill(ui, rect, id, |ui| unit_combo(ui, id, unit, choices, enabled))
+}
+
 /// A titled group box, as Fireworks' dialogs have.
 fn group(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
     ui.label(title);
@@ -250,6 +275,7 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     super::dialogs::dialog("Canvas Size").show(ctx, |ui| {
         group(ui, "New Size:", |ui| {
             egui::Grid::new("canvas_size_new").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+                let mut slots = [Rect::NOTHING; 2];
                 for (i, wh) in ["W", "H"].into_iter().enumerate() {
                     axis(ui, i == 0);
                     let unit = st.units[i];
@@ -257,16 +283,20 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                     if let Some(v) = number(ui, wh, st.shown(i), text, true) {
                         st.set(i, v);
                     }
-                    unit_combo(
+                    slots[i] = reserve(ui, &format!("canvas_size_unit_{i}"));
+                    let (w, h) = st.pixels();
+                    ui.label(format!("{wh}: {}", if i == 0 { w } else { h }));
+                    ui.end_row();
+                }
+                for (i, slot) in slots.into_iter().enumerate() {
+                    unit_combo_in(
                         ui,
+                        slot,
                         &format!("canvas_size_unit_{i}"),
                         &mut st.units[i],
                         &[Unit::Pixels, Unit::Inches, Unit::Centimeters],
                         true,
                     );
-                    let (w, h) = st.pixels();
-                    ui.label(format!("{wh}: {}", if i == 0 { w } else { h }));
-                    ui.end_row();
                 }
             });
             ui.add_space(6.0);
@@ -414,7 +444,8 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
         group(ui, "Pixel Dimensions:", |ui| {
             ui.horizontal(|ui| {
                 let grid = egui::Grid::new("image_size_px").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-                    for i in 0..2 {
+                    let mut slots = [Rect::NOTHING; 2];
+                    for (i, slot) in slots.iter_mut().enumerate() {
                         axis(ui, i == 0);
                         let unit = st.px_units[i];
                         let text = move |v: f64| if unit == Unit::Percent { decimals(v, 2) } else { format!("{v}") };
@@ -422,8 +453,12 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                             let px = if unit == Unit::Percent { st.orig[i] * v / 100.0 } else { v };
                             st.set_px(i, px, constrain);
                         }
-                        unit_combo(ui, &format!("image_size_px_{i}"), &mut st.px_units[i], &[Unit::Pixels, Unit::Percent], resample);
+                        *slot = reserve(ui, &format!("image_size_px_{i}"));
                         ui.end_row();
+                    }
+                    for (i, slot) in slots.into_iter().enumerate() {
+                        let id = format!("image_size_px_{i}");
+                        unit_combo_in(ui, slot, &id, &mut st.px_units[i], &[Unit::Pixels, Unit::Percent], resample);
                     }
                 });
                 lock_bracket(ui, grid.response.rect.height(), constrain && resample);
@@ -433,18 +468,13 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
         group(ui, "Print Size:", |ui| {
             ui.horizontal(|ui| {
                 let grid = egui::Grid::new("image_size_print").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-                    for i in 0..2 {
+                    let mut slots = [Rect::NOTHING; 2];
+                    for (i, slot) in slots.iter_mut().enumerate() {
                         axis(ui, i == 0);
                         if let Some(v) = number(ui, "print", st.print_shown(i), |v| decimals(v, 3), true) {
                             st.set_print(i, v, constrain, resample);
                         }
-                        unit_combo(
-                            ui,
-                            &format!("image_size_print_{i}"),
-                            &mut st.print_units[i],
-                            &[Unit::Percent, Unit::Inches, Unit::Centimeters],
-                            true,
-                        );
+                        *slot = reserve(ui, &format!("image_size_print_{i}"));
                         ui.end_row();
                     }
                     ui.label("Resolution:");
@@ -452,14 +482,28 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                     if let Some(v) = number(ui, "res", st.res, |v| decimals(v, 3), true) {
                         st.set_res(v.clamp(1.0, 100_000.0), resample);
                     }
+                    let res_slot = reserve(ui, "image_size_res_unit");
+                    // Width, Height and Resolution, then their units.
+                    for (i, slot) in slots.into_iter().enumerate() {
+                        unit_combo_in(
+                            ui,
+                            slot,
+                            &format!("image_size_print_{i}"),
+                            &mut st.print_units[i],
+                            &[Unit::Percent, Unit::Inches, Unit::Centimeters],
+                            true,
+                        );
+                    }
                     let was_cm = st.res_cm;
-                    crate::theme::combo("image_size_res_unit")
-                        .width(130.0)
-                        .selected_text(if st.res_cm { "Pixels/cm" } else { "Pixels/Inch" })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut st.res_cm, false, "Pixels/Inch");
-                            ui.selectable_value(&mut st.res_cm, true, "Pixels/cm");
-                        });
+                    fill(ui, res_slot, "image_size_res_unit", |ui| {
+                        crate::theme::combo("image_size_res_unit")
+                            .width(130.0)
+                            .selected_text(if st.res_cm { "Pixels/cm" } else { "Pixels/Inch" })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut st.res_cm, false, "Pixels/Inch");
+                                ui.selectable_value(&mut st.res_cm, true, "Pixels/cm");
+                            });
+                    });
                     if st.res_cm != was_cm {
                         // Converted exactly (Fireworks MX's Image Size: 72 ppi -> 28.346 px/cm,
                         // without New Document's rounding); pixels and print size stay.
