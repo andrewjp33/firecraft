@@ -37,7 +37,7 @@ macOS and Linux and in the browser via WebAssembly.
 
 Or [build it from source](#build-and-run).
 
-## Status (November 2026)
+## Status (December 2026)
 
 FireCraft opens, edits and saves real Fireworks documents, and draws most of them very close to how
 Fireworks MX does. It is in active development. Vector and bitmap editing, text, fills, strokes, effects,
@@ -45,9 +45,9 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 97 Fireworks reference files, scored against Fireworks' own render of each
-file (27 November 2026): 45 match 100%, 9 more are above 99%, 33 are between 90% and 99%, and 10 are
-below 90%. The average is 95.3%. Every file survives the lossless round trip and a FireCraft save
+**Rendering parity** on 99 Fireworks reference files, scored against Fireworks' own render of each
+file (4 December 2026): 47 match 100%, 9 more are above 99%, 33 are between 90% and 99%, and 10 are
+below 90%. The average is 95.4%. Every file survives the lossless round trip and a FireCraft save
 that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
@@ -56,10 +56,13 @@ Highlights of recent work (the full list is in the release notes):
 
 - **Themes**: Classic (Fireworks MX's look), Classic Dark, Modern (the new default) and Modern
   Dark, following the system's dark mode.
-- **Tool cursors** for every tool, drawn like Fireworks MX's.
-- **Selections**: the Marquee's Fixed Ratio and Fixed Size styles, and Fireworks CS's Live marquee.
+- **Copy and paste in the web version**: other programs get the picture, and FireCraft (another
+  tab or the desktop app) gets editable objects back.
+- **Paste lands where Fireworks MX puts it**: in view, and at (0, 0) in a new document of the
+  copy's size; copies include their glows and shadows.
+- **Faster painting**: Brush, Pencil and Eraser redraw only what they touch, so big canvases and
+  big tips stay smooth.
 - **Whole-pixel editing**, sub-pixel with Ctrl.
-- **File > Open Recent and Revert**; tool and effect settings kept between sessions.
 
 ### Only in FireCraft
 
@@ -183,7 +186,7 @@ Things no version of Fireworks has:
   painting a marquee on empty canvas into a new bitmap.
 - **Objects** ([docs/behavior/objects.md](docs/behavior/objects.md)):
   - Cut/Copy/Paste, including **between FireCraft and Fireworks** (Windows, and Linux through
-    Wine).
+    Wine); pastes land in view as in Fireworks MX, and a copy's picture includes its effects.
   - Duplicate/Clone, Group/Ungroup, Arrange, Align (and the Align panel), Rotate/Flip, Numeric
     Transform.
   - Moves, shapes and transforms on whole pixels (Ctrl: sub-pixel); W/H/X/Y in the Property
@@ -220,7 +223,9 @@ Things no version of Fireworks has:
   - Perspective symbols in new documents: pixel-correct (default) or drawn as Fireworks MX does.
   - Fonts, Textures and Patterns folders.
 - **Web version** (back to Safari 13): real file pickers for Open, Save and Export; Fonts, Textures and Patterns
-  folders; Ctrl+Alt+N/W/T alternatives for shortcuts the browser keeps for itself.
+  folders; copy and paste through the system clipboard (editable objects between FireCraft tabs
+  and the desktop app, tested in Chromium and Firefox); Ctrl+Alt+N/W/T alternatives for shortcuts
+  the browser keeps for itself.
 
 ### Not done yet
 
