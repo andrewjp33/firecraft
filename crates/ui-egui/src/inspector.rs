@@ -386,7 +386,8 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
     }
 }
 
-/// The Lasso and Polygon Lasso's Edge (Hard, as Fireworks MX starts) and Live marquee.
+/// The Lasso and Polygon Lasso's Edge (Anti-alias by default, as the other selection tools) and Live
+/// marquee.
 fn lasso_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let o = &mut app.session.options;
     let edge = o.lasso_edge;

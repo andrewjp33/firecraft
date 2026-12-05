@@ -430,28 +430,52 @@ fn design(cur: Cur) -> Design {
             parts.extend(badge(b, 4.0, 17.0));
             plain(parts, (S - 0.5, S - 0.5))
         }
-        // The Lasso tools: a loop top right, its tail running down to the hotspot bottom left;
-        // a badge below the loop, right of the tail.
+        // The Lasso tools: a rope loop lying flat across the top, its rope crossing at the
+        // loop's bottom left (a short loose end out to the right below the crossing) and hanging
+        // on down in a curved tail to the hotspot, bottom left; a badge below the loop, right of
+        // the tail. The Lasso's loop is round, the Polygon Lasso's has straight sides with a
+        // notch in the top.
         Cur::Lasso(b) | Cur::PolygonLasso(b) => {
-            const HOT: (f32, f32) = (3.5, 20.5);
+            const HOT: (f32, f32) = (4.5, 20.5);
             const HALF: f32 = 0.55;
-            let mut parts = Vec::new();
+            let mut rope: Vec<(f32, f32)> = Vec::new();
             let knot = if let Cur::Lasso(_) = cur {
-                let c = (14.5, 8.5);
-                let r = 6.0;
-                parts.push(Part::Arc(c, r, HALF, 0.0, std::f32::consts::TAU));
-                let a = 0.75 * std::f32::consts::PI; // down to the left
-                (c.0 + r * a.cos(), c.1 + r * a.sin())
-            } else {
-                let corners = [(9.5, 4.5), (16.5, 2.5), (21.5, 7.5), (18.5, 13.5), (10.5, 12.5)];
-                for (k, &a) in corners.iter().enumerate() {
-                    let b = corners[(k + 1) % corners.len()];
-                    parts.push(line(a, b, HALF));
+                // A flat ellipse, its right end a little higher, once round from the bottom left.
+                let (c, rx, ry, tilt) = ((13.0, 7.5), 8.5, 4.0, -0.12f32);
+                let at = |a: f32| {
+                    let (x, y) = (rx * a.cos(), ry * a.sin());
+                    (c.0 + x * tilt.cos() - y * tilt.sin(), c.1 + x * tilt.sin() + y * tilt.cos())
+                };
+                let a0 = 0.72 * std::f32::consts::PI;
+                const STEPS: usize = 40;
+                for k in 0..=STEPS {
+                    rope.push(at(a0 + std::f32::consts::TAU * k as f32 / STEPS as f32));
                 }
-                corners[4]
+                at(a0)
+            } else {
+                // Up the left side, down into the notch, up to the top right, down the right
+                // side and back along the bottom.
+                rope.extend([(8.0, 12.5), (6.5, 4.5), (12.0, 8.0), (19.5, 3.5), (19.5, 9.0), (8.0, 12.5)]);
+                (8.0, 12.5)
             };
-            // Just past the hotspot, so its pixel is solid.
-            parts.push(line(knot, (HOT.0 - 0.6, HOT.1 + 0.6), HALF));
+            // The loose end, out to the right below the crossing.
+            rope.insert(0, (knot.0 + 3.5, knot.1 + 3.5));
+            // The tail: from the crossing, a gentle curve down to just past the hotspot (so its
+            // pixel is solid).
+            let end = (HOT.0, HOT.1 + 1.0);
+            let ctrl = (knot.0 - 3.0, knot.1 + 4.5);
+            let mut tail = vec![knot];
+            for k in 1..=8 {
+                let t = k as f32 / 8.0;
+                let u = 1.0 - t;
+                tail.push((
+                    u * u * knot.0 + 2.0 * u * t * ctrl.0 + t * t * end.0,
+                    u * u * knot.1 + 2.0 * u * t * ctrl.1 + t * t * end.1,
+                ));
+            }
+            let mut parts: Vec<Part> = rope.windows(2).chain(tail.windows(2)).filter_map(|w| Some(line(*w.first()?, *w.get(1)?, HALF))).collect();
+            // The knot where the rope crosses.
+            parts.push(Part::Arc(knot, 0.6, 0.9, 0.0, std::f32::consts::TAU));
             parts.extend(badge(b, 18.0, 19.0));
             plain(parts, (HOT.0 - 0.5, HOT.1 - 0.5))
         }
@@ -876,11 +900,12 @@ mod tests {
         // The Lasso tools: the hotspot at the tail's end, bottom left; the loop top right.
         for cur in [Cur::Lasso(Badge::None), Cur::PolygonLasso(Badge::None)] {
             let img = image(cur, true, 24);
-            assert_eq!(img.hotspot, [3, 20]);
-            let end = at(&img, 3, 20);
+            assert_eq!(img.hotspot, [4, 20]);
+            let end = at(&img, 4, 20);
             assert!(end[0] < 64 && end[1] == 255, "the tail's end is dark: {end:?}");
         }
-        assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 14, 2), [0, 255], "the loop's top");
+        assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 13, 3), [0, 255], "the loop's top");
+        assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 13, 7)[1], 0, "open inside the loop");
         assert_eq!(at(&image(Cur::Lasso(Badge::Plus), true, 24), 18, 19), [0, 255], "a badge");
         let pen = image(Cur::Pen(Badge::None), true, 24);
         assert_eq!(pen.hotspot, [6, 1]);

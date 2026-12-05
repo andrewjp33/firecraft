@@ -248,8 +248,8 @@ pub struct ToolOptions {
     /// the tool just made.
     pub marquee_live: bool,
     /// The Lasso and Polygon Lasso's Edge (Fireworks MX's `LassoToolAntiAliased` and
-    /// `LassoToolFeatherAmount`; Hard by default) and Live marquee (Fireworks CS6's
-    /// `LassoToolLiveRedo`).
+    /// `LassoToolFeatherAmount`; Anti-alias by default, as the Marquee and Magic Wand, where
+    /// Fireworks MX starts with Hard) and Live marquee (Fireworks CS6's `LassoToolLiveRedo`).
     pub lasso_edge: Edge,
     pub lasso_live: bool,
     /// Stroke colour (`None` = no stroke), as the Tools panel's colour boxes.
@@ -326,7 +326,7 @@ impl Default for ToolOptions {
             marquee_ratio: (1, 2),
             marquee_size: (64, 64),
             marquee_live: true,
-            lasso_edge: Edge::Hard,
+            lasso_edge: Edge::AntiAlias,
             lasso_live: true,
             stroke: Some(Rgba::BLACK),
             fill: Some(Rgba::new(0x99, 0x99, 0x99, 255)),

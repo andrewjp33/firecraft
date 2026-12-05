@@ -190,8 +190,9 @@ Probes and scripts were in the session scratchpad; the shapes are in the tests
 the way each Edge does, for comparing with a Fireworks result.
 
 **The tools.** The Polygon Lasso shares the Lasso's slot (its flyout) and its settings: one Edge
-for both (`LassoToolAntiAliased`, `LassoToolFeatherAmount`), **Hard** by default, separate from the
-Marquee's. L picks either. The inspector has only the Edge (and in Fireworks CS, Live marquee).
+for both (`LassoToolAntiAliased`, `LassoToolFeatherAmount`), **Hard** by default in Fireworks MX,
+separate from the Marquee's. FireCraft starts it at Anti-alias, as its Marquee and Magic Wand (the
+user's choice, 2026-12-05). L picks either. The inspector has only the Edge (and in Fireworks CS, Live marquee).
 
 **Lasso.** A drag selects the inside of the line the pointer drew, closed back to where it began
 when the button is let go ("Select Pixels"). A click without dragging ends the selection, inside
@@ -213,9 +214,16 @@ Marquee.
 * A click inside the selection before a polygon is begun ends the selection (no polygon starts).
 * Escape dropped the unfinished polygon and also ended bitmap editing, choosing the Pointer tool;
   choosing another tool dropped it too (the history then showed only "Edit Bitmap", from the first
-  click entering bitmap mode). FireCraft drops it with either and keeps bitmap editing and the
-  tool on Escape (as Escape ends the Pen's path first); Enter closes it too (FireCraft's
-  addition).
+  click entering bitmap mode). In FireCraft another tool drops it too, and Escape (the user's
+  choice, 2026-12-05):
+  * With pixels selected, the first Escape only drops the polygon, so the selection isn't lost
+    with it; the next ends bitmap editing and chooses the Pointer tool.
+  * With none selected, one Escape does all three, as in Fireworks MX.
+  * With no polygon being drawn, Escape with either Lasso ends bitmap editing and chooses the
+    Pointer tool. (With other tools FireCraft's Escape ends bitmap editing and keeps the tool;
+    whether Fireworks MX switches to the Pointer there too wasn't checked.)
+
+  Enter closes it too (FireCraft's addition).
 
 **Which pixels.** The polygon is filled with the **nonzero winding rule**: a pentagram drawn as one
 loop kept its middle (wound twice) selected, with every Edge.

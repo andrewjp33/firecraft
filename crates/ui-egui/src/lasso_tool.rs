@@ -5,7 +5,9 @@
 //! * **Lasso**: a drag draws freehand, closed back to its start when let go. A click deselects.
 //! * **Polygon Lasso**: each click adds a corner, a drag adds where it was pressed and where it
 //!   was let go. A click on the first corner (within a few screen pixels) or a double-click
-//!   closes it; Enter closes it too (FireCraft's addition). Escape or another tool drops it.
+//!   closes it; Enter closes it too (FireCraft's addition). Another tool drops it, and so does
+//!   Escape (the app's `escape`: over a selection the next Escape ends bitmap editing and chooses
+//!   the Pointer, as one Escape does with nothing selected).
 //! * Both read Shift (add), Alt (subtract) and Shift+Alt (intersect) when they start; a press
 //!   inside the selection drags it, a click inside it deselects, as the Marquee does.
 
