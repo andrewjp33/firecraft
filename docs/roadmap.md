@@ -87,6 +87,15 @@ Other items keep their numbers.
      ("Transform" steps): they lift out, leaving a transparent hole, and float until the selection
      ends (moved over green and away again, the green was untouched). The same floating pixels
      serve Free Transform and the Scale/Skew/Distort tools on a marquee (now disabled).
+   - **Moving selected pixels with Ctrl** (the user noticed, 2026-12-05): in Fireworks MX, with a
+     Marquee, Oval Marquee, Lasso, Polygon Lasso or Magic Wand selection, Ctrl+drag inside the
+     selection or Ctrl+arrow keys move the selected pixels within the same bitmap (FireCraft's
+     drag and arrows move only the marquee today). Hovering over the selection with Ctrl held shows
+     a cursor of its own (MX's cursor resources have an arrow with scissors beside the
+     move-selection cursor, likely this one; confirm with `xcursor.py --dump`). Built on the same
+     floating pixels as above; measure first: the undo step name, whether the hole is
+     transparent, whether Ctrl+Alt+drag moves a copy, Shift+Ctrl+arrow's step (10?), and how a
+     soft-edged (anti-aliased or feathered) selection lifts the pixels.
 4. Blur/Sharpen/Dodge/Burn/Smudge, Rubber Stamp; the Paint Bucket's gradient and pattern fills;
    write `PCLv` for new paths so random brushes scatter the same in Fireworks
    - Investigate the Outline brush's soft-edge opacity (alpha remap 5) against Fireworks MX
