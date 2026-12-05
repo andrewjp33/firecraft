@@ -893,6 +893,7 @@ fn shape_points(tool: Tool, a: (f64, f64), b: (f64, f64), mods: egui::Modifiers)
             if mods.alt { ((a.0 - dx, a.1 - dy), (a.0 + dx, a.1 + dy)) } else { (a, (a.0 + dx, a.1 + dy)) }
         }
         Tool::Line if mods.shift => (a, crate::path_tool::constrain(a, b)),
+        Tool::Gradient if mods.shift => (a, crate::gradient_ui::constrained(a, b)),
         _ => (a, b),
     }
 }
@@ -1491,8 +1492,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     d.add_line(a, b, &options)
                 }
                 Tool::Gradient => {
-                    if !d.gradient_drag((ax, ay), (bx, by), &options) {
-                        d.gradient_bitmap((ax, ay), (bx, by), &options);
+                    let (a, b) = shape_points(tool, (ax, ay), (bx, by), mods);
+                    if !d.gradient_drag(a, b, &options) {
+                        d.gradient_bitmap(a, b, &options);
                     }
                 }
                 // Drag a box with the Zoom tool: zoom so the box fills the view (Alt/right-drag: out).
@@ -1818,7 +1820,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     );
                 }
                 Tool::Gradient => {
-                    p.line_segment([a, b], Stroke::new(1.0, theme::HANDLE_BLUE));
+                    p.line_segment(
+                        [vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1))],
+                        Stroke::new(1.0, theme::HANDLE_BLUE),
+                    );
                 }
                 // The Pointer's selection band: a thin black rectangle, as in Fireworks MX.
                 Tool::Zoom | Tool::Pointer if tool == Tool::Zoom || view.band => {
@@ -2117,6 +2122,20 @@ mod shape_tests {
         assert_eq!(drag(Tool::Line, (110.0, 90.0), m(true, false)).1, (110.0, 110.0));
         assert_eq!(drag(Tool::Line, (50.0, 110.0), m(true, false)).1, (30.0, 110.0));
         assert_eq!(drag(Tool::Line, (110.0, 50.0), m(false, false)).1, (110.0, 50.0));
+    }
+
+    /// Fireworks MX's Gradient tool with Shift (measured 2026-12-04, dragged from 100,100).
+    #[test]
+    fn gradient_tool_shift_matches_fireworks_mx() {
+        let shift = egui::Modifiers { shift: true, ..Default::default() };
+        let drag = |b| shape_points(Tool::Gradient, (100.0, 100.0), b, shift).1;
+        assert_eq!(drag((200.0, 138.0)), (200.0, 100.0));
+        assert_eq!(drag((200.0, 139.0)), (200.0, 200.0));
+        assert_eq!(drag((160.0, 200.0)), (200.0, 200.0));
+        assert_eq!(drag((135.0, 200.0)), (100.0, 200.0));
+        assert_eq!(drag((300.0, 160.0)), (300.0, 100.0));
+        let free = egui::Modifiers::default();
+        assert_eq!(shape_points(Tool::Gradient, (100.0, 100.0), (200.0, 160.0), free).1, (200.0, 160.0));
     }
 
     /// Fireworks MX's brush outline for a 13 px tip at 100%: 14 pixels across, as captured.

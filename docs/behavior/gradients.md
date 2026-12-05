@@ -108,8 +108,22 @@ Satin):
   scaled about the round handle by how far the dragged one now reaches along its old direction
   (end 100 to the right dragged to 135, 35: the side handle 50 up became 67.5 up; dragged past
   the round handle, the side flips). It happens with the third handle hidden too.
-* Dragging a line ignores Shift in MX. FireCraft turns the dragged line in 15 degree steps from
-  horizontal there, like the Rotate tool's Shift.
+* Dragging a line ignores Shift.
+
+**FireCraft departs from this on purpose** (the user's call, 2026-12-04: MX's constraint on the
+drag rather than on the direction felt wrong, most of all on Linear):
+
+* Shift on a square handle keeps it on the multiple of 45 degrees (from the round handle)
+  nearest where it was when Shift went down, and only its length changes; the other square
+  handle turns and scales with it. Releasing Shift mid-drag frees the handle (it goes back under
+  the pointer); Shift again picks the nearest direction anew.
+* Shift on the round handle snaps it to the shape's corners, side middles and center within 8
+  screen points, as the transform tools' pivot; the fill moves with it.
+* Shift on a line turns the fill in 45 degree steps from horizontal (the angle of the line
+  dragged).
+
+**The Gradient tool with Shift** follows MX's rule above (measured: dragged from 100,100, to
+200,138 gave 200,100; to 200,139 and 160,200 gave 200,200; to 135,200 gave 100,200).
 
 In the file (`FPLv`): `CATs` category, `FSHi` the type number above, `FETi` anti-aliased, `FEFi` the
 feather radius (Fireworks has no separate "feather" flag: radius > 0), and `FGLv` the ramp: `FGVv`

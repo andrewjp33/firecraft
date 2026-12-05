@@ -627,73 +627,175 @@ pub struct FillDrag {
     grip: Grip,
     press: Pt,
     orig: Trio,
+    /// The handles as last shown.
+    last: Trio,
+    /// Shift's hold on a square handle's direction, taken when Shift went down.
+    lock: Option<Lock>,
     moved: bool,
 }
 
 /// The round, end and side handles.
 type Trio = (Pt, Pt, Pt);
 
-/// Shift's constraint on a handle's drag (Fireworks MX, measured): horizontal or vertical
-/// unless the smaller part is at least tan 21 degrees of the larger (MX: 76/200 stays
-/// straight, 77/200 doesn't), then 45 degrees with both parts as long as the larger.
-fn constrained((dx, dy): Pt) -> Pt {
+/// Shift on a square handle: the direction it keeps from the round handle (a unit vector at a
+/// multiple of 45 degrees), and where it and the other square handle were when Shift went down.
+#[derive(Clone, Copy, Debug)]
+struct Lock {
+    dir: Pt,
+    at: Pt,
+    other: Pt,
+}
+
+/// The Gradient tool's drag from `a` to `b` with Shift (Fireworks MX, measured): horizontal
+/// or vertical unless the smaller part is at least tan 21 degrees of the larger (100 by 38
+/// stays straight, 100 by 39 doesn't), then 45 degrees with both parts as long as the larger.
+pub(crate) fn constrained(a: Pt, b: Pt) -> Pt {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let (ax, ay) = (dx.abs(), dy.abs());
     let (major, minor) = (ax.max(ay), ax.min(ay));
     if minor < major * 21f64.to_radians().tan() {
         if ax >= ay {
-            (dx, 0.0)
+            (b.0, a.1)
         } else {
-            (0.0, dy)
+            (a.0, b.1)
         }
     } else {
-        (major.copysign(dx), major.copysign(dy))
+        (a.0 + major.copysign(dx), a.1 + major.copysign(dy))
     }
 }
 
-/// `other` scaled about `start` as far as a handle moved from `old` to `new` reaches along its
-/// old direction (Fireworks MX's Shift drag of a square handle; past `start` it flips).
-fn scaled_along(start: Pt, old: Pt, new: Pt, other: Pt) -> Pt {
-    let (ux, uy) = (old.0 - start.0, old.1 - start.1);
-    let len_sq = ux * ux + uy * uy;
-    if len_sq == 0.0 {
-        return other;
-    }
-    let k = ((new.0 - start.0) * ux + (new.1 - start.1) * uy) / len_sq;
-    (start.0 + (other.0 - start.0) * k, start.1 + (other.1 - start.1) * k)
+/// The unit vector at the multiple of 45 degrees nearest `v`'s direction.
+fn nearest_45(v: Pt) -> Pt {
+    use std::f64::consts::{FRAC_1_SQRT_2 as R, FRAC_PI_4};
+    const DIRS: [Pt; 8] = [
+        (1.0, 0.0),
+        (R, R),
+        (0.0, 1.0),
+        (-R, R),
+        (-1.0, 0.0),
+        (-R, -R),
+        (0.0, -1.0),
+        (R, -R),
+    ];
+    let k = (v.1.atan2(v.0) / FRAC_PI_4).round().rem_euclid(8.0) as usize;
+    DIRS.get(k % 8).copied().unwrap_or((1.0, 0.0))
 }
 
-/// The handles after dragging `grip` from `press` to `cur` (Fireworks MX). Shift keeps a
-/// handle's drag horizontal, vertical or at 45 degrees and has a square handle take the other
-/// with it in proportion (all gradients, measured in MX); on a line it turns the fill in 15
-/// degree steps from horizontal, like the Rotate tool (FireCraft: MX doesn't snap there).
-fn dragged((start, end, side): Trio, grip: Grip, press: Pt, cur: Pt, shift: bool) -> Trio {
-    let mut delta = (cur.0 - press.0, cur.1 - press.1);
-    if shift {
-        delta = constrained(delta);
-    }
-    let moved = |p: Pt| (p.0 + delta.0, p.1 + delta.1);
-    match grip {
-        Grip::Move => (moved(start), moved(end), moved(side)),
-        Grip::End if shift => (start, moved(end), scaled_along(start, end, moved(end), side)),
-        Grip::Side if shift => (start, scaled_along(start, side, moved(side), end), moved(side)),
-        Grip::End => (start, moved(end), side),
-        Grip::Side => (start, end, moved(side)),
-        Grip::Rotate(on_side) => {
-            let (ox, oy) = start;
-            let mut angle = (cur.1 - oy).atan2(cur.0 - ox) - (press.1 - oy).atan2(press.0 - ox);
-            let line = if on_side { side } else { end };
-            if shift && line != start {
-                let was = (line.1 - oy).atan2(line.0 - ox);
-                let step = 15f64.to_radians();
-                angle = ((was + angle) / step).round() * step - was;
-            }
-            let (sin, cos) = angle.sin_cos();
-            let turn = |p: Pt| {
-                let (x, y) = (p.0 - ox, p.1 - oy);
-                (ox + x * cos - y * sin, oy + x * sin + y * cos)
-            };
-            (start, turn(end), turn(side))
+/// The round handle's snap points in the shape's box (x, y, w, h): corners, side middles and
+/// the center, as the transform tools' pivot.
+const ANCHORS: [Pt; 9] = [
+    (0.0, 0.0),
+    (0.5, 0.0),
+    (1.0, 0.0),
+    (1.0, 0.5),
+    (1.0, 1.0),
+    (0.5, 1.0),
+    (0.0, 1.0),
+    (0.0, 0.5),
+    (0.5, 0.5),
+];
+
+/// `p` on the nearest of the box's snap points within `reach`, else where it is.
+fn anchored(p: Pt, bounds: Option<(f64, f64, f64, f64)>, reach: f64) -> Pt {
+    let Some((x, y, w, h)) = bounds else {
+        return p;
+    };
+    ANCHORS
+        .iter()
+        .map(|&(u, v)| (x + u * w, y + v * h))
+        .map(|a| (a, (a.0 - p.0).hypot(a.1 - p.1)))
+        .filter(|&(_, dist)| dist <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(p, |(a, _)| a)
+}
+
+impl FillDrag {
+    fn new(doc: u64, grip: Grip, press: Pt, orig: Trio) -> Self {
+        Self {
+            doc,
+            grip,
+            press,
+            orig,
+            last: orig,
+            lock: None,
+            moved: false,
         }
+    }
+
+    /// The handles with the pointer at `cur`. Without Shift a handle goes where it's dragged
+    /// (Fireworks MX). With Shift (FireCraft's own; MX constrains the drag instead):
+    /// - the round handle snaps to the corners, side middles and center of `bounds` (the shape)
+    ///   within `reach`, as the transform tools' pivot;
+    /// - a square handle keeps the multiple of 45 degrees nearest its direction when Shift went
+    ///   down and only changes length, the other square handle turning and scaling with it;
+    ///   released, it's free again until Shift picks the nearest direction anew;
+    /// - a line turns the fill in 45 degree steps from horizontal.
+    fn update(&mut self, cur: Pt, shift: bool, bounds: Option<(f64, f64, f64, f64)>, reach: f64) -> Trio {
+        let (start, end, side) = self.orig;
+        let moved = |p: Pt| (p.0 + cur.0 - self.press.0, p.1 + cur.1 - self.press.1);
+        let out = match self.grip {
+            Grip::Move => {
+                let to = if shift { anchored(moved(start), bounds, reach) } else { moved(start) };
+                let by = |p: Pt| (p.0 + to.0 - start.0, p.1 + to.1 - start.1);
+                (to, by(end), by(side))
+            }
+            Grip::End | Grip::Side => {
+                let on_side = self.grip == Grip::Side;
+                let free = moved(if on_side { side } else { end });
+                let (was, other) = if on_side {
+                    (self.last.2, self.last.1)
+                } else {
+                    (self.last.1, self.last.2)
+                };
+                let (handle, other) = if shift {
+                    self.locked(start, was, free, other)
+                } else {
+                    self.lock = None;
+                    (free, other)
+                };
+                if on_side { (start, other, handle) } else { (start, handle, other) }
+            }
+            Grip::Rotate(on_side) => {
+                let (ox, oy) = start;
+                let (press, line) = (self.press, if on_side { side } else { end });
+                let mut angle = (cur.1 - oy).atan2(cur.0 - ox) - (press.1 - oy).atan2(press.0 - ox);
+                if shift && line != start {
+                    let was = (line.1 - oy).atan2(line.0 - ox);
+                    let step = std::f64::consts::FRAC_PI_4;
+                    angle = ((was + angle) / step).round() * step - was;
+                }
+                let (sin, cos) = angle.sin_cos();
+                let turn = |p: Pt| {
+                    let (x, y) = (p.0 - ox, p.1 - oy);
+                    (ox + x * cos - y * sin, oy + x * sin + y * cos)
+                };
+                (start, turn(end), turn(side))
+            }
+        };
+        self.last = out;
+        out
+    }
+
+    /// A square handle (shown at `was`) dragged to `free` with Shift, and the other square
+    /// handle (shown at `other`), about the round handle at `start`.
+    fn locked(&mut self, start: Pt, was: Pt, free: Pt, other: Pt) -> (Pt, Pt) {
+        let rel = |p: Pt| (p.0 - start.0, p.1 - start.1);
+        if was == start && self.lock.is_none() {
+            return (free, other);
+        }
+        let lock = *self.lock.get_or_insert(Lock {
+            dir: nearest_45(rel(was)),
+            at: was,
+            other,
+        });
+        let f = rel(free);
+        let len = f.0 * lock.dir.0 + f.1 * lock.dir.1;
+        let handle = (start.0 + lock.dir.0 * len, start.1 + lock.dir.1 * len);
+        // The turn and scale taking the handle from where Shift caught it to `handle`.
+        let (a, h, o) = (rel(lock.at), rel(handle), rel(lock.other));
+        let a2 = a.0 * a.0 + a.1 * a.1;
+        let (c, s) = ((h.0 * a.0 + h.1 * a.1) / a2, (h.1 * a.0 - h.0 * a.1) / a2);
+        (handle, (start.0 + o.0 * c - o.1 * s, start.1 + o.0 * s + o.1 * c))
     }
 }
 
@@ -781,13 +883,7 @@ pub fn handles(
         let grip = grip_at(s);
         if let Some(grip) = grip {
             d.begin_live_edit("Move Fill Handle");
-            *drag = Some(FillDrag {
-                doc: d.id,
-                grip,
-                press: vp.to_doc(s),
-                orig: (h.start, h.end, h.side),
-                moved: false,
-            });
+            *drag = Some(FillDrag::new(d.id, grip, vp.to_doc(s), (h.start, h.end, h.side)));
         }
     }
     let mut busy = false;
@@ -797,7 +893,11 @@ pub fn handles(
             let cur = vp.to_doc(s);
             if cur != active.press || active.moved {
                 active.moved = true;
-                let new = dragged(active.orig, active.grip, active.press, cur, shift);
+                // The shape's box, for the round handle's snap points (8 screen points away).
+                let bounds = (shift && active.grip == Grip::Move)
+                    .then(|| d.selection_bounds())
+                    .flatten();
+                let new = active.update(cur, shift, bounds, 8.0 / f64::from(vp.zoom));
                 d.set_fill_handles(true, new.0, new.1, new.2);
                 ctx.request_repaint();
             }
@@ -925,64 +1025,81 @@ mod tests {
         assert_eq!(m.0, g.start);
     }
 
-    /// The Ripples fill the Shift drags were recorded on in Fireworks MX.
+    /// One drag from `press` to `cur`.
+    fn dragged(t: Trio, grip: Grip, press: Pt, cur: Pt, shift: bool) -> Trio {
+        FillDrag::new(0, grip, press, t).update(cur, shift, None, 8.0)
+    }
+
+    fn near(a: Pt, b: Pt) -> bool {
+        (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9
+    }
+
+    /// A Ripples fill: round handle at 200,150, end 100 to the right, side 50 up.
     fn ripples() -> Trio {
         ((200.0, 150.0), (300.0, 150.0), (200.0, 100.0))
     }
 
     #[test]
-    fn shift_keeps_a_handle_straight_or_at_45_degrees() {
-        // Recorded in Fireworks MX: the round handle moved 30,10 went 30,0; the end handle
-        // 35,15 and 20,50 went 35,35 and 50,50; -200,76 stayed straight and -200,77 didn't.
-        let m = dragged(ripples(), Grip::Move, (200.0, 150.0), (230.0, 160.0), true);
-        assert_eq!(m, ((230.0, 150.0), (330.0, 150.0), (230.0, 100.0)));
-        let end = |to: Pt| dragged(ripples(), Grip::End, (300.0, 150.0), to, true).1;
-        assert_eq!(end((335.0, 165.0)), (335.0, 185.0));
-        assert_eq!(end((320.0, 200.0)), (350.0, 200.0));
-        assert_eq!(end((100.0, 226.0)), (100.0, 150.0));
-        assert_eq!(end((100.0, 227.0)), (100.0, 350.0));
-        assert_eq!(end((336.0, 250.0)), (300.0, 250.0));
-        // Without Shift the handle goes where it's dragged.
-        let free = dragged(ripples(), Grip::End, (300.0, 150.0), (335.0, 165.0), false);
-        assert_eq!(free, ((200.0, 150.0), (335.0, 165.0), (200.0, 100.0)));
+    fn shift_keeps_a_square_handle_on_the_nearest_45_degree_line() {
+        // 340,170 is 11 degrees below the line: the handle stays on it and only lengthens.
+        let m = dragged(ripples(), Grip::End, (300.0, 150.0), (340.0, 170.0), true);
+        assert_eq!(m, ((200.0, 150.0), (340.0, 150.0), (200.0, 80.0)));
+        // Shift on a handle at 30 degrees: it goes to 45, and the side handle turns with it.
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        let tilted = ((0.0, 0.0), (100.0 * 30f64.to_radians().cos(), 50.0), (25.0, -25.0 * 3f64.sqrt()));
+        let mut drag = FillDrag::new(0, Grip::End, tilted.1, tilted);
+        let m = drag.update((150.0, 140.0), true, None, 8.0);
+        assert!(near(m.1, (145.0, 145.0)), "{:?}", m.1);
+        // The side handle was 50 long at -60 degrees; now 50 * 145 sqrt 2 / 100 at -45.
+        let k = 145.0 * 2f64.sqrt() / 100.0;
+        assert!(near(m.2, (50.0 * k * r, -50.0 * k * r)), "{:?}", m.2);
     }
 
     #[test]
-    fn shift_takes_the_other_square_handle_along_in_proportion() {
-        // Recorded in Fireworks MX on Ripples (and the same on every gradient type).
-        let d = |grip, from: Pt, to: Pt| dragged(ripples(), grip, from, to, true);
-        assert_eq!(d(Grip::End, (300.0, 150.0), (335.0, 165.0)).2, (200.0, 82.5));
-        assert_eq!(d(Grip::End, (300.0, 150.0), (260.0, 150.0)).2, (200.0, 120.0));
-        assert_eq!(
-            d(Grip::End, (300.0, 150.0), (50.0, 70.0)),
-            ((200.0, 150.0), (50.0, 150.0), (200.0, 225.0))
-        );
-        assert_eq!(
-            d(Grip::Side, (200.0, 100.0), (215.0, 130.0)),
-            ((200.0, 150.0), (240.0, 150.0), (230.0, 130.0))
-        );
-        assert_eq!(d(Grip::Side, (200.0, 100.0), (200.0, 60.0)).1, (380.0, 150.0));
+    fn releasing_shift_frees_the_handle_and_shift_again_picks_a_new_direction() {
+        let mut drag = FillDrag::new(0, Grip::End, (300.0, 150.0), ripples());
+        assert_eq!(drag.update((330.0, 170.0), true, None, 8.0).1, (330.0, 150.0));
+        // Free: under the pointer; the side handle stays where Shift left it.
+        let free = drag.update((260.0, 230.0), false, None, 8.0);
+        assert_eq!(free, ((200.0, 150.0), (260.0, 230.0), (200.0, 85.0)));
+        // Shift again at 53 degrees: 45 now, the length along it.
+        let m = drag.update((260.0, 230.0), true, None, 8.0);
+        assert!(near(m.1, (270.0, 220.0)), "{:?}", m.1);
+        // It keeps 45 even when the pointer wanders past 67.5 degrees.
+        let m = drag.update((210.0, 260.0), true, None, 8.0);
+        assert!(near(m.1, (260.0, 210.0)), "{:?}", m.1);
     }
 
     #[test]
-    fn shift_turns_a_line_in_15_degree_steps_from_horizontal() {
-        // Tilted 10 degrees, then dragged by 27: the end lands at 30 degrees.
+    fn shift_snaps_the_round_handle_to_the_shapes_anchor_points() {
+        let shape = Some((50.0, 50.0, 300.0, 200.0));
+        let mut drag = FillDrag::new(0, Grip::Move, (200.0, 150.0), ripples());
+        // Near the top right corner (within 8): on it, the fill moving with it.
+        let m = drag.update((345.0, 55.0), true, shape, 8.0);
+        assert_eq!(m, ((350.0, 50.0), (450.0, 50.0), (350.0, 0.0)));
+        // Near the right side's middle.
+        assert_eq!(drag.update((346.0, 152.0), true, shape, 8.0).0, (350.0, 150.0));
+        // Away from them, or without Shift, where it's dragged.
+        assert_eq!(drag.update((300.0, 120.0), true, shape, 8.0).0, (300.0, 120.0));
+        assert_eq!(drag.update((345.0, 55.0), false, shape, 8.0).0, (345.0, 55.0));
+    }
+
+    #[test]
+    fn shift_turns_a_line_in_45_degree_steps_from_horizontal() {
         let at = |r: f64, deg: f64| {
             let (sin, cos) = deg.to_radians().sin_cos();
             (r * cos, r * sin)
         };
+        // Tilted 10 degrees, then dragged by 27 (to 37): the end lands at 45.
         let trio = ((0.0, 0.0), at(100.0, 10.0), at(50.0, -80.0));
         let m = dragged(trio, Grip::Rotate(false), trio.1, at(100.0, 37.0), true);
-        let thirty = at(100.0, 30.0);
-        assert!(
-            (m.1.0 - thirty.0).abs() < 1e-9 && (m.1.1 - thirty.1).abs() < 1e-9,
-            "{:?}",
-            m.1
-        );
-        // The side line snaps by its own angle, -80 to -60, and turns the end to 30 too.
-        let m = dragged(trio, Grip::Rotate(true), trio.2, at(50.0, -64.0), true);
-        assert!((m.2.0 - 25.0).abs() < 1e-9, "{:?}", m.2);
-        assert!((m.1.1 - 50.0).abs() < 1e-9, "{:?}", m.1);
+        assert!(near(m.1, at(100.0, 45.0)), "{:?}", m.1);
+        // By 10 (to 20): back to horizontal.
+        let m = dragged(trio, Grip::Rotate(false), trio.1, at(100.0, 20.0), true);
+        assert!(near(m.1, (100.0, 0.0)), "{:?}", m.1);
+        // The side line snaps by its own angle, -80 to -90, and turns the end to 0 too.
+        let m = dragged(trio, Grip::Rotate(true), trio.2, at(50.0, -70.0), true);
+        assert!(near(m.2, (0.0, -50.0)) && near(m.1, (100.0, 0.0)), "{m:?}");
     }
 
     #[test]
