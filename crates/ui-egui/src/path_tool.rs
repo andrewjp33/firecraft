@@ -20,7 +20,7 @@ use firecraft_doc::{BezierPoint, Path};
 use firecraft_engine::paths::{self, PointRef};
 use firecraft_engine::{DocState, ElementRef, Tool, ToolOptions};
 
-use crate::theme;
+use crate::{Prefs, Viewport, theme};
 
 type Pt = (f64, f64);
 
@@ -280,16 +280,14 @@ pub fn canvas(
     tool: Tool,
     painter: &egui::Painter,
     resp: &egui::Response,
-    (origin, z): (Pos2, f32),
+    vp: Viewport,
     opts: &ToolOptions,
-    (cursors, highlight): (crate::cursors::CursorStyle, bool),
+    prefs: &Prefs,
 ) {
     edit.sync(d);
-    edit.scale = z;
+    edit.scale = vp.zoom;
     let ctx = resp.ctx.clone();
-    let to_screen = |q: Pt| pos2(origin.x + q.0 as f32 * z, origin.y + q.1 as f32 * z);
-    let to_doc = |q: Pos2| (((q.x - origin.x) / z) as f64, ((q.y - origin.y) / z) as f64);
-    let near = |a: Pt, s: Pos2| to_screen(a).distance(s) <= HIT;
+    let near = |a: Pt, s: Pos2| vp.to_screen(a).distance(s) <= HIT;
     let (mods, pressed, down, released, pointer) = ctx.input(|i| {
         (
             i.modifiers,
@@ -318,7 +316,7 @@ pub fn canvas(
         && edit.drag.is_none()
         && let Some(s) = press_at
     {
-        let at = to_doc(s);
+        let at = vp.to_doc(s);
         if subselecting {
             subselect_press(edit, d, at, s, mods, &near);
         } else {
@@ -326,12 +324,12 @@ pub fn canvas(
         }
     }
     if down && let Some(s) = pointer {
-        let far = |q: Pt| to_screen(q).distance(s) > 2.0;
-        drag_to(edit, d, to_doc(s), mods, &far);
+        let far = |q: Pt| vp.to_screen(q).distance(s) > 2.0;
+        drag_to(edit, d, vp.to_doc(s), mods, &far);
     }
     // A box with no path selected still selects nothing but shows.
     if down && let (Some(s), Some(Drag::Marquee { start })) = (pointer, &edit.drag) {
-        let r = Rect::from_two_pos(to_screen(*start), s);
+        let r = Rect::from_two_pos(vp.to_screen(*start), s);
         painter.rect_stroke(
             r,
             0.0,
@@ -340,8 +338,8 @@ pub fn canvas(
         );
     }
     if released || !down {
-        let end = pointer.map(to_doc);
-        let tiny = |a: Pt, b: Pt| to_screen(a).distance(to_screen(b)) < 3.0;
+        let end = pointer.map(|q| vp.to_doc(q));
+        let tiny = |a: Pt, b: Pt| vp.to_screen(a).distance(vp.to_screen(b)) < 3.0;
         release(edit, d, end, mods, &tiny);
     }
 
@@ -354,27 +352,27 @@ pub fn canvas(
             _ => false,
         };
         let cur = if on_point { crate::cursors::Cur::SubselectPoint } else { crate::cursors::Cur::Subselect };
-        crate::cursors::set(&ctx, cur, cursors);
+        crate::cursors::set(&ctx, cur, prefs.cursor_style);
     } else if tool == Tool::Pen && (resp.hovered() || resp.dragged()) {
         let badge = match (&edit.drag, pointer.filter(|_| resp.hovered())) {
-            (None, Some(s)) => pen_badge(edit, d, to_doc(s), s, &near),
+            (None, Some(s)) => pen_badge(edit, d, vp.to_doc(s), s, &near),
             _ => crate::cursors::Badge::None,
         };
-        crate::cursors::set(&ctx, crate::cursors::Cur::Pen(badge), cursors);
+        crate::cursors::set(&ctx, crate::cursors::Cur::Pen(badge), prefs.cursor_style);
     }
     edit.revision = d.revision;
     // Mouse highlight: the member a click would select (inside groups), in red.
-    if highlight
+    if prefs.mouse_highlight
         && subselecting
         && edit.drag.is_none()
         && resp.hovered()
         && let Some(h) = pointer
     {
-        let at = to_doc(h);
+        let at = vp.to_doc(h);
         if let Some(r) = d.hit_sub(at.0, at.1)
             && !d.selection.contains(&r)
         {
-            crate::canvas::mouse_highlight(painter, d, r, &|x, y| to_screen((x, y)));
+            crate::canvas::mouse_highlight(painter, d, r, vp);
         }
     }
     overlay(
@@ -383,7 +381,7 @@ pub fn canvas(
         tool,
         painter,
         pointer.filter(|_| resp.hovered()),
-        &to_screen,
+        vp,
         mods.shift,
     );
 }
@@ -968,7 +966,7 @@ fn overlay(
     tool: Tool,
     painter: &egui::Painter,
     hover: Option<Pos2>,
-    to_screen: &dyn Fn(Pt) -> Pos2,
+    vp: Viewport,
     shift: bool,
 ) {
     let blue = theme::PATH_BLUE;
@@ -978,14 +976,14 @@ fn overlay(
         if d.path(*r).is_none()
             && let Some((x, y, w, h)) = d.element(*r).and_then(|e| e.bounds())
         {
-            let rect = Rect::from_two_pos(to_screen((x, y)), to_screen((x + w, y + h)));
+            let rect = Rect::from_two_pos(vp.to_screen((x, y)), vp.to_screen((x + w, y + h)));
             painter.rect_stroke(rect, 0.0, line, egui::StrokeKind::Outside);
         }
     }
     for r in shown(d) {
         let Some(p) = d.path(r) else { continue };
         for c in &p.contours {
-            let pts: Vec<Pos2> = c.flatten(0.0, 0.0).into_iter().map(to_screen).collect();
+            let pts: Vec<Pos2> = c.flatten(0.0, 0.0).into_iter().map(|q| vp.to_screen(q)).collect();
             if pts.len() >= 2 {
                 if c.closed {
                     painter.add(egui::Shape::closed_line(pts, line));
@@ -1000,8 +998,8 @@ fn overlay(
             for (pt, succ) in visible_handles(p, &edit.points) {
                 let Some(b) = point(p, pt) else { continue };
                 let h = if succ { b.succ } else { b.pred };
-                let e = to_screen((b.x + h.0, b.y + h.1));
-                painter.line_segment([to_screen((b.x, b.y)), e], line);
+                let e = vp.to_screen((b.x + h.0, b.y + h.1));
+                painter.line_segment([vp.to_screen((b.x, b.y)), e], line);
                 painter.circle_filled(e, 2.5, blue);
             }
         }
@@ -1009,7 +1007,7 @@ fn overlay(
         // (as in Fireworks MX).
         for (ci, c) in p.contours.iter().enumerate() {
             for (i, b) in c.points.iter().enumerate() {
-                let a = to_screen((b.x, b.y));
+                let a = vp.to_screen((b.x, b.y));
                 let sq = Rect::from_center_size(a, vec2(5.0, 5.0));
                 if selected(PointRef {
                     contour: ci,
@@ -1037,16 +1035,16 @@ fn overlay(
     {
         let to = if shift {
             let (hx, hy) = (
-                (h.x - to_screen((0.0, 0.0)).x) as f64,
-                (h.y - to_screen((0.0, 0.0)).y) as f64,
+                (h.x - vp.to_screen((0.0, 0.0)).x) as f64,
+                (h.y - vp.to_screen((0.0, 0.0)).y) as f64,
             );
-            let z = (to_screen((1.0, 0.0)).x - to_screen((0.0, 0.0)).x) as f64;
-            to_screen(constrain((l.x, l.y), (hx / z, hy / z)))
+            let z = (vp.to_screen((1.0, 0.0)).x - vp.to_screen((0.0, 0.0)).x) as f64;
+            vp.to_screen(constrain((l.x, l.y), (hx / z, hy / z)))
         } else {
             h
         };
         // The curve the next click would make, with the last point's outgoing handle.
-        let (a, c1) = (to_screen((l.x, l.y)), to_screen((l.x + l.succ.0, l.y + l.succ.1)));
+        let (a, c1) = (vp.to_screen((l.x, l.y)), vp.to_screen((l.x + l.succ.0, l.y + l.succ.1)));
         let preview = (0..=24)
             .map(|i| {
                 let t = i as f32 / 24.0;

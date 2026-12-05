@@ -50,6 +50,7 @@ mod tiles;
 pub mod tool_settings;
 mod tools_panel;
 mod transform_tool;
+mod viewport;
 
 use std::collections::HashMap;
 
@@ -57,6 +58,7 @@ use egui::{Pos2, Vec2};
 use firecraft_engine::Session;
 /// File extensions File > Open reads (for the host's file dialog).
 pub use firecraft_io::formats::OPEN_EXTENSIONS;
+pub(crate) use viewport::Viewport;
 
 /// How a save went, as far as the host knows when it returns.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -15,14 +15,14 @@
 // which clippy::indexing_slicing can't see.
 #![allow(clippy::indexing_slicing)]
 
-use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
+use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, vec2};
 use firecraft_doc::Element;
 use firecraft_engine::{DocState, ElementRef, Tool};
 use firecraft_raster::transform::Affine;
 use instant::Instant;
 
 use crate::cursors::Cur;
-use crate::{FireCraftApp, theme};
+use crate::{FireCraftApp, Prefs, Viewport, theme};
 
 type Pt = (f64, f64);
 
@@ -336,15 +336,14 @@ fn pivot_of(edit: &TransformEdit) -> Pt {
 fn pick(
     edit: &TransformEdit,
     q: Pos2,
-    to_screen: &dyn Fn(Pt) -> Pos2,
-    to_doc: &dyn Fn(Pos2) -> Pt,
+    vp: Viewport,
     shift: bool,
 ) -> Handle {
-    let is_inside = inside(&edit.quad, to_doc(q));
+    let is_inside = inside(&edit.quad, vp.to_doc(q));
     // Handles grab within 6 px inside the box but only on their square outside it, where
     // dragging rotates (as in Fireworks).
     let near = |pt: Pt| {
-        let dist = to_screen(pt).distance(q);
+        let dist = vp.to_screen(pt).distance(q);
         dist <= if is_inside { 6.0 } else { 4.0 }
     };
     let pivot = near(pivot_of(edit));
@@ -379,16 +378,16 @@ const SNAPS: [Pt; 9] = [
 
 /// The pivot at document point `p` in box coordinates, snapped to the nearest snap point
 /// within 8 screen pixels unless `free` (Ctrl).
-fn pivot_at(edit: &TransformEdit, p: Pt, to_screen: &dyn Fn(Pt) -> Pos2, free: bool) -> Option<Pt> {
+fn pivot_at(edit: &TransformEdit, p: Pt, vp: Viewport, free: bool) -> Option<Pt> {
     let m = box_map(&edit.quad)?;
     let uv = m.invert()?.apply(p.0, p.1);
     if free {
         return Some(uv);
     }
-    let here = to_screen(p);
+    let here = vp.to_screen(p);
     let best = SNAPS
         .iter()
-        .map(|&s| (s, to_screen(m.apply(s.0, s.1)).distance(here)))
+        .map(|&s| (s, vp.to_screen(m.apply(s.0, s.1)).distance(here)))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     Some(match best {
         Some((snap, dist)) if dist <= 8.0 => snap,
@@ -408,9 +407,9 @@ fn resize_cursor(dir: egui::Vec2) -> Cur {
 }
 
 /// Cursor for a handle, showing what dragging it does.
-fn cursor_for(tool: Tool, h: Handle, edit: &TransformEdit, to_screen: &dyn Fn(Pt) -> Pos2) -> Cur {
+fn cursor_for(tool: Tool, h: Handle, edit: &TransformEdit, vp: Viewport) -> Cur {
     let q = &edit.quad;
-    let c = to_screen(centre(q));
+    let c = vp.to_screen(centre(q));
     match h {
         Handle::Move => Cur::Move,
         Handle::Rotate => Cur::Rotate,
@@ -419,11 +418,11 @@ fn cursor_for(tool: Tool, h: Handle, edit: &TransformEdit, to_screen: &dyn Fn(Pt
         Handle::Edge(e) if tool == Tool::Skew => {
             // Sliding along the edge.
             let (a, b) = edge(e);
-            resize_cursor(to_screen(q[b]) - to_screen(q[a]))
+            resize_cursor(vp.to_screen(q[b]) - vp.to_screen(q[a]))
         }
-        Handle::Corner(_) if tool == Tool::Skew => resize_cursor(to_screen(q[1]) - to_screen(q[0])),
-        Handle::Corner(k) => resize_cursor(to_screen(q[k]) - c),
-        Handle::Edge(e) => resize_cursor(to_screen(mid(q[edge(e).0], q[edge(e).1])) - c),
+        Handle::Corner(_) if tool == Tool::Skew => resize_cursor(vp.to_screen(q[1]) - vp.to_screen(q[0])),
+        Handle::Corner(k) => resize_cursor(vp.to_screen(q[k]) - c),
+        Handle::Edge(e) => resize_cursor(vp.to_screen(mid(q[edge(e).0], q[edge(e).1])) - c),
     }
 }
 
@@ -458,19 +457,16 @@ pub fn canvas(
     tool: Tool,
     p: &egui::Painter,
     resp: &egui::Response,
-    (origin, z): (Pos2, f32),
-    // Preferences: tool cursors, and live preview ("Show objects while moving them").
-    (cursors, live): (crate::cursors::CursorStyle, bool),
+    vp: Viewport,
+    prefs: &Prefs,
 ) {
-    let to_screen = |q: Pt| pos2(origin.x + q.0 as f32 * z, origin.y + q.1 as f32 * z);
-    let to_doc = |q: Pos2| (((q.x - origin.x) / z) as f64, ((q.y - origin.y) / z) as f64);
     let mods = resp.ctx.input(|i| i.modifiers);
 
     // Clicking selects objects, as with the Pointer.
     if resp.clicked()
         && let Some(pos) = resp.interact_pointer_pos()
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         let keep = transform.as_ref().is_some_and(|e| inside(&e.quad, (x, y)));
         if !keep {
             match d.hit_test(x, y) {
@@ -488,31 +484,31 @@ pub fn canvas(
             .input(|i| i.pointer.press_origin())
             .or(resp.interact_pointer_pos())
     {
-        let handle = pick(edit, q, &to_screen, &to_doc, mods.shift);
+        let handle = pick(edit, q, vp, mods.shift);
         edit.drag = Some(Drag {
             handle,
             start_quad: edit.quad,
             pivot: pivot_of(edit),
-            start: to_doc(q),
+            start: vp.to_doc(q),
         });
         // Live preview: the objects as they look now, warped as the box changes.
-        if live && handle != Handle::Pivot {
+        if prefs.live_drag && handle != Handle::Pivot {
             begin_preview(edit, d);
         }
     }
     if let (Some(drag), Some(q)) = (edit.drag, resp.interact_pointer_pos())
-        && drag_to(edit, d, tool, drag, to_doc(q), mods, &to_screen)
+        && drag_to(edit, d, tool, drag, vp.to_doc(q), mods, vp)
     {
         resp.ctx.request_repaint();
     }
     // Cursor: what a drag here does (or is doing).
     if let Some(hover) = resp.hover_pos().or(resp.interact_pointer_pos()) {
         let h = edit.drag.map_or_else(
-            || pick(edit, hover, &to_screen, &to_doc, mods.shift),
+            || pick(edit, hover, vp, mods.shift),
             |d| d.handle,
         );
-        let cur = cursor_for(tool, h, edit, &to_screen);
-        if crate::cursors::set(&resp.ctx, cur, cursors) {
+        let cur = cursor_for(tool, h, edit, vp);
+        if crate::cursors::set(&resp.ctx, cur, prefs.cursor_style) {
             paint_rotate_cursor(p, hover);
         }
     }
@@ -522,7 +518,7 @@ pub fn canvas(
         finish_drag(edit, d, tool, drag);
     }
 
-    paint_overlay(p, edit, d, &to_screen);
+    paint_overlay(p, edit, d, vp);
 }
 
 /// Starts a drag's live preview: the objects as they look now, drawn exactly while that is
@@ -566,12 +562,12 @@ fn drag_to(
     drag: Drag,
     at: Pt,
     mods: egui::Modifiers,
-    to_screen: &dyn Fn(Pt) -> Pos2,
+    vp: Viewport,
 ) -> bool {
     if drag.handle == Handle::Pivot {
         // Move the pivot (snapping to the box's corners, edge midpoints and centre; Ctrl:
         // free); it's stored in box coordinates.
-        if let Some(uv) = pivot_at(edit, at, to_screen, mods.ctrl || mods.command) {
+        if let Some(uv) = pivot_at(edit, at, vp, mods.ctrl || mods.command) {
             edit.pivot_uv = uv;
         }
         return false;
@@ -621,8 +617,8 @@ fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Dra
 }
 
 /// The box, its handles and centre (and a symbol instance's dotted rectangle).
-fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, to_screen: &dyn Fn(Pt) -> Pos2) {
-    let pts: Vec<Pos2> = edit.quad.iter().map(|&c| to_screen(c)).collect();
+fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, vp: Viewport) {
+    let pts: Vec<Pos2> = edit.quad.iter().map(|&c| vp.to_screen(c)).collect();
     p.add(egui::Shape::closed_line(
         pts.clone(),
         Stroke::new(1.0, theme::HANDLE_BLUE),
@@ -633,7 +629,7 @@ fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, to_scree
         for r in &edit.refs {
             if let Some((x, y, w, h)) = d.instance_rect(*r) {
                 let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-                let mut ring: Vec<Pos2> = q.iter().map(|&c| to_screen(c)).collect();
+                let mut ring: Vec<Pos2> = q.iter().map(|&c| vp.to_screen(c)).collect();
                 ring.extend(ring.first().copied());
                 p.extend(egui::Shape::dashed_line(
                     &ring,
@@ -651,10 +647,10 @@ fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, to_scree
     };
     for (k, &pt) in pts.iter().enumerate() {
         handle(pt);
-        handle(to_screen(mid(edit.quad[edge(k).0], edit.quad[edge(k).1])));
+        handle(vp.to_screen(mid(edit.quad[edge(k).0], edit.quad[edge(k).1])));
     }
     // The pivot (drag it to rotate about another point).
-    let c = to_screen(pivot_of(edit));
+    let c = vp.to_screen(pivot_of(edit));
     p.circle_filled(c, 3.5, Color32::WHITE);
     p.circle_stroke(c, 3.5, Stroke::new(1.0, theme::HANDLE_BLUE));
 }
@@ -835,14 +831,14 @@ mod tests {
             preview: None,
             instance: false,
         };
-        let to_screen = |p: Pt| pos2(p.0 as f32, p.1 as f32);
+        let vp = Viewport::IDENTITY;
         // 3 px from the top-right corner: snaps there.
-        assert_eq!(pivot_at(&edit, (97.0, 2.0), &to_screen, false), Some((1.0, 0.0)));
+        assert_eq!(pivot_at(&edit, (97.0, 2.0), vp, false), Some((1.0, 0.0)));
         // Ctrl: stays where it was dropped.
-        let free = pivot_at(&edit, (97.0, 2.0), &to_screen, true).unwrap();
+        let free = pivot_at(&edit, (97.0, 2.0), vp, true).unwrap();
         assert!((free.0 - 0.97).abs() < 1e-9 && (free.1 - 0.04).abs() < 1e-9);
         // Far from every snap point: free.
-        let mid = pivot_at(&edit, (30.0, 20.0), &to_screen, false).unwrap();
+        let mid = pivot_at(&edit, (30.0, 20.0), vp, false).unwrap();
         assert!((mid.0 - 0.3).abs() < 1e-9);
     }
 }

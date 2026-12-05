@@ -18,10 +18,10 @@
 //! * Crop Selected Bitmap puts the box around the bitmap; cropping trims the bitmap (undo step
 //!   "Crop Image") and goes back to the Pointer tool.
 
-use egui::{Color32, Pos2, Rect, pos2};
+use egui::{Color32, Pos2, Rect};
 use firecraft_engine::{CropRect, DocState, ElementRef, Tool};
 
-use crate::FireCraftApp;
+use crate::{FireCraftApp, Viewport};
 use crate::cursors::{self, Cur, CursorStyle};
 
 /// What the box crops.
@@ -144,13 +144,11 @@ pub fn canvas(
     d: &mut DocState,
     p: &egui::Painter,
     resp: &egui::Response,
-    (origin, z): (Pos2, f32),
+    vp: Viewport,
     keys_free: bool,
     style: CursorStyle,
 ) -> bool {
     let ctx = resp.ctx.clone();
-    let to_screen = |x: f64, y: f64| pos2(origin.x + x as f32 * z, origin.y + y as f32 * z);
-    let to_doc = |q: Pos2| (((q.x - origin.x) / z) as f64, ((q.y - origin.y) / z) as f64);
     // A box belongs to one document; a bitmap crop ends when its bitmap is gone (undo).
     if crop.as_ref().is_some_and(|c| {
         c.doc != d.id
@@ -185,7 +183,9 @@ pub fn canvas(
     }
 
     let (cw, ch) = (i64::from(d.doc.width), i64::from(d.doc.height));
-    let screen_rect = |r: CropRect| Rect::from_min_max(to_screen(r.0 as f64, r.1 as f64), to_screen(r.2 as f64, r.3 as f64));
+    let screen_rect = |r: CropRect| {
+        Rect::from_min_max(vp.to_screen((r.0 as f64, r.1 as f64)), vp.to_screen((r.2 as f64, r.3 as f64)))
+    };
     // A handle, or else a side of the box (sides move like their middle handles, as in
     // Fireworks MX).
     let handle_at = |r: CropRect, q: Pos2| {
@@ -196,7 +196,7 @@ pub fn canvas(
             .into_iter()
             .find(|&h| {
                 let (x, y) = handle_pos(r, h);
-                let c = to_screen(x, y);
+                let c = vp.to_screen((x, y));
                 (q.x - c.x).abs() <= GRAB && (q.y - c.y).abs() <= GRAB
             })
             .or_else(|| {
@@ -229,7 +229,7 @@ pub fn canvas(
     if resp.drag_started()
         && let Some(q) = ctx.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
     {
-        let (x, y) = to_doc(q);
+        let (x, y) = vp.to_doc(q);
         let handle = edit.rect.and_then(|r| Some((handle_at(r, q)?, r)));
         edit.drag = Some(match (handle, edit.rect) {
             (Some((h, r)), _) => Drag::Handle(h, r),
@@ -240,10 +240,10 @@ pub fn canvas(
     if let (Some(drag), Some(q)) = (edit.drag, resp.interact_pointer_pos())
         && resp.dragged()
     {
-        let (x, y) = to_doc(q);
+        let (x, y) = vp.to_doc(q);
         // Sides let go just past the canvas snap to its edges, unless Ctrl is held.
         let free = ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
-        let zf = f64::from(z);
+        let zf = f64::from(vp.zoom);
         let place = |v: f64, size: i64| {
             let snapped = if free { None } else { snap(v, size, zf) };
             snapped.unwrap_or(v.round() as i64)
@@ -319,7 +319,7 @@ pub fn canvas(
         cursors::set(&ctx, cur, style);
     }
 
-    overlay(crop, d, p, (origin, z));
+    overlay(crop, d, p, vp);
     false
 }
 
@@ -337,11 +337,11 @@ pub fn nudge(app: &mut FireCraftApp, dx: i64, dy: i64) -> bool {
 
 /// Draw the crop box of document `d`, if it has one (also while the Hand or Zoom tool is in
 /// use, which keep it).
-pub fn overlay(crop: &Option<CropEdit>, d: &DocState, p: &egui::Painter, (origin, z): (Pos2, f32)) {
+pub fn overlay(crop: &Option<CropEdit>, d: &DocState, p: &egui::Painter, vp: Viewport) {
     let Some(r) = crop.as_ref().filter(|c| c.doc == d.id).and_then(|c| c.rect) else {
         return;
     };
-    let to_screen = |x: i64, y: i64| pos2(origin.x + x as f32 * z, origin.y + y as f32 * z);
+    let to_screen = |x: i64, y: i64| vp.to_screen((x as f64, y as f64));
     dashes(p, Rect::from_min_max(to_screen(r.0, r.1), to_screen(r.2, r.3)));
     // Handles: black, 3 screen pixels before the box's edge and 2 after, in a 1 px white ring
     // so they show on a dark canvas too, as Fireworks MX draws them at any zoom (measured
@@ -350,7 +350,7 @@ pub fn overlay(crop: &Option<CropEdit>, d: &DocState, p: &egui::Painter, (origin
     let (size, before, ring) = (px.pixels(HANDLE), px.pixels(3.0), px.pixels(1.0));
     for h in HANDLES {
         let (x, y) = handle_pos(r, h);
-        let (cx, cy) = px.grid(pos2(origin.x + x as f32 * z, origin.y + y as f32 * z));
+        let (cx, cy) = px.grid(vp.to_screen((x, y)));
         let (x0, y0) = (cx - before, cy - before);
         px.rect(x0 - ring, y0 - ring, x0 + size + ring, y0 + size + ring, Color32::WHITE);
         px.rect(x0, y0, x0 + size, y0 + size, Color32::BLACK);

@@ -8,7 +8,7 @@ use firecraft_engine::{
 use firecraft_raster::Rgba;
 use firecraft_raster::gradient::{Gradient, GradientKind};
 
-use crate::FireCraftApp;
+use crate::{FireCraftApp, Viewport};
 use crate::cursors::{Cur, CursorStyle};
 use crate::fill_ui::{FillPick, fill_options};
 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
@@ -684,13 +684,12 @@ fn grip_under(s: Pos2, [start, end, side]: [Pos2; 3], uses_side: bool) -> Option
 }
 
 /// Whether the screen point `s` is over the selected object's fill handles.
-pub fn over_handle(d: &DocState, s: Pos2, (origin, z): (Pos2, f32)) -> bool {
-    let to_screen = |q: Pt| pos2(origin.x + q.0 as f32 * z, origin.y + q.1 as f32 * z);
+pub fn over_handle(d: &DocState, s: Pos2, vp: Viewport) -> bool {
     d.selection.len() == 1
         && d.selected_fill_handles().is_some_and(|h| {
             grip_under(
                 s,
-                [to_screen(h.start), to_screen(h.end), to_screen(h.side)],
+                [vp.to_screen(h.start), vp.to_screen(h.end), vp.to_screen(h.side)],
                 h.uses_side,
             )
             .is_some()
@@ -702,12 +701,10 @@ pub fn handles(
     d: &mut DocState,
     painter: &egui::Painter,
     resp: &egui::Response,
-    (origin, z): (Pos2, f32),
+    vp: Viewport,
     cursors: CursorStyle,
 ) -> bool {
     let ctx = resp.ctx.clone();
-    let to_screen = |q: Pt| pos2(origin.x + q.0 as f32 * z, origin.y + q.1 as f32 * z);
-    let to_doc = |q: Pos2| (((q.x - origin.x) / z) as f64, ((q.y - origin.y) / z) as f64);
     // A drag from another document (the active one changed under it) can't continue here.
     if drag.as_ref().is_some_and(|active| active.doc != d.id) {
         *drag = None;
@@ -719,7 +716,7 @@ pub fn handles(
         }
         return false;
     };
-    let (start, end, side) = (to_screen(h.start), to_screen(h.end), to_screen(h.side));
+    let (start, end, side) = (vp.to_screen(h.start), vp.to_screen(h.end), vp.to_screen(h.side));
     let uses_side = h.uses_side;
 
     let grip_at = |s: Pos2| grip_under(s, [start, end, side], uses_side);
@@ -743,7 +740,7 @@ pub fn handles(
             *drag = Some(FillDrag {
                 doc: d.id,
                 grip,
-                press: to_doc(s),
+                press: vp.to_doc(s),
                 orig: (h.start, h.end, h.side),
                 moved: false,
             });
@@ -753,7 +750,7 @@ pub fn handles(
     if let Some(active) = drag.as_mut() {
         busy = true;
         if down && let Some(s) = now {
-            let cur = to_doc(s);
+            let cur = vp.to_doc(s);
             if cur != active.press || active.moved {
                 active.moved = true;
                 let new = dragged(active.orig, active.grip, active.press, cur);

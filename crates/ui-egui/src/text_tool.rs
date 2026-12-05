@@ -1,12 +1,12 @@
 //! The Text tool: making text objects and editing them in place on the canvas, and the Property
 //! inspector's text controls (docs/behavior/text.md).
 
-use egui::{Color32, DragValue, Event, EventFilter, Key, Pos2, Rect, Stroke, pos2, vec2};
+use egui::{Color32, DragValue, Event, EventFilter, Key, Pos2, Rect, Stroke, vec2};
 use firecraft_doc::TextRun;
 use firecraft_engine::text::{self as engine, char_count};
 use firecraft_engine::{DocState, ElementRef, Tool, ToolOptions};
 
-use crate::FireCraftApp;
+use crate::{FireCraftApp, Viewport};
 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
 
 /// A text object being edited.
@@ -279,7 +279,6 @@ pub fn tidy(app: &mut FireCraftApp) {
 }
 
 /// The tool on the canvas. `true`: it took the input (the rest of the canvas leaves it alone).
-#[allow(clippy::too_many_arguments)]
 pub fn canvas(
     state: &mut TextTool,
     d: &mut DocState,
@@ -287,7 +286,7 @@ pub fn canvas(
     options: &ToolOptions,
     resp: &egui::Response,
     painter: &egui::Painter,
-    (origin, z): (Pos2, f32),
+    vp: Viewport,
 ) -> bool {
     let ctx = resp.ctx.clone();
     // Every open document's canvas comes through here: only the one being edited may act on it.
@@ -306,8 +305,6 @@ pub fn canvas(
         return false;
     }
     follow_undo(state, d);
-    let to_doc = |p: Pos2| (((p.x - origin.x) / z) as f64, ((p.y - origin.y) / z) as f64);
-    let to_screen = |x: f64, y: f64| pos2(origin.x + x as f32 * z, origin.y + y as f32 * z);
     // Presses and drags.
     let (pressed, down, press_at, pointer) = ctx.input(|i| {
         (
@@ -321,14 +318,14 @@ pub fn canvas(
         && resp.hovered()
         && let Some(p) = press_at.or(pointer)
     {
-        press(state, d, to_doc(p), &ctx);
+        press(state, d, vp.to_doc(p), &ctx);
     }
     if let Some(e) = &mut state.editing
         && e.selecting
     {
         if down {
             if let Some(p) = pointer {
-                let (x, y) = to_doc(p);
+                let (x, y) = vp.to_doc(p);
                 e.caret = caret_at(d, e.r, (x, y), state.view);
             }
         } else {
@@ -337,9 +334,9 @@ pub fn canvas(
     }
     // A press on empty canvas: a click starts a growing block, a drag sets the width.
     if let Some((_, x0, y0)) = state.new_at {
-        let now = pointer.map_or((x0, y0), to_doc);
+        let now = pointer.map_or((x0, y0), |q| vp.to_doc(q));
         if down {
-            let (a, b) = (to_screen(x0, y0), to_screen(now.0, now.1));
+            let (a, b) = (vp.to_screen((x0, y0)), vp.to_screen((now.0, now.1)));
             painter.rect_stroke(
                 Rect::from_two_pos(a, b),
                 0.0,
@@ -352,7 +349,7 @@ pub fn canvas(
         }
     }
     typing(state, d, resp, &ctx);
-    paint_editing(state, d, painter, &ctx, &to_screen);
+    paint_editing(state, d, painter, &ctx, vp);
     true
 }
 
@@ -475,7 +472,7 @@ fn paint_editing(
     d: &DocState,
     painter: &egui::Painter,
     ctx: &egui::Context,
-    to_screen: &dyn Fn(f64, f64) -> Pos2,
+    vp: Viewport,
 ) {
     if let Some(e) = &state.editing
         && let Some(t) = d.text_at(e.r)
@@ -483,7 +480,7 @@ fn paint_editing(
         // Drawn through the text's matrix: a scaled or rotated block shows as it is on the canvas.
         let at = |x: f64, y: f64| {
             let (x, y) = engine::from_block(t, x, y);
-            to_screen(x, y)
+            vp.to_screen((x, y))
         };
         let quad = |l: f64, top: f64, r: f64, b: f64| vec![at(l, top), at(r, top), at(r, b), at(l, b)];
         let (l, top, r, b) = t.rect;

@@ -317,7 +317,11 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     Color32::WHITE,
                 );
             }
-            crate::text_tool::canvas(tool, work, Tool::Text, &options, &resp, &painter, (rect.min, 1.0));
+            let vp = crate::Viewport {
+                origin: rect.min,
+                zoom: 1.0,
+            };
+            crate::text_tool::canvas(tool, work, Tool::Text, &options, &resp, &painter, vp);
             if tool.editing.is_none() {
                 // Esc: as Cancel.
                 cancel = true;

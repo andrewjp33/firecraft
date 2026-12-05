@@ -8,7 +8,7 @@ use egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use firecraft_engine::DocState;
 use firecraft_raster::nine::Insets;
 
-use crate::{FireCraftApp, View, theme};
+use crate::{FireCraftApp, View, Viewport, theme};
 
 /// x, y, width, height.
 type Bounds = (f64, f64, f64, f64);
@@ -72,17 +72,13 @@ pub fn canvas(
     _view: &mut View,
     p: &egui::Painter,
     resp: &egui::Response,
-    origin: Pos2,
-    z: f32,
+    vp: Viewport,
 ) {
-    let to_screen = |x: f64, y: f64| pos2(origin.x + x as f32 * z, origin.y + y as f32 * z);
-    let to_doc = |q: Pos2| (((q.x - origin.x) / z) as f64, ((q.y - origin.y) / z) as f64);
-
     // Clicking selects objects, as with the Pointer.
     if resp.clicked()
         && let Some(pos) = resp.interact_pointer_pos()
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         match d.hit_test(x, y) {
             Some(hit) => d.selection = vec![hit],
             None => d.deselect(),
@@ -92,13 +88,13 @@ pub fn canvas(
     let Some((edit, b)) = sync(nine, d) else { return };
     let (x, y, w, h) = b;
     let ins = edit.insets;
-    let gx1 = to_screen(x + ins.left, y).x;
-    let gx2 = to_screen(x + w - ins.right, y).x;
-    let gy1 = to_screen(x, y + ins.top).y;
-    let gy2 = to_screen(x, y + h - ins.bottom).y;
+    let gx1 = vp.to_screen((x + ins.left, y)).x;
+    let gx2 = vp.to_screen((x + w - ins.right, y)).x;
+    let gy1 = vp.to_screen((x, y + ins.top)).y;
+    let gy2 = vp.to_screen((x, y + h - ins.bottom)).y;
     let target = Rect::from_min_size(
-        to_screen(x, y),
-        vec2(edit.width as f32 * z, edit.height as f32 * z),
+        vp.to_screen((x, y)),
+        vec2(edit.width as f32 * vp.zoom, edit.height as f32 * vp.zoom),
     );
     let handle = Rect::from_center_size(target.right_bottom(), vec2(8.0, 8.0));
 
@@ -126,7 +122,7 @@ pub fn canvas(
         }
     }
     if let (Some(drag), Some(q)) = (edit.drag, resp.interact_pointer_pos()) {
-        let (qx, qy) = to_doc(q);
+        let (qx, qy) = vp.to_doc(q);
         match drag {
             Drag::Left => edit.insets.left = (qx - x).round().clamp(0.0, w),
             Drag::Right => edit.insets.right = (x + w - qx).round().clamp(0.0, w),
@@ -153,7 +149,7 @@ pub fn canvas(
     }
 
     // Overlay: object bounds, target outline, guides, handle.
-    let bounds = Rect::from_min_max(to_screen(x, y), to_screen(x + w, y + h));
+    let bounds = Rect::from_min_max(vp.to_screen((x, y)), vp.to_screen((x + w, y + h)));
     p.rect_stroke(
         bounds,
         0.0,

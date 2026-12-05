@@ -7,7 +7,7 @@ use firecraft_raster::mask::Combine;
 
 use instant::Instant;
 
-use crate::{FireCraftApp, View, theme};
+use crate::{FireCraftApp, View, Viewport, theme};
 
 pub fn workspace(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     // Forget views of closed documents.
@@ -809,7 +809,7 @@ fn paint_input(
     ctx: &egui::Context,
     options: &firecraft_engine::ToolOptions,
     constrain: bool,
-    to_doc: &impl Fn(Pos2) -> (f64, f64),
+    vp: Viewport,
 ) {
     let (pressed, down, cancel) = ctx.input(|i| {
         (
@@ -822,7 +822,7 @@ fn paint_input(
         && resp.hovered()
         && let Some(pos) = ctx.input(|i| i.pointer.press_origin()).or(resp.hover_pos())
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         d.begin_paint(kind, x, y, options);
     }
     if !d.is_painting() {
@@ -842,7 +842,7 @@ fn paint_input(
             .collect()
     });
     for pos in moved {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         d.extend_paint(x, y, constrain);
     }
     d.flush_paint();
@@ -969,12 +969,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // On whole screen pixels, so 100% shows each document pixel on exactly one screen pixel.
     let origin = ((rect.center() - size / 2.0 + view.pan) * ppp).round() / ppp;
     let canvas_rect = Rect::from_min_size(origin, size);
-    let to_doc =
-        |pos: Pos2| -> (f64, f64) { (((pos.x - origin.x) / z) as f64, ((pos.y - origin.y) / z) as f64) };
-    let to_screen = |x: f64, y: f64| -> Pos2 { pos2(origin.x + x as f32 * z, origin.y + y as f32 * z) };
+    let vp = Viewport { origin, zoom: z };
     // What the window shows, for pastes (Fireworks MX pastes in view).
-    let (vx, vy) = to_doc(rect.min);
-    let (vx1, vy1) = to_doc(rect.max);
+    let (vx, vy) = vp.to_doc(rect.min);
+    let (vx1, vy1) = vp.to_doc(rect.max);
     d.view_rect = Some((vx, vy, vx1 - vx, vy1 - vy));
 
     // Composite texture, refreshed when the document changes.
@@ -1062,7 +1060,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // blends into it, and a crop box or marquee on the canvas's edge pixels shows clearly.
     // Symbol Editor: the symbol's origin (registration point), as Fireworks marks it.
     if let Some(link) = d.symbol_link {
-        let c = to_screen(link.offset.0, link.offset.1);
+        let c = vp.to_screen((link.offset.0, link.offset.1));
         for (col, w) in [(Color32::WHITE, 3.0), (Color32::from_rgb(0, 90, 200), 1.0)] {
             let s = Stroke::new(w, col);
             p.line_segment([c - vec2(9.0, 0.0), c + vec2(9.0, 0.0)], s);
@@ -1077,10 +1075,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             let guide = Stroke::new(1.0, Color32::from_rgb(0, 0, 255));
             let pointer_at = ctx.pointer_hover_pos();
             let guide_free = pointer_at.is_some_and(|q| {
-                let (x, y) = to_doc(q);
+                let (x, y) = vp.to_doc(q);
                 !area.shrink(GUIDE_EDGE).contains(q)
                     || (matches!(tool, Tool::Pointer | Tool::SelectBehind)
-                        && !crate::gradient_ui::over_handle(d, q, (origin, z))
+                        && !crate::gradient_ui::over_handle(d, q, vp)
                         && !d.selection_contains(x, y)
                         && d.hit_test(x, y).is_none())
             });
@@ -1088,9 +1086,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             for (k, v) in [gl, gr, gt, gb].into_iter().enumerate() {
                 let vertical = k < 2;
                 let s = if vertical {
-                    to_screen(ox + v, 0.0).x
+                    vp.to_screen((ox + v, 0.0)).x
                 } else {
-                    to_screen(0.0, oy + v).y
+                    vp.to_screen((0.0, oy + v)).y
                 };
                 let (line, zone, cursor) = if vertical {
                     (
@@ -1117,7 +1115,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 if g.dragged()
                     && let Some(pos) = ctx.pointer_interact_pos()
                 {
-                    let (x, y) = to_doc(pos);
+                    let (x, y) = vp.to_doc(pos);
                     moved = Some((
                         k,
                         if vertical {
@@ -1177,7 +1175,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             && (view.marquee_drag
                 || plain
                     && resp.hover_pos().is_some_and(|pos| {
-                        let (x, y) = to_doc(pos);
+                        let (x, y) = vp.to_doc(pos);
                         d.pixels_contain(x, y)
                     }));
         // Fireworks MX shows its white arrow over a small dashed box there.
@@ -1225,7 +1223,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         .hover_pos()
         .filter(|_| view.preview)
         .and_then(|pos| {
-            let (x, y) = to_doc(pos);
+            let (x, y) = vp.to_doc(pos);
             let pic = view.optimized.as_ref().and_then(|o| o.picture.as_ref())?;
             pic.get(x.floor() as i64, y.floor() as i64)
         });
@@ -1243,7 +1241,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if resp.clicked()
             && let Some(pos) = resp.interact_pointer_pos()
         {
-            let (x, y) = to_doc(pos);
+            let (x, y) = vp.to_doc(pos);
             let picture = view.optimized.as_ref().and_then(|o| o.picture.as_ref());
             if let Some(c) = picture.and_then(|img| img.get(x.floor() as i64, y.floor() as i64)) {
                 app.optimize_table.picked = Some((d.id, c));
@@ -1268,7 +1266,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         && tool == Tool::Subselect
         && let Some(pos) = resp.interact_pointer_pos()
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         // A selected symbol under the pointer first (chosen in the Layers panel, inside masks
         // too; a masked one counts as its symbol), then the deepest one there.
         let selected = d
@@ -1288,26 +1286,26 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             tool,
             &p,
             resp,
-            (origin, z),
+            vp,
             &app.session.options,
-            (app.prefs.cursor_style, app.prefs.mouse_highlight),
+            &app.prefs,
         );
         return;
     }
     // The Crop tool too (Escape and finished bitmap crops go back to the Pointer tool).
     if tool == Tool::Crop {
-        if crate::crop_tool::canvas(&mut app.crop, d, &p, resp, (origin, z), keys_free, app.prefs.cursor_style) {
+        if crate::crop_tool::canvas(&mut app.crop, d, &p, resp, vp, keys_free, app.prefs.cursor_style) {
             app.session.tool = Tool::Pointer;
         }
         return;
     }
     // The Hand and Zoom tools (Space too) keep the crop box and show it.
     if matches!(tool, Tool::Hand | Tool::Zoom) && active {
-        crate::crop_tool::overlay(&app.crop, d, &p, (origin, z));
+        crate::crop_tool::overlay(&app.crop, d, &p, vp);
     }
     // The 9-slice tool handles its own input and overlay.
     if tool == Tool::NineSlice {
-        crate::nine::canvas(&mut app.nine, d, view, &p, resp, origin, z);
+        crate::nine::canvas(&mut app.nine, d, view, &p, resp, vp);
         return;
     }
     // So do Scale, Skew and Distort.
@@ -1318,14 +1316,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             tool,
             &p,
             resp,
-            (origin, z),
-            (app.prefs.cursor_style, app.prefs.live_drag),
+            vp,
+            &app.prefs,
         );
         return;
     }
 
     // The Text tool takes the canvas while it's active (and finishes when another tool is chosen).
-    if crate::text_tool::canvas(&mut app.text_tool, d, tool, &options, resp, &p, (origin, z)) {
+    if crate::text_tool::canvas(&mut app.text_tool, d, tool, &options, resp, &p, vp) {
         return;
     }
 
@@ -1333,11 +1331,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // (Fireworks MX), over the object underneath.
     if active
         && matches!(tool, Tool::Pointer | Tool::SelectBehind)
-        && crate::motion_path::handles(&mut app.path_drag, d, resp, (origin, z))
+        && crate::motion_path::handles(&mut app.path_drag, d, resp, vp)
     {
         // The overlay below isn't reached while the path is busy: show the path as it is now,
         // so the drag can be judged (Fireworks MX draws it moving; its selection box hides).
-        crate::motion_path::draw(&p, d, &to_screen);
+        crate::motion_path::draw(&p, d, vp);
         return;
     }
 
@@ -1350,7 +1348,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             d,
             &p,
             resp,
-            (origin, z),
+            vp,
             app.prefs.cursor_style,
         )
     {
@@ -1367,7 +1365,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     };
     let hover = resp.hover_pos();
     if let Some(kind) = paint_tool(tool) {
-        paint_input(d, kind, resp, &ctx, &options, mods.shift, &to_doc);
+        paint_input(d, kind, resp, &ctx, &options, mods.shift, vp);
     }
     if resp.drag_started() {
         // The press position, not the current one (which is already past the drag threshold).
@@ -1380,13 +1378,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         view.marquee_drag = marquee_moves(tool)
             && combine == Combine::Replace
             && view.drag_start.is_some_and(|pos| {
-                let (x, y) = to_doc(pos);
+                let (x, y) = vp.to_doc(pos);
                 d.pixels_contain(x, y)
             });
         if matches!(tool, Tool::Pointer | Tool::SelectBehind)
             && let Some(pos) = view.drag_start
         {
-            let (x, y) = to_doc(pos);
+            let (x, y) = vp.to_doc(pos);
             // Pressing inside the selection drags it, even under another object (Fireworks);
             // elsewhere the object under the pointer is picked first.
             let keep = d.selection_contains(x, y) || tool == Tool::SelectBehind;
@@ -1435,7 +1433,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     // Live move: follow the pointer in whole pixels.
     if let (Some(applied), Some(a), Some(b)) = (view.live_move, view.drag_start, drag_now.or(hover)) {
-        let ((ax, ay), (bx, by)) = (to_doc(a), to_doc(b));
+        let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));
         let target = ((bx - ax).round(), (by - ay).round());
         if target != applied {
             d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
@@ -1446,8 +1444,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     if resp.drag_stopped() {
         if let (Some(a), Some(b)) = (view.drag_start, drag_now.or(hover)) {
-            let (ax, ay) = to_doc(a);
-            let (bx, by) = to_doc(b);
+            let (ax, ay) = vp.to_doc(a);
+            let (bx, by) = vp.to_doc(b);
             match tool {
                 _ if view.band => d.select_in_rect((ax, ay, bx, by), mods.shift),
                 _ if view.marquee_drag => {
@@ -1538,7 +1536,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         && matches!(tool, Tool::Pointer | Tool::SelectBehind)
         && let Some(pos) = resp.interact_pointer_pos()
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         // Double-clicking text edits it, with all of it selected.
         if let Some(r) = d.hit_test(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
             app.session.tool = Tool::Text;
@@ -1572,14 +1570,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if d.would_nest_itself(drag.symbol) {
             app.dialogs.message = Some(("FireCraft".into(), crate::menus::SELF_NEST.into()));
         } else {
-            let (x, y) = to_doc(pos);
+            let (x, y) = vp.to_doc(pos);
             d.insert_instance(drag.symbol, x, y);
         }
     }
     if resp.clicked()
         && let Some(pos) = resp.interact_pointer_pos()
     {
-        let (x, y) = to_doc(pos);
+        let (x, y) = vp.to_doc(pos);
         match tool {
             Tool::Pointer => match d.hit_test(x, y) {
                 Some(hit) if mods.shift => {
@@ -1680,13 +1678,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     {
         let (dx, dy) = match (view.marquee_drag, view.drag_start, drag_now) {
             (true, Some(a), Some(b)) => {
-                let ((ax, ay), (bx, by)) = (to_doc(a), to_doc(b));
+                let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));
                 ((bx - ax).round(), (by - ay).round())
             }
             _ => (0.0, 0.0),
         };
         let phase = (ctx.input(|i| i.time) * 8.0) as usize;
-        marching_ants(&p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, &to_screen, phase);
+        marching_ants(&p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
     }
     // Fireworks shows no selection box while a painting tool is active.
@@ -1697,7 +1695,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             _ => Vec2::ZERO,
         };
         // A selected animation symbol: its motion path, as in Fireworks MX.
-        crate::motion_path::draw(&p, d, &to_screen);
+        crate::motion_path::draw(&p, d, vp);
         // While pixels are selected (bitmap editing) only the marquee shows, as in Fireworks MX.
         let boxed: &[firecraft_engine::ElementRef] = if d.in_bitmap_mode() { &[] } else { &d.selection };
         for r in boxed {
@@ -1709,7 +1707,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // Fireworks; its distorted shape appears with the transform tools).
             if let Some((x, y, w, h)) = d.instance_rect(*r) {
                 let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-                let mut ring: Vec<Pos2> = q.iter().map(|c| to_screen(c.0, c.1) + drag_offset).collect();
+                let mut ring: Vec<Pos2> = q.iter().map(|c| vp.to_screen((c.0, c.1)) + drag_offset).collect();
                 ring.extend(ring.first().copied());
                 p.extend(Shape::dashed_line(
                     &ring,
@@ -1727,7 +1725,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     let pts: Vec<Pos2> = c
                         .flatten(0.0, 0.0)
                         .into_iter()
-                        .map(|(x, y)| to_screen(x, y) + drag_offset)
+                        .map(|(x, y)| vp.to_screen((x, y)) + drag_offset)
                         .collect();
                     if pts.len() >= 2 {
                         let line = Stroke::new(1.0, theme::HANDLE_BLUE);
@@ -1740,7 +1738,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     // An open path's ends: blue squares (Fireworks).
                     if !c.closed {
                         for b in [c.points.first(), c.points.last()].into_iter().flatten() {
-                            let at = to_screen(b.x, b.y) + drag_offset;
+                            let at = vp.to_screen((b.x, b.y)) + drag_offset;
                             p.rect_filled(
                                 Rect::from_center_size(at, vec2(5.0, 5.0)),
                                 0.0,
@@ -1754,7 +1752,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // The whole pixels the object covers, soft edges included (what the Property
             // inspector's W, H, X and Y show).
             if let Some((x, y, w, h)) = d.element(*r).and_then(|e| e.bounds()).map(firecraft_engine::covered_pixels) {
-                let br = Rect::from_min_max(to_screen(x, y), to_screen(x + w, y + h)).translate(drag_offset);
+                let br = Rect::from_min_max(vp.to_screen((x, y)), vp.to_screen((x + w, y + h)))
+                    .translate(drag_offset);
                 p.rect_stroke(br, 0.0, Stroke::new(1.0, theme::HANDLE_BLUE), StrokeKind::Outside);
                 for c in [br.left_top(), br.right_top(), br.left_bottom(), br.right_bottom()] {
                     p.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::HANDLE_BLUE);
@@ -1768,16 +1767,17 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // is what will be selected (and the Rectangle and Ellipse tools' shape).
             // The shape tools' modifiers (square, from the centre, 45-degree lines) show while
             // dragging, as they'll be drawn.
-            let (da, db) = shape_points(tool, to_doc(a), to_doc(b), mods);
+            let (da, db) = shape_points(tool, vp.to_doc(a), vp.to_doc(b), mods);
             let grid = || {
                 let (l, t, r, b) = firecraft_engine::DocState::marquee_box((da.0, da.1, db.0, db.1));
-                Rect::from_min_max(to_screen(l, t), to_screen(r, b))
+                Rect::from_min_max(vp.to_screen((l, t)), vp.to_screen((r, b)))
             };
-            let exact = || Rect::from_two_pos(to_screen(da.0, da.1), to_screen(db.0, db.1));
+            let exact = || Rect::from_two_pos(vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1)));
             // The marquee tools' box with their Style (Fixed Ratio, Fixed Size).
             let marquee = || {
-                let (l, t, r, b) = firecraft_engine::DocState::marquee_drag_box(to_doc(a), to_doc(b), &options);
-                Rect::from_min_max(to_screen(l, t), to_screen(r, b))
+                let (l, t, r, b) =
+                    firecraft_engine::DocState::marquee_drag_box(vp.to_doc(a), vp.to_doc(b), &options);
+                Rect::from_min_max(vp.to_screen((l, t)), vp.to_screen((r, b)))
             };
             match tool {
                 Tool::Marquee => {
@@ -1812,7 +1812,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::HANDLE_BLUE), StrokeKind::Middle);
                 }
                 Tool::Line => {
-                    p.line_segment([to_screen(da.0, da.1), to_screen(db.0, db.1)], Stroke::new(1.0, theme::HANDLE_BLUE));
+                    p.line_segment(
+                        [vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1))],
+                        Stroke::new(1.0, theme::HANDLE_BLUE),
+                    );
                 }
                 Tool::Gradient => {
                     p.line_segment([a, b], Stroke::new(1.0, theme::HANDLE_BLUE));
@@ -1832,7 +1835,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         && !dragging
         && let Some(h) = hover
     {
-        let (x, y) = to_doc(h);
+        let (x, y) = vp.to_doc(h);
         let target = if tool == Tool::SelectBehind {
             d.behind_target(x, y)
         } else {
@@ -1841,7 +1844,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if let Some(r) = target
             && !d.selection.contains(&r)
         {
-            mouse_highlight(&p, d, r, &to_screen);
+            mouse_highlight(&p, d, r, vp);
         }
     }
     // Pointer readout in the tooltip area is handy while developing; Fireworks shows it in Info.
@@ -1850,12 +1853,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
 
 /// Fireworks' mouse highlight: object `r` outlined in red (a path along its own outline,
 /// anything else as its box; a symbol instance as its rectangle).
-pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, to_screen: &dyn Fn(f64, f64) -> Pos2) {
+pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport) {
     let red = Stroke::new(1.5, Color32::from_rgb(255, 0, 0));
     if let Some((x, y, w, h)) = d.instance_rect(r) {
         let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
         p.add(Shape::closed_line(
-            q.iter().map(|c| to_screen(c.0, c.1)).collect(),
+            q.iter().map(|c| vp.to_screen((c.0, c.1))).collect(),
             red,
         ));
         return;
@@ -1866,7 +1869,7 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, to_screen
                 let pts: Vec<Pos2> = c
                     .flatten(0.0, 0.0)
                     .into_iter()
-                    .map(|(x, y)| to_screen(x, y))
+                    .map(|(x, y)| vp.to_screen((x, y)))
                     .collect();
                 if pts.len() >= 2 {
                     p.add(if c.closed {
@@ -1879,7 +1882,7 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, to_screen
                 if !c.closed {
                     for b in [c.points.first(), c.points.last()].into_iter().flatten() {
                         p.rect_filled(
-                            Rect::from_center_size(to_screen(b.x, b.y), vec2(5.0, 5.0)),
+                            Rect::from_center_size(vp.to_screen((b.x, b.y)), vec2(5.0, 5.0)),
                             0.0,
                             red.color,
                         );
@@ -1889,7 +1892,7 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, to_screen
         }
         Some(_) => {
             if let Some((x, y, w, h)) = d.element(r).and_then(|e| e.bounds()) {
-                let br = Rect::from_min_max(to_screen(x, y), to_screen(x + w, y + h));
+                let br = Rect::from_min_max(vp.to_screen((x, y)), vp.to_screen((x + w, y + h)));
                 p.rect_stroke(br, 0.0, red, StrokeKind::Outside);
             }
         }
@@ -1939,7 +1942,7 @@ fn marching_ants(
     mask: &Mask,
     ox: f64,
     oy: f64,
-    to_screen: &impl Fn(f64, f64) -> Pos2,
+    vp: Viewport,
     phase: usize,
 ) {
     let inside = |x: i64, y: i64| mask.get(x, y) >= 128;
@@ -1948,8 +1951,8 @@ fn marching_ants(
     if w * h > 4_000_000 {
         if let Some((x, y, bw, bh)) = mask.bounds() {
             let r = Rect::from_min_max(
-                to_screen(ox + x as f64, oy + y as f64),
-                to_screen(ox + (x + bw) as f64, oy + (y + bh) as f64),
+                vp.to_screen((ox + x as f64, oy + y as f64)),
+                vp.to_screen((ox + (x + bw) as f64, oy + (y + bh) as f64)),
             );
             p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Middle);
         }
@@ -1964,7 +1967,8 @@ fn marching_ants(
     let mut px = crate::pixels::PixelMesh::new(p);
     let color = crate::pixels::ant(phase as i64);
     let mut seg = |a: (f64, f64), b: (f64, f64), after: bool| {
-        let (ga, gb) = (px.grid(to_screen(ox + a.0, oy + a.1)), px.grid(to_screen(ox + b.0, oy + b.1)));
+        let ga = px.grid(vp.to_screen((ox + a.0, oy + a.1)));
+        let gb = px.grid(vp.to_screen((ox + b.0, oy + b.1)));
         let side = |v: i64| if after { v } else { v - 1 };
         if a.0 == b.0 {
             px.column(side(ga.0), ga.1, gb.1, &color);
