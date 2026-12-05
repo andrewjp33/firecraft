@@ -1,6 +1,10 @@
 //! Pattern and Web Dither fills. Pixel mapping as measured by FirePixel on the original
 //! (`fp-vector/src/paint.rs`, Apache-2.0; see ATTRIBUTION.md).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::image::{Rgba, RgbaImage};
 
 /// A bitmap repeated across a fill, placed by three handles.

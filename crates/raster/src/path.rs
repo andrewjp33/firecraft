@@ -4,6 +4,10 @@
 //! flattened, pressure-annotated polyline next to each path for that reason), so strokes here are
 //! stamped too.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::image::{Rgba, RgbaImage};
 
 /// A point in canvas pixels (y down). Pixel centres are at +0.5.

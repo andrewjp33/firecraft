@@ -16,6 +16,10 @@
 //! The decorative kinds (Bars, Ripple, Waves, Satin, Folds, Pinch) and the exact handle frame
 //! come from Fireworks MX's gradient function (`0x61ea90`); see docs/behavior/gradients.md.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::image::Rgba;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

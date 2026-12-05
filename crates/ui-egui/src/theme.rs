@@ -10,6 +10,10 @@
 //! Colours that belong to the document (the canvas, checkerboards, selection handles, previews
 //! of colours and strokes) stay the same in every theme; only the interface around them changes.
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 

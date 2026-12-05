@@ -1,6 +1,10 @@
 //! The geometry, colour and image types the text engine uses (reduced from FirePixel's fp-geom,
 //! fp-color and fp-raster).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 pub use firecraft_stroke::support::geom::{BezierContour, BezierNode, IRect, Point};
 
 /// An axis-aligned rectangle.

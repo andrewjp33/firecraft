@@ -76,7 +76,7 @@ pub fn abbreviate(path: &str, max: usize) -> String {
     let is_sep = |ch: char| ch == '/' || ch == '\\';
     let full = c.len();
     let name_at = c.iter().rposition(|&ch| is_sep(ch)).map_or(0, |i| i + 1);
-    let name: String = c[name_at..].iter().collect();
+    let name: String = c.iter().skip(name_at).collect();
     let name_len = full - name_at;
     if max >= full {
         return path.to_owned();
@@ -84,14 +84,12 @@ pub fn abbreviate(path: &str, max: usize) -> String {
     if max < name_len || name_at == 0 {
         return name;
     }
-    let next_sep = |from: usize| (from..full).find(|&i| is_sep(c[i]));
+    let next_sep = |from: usize| c.iter().enumerate().skip(from).find(|&(_, &ch)| is_sep(ch)).map(|(i, _)| i);
     // The separator the volume ends at: after "C:", after "\\server", or the first one.
-    let start = if full >= 2 && is_sep(c[0]) && is_sep(c[1]) {
-        next_sep(2)
-    } else if full >= 3 && c[1] == ':' && is_sep(c[2]) {
-        Some(2)
-    } else {
-        next_sep(0)
+    let start = match c.as_slice() {
+        [a, b, ..] if is_sep(*a) && is_sep(*b) => next_sep(2),
+        [_, ':', s, ..] if is_sep(*s) => Some(2),
+        _ => next_sep(0),
     };
     let Some(mut cur) = start else { return name };
     // A UNC name's share, or a drive's first folder, belongs to the volume.
@@ -111,9 +109,10 @@ pub fn abbreviate(path: &str, max: usize) -> String {
             None => break,
         }
     }
-    let sep = c[cur];
-    let volume: String = c[..vol].iter().collect();
-    let rest: String = c[cur..].iter().collect();
+    // `cur` is a separator's index.
+    let sep = c.get(cur).copied().unwrap_or('/');
+    let volume: String = c.iter().take(vol).collect();
+    let rest: String = c.iter().skip(cur).collect();
     format!("{volume}{sep}...{rest}")
 }
 

@@ -7,6 +7,10 @@
 //! original parameters (Photoshop scripting descriptors, `external_filter_key__XXXX`), so
 //! documents still open with the real plug-ins in Fireworks.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use std::collections::HashMap;
 
 use crate::image::{Rgba, RgbaImage};

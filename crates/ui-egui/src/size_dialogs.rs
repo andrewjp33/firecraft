@@ -1,6 +1,10 @@
 //! Modify > Canvas > Canvas Size and Image Size, laid out and behaving as Fireworks MX's
 //! (measured 2026-11-16, docs/behavior/canvas-size.md).
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, DragValue, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use firecraft_engine::{Anchor, DocState};
 use firecraft_raster::transform::Resample;

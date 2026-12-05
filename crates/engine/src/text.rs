@@ -463,14 +463,15 @@ pub fn char_count(t: &Text) -> usize {
 fn split_at(t: &mut Text, i: usize) -> usize {
     let mut at = 0;
     for k in 0..t.runs.len() {
-        let n = t.runs[k].text.chars().count();
+        let Some(run) = t.runs.get_mut(k) else { break };
+        let n = run.text.chars().count();
         if i == at {
             return k;
         }
         if i < at + n {
-            let cut: usize = t.runs[k].text.chars().take(i - at).map(char::len_utf8).sum();
-            let tail = t.runs[k].text.split_off(cut);
-            let mut next = t.runs[k].clone();
+            let cut: usize = run.text.chars().take(i - at).map(char::len_utf8).sum();
+            let tail = run.text.split_off(cut);
+            let mut next = run.clone();
             next.text = tail;
             t.runs.insert(k + 1, next);
             return k + 1;
@@ -562,8 +563,7 @@ pub fn delete(t: &mut Text, range: std::ops::Range<usize>) {
 pub fn format(t: &mut Text, range: std::ops::Range<usize>, f: &dyn Fn(&mut TextRun)) {
     let start = split_at(t, range.start);
     let end = split_at(t, range.end).max(start);
-    let count = t.runs.len();
-    for r in &mut t.runs[start.min(count)..end.min(count)] {
+    for r in t.runs.iter_mut().take(end).skip(start) {
         f(r);
     }
 }

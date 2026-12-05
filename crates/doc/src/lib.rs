@@ -389,8 +389,10 @@ impl Document {
     /// A document holding a single bitmap (opening a flat image, as Fireworks does).
     pub fn from_image(img: RgbaImage, name: Option<String>) -> Self {
         let mut doc = Self::new(img.width(), img.height(), 72.0, None);
-        doc.layers[0].name = "Background".into();
-        if let Some(cell) = doc.layers[0].elements_mut(0) {
+        if let Some(layer) = doc.layers.first_mut() {
+            layer.name = "Background".into();
+        }
+        if let Some(cell) = doc.layers.first_mut().and_then(|l| l.elements_mut(0)) {
             cell.push(Element::new(ElementKind::Bitmap(Bitmap {
                 x: 0,
                 y: 0,

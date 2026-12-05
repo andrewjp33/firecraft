@@ -1,6 +1,10 @@
 //! An animation symbol's motion path on the canvas: drawn as Fireworks MX draws it and edited by
 //! dragging its points (measured in Fireworks MX, docs/behavior/symbols.md#animation-symbols).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, Pos2, Shape, Stroke, vec2};
 use firecraft_doc::Element;
 use firecraft_engine::{DocState, PathPoint};

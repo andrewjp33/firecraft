@@ -264,12 +264,13 @@ impl Parser<'_> {
         if depth > MAX_DEPTH {
             return Err(self.err("nesting too deep"));
         }
-        let head = self
+        let &[t0, t1, t2, kind] = self
             .b
-            .get(self.i..self.i + 4)
+            .get(self.i..)
+            .and_then(<[u8]>::first_chunk)
             .ok_or_else(|| self.err("truncated node header"))?;
-        let tag = [head[0], head[1], head[2]];
-        let kind = Kind::from_byte(head[3]).ok_or_else(|| self.err("unknown value kind"))?;
+        let tag = [t0, t1, t2];
+        let kind = Kind::from_byte(kind).ok_or_else(|| self.err("unknown value kind"))?;
         self.i += 4;
         self.expect(b'{', "expected '{'")?;
         let mut node = Node {
@@ -289,9 +290,10 @@ impl Parser<'_> {
             Kind::Str => {
                 let n = self
                     .b
-                    .get(self.i..self.i + 2)
+                    .get(self.i..)
+                    .and_then(<[u8]>::first_chunk)
                     .ok_or_else(|| self.err("truncated string length"))?;
-                let n = u16::from_be_bytes([n[0], n[1]]) as usize;
+                let n = u16::from_be_bytes(*n) as usize;
                 self.i += 2;
                 let raw = self
                     .b
@@ -310,7 +312,7 @@ impl Parser<'_> {
                     .iter()
                     .position(|&c| c == b'}')
                     .ok_or_else(|| self.err("unterminated scalar"))?;
-                node.text = String::from_utf8_lossy(&rest[..end]).into_owned();
+                node.text = String::from_utf8_lossy(rest.get(..end).unwrap_or_default()).into_owned();
                 self.i += end;
             }
         }

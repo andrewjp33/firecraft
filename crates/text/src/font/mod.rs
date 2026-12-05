@@ -352,7 +352,9 @@ impl FontDb {
     pub fn find_family(&self, family: &str, bold: bool, italic: bool) -> Option<(usize, bool)> {
         let ids = self.by_family.get(&key(family))?;
         let score = |i: usize| {
-            let f = &self.faces[i];
+            let Some(f) = self.faces.get(i) else {
+                return (i32::MAX, i32::MAX);
+            };
             let fb = f.bold || f.weight >= 600;
             let sub = f.names.subfamily.to_lowercase();
             let width_penalty = ["cond", "narrow", "semi", "light", "black", "medium"]

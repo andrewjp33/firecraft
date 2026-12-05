@@ -5,6 +5,9 @@
 //! Für waagerechten Text (Punkttext, Rahmen, Form) gelten die Zeilen-Carets exakt; bei Text auf
 //! Pfad und vertikalem Text werden Glyphenmitten herangezogen (Näherung).
 
+// Not pixel math like the parent module: positions in the layout's own lists are checked.
+#![warn(clippy::indexing_slicing)]
+
 use crate::support::Rect;
 
 use super::types::TextLayout;
@@ -20,6 +23,13 @@ pub struct Caret {
     /// Unteres Ende.
     pub bottom: [f64; 2],
 }
+
+/// A hit test on a layout without lines.
+const NO_LINES: HitResult = HitResult {
+    char_index: 0,
+    line: 0,
+    inside: false,
+};
 
 /// Ergebnis eines Treffertests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,11 +50,7 @@ impl TextLayout {
     /// Caret-Index am Punkt (x, y): nächste Zeile nach y, darin die nächste Caret-Position nach x.
     pub fn hit_test(&self, x: f64, y: f64) -> HitResult {
         if self.lines.is_empty() {
-            return HitResult {
-                char_index: 0,
-                line: 0,
-                inside: false,
-            };
+            return NO_LINES;
         }
         if !self.is_linear() {
             return self.hit_test_glyphs(x, y);
@@ -65,7 +71,9 @@ impl TextLayout {
             }
         }
         let li = best.1;
-        let l = &self.lines[li];
+        let Some(l) = self.lines.get(li) else {
+            return NO_LINES;
+        };
         // letzte Caret-Position einer Zeile mit Umbruchzeichen liegt vor dem Umbruch
         let n = l.carets.len();
         let has_break = li + 1 < self.lines.len();
@@ -135,7 +143,7 @@ impl TextLayout {
     /// Caret-Lage für den Index (vor Zeichen `char_index`; `char_count` = Textende).
     pub fn caret(&self, char_index: usize) -> Option<Caret> {
         let li = self.line_of_char(char_index)?;
-        let l = &self.lines[li];
+        let l = self.lines.get(li)?;
         if !self.is_linear() {
             let g = self
                 .glyphs
@@ -195,7 +203,9 @@ impl TextLayout {
             }
             let ka = a - l.chars.start;
             let kb = (b - l.chars.start).min(l.carets.len() - 1);
-            let (x0, x1) = (l.carets[ka], l.carets[kb]);
+            let (Some(&x0), Some(&x1)) = (l.carets.get(ka), l.carets.get(kb)) else {
+                continue;
+            };
             let (x0, x1) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
             // Umbruchzeichen in der Auswahl: bis zum Zeilenende plus ein kleiner Rand
             let x1 = if b == l.chars.end && b > a && x1 <= x0 {
@@ -215,7 +225,9 @@ impl TextLayout {
 
     /// Zeichenbereich der Zeile, die `char_index` enthält (für Pos1/Ende im Editor).
     pub fn line_range(&self, char_index: usize) -> Option<std::ops::Range<usize>> {
-        self.line_of_char(char_index).map(|i| self.lines[i].chars.clone())
+        self.line_of_char(char_index)
+            .and_then(|i| self.lines.get(i))
+            .map(|l| l.chars.clone())
     }
 
     /// Caret-Index eine Zeile höher (`delta = −1`) bzw. tiefer (`+1`) an derselben x-Position.
@@ -227,13 +239,12 @@ impl TextLayout {
         if target < 0 {
             return 0;
         }
-        if target as usize >= self.lines.len() {
+        let Some(l) = self.lines.get(target as usize) else {
             return self.char_count;
-        }
+        };
         let Some(c) = self.caret(char_index) else {
             return char_index;
         };
-        let l = &self.lines[target as usize];
         self.hit_test(c.top[0], l.baseline).char_index
     }
 }

@@ -41,8 +41,8 @@ impl Tile {
 
     pub fn decode(chunk: &[u8]) -> Result<Tile> {
         let word = |at: usize| -> Result<u32> {
-            let s = chunk.get(at..at + 4).ok_or(Error::Tile("truncated header"))?;
-            Ok(u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+            let s = chunk.get(at..).and_then(<[u8]>::first_chunk).ok_or(Error::Tile("truncated header"))?;
+            Ok(u32::from_be_bytes(*s))
         };
         if word(0)? != TILE_MAGIC {
             return Err(Error::Tile("bad magic"));

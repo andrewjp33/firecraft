@@ -20,6 +20,10 @@
 //! callback; a crosshair cursor while picking; [`color_box`] draws FireCraft's swatch.
 #![allow(dead_code)] // FirePixel helpers FireCraft doesn't call (tests, other dialogs)
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use super::fields;
 use super::glyphs::Glyph;
 use super::texts;

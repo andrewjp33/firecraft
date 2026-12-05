@@ -2272,7 +2272,9 @@ impl Session {
         // A new revision, so whatever the window keeps of the old drawing is redrawn.
         d.revision = revision.wrapping_add(1);
         d.history.set_limit(limit);
-        self.docs[i] = d;
+        if let Some(slot) = self.docs.get_mut(i) {
+            *slot = d;
+        }
         let active = self.docs.get(self.active).map(|d| d.id);
         self.docs.retain(|d| d.symbol_link.is_none_or(|l| l.parent != id));
         self.active = active

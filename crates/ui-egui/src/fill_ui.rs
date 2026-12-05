@@ -2,6 +2,10 @@
 //! any kind, the Fill Options menu and Fireworks MX's Fill Options window for Pattern and Web
 //! Dither fills (docs/behavior/gradients.md).
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, Pos2, Rect, Sense, Stroke, vec2};
 use firecraft_doc::Fill;
 use firecraft_engine::{PATTERN, WEB_DITHER, fill_label, new_pattern};

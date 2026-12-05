@@ -17,6 +17,10 @@
 //! - button states: Over adds HitBlendColor over the result, Down inverts and adds
 //!   DownBlendColor, Over While Down inverts and adds HitBlendColor.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use std::collections::HashMap;
 
 use crate::image::{Rgba, RgbaImage};

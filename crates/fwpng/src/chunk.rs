@@ -26,8 +26,7 @@ impl Chunk {
 }
 
 fn be32(b: &[u8], at: usize) -> Option<u32> {
-    let s = b.get(at..at.checked_add(4)?)?;
-    Some(u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
+    b.get(at..)?.first_chunk().map(|s| u32::from_be_bytes(*s))
 }
 
 /// Split a PNG file into chunks. CRCs are verified.
@@ -85,6 +84,8 @@ pub fn write_chunks(chunks: &[Chunk]) -> Vec<u8> {
 }
 
 /// Small table-driven CRC-32 (IEEE), as used by PNG.
+// Its 256-entry table is only indexed below 256 (a loop to 256, a byte mask).
+#[allow(clippy::indexing_slicing)]
 mod crc32fast_like {
     const fn table() -> [u32; 256] {
         let mut t = [0u32; 256];

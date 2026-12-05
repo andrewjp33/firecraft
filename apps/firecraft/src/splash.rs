@@ -6,6 +6,10 @@
 //! timeout. It stays up at least [`MIN_SHOW`] (above the main window) so a fast start on a real
 //! GPU doesn't flash it. Disable with `FIRECRAFT_NO_SPLASH=1`.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use std::io::Read;
 use std::num::NonZeroU32;
 use std::process::{Child, Command, Stdio};

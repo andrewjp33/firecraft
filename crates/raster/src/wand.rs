@@ -21,6 +21,10 @@
 //! the edge (recovering the partial pixels of an anti-aliased source), and staircase edges are
 //! smoothed geometrically. Tolerance then only decides which colours belong to the region.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use std::collections::VecDeque;
 
 use crate::image::{Rgba, RgbaImage};

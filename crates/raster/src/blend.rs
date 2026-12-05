@@ -4,6 +4,10 @@
 //! base colour's HSV value; Luminosity sets the HSV value to the blend colour's luma. Tint and the
 //! luma weights are Fireworks MX's own (its blend function table: `0x56d9c4`).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::colormath::{self, ColorMath};
 use crate::fwhsl;
 use crate::image::Rgba;

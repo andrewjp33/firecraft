@@ -7,6 +7,10 @@
 //! point past a neighbour or out of the graph removes it; the end points stay and keep 4 levels
 //! from their neighbour.
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use firecraft_doc::EffectEntry;
 use firecraft_raster::filters;

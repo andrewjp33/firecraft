@@ -2,6 +2,10 @@
 //! Füllarten, Strichposition, Pfadoperationen, Textausrichtung, Stil-Knöpfe, Filter + / − u. a.
 //! Farben aus dem [`Theme`]; im OLED-Design mit Akzentfarben.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use super::theme::Theme;
 use egui::{Align2, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 

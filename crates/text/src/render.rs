@@ -7,6 +7,10 @@
 //! die Füllung des Text-`PATv` (Vollfarbe, Verlauf, Muster); [`render`] liefert direkt das Bild mit
 //! den Laufarben (`FCLi`).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::support::Rgba8;
 use crate::support::{BezierContour, BezierNode, IRect, Point};
 use crate::support::{Mask, RgbaImage};

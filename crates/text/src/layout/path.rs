@@ -1,6 +1,10 @@
 //! Pfadgeometrie für Text auf Pfad und Text in Pfad: Bogenlänge, Punkt und Tangente,
 //! waagerechte Spannen einer Form.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::support::BezierContour;
 use crate::support::ContourExt;
 

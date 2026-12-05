@@ -6,6 +6,10 @@
 //! (Toleranz 0,05 px wie die Python-Referenz `render_check2.py`). Das Hinting der Konturen macht
 //! [`crate::render`] vor der Abtastung (FX-T).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::font::outline::{P2, Segment, flatten_segment};
 
 /// Strecke in Pixelkoordinaten relativ zum Rasterursprung (y nach unten).

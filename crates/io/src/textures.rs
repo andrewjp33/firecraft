@@ -111,7 +111,12 @@ pub fn builtin(name: &str) -> Option<Texture> {
             24,
             Box::new(|x, y| {
                 let d = (x + y) % 6;
-                [255, 160, 30, 0, 0, 30][d as usize]
+                match d {
+                    0 => 255,
+                    1 => 160,
+                    2 | 5 => 30,
+                    _ => 0,
+                }
             }),
         ),
         _ => return None,
@@ -471,8 +476,11 @@ pub fn decode_gif(bytes: &[u8]) -> Result<RgbaImage> {
                 let label = b(at + 1)?;
                 let mut data = Vec::new();
                 let next = sub_blocks(at + 2, &mut data)?;
-                if label == 0xF9 && data.len() >= 4 && data[0] & 1 != 0 {
-                    transparent = Some(data[3]);
+                if label == 0xF9
+                    && let Some(&[flags, _, _, index]) = data.first_chunk()
+                    && flags & 1 != 0
+                {
+                    transparent = Some(index);
                 }
                 at = next;
             }

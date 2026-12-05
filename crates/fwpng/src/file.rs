@@ -9,8 +9,8 @@ use crate::{MAX_INFLATE, Result, deflate, inflate};
 
 /// The 72-byte `mkBF` header Fireworks MX writes (magic `FADECAFE`, then `00000004`, then zeros).
 pub fn default_mkbf() -> Vec<u8> {
-    let mut v = vec![0u8; 72];
-    v[..8].copy_from_slice(&[0xFA, 0xDE, 0xCA, 0xFE, 0, 0, 0, 4]);
+    let mut v = vec![0xFA, 0xDE, 0xCA, 0xFE, 0, 0, 0, 4];
+    v.resize(72, 0);
     v
 }
 

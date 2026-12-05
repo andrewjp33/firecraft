@@ -11,6 +11,10 @@
 //! Each release applies one transform (box -> quadrilateral, perspective where needed) to the
 //! objects as they were when the edit began, so repeated adjustments resample bitmaps once.
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 use firecraft_doc::Element;
 use firecraft_engine::{DocState, ElementRef, Tool};

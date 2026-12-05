@@ -7,6 +7,10 @@
 //! It edits the stroke of the selected paths (one undo step on OK) or, with nothing selected or
 //! from the tool options, the brush of new strokes.
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, DragValue, Grid, Rect, vec2};
 use firecraft_doc::brush_presets::BrushFields;
 use firecraft_doc::{BezierPoint, Contour, ElementKind, Path, Stroke};

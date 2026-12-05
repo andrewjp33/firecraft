@@ -10,6 +10,10 @@
 //! ergibt ein Nonzero-Test knapp neben der Kantenmitte. Gedrehter Text hat keine achsparallelen
 //! Strecken und bleibt deshalb unverändert.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::support::{BezierContour, Point};
 
 /// Versatz einer gerasterten Kante zur Tinte hin (1/16 px).

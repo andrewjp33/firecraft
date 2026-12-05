@@ -461,7 +461,7 @@ fn editor(ui: &mut egui::Ui, g: &mut Gradient, state: &mut Popup, angle: Option<
             index,
         });
         state.picker = Some(index);
-        open_picker_at = Some(stop_rect(false, g.colors[index].0).center().x);
+        open_picker_at = g.colors.get(index).map(|s| stop_rect(false, s.0).center().x);
         cp::request_wheel(ui.ctx(), id.with(("stop-color", index)));
     }
     if let Some(index) = state.picker {
@@ -504,13 +504,18 @@ fn editor(ui: &mut egui::Ui, g: &mut Gradient, state: &mut Popup, angle: Option<
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Opacity:");
-                    let mut pct = (f32::from(g.opacity[index].1) / 255.0 * 100.0).round();
+                    let mut pct = g
+                        .opacity
+                        .get(index)
+                        .map_or(100.0, |s| (f32::from(s.1) / 255.0 * 100.0).round());
                     let field = egui::DragValue::new(&mut pct)
                         .range(0.0..=100.0)
                         .max_decimals(0)
                         .suffix("%");
-                    if ui.add(field).changed() {
-                        g.opacity[index].1 = (pct / 100.0 * 255.0).round() as u8;
+                    if ui.add(field).changed()
+                        && let Some(s) = g.opacity.get_mut(index)
+                    {
+                        s.1 = (pct / 100.0 * 255.0).round() as u8;
                     }
                 });
             },

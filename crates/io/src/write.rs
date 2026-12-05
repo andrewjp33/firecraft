@@ -303,8 +303,8 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
             };
             match kind {
                 // MSYi follows MSNi.
-                Some(k) => match n.children.iter().position(|c| c.is("MSY")) {
-                    Some(i) => n.children[i] = Node::int("MSY", k),
+                Some(k) => match n.children.iter_mut().find(|c| c.is("MSY")) {
+                    Some(c) => *c = Node::int("MSY", k),
                     None => {
                         let at = n.children.iter().position(|c| c.is("MSN")).map_or(0, |i| i + 1);
                         n.children.insert(at, Node::int("MSY", k));
@@ -357,8 +357,8 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
                     for (k, v) in [top, bottom, left, right].into_iter().enumerate() {
                         ngs.children.insert(at + k, Node::float("NGC", v));
                     }
-                    match n.children.iter().position(|c| c.is("NGS")) {
-                        Some(i) => n.children[i] = ngs,
+                    match n.children.iter_mut().find(|c| c.is("NGS")) {
+                        Some(c) => *c = ngs,
                         None => {
                             let at = n
                                 .children
@@ -380,8 +380,8 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
         .collect();
     w.origin = saved;
     let msl = Node::vector("MSL", symbols);
-    match root.children.iter().position(|c| c.is("MSL")) {
-        Some(i) => root.children[i] = msl,
+    match root.children.iter_mut().find(|c| c.is("MSL")) {
+        Some(c) => *c = msl,
         // Fireworks writes MSLv after the preset lists, before PATv/EXPv/LYLv.
         None => {
             let at = root
@@ -617,8 +617,8 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
     }
     // Per-object lock `LCKb` (Fireworks CS writes it on every object, after VISb or first;
     // Fireworks MX ignores it). Written when locked, or kept as read.
-    match n.children.iter().position(|c| c.is("LCK")) {
-        Some(i) => n.children[i] = Node::bool("LCK", el.locked),
+    match n.children.iter_mut().find(|c| c.is("LCK")) {
+        Some(c) => *c = Node::bool("LCK", el.locked),
         None if el.locked => {
             let at = n.children.iter().position(|c| c.is("VIS")).map_or(0, |i| i + 1);
             n.children.insert(at, Node::bool("LCK", true));
@@ -629,8 +629,8 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
     match &el.name {
         Some(name) => {
             let obn = Node::string("OBN", name);
-            match n.children.iter().position(|c| c.is("OBN")) {
-                Some(i) => n.children[i] = obn,
+            match n.children.iter_mut().find(|c| c.is("OBN")) {
+                Some(c) => *c = obn,
                 None => match n
                     .children
                     .iter()
@@ -648,8 +648,8 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
     // Blend mode: Normal is written as an absent tag (as Fireworks does).
     if el.blend != firecraft_raster::BlendMode::Normal {
         let bld = Node::int("BLD", el.blend.fw_code());
-        match n.children.iter().position(|c| c.is("BLD")) {
-            Some(i) => n.children[i] = bld,
+        match n.children.iter_mut().find(|c| c.is("BLD")) {
+            Some(c) => *c = bld,
             // Fireworks writes BLDi just before the effect list.
             None => match n.children.iter().position(|c| c.is("EFL")) {
                 Some(i) => n.children.insert(i, bld),
@@ -1222,8 +1222,8 @@ fn put_fill(attrs: &mut Node, f: &firecraft_doc::Fill, w: &mut Writer) -> Option
     }
     if let Some(t) = &f.texture {
         let txf = texture_node("TXF", t, w);
-        match attrs.children.iter().position(|c| c.is("TXF")) {
-            Some(i) => attrs.children[i] = txf,
+        match attrs.children.iter_mut().find(|c| c.is("TXF")) {
+            Some(c) => *c = txf,
             None => {
                 // After TXBv (Fireworks' order: BPL, FPL, TXB, TXF).
                 let at = attrs
@@ -1254,8 +1254,8 @@ fn put_stroke(attrs: &mut Node, stroke: Option<&firecraft_doc::Stroke>, w: &mut 
             put(attrs, bpl);
             if let Some(t) = &s.texture {
                 let txb = texture_node("TXB", t, w);
-                match attrs.children.iter().position(|c| c.is("TXB")) {
-                    Some(i) => attrs.children[i] = txb,
+                match attrs.children.iter_mut().find(|c| c.is("TXB")) {
+                    Some(c) => *c = txb,
                     None => {
                         let at = attrs
                             .children
@@ -1357,8 +1357,8 @@ fn write_path(p: &Path, raw: Option<&Node>, w: &mut Writer) -> Node {
     // Texture origin (`TOXf`/`TOYf`, after `RNDi` as Fireworks writes it).
     let (tx, ty) = firecraft_doc::stroke_fw::texture_origin(p);
     for (tag, v) in [("TOX", tx + w.origin.0), ("TOY", ty + w.origin.1)] {
-        match n.children.iter().position(|c| c.is(tag)) {
-            Some(i) => n.children[i] = Node::float(tag, v),
+        match n.children.iter_mut().find(|c| c.is(tag)) {
+            Some(c) => *c = Node::float(tag, v),
             None => {
                 let at = n
                     .children

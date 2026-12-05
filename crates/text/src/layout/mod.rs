@@ -37,6 +37,10 @@
 //! - **RTL** (`ORIi` 2): Ausrichtung und Rahmen wie links→rechts (T5); Abschnitte mit RTL-Schrift
 //!   (Hebräisch/Arabisch) werden umgekehrt gesetzt (vereinfachte Bidi-Regel, kein vollständiges UAX #9).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 mod hit;
 pub mod path;
 mod types;

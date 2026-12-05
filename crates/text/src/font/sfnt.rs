@@ -16,19 +16,16 @@ pub(crate) struct Bytes<'a>(pub &'a [u8]);
 
 impl<'a> Bytes<'a> {
     pub fn u16(&self, o: usize) -> Option<u16> {
-        let b = self.0.get(o..o.checked_add(2)?)?;
-        Some(u16::from_be_bytes([b[0], b[1]]))
+        self.0.get(o..)?.first_chunk().map(|b| u16::from_be_bytes(*b))
     }
     pub fn i16(&self, o: usize) -> Option<i16> {
         self.u16(o).map(|v| v as i16)
     }
     pub fn u32(&self, o: usize) -> Option<u32> {
-        let b = self.0.get(o..o.checked_add(4)?)?;
-        Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+        self.0.get(o..)?.first_chunk().map(|b| u32::from_be_bytes(*b))
     }
     pub fn tag(&self, o: usize) -> Option<[u8; 4]> {
-        let b = self.0.get(o..o.checked_add(4)?)?;
-        Some([b[0], b[1], b[2], b[3]])
+        self.0.get(o..)?.first_chunk().copied()
     }
     pub fn slice(&self, o: usize, len: usize) -> Option<&'a [u8]> {
         self.0.get(o..o.checked_add(len)?)

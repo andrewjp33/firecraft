@@ -5,6 +5,10 @@
 //! Sensitivities are Fireworks MX's own, read back from each stock stroke through its scripting
 //! API (FirePixel's table lacked every Horizontal and Vertical source and Lightness target).
 
+// Fixed-size arrays (corners, width/height pairs, color tables) indexed by bounded values,
+// which clippy::indexing_slicing can't see.
+#![allow(clippy::indexing_slicing)]
+
 use firecraft_fwpng::Node;
 
 #[derive(Debug, Clone, Copy)]

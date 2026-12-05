@@ -35,27 +35,28 @@ pub fn read_palette(bytes: &[u8]) -> Result<PaletteFile> {
 /// An ACT file of these colors (at most 256).
 pub fn write_act(colors: &[Rgba], transparent: Option<usize>) -> Vec<u8> {
     let n = colors.len().min(256);
-    let mut out = vec![0u8; 772];
-    for (i, c) in colors.iter().take(n).enumerate() {
-        out[i * 3..i * 3 + 3].copy_from_slice(&[c.r, c.g, c.b]);
-    }
-    out[768..770].copy_from_slice(&(n as u16).to_be_bytes());
+    let mut out: Vec<u8> = colors.iter().take(n).flat_map(|c| [c.r, c.g, c.b]).collect();
+    out.resize(768, 0);
+    out.extend_from_slice(&(n as u16).to_be_bytes());
     let t = transparent.filter(|&t| t < n).map_or(0xFFFF, |t| t as u16);
-    out[770..772].copy_from_slice(&t.to_be_bytes());
+    out.extend_from_slice(&t.to_be_bytes());
     out
 }
 
 fn act_palette(bytes: &[u8]) -> PaletteFile {
-    let (count, transparent) = match bytes.get(768..772) {
-        Some(tail) => {
-            let n = usize::from(u16::from_be_bytes([tail[0], tail[1]]));
-            let t = usize::from(u16::from_be_bytes([tail[2], tail[3]]));
+    let (count, transparent) = match bytes.get(768..).and_then(<[u8]>::first_chunk) {
+        Some(&[n0, n1, t0, t1]) => {
+            let n = usize::from(u16::from_be_bytes([n0, n1]));
+            let t = usize::from(u16::from_be_bytes([t0, t1]));
             (if n == 0 || n > 256 { 256 } else { n }, (t < 256).then_some(t))
         }
         None => (256, None),
     };
-    let colors = bytes[..768]
-        .as_chunks::<3>().0.iter()
+    // At most 256 colors: the first 768 bytes.
+    let colors = bytes
+        .as_chunks::<3>()
+        .0
+        .iter()
         .take(count)
         .map(|c| Rgba::new(c[0], c[1], c[2], 255))
         .collect();

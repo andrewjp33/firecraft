@@ -185,7 +185,9 @@ impl DocState {
         };
         items.sort_by(|a, b| edge.of(a.1).total_cmp(&edge.of(b.1)));
         let refb = self.panel_reference(&items, to_canvas);
-        let (f, l) = (items[0].1, items[n - 1].1);
+        let (Some(&(_, f)), Some(&(_, l))) = (items.first(), items.last()) else {
+            return;
+        };
         let (rx, ry, rw, rh) = refb;
         let (start, span) = if to_canvas {
             match edge {

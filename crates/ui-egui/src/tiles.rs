@@ -3,6 +3,10 @@
 //! document can be 32000 pixels across (a 3200 px symbol's Symbol Editor is already 9600 wide).
 //! Pictures that fit in one tile behave exactly as a single texture did.
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use egui::{Color32, Painter, Rect, TextureHandle, TextureOptions, pos2};
 use firecraft_raster::RgbaImage;
 

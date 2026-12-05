@@ -1,5 +1,9 @@
 //! 2D affine transforms (symbol instances, the Transform tools).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::image::{Rgba, RgbaImage};
 
 /// A 2D transform in Fireworks' `MTXv` form (row vector times a 3x3 matrix): with

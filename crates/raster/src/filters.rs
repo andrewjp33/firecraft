@@ -11,6 +11,10 @@
 //! colour stored in transparent pixels takes part (measured: a bitmap whose transparent pixels
 //! are green gets a green fringe from Blur and Find Edges).
 
+// Pixel and geometry math: indices come from image sizes and loop bounds, which
+// clippy::indexing_slicing can't see, so it would flag nearly every line.
+#![allow(clippy::indexing_slicing)]
+
 use crate::image::{Rgba, RgbaImage};
 
 /// A rectangle of an image: (x, y, width, height) in pixels.
