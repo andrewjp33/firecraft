@@ -115,10 +115,12 @@ drag rather than on the direction felt wrong, most of all on Linear):
 
 * Shift on a square handle keeps it on the multiple of 45 degrees (from the round handle)
   nearest where it was when Shift went down, and only its length changes; the other square
-  handle turns and scales with it. Releasing Shift mid-drag frees the handle (it goes back under
-  the pointer); Shift again picks the nearest direction anew.
-* Shift on the round handle snaps it to the shape's corners, side middles and center within 8
-  screen points, as the transform tools' pivot; the fill moves with it.
+  handle keeps its direction and grows or shrinks as much (so two aligned lines stay aligned;
+  dragged past the round handle, the other flips along its line). Releasing Shift mid-drag
+  frees the handle (it goes back under the pointer); Shift again picks the nearest direction
+  anew.
+* The round handle snaps to the shape's corners, side middles and center within 8 screen
+  points, as the transform tools' pivot, with the fill moving with it; Ctrl places it anywhere.
 * Shift on a line turns the fill in 45 degree steps from horizontal (the angle of the line
   dragged).
 
