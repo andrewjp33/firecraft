@@ -459,4 +459,55 @@ mod tests {
         let q = at(4.5625);
         assert_eq!((r(&q, 40, 4), r(&q, 40, 5)), (Some(183), Some(16)));
     }
+
+    /// A square from Fireworks with its stored polyline, the corner at 0,0 then dragged to 60,60
+    /// (the Subselection tool) and the path moved: the outline is the points, not the old
+    /// square the polyline still traces.
+    #[test]
+    fn a_stale_stored_polyline_stays_unused_after_a_move() {
+        use crate::element::{Element, ElementKind, PolyLine, StoredPolyline};
+        let square = |c: [(f64, f64); 4]| Contour {
+            points: c.iter().map(|&(x, y)| BezierPoint::corner(x, y)).collect(),
+            closed: true,
+        };
+        let corners = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)];
+        let poly = |c: [(f64, f64); 4]| PolyLine {
+            points: c
+                .iter()
+                .map(|&(x, y)| PolyPoint {
+                    x,
+                    y,
+                    pressure: 1.0,
+                    velocity: 0.0,
+                    seed: 0,
+                })
+                .collect(),
+            closed: true,
+        };
+        let path = Path {
+            contours: vec![square(corners)],
+            pcl: Some(StoredPolyline {
+                source: vec![square(corners)],
+                lines: vec![poly(corners)],
+            }),
+            ..Path::default()
+        };
+        let first = |e: &Element| match &e.kind {
+            ElementKind::Path(p) => contours(p, (0.0, 0.0))[0].points[0],
+            _ => Vec2::new(-1.0, -1.0),
+        };
+        // In step, the polyline moves with the path and stays in use.
+        let mut kept = Element::new(ElementKind::Path(path.clone()));
+        kept.translate(5.0, 0.0);
+        assert!(matches!(&kept.kind, ElementKind::Path(p) if p.pcl.is_some()));
+        assert_eq!(first(&kept), Vec2::new(5.0, 0.0));
+        // A point dragged, then moved (as the canvas cache moves every object to its origin).
+        let mut edited = path;
+        edited.contours[0].points[0] = BezierPoint::corner(60.0, 60.0);
+        let mut e = Element::new(ElementKind::Path(edited));
+        e.translate(0.0, 0.0);
+        assert_eq!(first(&e), Vec2::new(60.0, 60.0));
+        e.transform(&firecraft_raster::transform::Affine::translate(1.0, 0.0));
+        assert_eq!(first(&e), Vec2::new(61.0, 60.0));
+    }
 }

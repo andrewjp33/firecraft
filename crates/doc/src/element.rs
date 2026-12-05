@@ -588,6 +588,16 @@ impl Path {
         Some(r)
     }
 
+    /// Forget Fireworks' stored polyline if the points have changed since it was made. Moving
+    /// or transforming the path carries a polyline that still matches along with it (marking
+    /// it as matching the new points), so a stale one must go first: a rectangle from
+    /// Fireworks with a corner dragged kept filling its old outline on the canvas.
+    pub fn drop_stale_polyline(&mut self) {
+        if self.pcl.as_ref().is_some_and(|c| c.source != self.contours) {
+            self.pcl = None;
+        }
+    }
+
     /// Set a rectangle primitive's roundness (0..=1) and rebuild its outline.
     pub fn set_roundness(&mut self, roundness: f64) {
         if let Some(r) = &mut self.rect {
@@ -1054,6 +1064,7 @@ impl Element {
                 b.y += dy.round() as i64;
             }
             ElementKind::Path(p) => {
+                p.drop_stale_polyline();
                 for pt in p.contours.iter_mut().flat_map(|c| c.points.iter_mut()) {
                     pt.x += dx;
                     pt.y += dy;
@@ -1142,6 +1153,7 @@ impl Element {
             }
             ElementKind::Bitmap(b) => map_bitmap(b),
             ElementKind::Path(p) => {
+                p.drop_stale_polyline();
                 for pt in p.contours.iter_mut().flat_map(|c| c.points.iter_mut()) {
                     let (ax, ay) = m.apply(pt.x, pt.y);
                     let pr = m.apply(pt.x + pt.pred.0, pt.y + pt.pred.1);
@@ -1164,7 +1176,8 @@ impl Element {
                 if let Some(r) = &mut p.rect {
                     r.matrix = m.then(&r.matrix);
                 }
-                // Fireworks transforms its stored polyline with the path (keeping pen data).
+                // Fireworks transforms its stored polyline with the path (keeping pen data),
+                // when it still described the path (else it went above).
                 if let Some(pcl) = &mut p.pcl {
                     pcl.map(|x, y| m.apply(x, y));
                     pcl.source.clone_from(&p.contours);
