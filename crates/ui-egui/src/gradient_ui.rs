@@ -617,8 +617,8 @@ enum Grip {
     Move,
     End,
     Side,
-    /// A connecting line: rotates about the round handle.
-    Rotate,
+    /// A connecting line (`true`: the one to the side handle): rotates about the round handle.
+    Rotate(bool),
 }
 
 /// A fill handle being dragged.
@@ -633,17 +633,60 @@ pub struct FillDrag {
 /// The round, end and side handles.
 type Trio = (Pt, Pt, Pt);
 
-/// The handles after dragging `grip` from `press` to `cur` (Fireworks MX).
-fn dragged((start, end, side): Trio, grip: Grip, press: Pt, cur: Pt) -> Trio {
-    let (dx, dy) = (cur.0 - press.0, cur.1 - press.1);
-    let moved = |p: Pt| (p.0 + dx, p.1 + dy);
+/// Shift's constraint on a handle's drag (Fireworks MX, measured): horizontal or vertical
+/// unless the smaller part is at least tan 21 degrees of the larger (MX: 76/200 stays
+/// straight, 77/200 doesn't), then 45 degrees with both parts as long as the larger.
+fn constrained((dx, dy): Pt) -> Pt {
+    let (ax, ay) = (dx.abs(), dy.abs());
+    let (major, minor) = (ax.max(ay), ax.min(ay));
+    if minor < major * 21f64.to_radians().tan() {
+        if ax >= ay {
+            (dx, 0.0)
+        } else {
+            (0.0, dy)
+        }
+    } else {
+        (major.copysign(dx), major.copysign(dy))
+    }
+}
+
+/// `other` scaled about `start` as far as a handle moved from `old` to `new` reaches along its
+/// old direction (Fireworks MX's Shift drag of a square handle; past `start` it flips).
+fn scaled_along(start: Pt, old: Pt, new: Pt, other: Pt) -> Pt {
+    let (ux, uy) = (old.0 - start.0, old.1 - start.1);
+    let len_sq = ux * ux + uy * uy;
+    if len_sq == 0.0 {
+        return other;
+    }
+    let k = ((new.0 - start.0) * ux + (new.1 - start.1) * uy) / len_sq;
+    (start.0 + (other.0 - start.0) * k, start.1 + (other.1 - start.1) * k)
+}
+
+/// The handles after dragging `grip` from `press` to `cur` (Fireworks MX). Shift keeps a
+/// handle's drag horizontal, vertical or at 45 degrees and has a square handle take the other
+/// with it in proportion (all gradients, measured in MX); on a line it turns the fill in 15
+/// degree steps from horizontal, like the Rotate tool (FireCraft: MX doesn't snap there).
+fn dragged((start, end, side): Trio, grip: Grip, press: Pt, cur: Pt, shift: bool) -> Trio {
+    let mut delta = (cur.0 - press.0, cur.1 - press.1);
+    if shift {
+        delta = constrained(delta);
+    }
+    let moved = |p: Pt| (p.0 + delta.0, p.1 + delta.1);
     match grip {
         Grip::Move => (moved(start), moved(end), moved(side)),
+        Grip::End if shift => (start, moved(end), scaled_along(start, end, moved(end), side)),
+        Grip::Side if shift => (start, scaled_along(start, side, moved(side), end), moved(side)),
         Grip::End => (start, moved(end), side),
         Grip::Side => (start, end, moved(side)),
-        Grip::Rotate => {
+        Grip::Rotate(on_side) => {
             let (ox, oy) = start;
-            let angle = (cur.1 - oy).atan2(cur.0 - ox) - (press.1 - oy).atan2(press.0 - ox);
+            let mut angle = (cur.1 - oy).atan2(cur.0 - ox) - (press.1 - oy).atan2(press.0 - ox);
+            let line = if on_side { side } else { end };
+            if shift && line != start {
+                let was = (line.1 - oy).atan2(line.0 - ox);
+                let step = 15f64.to_radians();
+                angle = ((was + angle) / step).round() * step - was;
+            }
             let (sin, cos) = angle.sin_cos();
             let turn = |p: Pt| {
                 let (x, y) = (p.0 - ox, p.1 - oy);
@@ -674,10 +717,10 @@ fn grip_under(s: Pos2, [start, end, side]: [Pos2; 3], uses_side: bool) -> Option
         Some(Grip::End)
     } else if uses_side && s.distance(side) <= HIT {
         Some(Grip::Side)
-    } else if distance_to_segment(s, start, end) <= 3.0
-        || (uses_side && distance_to_segment(s, start, side) <= 3.0)
-    {
-        Some(Grip::Rotate)
+    } else if distance_to_segment(s, start, end) <= 3.0 {
+        Some(Grip::Rotate(false))
+    } else if uses_side && distance_to_segment(s, start, side) <= 3.0 {
+        Some(Grip::Rotate(true))
     } else {
         None
     }
@@ -721,12 +764,13 @@ pub fn handles(
 
     let grip_at = |s: Pos2| grip_under(s, [start, end, side], uses_side);
 
-    let (pressed, down, origin_at, now) = ctx.input(|i| {
+    let (pressed, down, origin_at, now, shift) = ctx.input(|i| {
         (
             i.pointer.primary_pressed(),
             i.pointer.primary_down(),
             i.pointer.press_origin(),
             i.pointer.interact_pos(),
+            i.modifiers.shift,
         )
     });
     if pressed
@@ -753,7 +797,7 @@ pub fn handles(
             let cur = vp.to_doc(s);
             if cur != active.press || active.moved {
                 active.moved = true;
-                let new = dragged(active.orig, active.grip, active.press, cur);
+                let new = dragged(active.orig, active.grip, active.press, cur, shift);
                 d.set_fill_handles(true, new.0, new.1, new.2);
                 ctx.request_repaint();
             }
@@ -773,7 +817,7 @@ pub fn handles(
         .map(|active| active.grip)
         .or_else(|| resp.hover_pos().and_then(grip_at));
     if let Some(grip) = grip {
-        let cur = if matches!(grip, Grip::Rotate) {
+        let cur = if matches!(grip, Grip::Rotate(_)) {
             Cur::Rotate
         } else {
             Cur::Subselect
@@ -850,16 +894,16 @@ mod tests {
             opaque_ramp(),
             (60.0, 80.0, 240.0, 120.0),
         );
-        let m = dragged(trio(&g), Grip::Move, (180.0, 140.0), (200.0, 150.0));
+        let m = dragged(trio(&g), Grip::Move, (180.0, 140.0), (200.0, 150.0), false);
         assert_eq!((m.0, m.1, m.2), ((200.0, 150.0), (320.0, 150.0), (200.0, 90.0)));
     }
 
     #[test]
     fn a_square_handle_moves_only_itself() {
         let g = ellipse();
-        let m = dragged(trio(&g), Grip::End, (280.0, 140.0), (300.0, 150.0));
+        let m = dragged(trio(&g), Grip::End, (280.0, 140.0), (300.0, 150.0), false);
         assert_eq!((m.0, m.1, m.2), (g.start, (300.0, 150.0), g.side));
-        let m = dragged(trio(&g), Grip::Side, g.side, (230.0, 70.0));
+        let m = dragged(trio(&g), Grip::Side, g.side, (230.0, 70.0), false);
         assert_eq!((m.0, m.1, m.2), (g.start, g.end, (230.0, 70.0)));
     }
 
@@ -867,7 +911,7 @@ mod tests {
     fn dragging_a_line_rotates_about_the_round_handle() {
         // Recorded in Fireworks MX: 240,140 to 240,175 gave 260.38,192.48 and 247.40,108.33.
         let g = ellipse();
-        let m = dragged(trio(&g), Grip::Rotate, (240.0, 140.0), (240.0, 175.0));
+        let m = dragged(trio(&g), Grip::Rotate(false), (240.0, 140.0), (240.0, 175.0), false);
         assert!(
             (m.1.0 - 260.38).abs() < 0.5 && (m.1.1 - 192.48).abs() < 0.5,
             "{:?}",
@@ -879,6 +923,66 @@ mod tests {
             m.2
         );
         assert_eq!(m.0, g.start);
+    }
+
+    /// The Ripples fill the Shift drags were recorded on in Fireworks MX.
+    fn ripples() -> Trio {
+        ((200.0, 150.0), (300.0, 150.0), (200.0, 100.0))
+    }
+
+    #[test]
+    fn shift_keeps_a_handle_straight_or_at_45_degrees() {
+        // Recorded in Fireworks MX: the round handle moved 30,10 went 30,0; the end handle
+        // 35,15 and 20,50 went 35,35 and 50,50; -200,76 stayed straight and -200,77 didn't.
+        let m = dragged(ripples(), Grip::Move, (200.0, 150.0), (230.0, 160.0), true);
+        assert_eq!(m, ((230.0, 150.0), (330.0, 150.0), (230.0, 100.0)));
+        let end = |to: Pt| dragged(ripples(), Grip::End, (300.0, 150.0), to, true).1;
+        assert_eq!(end((335.0, 165.0)), (335.0, 185.0));
+        assert_eq!(end((320.0, 200.0)), (350.0, 200.0));
+        assert_eq!(end((100.0, 226.0)), (100.0, 150.0));
+        assert_eq!(end((100.0, 227.0)), (100.0, 350.0));
+        assert_eq!(end((336.0, 250.0)), (300.0, 250.0));
+        // Without Shift the handle goes where it's dragged.
+        let free = dragged(ripples(), Grip::End, (300.0, 150.0), (335.0, 165.0), false);
+        assert_eq!(free, ((200.0, 150.0), (335.0, 165.0), (200.0, 100.0)));
+    }
+
+    #[test]
+    fn shift_takes_the_other_square_handle_along_in_proportion() {
+        // Recorded in Fireworks MX on Ripples (and the same on every gradient type).
+        let d = |grip, from: Pt, to: Pt| dragged(ripples(), grip, from, to, true);
+        assert_eq!(d(Grip::End, (300.0, 150.0), (335.0, 165.0)).2, (200.0, 82.5));
+        assert_eq!(d(Grip::End, (300.0, 150.0), (260.0, 150.0)).2, (200.0, 120.0));
+        assert_eq!(
+            d(Grip::End, (300.0, 150.0), (50.0, 70.0)),
+            ((200.0, 150.0), (50.0, 150.0), (200.0, 225.0))
+        );
+        assert_eq!(
+            d(Grip::Side, (200.0, 100.0), (215.0, 130.0)),
+            ((200.0, 150.0), (240.0, 150.0), (230.0, 130.0))
+        );
+        assert_eq!(d(Grip::Side, (200.0, 100.0), (200.0, 60.0)).1, (380.0, 150.0));
+    }
+
+    #[test]
+    fn shift_turns_a_line_in_15_degree_steps_from_horizontal() {
+        // Tilted 10 degrees, then dragged by 27: the end lands at 30 degrees.
+        let at = |r: f64, deg: f64| {
+            let (sin, cos) = deg.to_radians().sin_cos();
+            (r * cos, r * sin)
+        };
+        let trio = ((0.0, 0.0), at(100.0, 10.0), at(50.0, -80.0));
+        let m = dragged(trio, Grip::Rotate(false), trio.1, at(100.0, 37.0), true);
+        let thirty = at(100.0, 30.0);
+        assert!(
+            (m.1.0 - thirty.0).abs() < 1e-9 && (m.1.1 - thirty.1).abs() < 1e-9,
+            "{:?}",
+            m.1
+        );
+        // The side line snaps by its own angle, -80 to -60, and turns the end to 30 too.
+        let m = dragged(trio, Grip::Rotate(true), trio.2, at(50.0, -64.0), true);
+        assert!((m.2.0 - 25.0).abs() < 1e-9, "{:?}", m.2);
+        assert!((m.1.1 - 50.0).abs() < 1e-9, "{:?}", m.1);
     }
 
     #[test]

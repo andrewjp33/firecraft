@@ -97,6 +97,20 @@ On the canvas: the round handle moves the whole fill; a square handle moves only
 connecting line rotates the fill about the round handle. The third handle only exists where the
 type uses it (Ellipse, Rectangle, Ripples, Starburst); the others are shaped by two.
 
+**Shift on the handles** (measured in Fireworks MX by dragging under Xvfb and reading
+`fillHandle1`..`3` back, the same on Ripples, Ellipse, Rectangle, Starburst, Linear, Radial and
+Satin):
+
+* A handle's drag (round or square) stays horizontal or vertical unless its smaller part is at
+  least about tan 21 degrees of the larger (76 over 200 stayed straight, 77 over 200 didn't);
+  then it goes at 45 degrees with both parts as long as the larger (35, 15 became 35, 35).
+* Dragging a square handle with Shift takes the other square handle with it: the other is
+  scaled about the round handle by how far the dragged one now reaches along its old direction
+  (end 100 to the right dragged to 135, 35: the side handle 50 up became 67.5 up; dragged past
+  the round handle, the side flips). It happens with the third handle hidden too.
+* Dragging a line ignores Shift in MX. FireCraft turns the dragged line in 15 degree steps from
+  horizontal there, like the Rotate tool's Shift.
+
 In the file (`FPLv`): `CATs` category, `FSHi` the type number above, `FETi` anti-aliased, `FEFi` the
 feather radius (Fireworks has no separate "feather" flag: radius > 0), and `FGLv` the ramp: `FGVv`
 and `FGYv.FG0v` the colour stops, `FGYv.FG1v` the opacity stops in each stop's alpha byte.
