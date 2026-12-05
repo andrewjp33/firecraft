@@ -1246,15 +1246,7 @@ impl FireCraftApp {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) {
-        // UI Scale: egui's zoom on top of the system's display scaling (1.0 = as the system
-        // scales). Its own Ctrl+Plus/Minus zoom is off, so only the preference sets it.
-        let zoom = self.ui_scale() as f32 / 100.0;
-        if ui.ctx().options(|o| o.zoom_with_keyboard) {
-            ui.ctx().options_mut(|o| o.zoom_with_keyboard = false);
-        }
-        if (ui.ctx().zoom_factor() - zoom).abs() > 1e-4 {
-            ui.ctx().set_zoom_factor(zoom);
-        }
+        self.apply_ui_scale(ui.ctx());
         let mut prof = Prof::start();
         // Tool options the preferences remember.
         self.prefs.aa_style = self.session.options.aa_style;
@@ -1279,7 +1271,54 @@ impl FireCraftApp {
             d.drop_empty_bitmaps();
         }
         prof.lap("drop_empty_bitmaps");
-        // Choosing the Pointer tool ends bitmap editing (Fireworks MX: "Exit Bitmap Mode").
+        self.exit_bitmap_mode_for_pointer();
+        // Whether Escape is free for ending bitmap editing this update, decided before anything
+        // else that takes Escape gets a look at it.
+        let escape_free = self.escape_is_free(&ctx);
+        self.end_edits_for_tool();
+        self.take_symbol_requests(&ctx);
+        self.follow_theme(&ctx);
+        self.take_platform_results(&ctx);
+
+        if self.quit_prompt {
+            self.quit_dialog(&ctx);
+        }
+
+        for d in &mut self.session.docs {
+            if d.history.limit != self.prefs.undo_steps {
+                d.history.set_limit(self.prefs.undo_steps);
+            }
+        }
+        prof.lap("misc");
+        menus::shortcuts(self, &ctx);
+        prof.lap("shortcuts");
+        self.show_panels(ui, &mut prof);
+        dialogs::show(self, &ctx);
+        prof.lap("dialogs");
+        text_menu::dialogs(self, &ctx);
+        gradient_ui::popup(self, &ctx);
+        fill_ui::window(self, &ctx);
+        fill_ui::stroke_window(self, &ctx);
+        effects_ui::editor(self, &ctx);
+        effects_ui::filter_dialog(self, &ctx);
+        self.escape(escape_free, &ctx);
+        self.status_toast(&ctx);
+    }
+
+    /// UI Scale: egui's zoom on top of the system's display scaling (1.0 = as the system
+    /// scales). Its own Ctrl+Plus/Minus zoom is off, so only the preference sets it.
+    fn apply_ui_scale(&self, ctx: &egui::Context) {
+        let zoom = self.ui_scale() as f32 / 100.0;
+        if ctx.options(|o| o.zoom_with_keyboard) {
+            ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        }
+        if (ctx.zoom_factor() - zoom).abs() > 1e-4 {
+            ctx.set_zoom_factor(zoom);
+        }
+    }
+
+    /// Choosing the Pointer tool ends bitmap editing (Fireworks MX: "Exit Bitmap Mode").
+    fn exit_bitmap_mode_for_pointer(&mut self) {
         if self.session.tool != self.prev_tool {
             self.prev_tool = self.session.tool;
             if self.session.tool == firecraft_engine::Tool::Pointer
@@ -1288,9 +1327,11 @@ impl FireCraftApp {
                 d.exit_bitmap_mode();
             }
         }
-        // Whether Escape is free for ending bitmap editing this update, decided before anything
-        // else that takes Escape gets a look at it.
-        let escape_free = self.escape_is_free(&ctx);
+    }
+
+    /// What the current tool ends: the Pen's path for most tools, the crop box for all but the
+    /// Crop, Hand and Zoom tools. Objects also take the Interpolation preference here.
+    fn end_edits_for_tool(&mut self) {
         // Selection and vector tools leave the Pen's path open, to resume on returning; any
         // other tool finishes it (Fireworks MX).
         if !matches!(
@@ -1322,6 +1363,10 @@ impl FireCraftApp {
         ) {
             self.crop = None;
         }
+    }
+
+    /// The Library's and the Symbol Editor's requests: open a symbol's editor, close one.
+    fn take_symbol_requests(&mut self, ctx: &egui::Context) {
         if let Some((doc, id)) =
             ctx.data_mut(|m| m.remove_temp::<(usize, u32)>(egui::Id::unique("edit_symbol")))
         {
@@ -1330,17 +1375,25 @@ impl FireCraftApp {
         if let Some(editor) = ctx.data_mut(|m| m.remove_temp::<u64>(egui::Id::unique("symbol_done"))) {
             self.session.finish_symbol_edit(editor);
         }
+    }
+
+    /// The theme and accent from the preferences, applied when they change.
+    fn follow_theme(&mut self, ctx: &egui::Context) {
         // "Read dark mode from system" follows the system's setting as it changes (by hand or
         // on a schedule), on every platform that reports it.
         let style = (
-            self.prefs.theme.resolve(self.prefs.theme_follow_system, theme::system_dark(&ctx)),
+            self.prefs.theme.resolve(self.prefs.theme_follow_system, theme::system_dark(ctx)),
             self.prefs.accent.map(|c| egui::Color32::from_rgb(c.r, c.g, c.b)),
         );
         if self.styled != Some(style) {
-            theme::apply(&ctx, style.0, style.1);
+            theme::apply(ctx, style.0, style.1);
             self.styled = Some(style);
         }
-        theme::paint_backdrop(&ctx);
+        theme::paint_backdrop(ctx);
+    }
+
+    /// Files dropped or opened, pastes, folders picked and saves finished, from the platform.
+    fn take_platform_results(&mut self, ctx: &egui::Context) {
         // Dropped files open as documents (read synchronously on desktop, by the platform on the web).
         let dropped: Vec<egui::DroppedFileHandle> = ctx.input(|i| i.raw.dropped_files.clone());
         for f in dropped {
@@ -1383,19 +1436,10 @@ impl FireCraftApp {
         {
             self.save_status(target, status);
         }
+    }
 
-        if self.quit_prompt {
-            self.quit_dialog(&ctx);
-        }
-
-        for d in &mut self.session.docs {
-            if d.history.limit != self.prefs.undo_steps {
-                d.history.set_limit(self.prefs.undo_steps);
-            }
-        }
-        prof.lap("misc");
-        menus::shortcuts(self, &ctx);
-        prof.lap("shortcuts");
+    /// The menu bar, Tools panel, dock, Property inspector and the documents.
+    fn show_panels(&mut self, ui: &mut egui::Ui, prof: &mut Prof) {
         egui::Panel::top("menu_bar")
             .frame(theme::menu_frame())
             .show_separator_line(!theme::pal().modern)
@@ -1455,16 +1499,11 @@ impl FireCraftApp {
             dock_resize_line(ui, rect);
         }
         prof.lap("canvas");
-        dialogs::show(self, &ctx);
-        prof.lap("dialogs");
-        text_menu::dialogs(self, &ctx);
-        gradient_ui::popup(self, &ctx);
-        fill_ui::window(self, &ctx);
-        fill_ui::stroke_window(self, &ctx);
-        effects_ui::editor(self, &ctx);
-        effects_ui::filter_dialog(self, &ctx);
-        // Escape that nothing else wanted stops playback, or else ends bitmap editing (as in
-        // Fireworks MX).
+    }
+
+    /// Escape that nothing else wanted stops playback, or else ends bitmap editing (as in
+    /// Fireworks MX).
+    fn escape(&mut self, escape_free: bool, ctx: &egui::Context) {
         if escape_free && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             let id = self.session.active_doc().map(|d| d.id);
             match id.and_then(|id| self.views.get_mut(&id)).filter(|v| v.playing) {
@@ -1476,6 +1515,10 @@ impl FireCraftApp {
                 }
             }
         }
+    }
+
+    /// The status message, until OK is clicked.
+    fn status_toast(&mut self, ctx: &egui::Context) {
         if let Some((msg, is_err)) = self.status.clone() {
             let color = if is_err {
                 theme::pal().error
@@ -1484,7 +1527,7 @@ impl FireCraftApp {
             };
             egui::Area::new(egui::Id::unique("status_toast"))
                 .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -150.0])
-                .show(&ctx, |ui| {
+                .show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.colored_label(color, msg);

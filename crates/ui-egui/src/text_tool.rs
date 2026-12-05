@@ -305,21 +305,7 @@ pub fn canvas(
     if tool != Tool::Text {
         return false;
     }
-    // Undo can take the object away, or end the edit under way.
-    if let Some(e) = &mut state.editing {
-        match d.editable_text_at(e.r).map(char_count) {
-            Some(n) => {
-                e.caret = e.caret.min(n);
-                e.anchor = e.anchor.min(n);
-                if !d.in_live_edit() {
-                    d.begin_live_edit("Edit Text");
-                    e.is_new = false;
-                    e.changed = false;
-                }
-            }
-            None => state.editing = None,
-        }
-    }
+    follow_undo(state, d);
     let to_doc = |p: Pos2| (((p.x - origin.x) / z) as f64, ((p.y - origin.y) / z) as f64);
     let to_screen = |x: f64, y: f64| pos2(origin.x + x as f32 * z, origin.y + y as f32 * z);
     // Presses and drags.
@@ -335,39 +321,7 @@ pub fn canvas(
         && resp.hovered()
         && let Some(p) = press_at.or(pointer)
     {
-        let (x, y) = to_doc(p);
-        let view = state.view;
-        let inside = state.contained
-            || state.editing.as_ref().is_some_and(|e| {
-                d.text_at(e.r).is_some_and(|t| {
-                    // Text on a path: anywhere on its characters.
-                    if t.path.is_some() {
-                        return d.hit_test(x, y) == Some(e.r);
-                    }
-                    let (x, y) = engine::to_block(t, x, y);
-                    x >= t.rect.0 - 3.0 && x <= t.rect.2 + 3.0 && y >= t.rect.1 - 3.0 && y <= t.rect.3 + 3.0
-                })
-            });
-        if inside {
-            if let Some(e) = &mut state.editing {
-                let shift = ctx.input(|i| i.modifiers.shift);
-                let at = caret_at(d, e.r, (x, y), view);
-                place(e, at, shift);
-                e.selecting = true;
-            }
-        } else {
-            state.finish(d);
-            match d.hit_test(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
-                Some(r) => {
-                    let at = caret_at(d, r, (x, y), view);
-                    state.begin(d, r, at);
-                    if let Some(e) = &mut state.editing {
-                        e.selecting = true;
-                    }
-                }
-                None => state.new_at = Some((d.id, x, y)),
-            }
-        }
+        press(state, d, to_doc(p), &ctx);
     }
     if let Some(e) = &mut state.editing
         && e.selecting
@@ -394,28 +348,101 @@ pub fn canvas(
             );
         } else {
             state.new_at = None;
-            let size = options.text_style.size;
-            let wide = (now.0 - x0).abs() >= 8.0;
-            let (left, top, right) = if wide {
-                (x0.min(now.0), y0.min(now.1), x0.max(now.0))
-            } else {
-                (x0, y0 - size / 2.0, x0 + 1.0)
-            };
-            let text = engine::new_text((left, top, right, top + size), !wide, options);
-            let r = d.start_new_text(text);
-            state.editing = Some(Editing {
-                doc: d.id,
-                r,
-                caret: 0,
-                anchor: 0,
-                is_new: true,
-                changed: false,
-                selecting: false,
-                typing: None,
-            });
+            start_block(state, d, options, (x0, y0), now);
         }
     }
-    // Typing, while no other control has the keyboard.
+    typing(state, d, resp, &ctx);
+    paint_editing(state, d, painter, &ctx, &to_screen);
+    true
+}
+
+/// Undo can take the object away, or end the edit under way.
+fn follow_undo(state: &mut TextTool, d: &mut DocState) {
+    if let Some(e) = &mut state.editing {
+        match d.editable_text_at(e.r).map(char_count) {
+            Some(n) => {
+                e.caret = e.caret.min(n);
+                e.anchor = e.anchor.min(n);
+                if !d.in_live_edit() {
+                    d.begin_live_edit("Edit Text");
+                    e.is_new = false;
+                    e.changed = false;
+                }
+            }
+            None => state.editing = None,
+        }
+    }
+}
+
+/// A press on the canvas at (x, y): moves the caret inside the text being edited, else ends
+/// that edit and starts editing the text there, or a new block.
+fn press(state: &mut TextTool, d: &mut DocState, (x, y): (f64, f64), ctx: &egui::Context) {
+    let view = state.view;
+    let inside = state.contained
+        || state.editing.as_ref().is_some_and(|e| {
+            d.text_at(e.r).is_some_and(|t| {
+                // Text on a path: anywhere on its characters.
+                if t.path.is_some() {
+                    return d.hit_test(x, y) == Some(e.r);
+                }
+                let (x, y) = engine::to_block(t, x, y);
+                x >= t.rect.0 - 3.0 && x <= t.rect.2 + 3.0 && y >= t.rect.1 - 3.0 && y <= t.rect.3 + 3.0
+            })
+        });
+    if inside {
+        if let Some(e) = &mut state.editing {
+            let shift = ctx.input(|i| i.modifiers.shift);
+            let at = caret_at(d, e.r, (x, y), view);
+            place(e, at, shift);
+            e.selecting = true;
+        }
+    } else {
+        state.finish(d);
+        match d.hit_test(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
+            Some(r) => {
+                let at = caret_at(d, r, (x, y), view);
+                state.begin(d, r, at);
+                if let Some(e) = &mut state.editing {
+                    e.selecting = true;
+                }
+            }
+            None => state.new_at = Some((d.id, x, y)),
+        }
+    }
+}
+
+/// A press on empty canvas let go: a click starts a growing block at (x0, y0), a drag to `now`
+/// a block of that width.
+fn start_block(
+    state: &mut TextTool,
+    d: &mut DocState,
+    options: &ToolOptions,
+    (x0, y0): (f64, f64),
+    now: (f64, f64),
+) {
+    let size = options.text_style.size;
+    let wide = (now.0 - x0).abs() >= 8.0;
+    let (left, top, right) = if wide {
+        (x0.min(now.0), y0.min(now.1), x0.max(now.0))
+    } else {
+        (x0, y0 - size / 2.0, x0 + 1.0)
+    };
+    let text = engine::new_text((left, top, right, top + size), !wide, options);
+    let r = d.start_new_text(text);
+    state.editing = Some(Editing {
+        doc: d.id,
+        r,
+        caret: 0,
+        anchor: 0,
+        is_new: true,
+        changed: false,
+        selecting: false,
+        typing: None,
+    });
+}
+
+/// Typing, while no other control has the keyboard.
+fn typing(state: &mut TextTool, d: &mut DocState, resp: &egui::Response, ctx: &egui::Context) {
     let mut done = false;
     if let Some(e) = &mut state.editing {
         let focused = ctx.memory(egui::Memory::focused);
@@ -433,14 +460,23 @@ pub fn canvas(
                     },
                 );
             });
-            done = focused == Some(resp.id) && keyboard(d, e, &ctx, state.view);
+            done = focused == Some(resp.id) && keyboard(d, e, ctx, state.view);
         }
     }
     if done {
         state.finish(d);
         resp.surrender_focus();
     }
-    // The block, the selection and the caret.
+}
+
+/// The block (or the path text runs along), the selection and the caret.
+fn paint_editing(
+    state: &TextTool,
+    d: &DocState,
+    painter: &egui::Painter,
+    ctx: &egui::Context,
+    to_screen: &dyn Fn(f64, f64) -> Pos2,
+) {
     if let Some(e) = &state.editing
         && let Some(t) = d.text_at(e.r)
     {
@@ -501,7 +537,6 @@ pub fn canvas(
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
     }
-    true
 }
 
 // ---- Property inspector ------------------------------------------------------------------------

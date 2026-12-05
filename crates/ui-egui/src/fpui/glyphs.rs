@@ -108,7 +108,40 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
     let s1 = Stroke::new(1.0, fg);
     let m = r.center();
     let k = (r.width().min(r.height()) / 16.0).clamp(0.6, 1.6);
-    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    let ink = Ink { p, t, c, enabled, fg, red, blue, paper, s1, m, k };
+    let drawn = paint_fills(ink, g)
+        || paint_path_ops(ink, g)
+        || paint_text_styles(ink, g)
+        || paint_edit_buttons(ink, g)
+        || paint_text_spacing(ink, g)
+        || paint_rotate_tips_eye(ink, g)
+        || paint_layers(ink, g)
+        || paint_frames(ink, g)
+        || paint_commands(ink, g)
+        || paint_pickers(ink, g);
+    debug_assert!(drawn, "no drawing for {g:?}");
+}
+
+/// What every glyph is drawn with.
+#[derive(Clone, Copy)]
+struct Ink<'a> {
+    p: &'a Painter,
+    t: &'a Theme,
+    c: &'a super::theme::Palette,
+    enabled: bool,
+    fg: Color32,
+    red: Color32,
+    blue: Color32,
+    paper: Color32,
+    s1: Stroke,
+    /// The center, and the scale (1 = a 16 px glyph).
+    m: Pos2,
+    k: f32,
+}
+
+/// Fill and stroke placement glyphs; `false` if `g` is none of them.
+fn paint_fills(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, fg, red, blue, paper, s1, m, k, .. } = ink;
     match g {
         Glyph::FillNone => {
             let b = sq(m, 11.0 * k, 11.0 * k);
@@ -166,6 +199,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             p.rect_stroke(b.shrink(inset), 0.0, Stroke::new(w, fg), egui::StrokeKind::Middle);
             p.rect_stroke(b, 0.0, Stroke::new(1.0, blue), egui::StrokeKind::Middle);
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Path operations and alignment glyphs; `false` if `g` is none of them.
+fn paint_path_ops(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, c, enabled, fg, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::OpNormal | Glyph::OpUnion | Glyph::OpIntersect | Glyph::OpPunch | Glyph::OpCrop => {
             let a = Rect::from_min_size(z(-6.0, -6.0), vec2(8.0 * k, 8.0 * k));
             let b = Rect::from_min_size(z(-2.0, -2.0), vec2(8.0 * k, 8.0 * k));
@@ -239,6 +282,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             p.line_segment([sk(3.5, -4.5), sk(-2.0, 0.5)], s);
             p.line_segment([sk(-0.6, -0.8), sk(3.8, 4.5)], s);
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Text style and Styles panel glyphs; `false` if `g` is none of them.
+fn paint_text_styles(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, t, fg, red, blue, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Bold | Glyph::Italic | Glyph::Underline | Glyph::TextT => {
             // Kurzzeichen je Sprache (deutsch F/K wie im Original, englisch B/I)
             let (b, i) = ("B".to_owned(), "I".to_owned());
@@ -294,6 +347,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
                 p.line_segment([z(-1.0, 5.0), z(1.0, -5.0)], Stroke::new(1.3, red));
             }
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Panel buttons and editing glyphs; `false` if `g` is none of them.
+fn paint_edit_buttons(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, c, enabled, fg, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Trash => {
             let b = Rect::from_min_max(z(-4.0, -3.0), z(4.0, 6.0));
             p.rect_stroke(b, 1.0, s1, egui::StrokeKind::Inside);
@@ -373,6 +436,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             p.rect_filled(h, 0.0, fg);
             p.rect_stroke(b, 0.0, s1, egui::StrokeKind::Inside);
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Text spacing glyphs; `false` if `g` is none of them.
+fn paint_text_spacing(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, t, fg, blue, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Tracking => {
             p.text(
                 z(-2.0, 0.0),
@@ -423,6 +496,15 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
                 blue,
             );
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Rotation, brush tips and visibility glyphs; `false` if `g` is none of them.
+fn paint_rotate_tips_eye(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, fg, s1, m, k, .. } = ink;
+    match g {
         Glyph::RotateCw | Glyph::RotateCcw => {
             let pts: Vec<Pos2> = (0..=10)
                 .map(|i| {
@@ -450,6 +532,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             p.add(Shape::closed_line(pts, s1));
             p.circle_filled(m, 2.0 * k, fg);
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Layers panel glyphs; `false` if `g` is none of them.
+fn paint_layers(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, c, enabled, fg, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Lock => {
             let b = Rect::from_min_max(z(-4.0, -1.0), z(4.0, 5.0));
             p.rect_filled(b, 1.0, fg);
@@ -482,6 +574,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             p.rect_filled(b, 0.0, fg);
             p.circle_filled(m, 3.5 * k, paper);
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Frames and animation glyphs; `false` if `g` is none of them.
+fn paint_frames(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, fg, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Play => {
             p.add(Shape::convex_polygon(
                 vec![z(-3.0, -5.0), z(4.0, 0.0), z(-3.0, 5.0)],
@@ -548,6 +650,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
                 Stroke::NONE,
             ));
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Commands glyphs; `false` if `g` is none of them.
+fn paint_commands(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, fg, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Save => {
             let b = sq(m, 11.0 * k, 11.0 * k);
             p.rect_filled(b, 1.0, fg);
@@ -590,6 +702,16 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
                 Stroke::NONE,
             ));
         }
+        _ => return false,
+    }
+    true
+}
+
+/// Color pickers and other small glyphs; `false` if `g` is none of them.
+fn paint_pickers(ink: Ink<'_>, g: Glyph) -> bool {
+    let Ink { p, c, enabled, fg, blue, paper, s1, m, k, .. } = ink;
+    let z = |x: f32, y: f32| pos2(m.x + x * k, m.y + y * k);
+    match g {
         Glyph::Eyedropper => {
             p.line_segment([z(-5.0, 5.0), z(2.0, -2.0)], Stroke::new(2.0 * k, fg));
             p.circle_filled(z(3.5, -3.5), 2.5 * k, fg);
@@ -654,5 +776,8 @@ pub fn paint(p: &Painter, r: Rect, g: Glyph, t: &Theme, enabled: bool) {
             );
             p.rect_stroke(b, 0.0, s1, egui::StrokeKind::Inside);
         }
+        _ => return false,
     }
+    true
 }
+

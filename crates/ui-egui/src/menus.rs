@@ -767,7 +767,6 @@ pub fn export(app: &mut FireCraftApp) {
     }
 }
 
-#[allow(clippy::cognitive_complexity)] // a flat shortcut table; to be replaced by craft-keymap
 /// The shortcuts shown for commands whose usual keys a browser keeps for itself.
 pub(crate) const NEW_KEY: &str = if cfg!(target_arch = "wasm32") {
     "Ctrl+Alt+N"
@@ -804,6 +803,16 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     clipboard_events(app, ctx);
     crate::text_menu::command_shortcuts(app, ctx);
     crate::effects_ui::filter_shortcuts(app, ctx);
+    object_shortcuts(app, ctx);
+    file_edit_shortcuts(app, ctx);
+    select_frame_view_shortcuts(app, ctx);
+    delete_nudge_shortcuts(app, ctx);
+    tool_shortcuts(app, ctx);
+}
+
+/// Clipboard and object commands (duplicate, group, arrange, align, rotate). They go first: a
+/// shortcut without Shift/Alt also matches with them (Ctrl+D would take Ctrl+Shift+D).
+fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let cmd = Modifiers::COMMAND;
     let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     // Native: Ctrl+X/C/V arrive as keys (see FireCraftApp::set_clipboard_keys).
@@ -818,8 +827,6 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
             paste(app);
         }
     }
-    // Object commands first: a shortcut without Shift/Alt also matches with them (Ctrl+D
-    // would take Ctrl+Shift+D).
     let alt = cmd | Modifiers::ALT;
     let shift = cmd | Modifiers::SHIFT;
     if pressed(alt, Key::D) {
@@ -870,6 +877,12 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     if pressed(shift, Key::Num7) {
         with_doc(app, |d| d.turn(Turn::Rotate90Ccw));
     }
+}
+
+/// File, Edit and zoom commands.
+fn file_edit_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let cmd = Modifiers::COMMAND;
+    let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     if pressed(cmd | Modifiers::SHIFT, Key::S) {
         save(app, true);
     } else if pressed(cmd, Key::S) {
@@ -916,6 +929,12 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     if pressed(cmd, Key::Minus) {
         zoom(app, 0.5);
     }
+}
+
+/// Superselect/Subselect, frames, zoom presets, symbols and panels.
+fn select_frame_view_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let cmd = Modifiers::COMMAND;
+    let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     // Select > Superselect / Subselect (Fireworks MX shortcuts).
     if pressed(cmd, Key::ArrowRight) {
         with_doc(app, |d| d.superselect());
@@ -963,6 +982,12 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     if pressed(Modifiers::NONE, Key::F4) {
         toggle_panels(app);
     }
+}
+
+/// Delete and the arrow keys: path points with the Subselection and Pen tools, the crop box,
+/// the marquee, or the selected objects.
+fn delete_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     let point_tool = matches!(app.session.tool, Tool::Subselect | Tool::Pen);
     if pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace) {
         // Selected path points (Subselection/Pen), else the selected objects.
@@ -1018,6 +1043,11 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
             with_doc(app, |d| d.move_selection(dx * step, dy * step, "Move"));
         }
     }
+}
+
+/// Single-letter tool keys.
+fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     // Single-letter tool shortcuts (pressing again cycles a shared slot, as in Fireworks; keys from
     // Fireworks MX's shortcut file).
     let letters: [(Key, &[Tool]); 18] = [

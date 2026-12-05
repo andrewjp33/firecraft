@@ -493,62 +493,13 @@ pub fn canvas(
         });
         // Live preview: the objects as they look now, warped as the box changes.
         if live && handle != Handle::Pivot {
-            // Rendering the objects once tells how heavy they are. One timing can be thrown by a
-            // hiccup (first use, the system scheduler), which sent plain rectangles down the
-            // picture preview: a time not far over the limit is measured again and the faster
-            // one counts. Truly slow objects (several times over) aren't rendered twice.
-            let time = || {
-                let t = Instant::now();
-                let baked = d.bake(&edit.originals);
-                (baked, t.elapsed().as_secs_f64() * 1000.0)
-            };
-            let (mut baked, mut ms) = time();
-            if ms > EXACT_PREVIEW_MS && ms <= 4.0 * EXACT_PREVIEW_MS {
-                let (again, ms2) = time();
-                if ms2 < ms {
-                    (baked, ms) = (again, ms2);
-                }
-            }
-            let quick = ms <= EXACT_PREVIEW_MS;
-            // FIRECRAFT_PROFILE=1: which preview a transform drag uses, and why.
-            if std::env::var_os("FIRECRAFT_PROFILE").is_some() {
-                let kind = if quick { "exact" } else { "picture" };
-                eprintln!("transform preview: {kind} ({ms:.1} ms to render {} objects)", edit.originals.len());
-            }
-            edit.preview = Some(if quick {
-                Preview::Exact
-            } else {
-                Preview::Warp(baked)
-            });
-            d.begin_live_edit("Transform");
+            begin_preview(edit, d);
         }
     }
-    if let (Some(drag), Some(q)) = (edit.drag, resp.interact_pointer_pos()) {
-        if drag.handle == Handle::Pivot {
-            // Move the pivot (snapping to the box's corners, edge midpoints and centre; Ctrl:
-            // free); it's stored in box coordinates.
-            if let Some(uv) = pivot_at(edit, to_doc(q), &to_screen, mods.ctrl || mods.command) {
-                edit.pivot_uv = uv;
-            }
-        } else {
-            let mut quad = dragged(tool, &drag, to_doc(q), mods.shift, mods.alt);
-            // Whole pixels unless Ctrl is held (as for the pivot: Ctrl = precise).
-            if !(mods.ctrl || mods.command) {
-                quad = snap_to_pixels(tool, drag.handle, &drag.start_quad, quad);
-            }
-            if quad != edit.quad
-                && let (Some(preview), Some(m)) = (&edit.preview, Affine::rect_to_quad(edit.rect, quad))
-            {
-                match preview {
-                    Preview::Exact => d.transform_from_live(&edit.originals, &m),
-                    Preview::Warp(baked) => d.preview_transform(baked, &m),
-                }
-                // Our own change: keep this edit going.
-                edit.revision = d.revision;
-                resp.ctx.request_repaint();
-            }
-            edit.quad = quad;
-        }
+    if let (Some(drag), Some(q)) = (edit.drag, resp.interact_pointer_pos())
+        && drag_to(edit, d, tool, drag, to_doc(q), mods, &to_screen)
+    {
+        resp.ctx.request_repaint();
     }
     // Cursor: what a drag here does (or is doing).
     if let Some(hover) = resp.hover_pos().or(resp.interact_pointer_pos()) {
@@ -564,28 +515,109 @@ pub fn canvas(
     if resp.drag_stopped()
         && let Some(drag) = edit.drag.take()
     {
-        let label = match (drag.handle, tool) {
-            (Handle::Move, _) => "Move",
-            (Handle::Rotate, _) => "Rotate",
-            (_, Tool::Skew) => "Skew",
-            (_, Tool::Distort) => "Distort",
-            _ => "Scale",
-        };
-        // The preview goes; the real transform (one undo step) replaces it.
-        if edit.preview.take().is_some() {
-            d.cancel_live_edit();
-            edit.revision = d.revision;
-        }
-        if edit.quad != drag.start_quad
-            && let Some(m) = Affine::rect_to_quad(edit.rect, edit.quad)
-        {
-            let originals = edit.originals.clone();
-            d.transform_from(&originals, &m, label);
-            edit.revision = d.revision;
-        }
+        finish_drag(edit, d, tool, drag);
     }
 
-    // Overlay: the box, its handles and centre.
+    paint_overlay(p, edit, d, &to_screen);
+}
+
+/// Starts a drag's live preview: the objects as they look now, drawn exactly while that is
+/// quick enough, else warped as a picture of themselves.
+fn begin_preview(edit: &mut TransformEdit, d: &mut DocState) {
+    // Rendering the objects once tells how heavy they are. One timing can be thrown by a
+    // hiccup (first use, the system scheduler), which sent plain rectangles down the
+    // picture preview: a time not far over the limit is measured again and the faster
+    // one counts. Truly slow objects (several times over) aren't rendered twice.
+    let time = || {
+        let t = Instant::now();
+        let baked = d.bake(&edit.originals);
+        (baked, t.elapsed().as_secs_f64() * 1000.0)
+    };
+    let (mut baked, mut ms) = time();
+    if ms > EXACT_PREVIEW_MS && ms <= 4.0 * EXACT_PREVIEW_MS {
+        let (again, ms2) = time();
+        if ms2 < ms {
+            (baked, ms) = (again, ms2);
+        }
+    }
+    let quick = ms <= EXACT_PREVIEW_MS;
+    // FIRECRAFT_PROFILE=1: which preview a transform drag uses, and why.
+    if std::env::var_os("FIRECRAFT_PROFILE").is_some() {
+        let kind = if quick { "exact" } else { "picture" };
+        eprintln!("transform preview: {kind} ({ms:.1} ms to render {} objects)", edit.originals.len());
+    }
+    edit.preview = Some(if quick {
+        Preview::Exact
+    } else {
+        Preview::Warp(baked)
+    });
+    d.begin_live_edit("Transform");
+}
+
+/// Follows a drag to `at` (document coordinates). `true`: the preview changed (repaint).
+fn drag_to(
+    edit: &mut TransformEdit,
+    d: &mut DocState,
+    tool: Tool,
+    drag: Drag,
+    at: Pt,
+    mods: egui::Modifiers,
+    to_screen: &dyn Fn(Pt) -> Pos2,
+) -> bool {
+    if drag.handle == Handle::Pivot {
+        // Move the pivot (snapping to the box's corners, edge midpoints and centre; Ctrl:
+        // free); it's stored in box coordinates.
+        if let Some(uv) = pivot_at(edit, at, to_screen, mods.ctrl || mods.command) {
+            edit.pivot_uv = uv;
+        }
+        return false;
+    }
+    let mut quad = dragged(tool, &drag, at, mods.shift, mods.alt);
+    // Whole pixels unless Ctrl is held (as for the pivot: Ctrl = precise).
+    if !(mods.ctrl || mods.command) {
+        quad = snap_to_pixels(tool, drag.handle, &drag.start_quad, quad);
+    }
+    let mut changed = false;
+    if quad != edit.quad
+        && let (Some(preview), Some(m)) = (&edit.preview, Affine::rect_to_quad(edit.rect, quad))
+    {
+        match preview {
+            Preview::Exact => d.transform_from_live(&edit.originals, &m),
+            Preview::Warp(baked) => d.preview_transform(baked, &m),
+        }
+        // Our own change: keep this edit going.
+        edit.revision = d.revision;
+        changed = true;
+    }
+    edit.quad = quad;
+    changed
+}
+
+/// Ends a drag: applies its transform as one undo step, named for what the drag did.
+fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Drag) {
+    let label = match (drag.handle, tool) {
+        (Handle::Move, _) => "Move",
+        (Handle::Rotate, _) => "Rotate",
+        (_, Tool::Skew) => "Skew",
+        (_, Tool::Distort) => "Distort",
+        _ => "Scale",
+    };
+    // The preview goes; the real transform (one undo step) replaces it.
+    if edit.preview.take().is_some() {
+        d.cancel_live_edit();
+        edit.revision = d.revision;
+    }
+    if edit.quad != drag.start_quad
+        && let Some(m) = Affine::rect_to_quad(edit.rect, edit.quad)
+    {
+        let originals = edit.originals.clone();
+        d.transform_from(&originals, &m, label);
+        edit.revision = d.revision;
+    }
+}
+
+/// The box, its handles and centre (and a symbol instance's dotted rectangle).
+fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, to_screen: &dyn Fn(Pt) -> Pos2) {
     let pts: Vec<Pos2> = edit.quad.iter().map(|&c| to_screen(c)).collect();
     p.add(egui::Shape::closed_line(
         pts.clone(),
