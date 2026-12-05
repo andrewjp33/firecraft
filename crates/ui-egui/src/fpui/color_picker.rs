@@ -762,7 +762,6 @@ fn body(
     let swatch_pid = picker_id(swatch);
     let o = s.pos;
     let rect = Rect::from_min_size(o, vec2(POPUP_W, POPUP_H));
-    let grid = Rect::from_min_max(o + vec2(3.0, 3.0), o + vec2(256.0, 184.0));
     let slider_rect = slider_rect(o, ctx.content_rect());
     let sys_rect = sys_rect(o, ctx.content_rect());
     // Bildschirmfotos für die Pipette über dem App-Fenster einsammeln
@@ -779,31 +778,8 @@ fn body(
     let mut out = None;
     let mut close = false;
     // ---- Tasten (vor den Feldern verbraucht, damit weder Dialog noch Feld sie bekommt)
-    let esc = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-    let enter = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-    if esc {
-        if let Some((op, dirty)) = s.slider_drag.take() {
-            // Esc during a drag from the arrow: back to the opacity before the drag
-            s.opacity = op;
-            s.opacity_dirty = dirty;
-            s.op = op.to_string();
-            s.slider = false;
-        } else if s.slider {
-            s.slider = false;
-        } else if s.sys {
-            s.sys = false;
-            ctx.data_mut(|d| d.remove::<Color32>(swatch_pid.with("syscol")));
-            ctx.data_mut(|d| d.insert_temp(swatch_pid.with("sys"), false));
-        } else {
-            return (None, true);
-        }
-    }
-    if enter && !s.sys {
-        if s.dirty || s.opacity_dirty {
-            let rgb = s.work.unwrap_or(Argb(0xff00_0000));
-            return (Some(ColorChoice::Color(s.finish(rgb))), true);
-        }
-        return (None, true);
+    if let Some(done) = keys(ctx, s, swatch_pid) {
+        return done;
     }
     // ---- Zeiger: Farbe unter dem Zeiger (Pipette ab dem Öffnen)
     let pointer = ctx.input(|i| i.pointer.latest_pos());
@@ -817,89 +793,20 @@ fn body(
     let focused = ctx
         .memory(|m| m.focused())
         .is_some_and(|f| field_ids.contains(&f));
-    let cell_at = |p: Pos2| -> Option<(usize, usize)> {
-        if !grid.contains(p) {
-            return None;
-        }
-        let cc = ((p.x - o.x - 3.5) / 12.0)
-            .floor()
-            .clamp(0.0, (GRID_COLS - 1) as f32) as usize;
-        let rr = ((p.y - o.y - 3.5) / 12.0)
-            .floor()
-            .clamp(0.0, (GRID_ROWS - 1) as f32) as usize;
-        Some((cc, rr))
-    };
     let own = [pid.with("backdrop"), pid.with("area")];
     let (sys_open, slider_open) = (s.sys, s.slider);
     let dragging = s.slider_drag.is_some();
     let blocked =
         |p: Pos2| dragging || (sys_open && sys_rect.contains(p)) || (slider_open && slider_rect.contains(p));
-    let mut hover_cell = None;
-    let mut shot_frame = false;
-    let mut live: Option<Argb> = None;
-    if let Some(p) = pointer.filter(|p| !blocked(*p)) {
-        if rect.contains(p) {
-            hover_cell = cell_at(p);
-            live = hover_cell.map(|(cc, rr)| grid_color(cc, rr));
-        } else if !s.sys {
-            live = sample(ctx, st, s, p, &own);
-            // Bildschirmfoto auffrischen, solange der Zeiger draußen ist (höchstens alle 0,4 s)
-            // (das Foto zeigt dieses Bild: hier ohne den eigenen Zeiger, sonst läse die Pipette ihn selbst)
-            if now - s.shot_asked > 0.4 && s.shot_pos != Some(p) && screenshots_allowed() {
-                s.shot_asked = now;
-                s.shot_pos = Some(p);
-                s.shot_pending = Some(now);
-                shot_frame = true;
-                let repaint = ctx.clone();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(
-                    move |img| {
-                        store_shot(img);
-                        repaint.request_repaint();
-                    },
-                )));
-                ctx.request_repaint();
-            }
-        }
-    }
+    let (hover_cell, live, shot_frame) = match pointer.filter(|p| !blocked(*p)) {
+        Some(p) => hover(ctx, st, s, p, o, &own, now),
+        None => (None, None, false),
+    };
     // ---- Press on a grid cell or outside (eyedropper) starts tracking; the colour under the
     // pointer at release is taken and the popup closes (press, drag across the grid, release =
     // that swatch; Esc while held cancels, see above)
-    let press = ctx.input(|i| {
-        if i.pointer.primary_pressed() {
-            i.pointer.press_origin().or(i.pointer.latest_pos())
-        } else {
-            None
-        }
-    });
-    if let Some(p) = press
-        && pass > s.opened_pass
-        && !blocked(p)
-    {
-        if s.slider && !slider_rect.contains(p) {
-            s.slider = false;
-        } else if s.sys {
-            // Klick neben den Farbdialog: nichts (modal wie der Systemdialog)
-        } else if cell_at(p).is_some() || !rect.contains(p) {
-            s.track = true;
-        }
-    }
-    let release = ctx.input(|i| {
-        if i.pointer.primary_released() {
-            i.pointer.latest_pos().or(i.pointer.interact_pos())
-        } else {
-            None
-        }
-    });
-    if s.track && (release.is_some() || !ctx.input(|i| i.pointer.primary_down())) {
-        s.track = false;
-        if let Some(p) = release.filter(|p| !blocked(*p) && !s.sys) {
-            if let Some((cc, rr)) = cell_at(p) {
-                return (Some(ColorChoice::Color(grid_choice(cc, rr))), true);
-            } else if !rect.contains(p) {
-                let picked = sample(ctx, st, s, p, &own);
-                return (picked.map(|col| ColorChoice::Color(s.finish(col))), true);
-            }
-        }
+    if let Some(done) = track(ctx, st, s, o, pass, &own, &blocked) {
+        return done;
     }
     // ---- Hintergrund (schluckt Klicks außerhalb, damit die Leinwand sie nicht bekommt)
     let back_layer = LayerId::new(Order::Foreground, pid.with("backdrop"));
@@ -940,315 +847,19 @@ fn body(
         .show(ctx, |ui| {
             let (_, _bg) = ui.allocate_exact_size(union.size(), Sense::click());
             let p = ui.painter().clone();
-            p.rect_filled(rect, 0.0, c.menu_bg);
-            p.rect_stroke(rect, 0.0, Stroke::new(1.0, c.menu_border), StrokeKind::Inside);
-            // Raster
-            p.rect_filled(grid, 0.0, Color32::BLACK);
-            for rr in 0..GRID_ROWS {
-                for cc in 0..GRID_COLS {
-                    p.rect_filled(cell_rect(o, cc, rr), 0.0, c32(grid_color(cc, rr)));
-                }
-            }
-            let frame = Color32::from_gray(0x64);
-            p.vline(o.x + 3.5, (o.y + 3.0)..=(o.y + 184.0), Stroke::new(1.0, frame));
-            p.vline(o.x + 255.5, (o.y + 3.0)..=(o.y + 184.0), Stroke::new(1.0, frame));
-            p.hline((o.x + 3.0)..=(o.x + 256.0), o.y + 3.5, Stroke::new(1.0, frame));
-            p.hline((o.x + 3.0)..=(o.x + 256.0), o.y + 183.5, Stroke::new(1.0, frame));
-            if let Some((cc, rr)) = hover_cell {
-                p.rect_stroke(
-                    cell_rect(o, cc, rr).expand(1.0),
-                    0.0,
-                    Stroke::new(1.0, Color32::WHITE),
-                    StrokeKind::Inside,
-                );
-            }
-            // Vorschau
-            let pv = Rect::from_min_max(o + vec2(3.0, 191.0), o + vec2(48.0, 211.0));
-            match if focused { s.work } else { shown } {
-                Some(col) => {
-                    p.rect_filled(pv, 0.0, c32(opaque(col)));
-                }
-                None => {
-                    p.rect_filled(pv, 0.0, Color32::WHITE);
-                    p.line_segment([pv.left_bottom(), pv.right_top()], Stroke::new(1.5, c.icon_red));
-                }
-            }
-            p.rect_stroke(
-                pv,
-                0.0,
-                Stroke::new(1.0, Color32::from_gray(0x69)),
-                StrokeKind::Inside,
-            );
-            // HEX
-            fields::label_right(
-                ui,
-                Rect::from_min_max(o + vec2(96.0, 191.0), o + vec2(133.0, 212.0)),
-                &texts::t("pi-color-hex"),
-                true,
-            );
-            let hex_r = Rect::from_min_max(o + vec2(137.0, 191.0), o + vec2(234.0, 212.0));
-            let mut hex = s.hex.clone();
-            if field(ui, pid.with("hex"), hex_r, &mut hex, false).changed() {
-                // every keystroke sets the color (re 46 §2.3); the field keeps the typed text
-                s.hex = hex.clone();
-                let v = hex_value(&hex);
-                s.work = Some(Argb(0xff00_0000 | v));
-                s.dirty = true;
-                s.rgb = [
-                    (v >> 16 & 0xff).to_string(),
-                    (v >> 8 & 0xff).to_string(),
-                    (v & 0xff).to_string(),
-                ];
-                // alpha comes from the opacity field; at 0 it jumps to 100
-                if footer.has_opacity() && s.opacity == 0 {
-                    s.opacity = 100;
-                    s.op = "100".into();
-                    s.opacity_dirty = true;
-                }
-            }
-            if copy_button(
-                ui,
-                pid.with("copy-hex"),
-                Rect::from_min_max(o + vec2(238.0, 193.0), o + vec2(254.0, 209.0)),
-                &texts::t("pi-color-copy-hex"),
-            ) {
-                ctx.copy_text(hex_text(shown.unwrap_or(Argb(0xff00_0000))));
-                close = true;
-            }
-            // Deckkraft (nicht bei der Leinwandfarbe, PAR 16/02)
+            paint_grid(&p, c, o, rect, hover_cell, if focused { s.work } else { shown });
+            close |= hex_row(ui, s, pid, o, footer, shown);
             if footer.has_opacity() {
-                let ck = Rect::from_min_max(o + vec2(3.0, 219.0), o + vec2(13.0, 229.0));
-                super::fields::checker(&p, ck, 2.5, &t);
-                p.rect_stroke(ck, 0.0, Stroke::new(1.0, c.field_border), StrokeKind::Inside);
-                let op_r = Rect::from_min_max(o + vec2(15.0, 214.0), o + vec2(46.0, 235.0));
-                let mut op = s.op.clone();
-                if field(ui, pid.with("op"), op_r, &mut op, false).changed() {
-                    s.op = op.clone();
-                    if let Some(v) = fields::parse_digits(&op) {
-                        s.opacity = v.clamp(0.0, 100.0) as u8;
-                        s.opacity_dirty = true;
-                    }
-                }
-                let dd = Rect::from_min_max(o + vec2(47.0, 214.0), o + vec2(61.0, 235.0));
-                let ddr = ui
-                    .interact(dd, pid.with("op-dd"), Sense::click_and_drag())
-                    .on_hover_text(texts::t("pi-color-opacity"));
-                p.rect_stroke(
-                    dd,
-                    0.0,
-                    Stroke::new(1.0, if ddr.hovered() { c.focus } else { c.field_border }),
-                    StrokeKind::Inside,
-                );
-                super::glyphs::chevron_down(&p, dd, c.icon_fg);
-                if ddr.clicked() {
-                    s.slider = !s.slider;
-                }
-                // press on the arrow and drag: the slider follows the pointer, release applies
-                if ddr.drag_started() {
-                    s.slider = true;
-                    s.slider_drag = Some((s.opacity, s.opacity_dirty));
-                }
-                if ddr.drag_stopped() && s.slider_drag.is_some() {
-                    drag_released = true;
-                }
+                drag_released = opacity_field(ui, &p, &t, s, pid, o);
             }
-            // RGB
-            fields::label_right(
-                ui,
-                Rect::from_min_max(o + vec2(96.0, 214.0), o + vec2(133.0, 235.0)),
-                &texts::t("pi-color-rgb"),
-                true,
-            );
-            for (k, (x0, x1)) in [(137.0, 168.0), (171.0, 202.0), (204.0, 235.0)]
-                .into_iter()
-                .enumerate()
-            {
-                let r = Rect::from_min_max(o + vec2(x0, 214.0), o + vec2(x1, 235.0));
-                let mut b = s.rgb[k].clone();
-                if field(ui, pid.with(["r", "g", "b"][k]), r, &mut b, false).changed() {
-                    s.rgb[k] = b.clone();
-                    if let Some(v) = fields::parse_digits(&b) {
-                        let v = v.clamp(0.0, 255.0) as u32;
-                        let w = s.work.unwrap_or(Argb(0xff00_0000)).0;
-                        let shift = 16 - 8 * k as u32;
-                        s.work = Some(Argb((w & !(0xff << shift)) | v << shift | 0xff00_0000));
-                        s.dirty = true;
-                        s.hex = hex_text(s.work.unwrap_or(Argb(0xff00_0000)));
-                    }
-                }
-            }
-            if copy_button(
-                ui,
-                pid.with("copy-rgb"),
-                Rect::from_min_max(o + vec2(238.0, 216.0), o + vec2(254.0, 232.0)),
-                &texts::t("pi-color-copy-rgb"),
-            ) {
-                let col = if s.start.is_none() && !s.dirty && !s.opacity_dirty {
-                    None
-                } else {
-                    shown.map(|x| s.finish(x))
-                };
-                ctx.copy_text(rgba_text(col));
+            close |= rgb_row(ui, s, pid, o, shown);
+            if let Some(choice) = footer_row(ui, &p, c, s, pid, o, footer) {
+                out = Some(choice);
                 close = true;
             }
-            // Fußleiste
-            p.hline(
-                (o.x + 1.0)..=(o.x + POPUP_W - 1.0),
-                o.y + 245.5,
-                Stroke::new(1.0, c.line_dark),
-            );
-            let btn = |cx: f32| Rect::from_center_size(o + vec2(cx, 260.5), vec2(20.0, 20.0));
-            if footer.has_none()
-                && fields::toggle(
-                    ui,
-                    pid.with("none"),
-                    btn(16.0),
-                    Glyph::FillNone,
-                    s.start.is_none(),
-                    true,
-                    &texts::t("pi-fill-none"),
-                )
-            {
-                out = Some(ColorChoice::None);
-                close = true;
-            }
-            match footer {
-                Footer::Fill { kinds } => {
-                    // Einfarbig: gedrückt, lässt das Popup offen und ändert noch nichts (§2.3)
-                    if fields::toggle(
-                        ui,
-                        pid.with("solid"),
-                        btn(40.5),
-                        Glyph::FillSolid,
-                        s.start.is_some(),
-                        true,
-                        &texts::t("pi-fill-solid"),
-                    ) && s.start.is_none()
-                    {
-                        // With no fill, Solid gives one (FirePixel's button did nothing).
-                        out = Some(ColorChoice::Solid);
-                        close = true;
-                    }
-                    if fields::toggle(
-                        ui,
-                        pid.with("gradient"),
-                        btn(64.5),
-                        Glyph::FillGradient,
-                        false,
-                        kinds,
-                        &texts::t("pi-fill-gradient"),
-                    ) {
-                        out = Some(ColorChoice::Gradient);
-                        close = true;
-                    }
-                    if fields::toggle(
-                        ui,
-                        pid.with("pattern"),
-                        btn(88.5),
-                        Glyph::FillPattern,
-                        false,
-                        kinds,
-                        &texts::t("pi-fill-pattern"),
-                    ) {
-                        out = Some(ColorChoice::Pattern);
-                        close = true;
-                    }
-                    if kinds
-                        && fields::toggle(
-                            ui,
-                            pid.with("dither"),
-                            btn(112.5),
-                            Glyph::FillDither,
-                            false,
-                            true,
-                            &texts::t("pi-fill-dither"),
-                        )
-                    {
-                        out = Some(ColorChoice::WebDither);
-                        close = true;
-                    }
-                }
-                Footer::Stroke {
-                    placement,
-                    enabled,
-                    options,
-                } => {
-                    if options {
-                        let at = btn(112.5);
-                        let r =
-                            Rect::from_min_size(pos2(at.left() + 6.0, at.top()), vec2(104.0, at.height()));
-                        if ui.put(r, egui::Button::new("Stroke Options...")).clicked() {
-                            out = Some(ColorChoice::StrokeOptions);
-                            close = true;
-                        }
-                    }
-                    for (k, (g, tip)) in [
-                        (Glyph::StrokeInside, "pi-stroke-inside"),
-                        (Glyph::StrokeCenter, "pi-stroke-center"),
-                        (Glyph::StrokeOutside, "pi-stroke-outside"),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        if fields::toggle(
-                            ui,
-                            pid.with(("place", k)),
-                            btn(40.5 + 24.0 * k as f32),
-                            g,
-                            placement == Some(k as u8),
-                            enabled,
-                            &texts::t(tip),
-                        ) {
-                            out = Some(ColorChoice::Placement(k as u8));
-                            close = true;
-                        }
-                    }
-                }
-                Footer::Plain | Footer::NoneOnly | Footer::Canvas => {}
-            }
-            let wr = btn(234.5);
-            let wresp = fields::icon_button(
-                ui,
-                swatch_pid.with("sysb"),
-                wr,
-                Glyph::Picker,
-                true,
-                &texts::t("pi-color-system"),
-            );
-            p.rect_filled(wr.shrink(3.0), 2.0, c.menu_bg);
-            paint_wheel(&p, wr.center(), 6.0);
-            if wresp.clicked() {
-                s.sys = true;
-                ctx.data_mut(|d| d.insert_temp(swatch_pid.with("sys"), true));
-            }
-            // ---- Klappschieber der Deckkraft (senkrecht, oben = 100)
+            system_button(ui, &p, c, s, swatch_pid, o);
             if s.slider {
-                let r = slider_rect;
-                let resp = ui.interact(r, pid.with("op-slider"), Sense::click_and_drag());
-                ui.painter().rect_filled(r, 0.0, c.menu_bg);
-                ui.painter()
-                    .rect_stroke(r, 0.0, Stroke::new(1.0, c.menu_border), StrokeKind::Inside);
-                let (tt, tl) = alpha_track(r);
-                let track =
-                    Rect::from_min_max(pos2(r.center().x - 2.0, tt), pos2(r.center().x + 2.0, tt + tl));
-                ui.painter().rect_filled(track, 1.0, c.field_bg);
-                ui.painter()
-                    .rect_stroke(track, 1.0, Stroke::new(1.0, c.field_border), StrokeKind::Inside);
-                let at = if s.slider_drag.is_some() {
-                    pointer
-                } else {
-                    resp.interact_pointer_pos()
-                        .filter(|_| resp.dragged() || resp.clicked() || resp.is_pointer_button_down_on())
-                };
-                if let Some(pp) = at {
-                    let v = (1.0 - (pp.y - track.top()) / track.height()).clamp(0.0, 1.0);
-                    s.opacity = (v * 100.0).round() as u8;
-                    s.opacity_dirty = true;
-                    s.op = s.opacity.to_string();
-                }
-                let ky = track.bottom() - track.height() * s.opacity as f32 / 100.0;
-                let knob = Rect::from_center_size(pos2(r.center().x, ky), vec2(16.0, 7.0));
-                ui.painter().rect_filled(knob, 1.0, c.icon_fg);
+                opacity_slider(ui, c, s, pid, slider_rect, pointer);
             }
             // ---- Farbdialog (Farbkreis)
             if s.sys {
@@ -1276,6 +887,519 @@ fn body(
             None => {}
         }
     }
+    eyedropper_cursor(ctx, s, o, pointer, shot_frame);
+    let _ = ui;
+    (None, false)
+}
+
+/// Esc and Enter, taken before the fields see them: Esc ends a slider drag, closes the slider
+/// or the color dialog, or else the pop-up; Enter applies. `Some`: the pop-up's result now.
+fn keys(ctx: &egui::Context, s: &mut CpState, swatch_pid: Id) -> Option<(Option<ColorChoice>, bool)> {
+    let esc = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    let enter = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    if esc {
+        if let Some((op, dirty)) = s.slider_drag.take() {
+            // Esc during a drag from the arrow: back to the opacity before the drag
+            s.opacity = op;
+            s.opacity_dirty = dirty;
+            s.op = op.to_string();
+            s.slider = false;
+        } else if s.slider {
+            s.slider = false;
+        } else if s.sys {
+            s.sys = false;
+            ctx.data_mut(|d| d.remove::<Color32>(swatch_pid.with("syscol")));
+            ctx.data_mut(|d| d.insert_temp(swatch_pid.with("sys"), false));
+        } else {
+            return Some((None, true));
+        }
+    }
+    if enter && !s.sys {
+        if s.dirty || s.opacity_dirty {
+            let rgb = s.work.unwrap_or(Argb(0xff00_0000));
+            return Some((Some(ColorChoice::Color(s.finish(rgb))), true));
+        }
+        return Some((None, true));
+    }
+    None
+}
+
+/// The color grid of a pop-up at `o`.
+fn grid_rect(o: Pos2) -> Rect {
+    Rect::from_min_max(o + vec2(3.0, 3.0), o + vec2(256.0, 184.0))
+}
+
+/// The grid cell (column, row) at `p`, for a pop-up at `o`.
+fn cell_at(o: Pos2, p: Pos2) -> Option<(usize, usize)> {
+    let grid = grid_rect(o);
+    if !grid.contains(p) {
+        return None;
+    }
+    let cc = ((p.x - o.x - 3.5) / 12.0)
+        .floor()
+        .clamp(0.0, (GRID_COLS - 1) as f32) as usize;
+    let rr = ((p.y - o.y - 3.5) / 12.0)
+        .floor()
+        .clamp(0.0, (GRID_ROWS - 1) as f32) as usize;
+    Some((cc, rr))
+}
+
+/// The pointer at `p`, where nothing blocks it: the grid cell under it and its color, or outside
+/// the pop-up the eyedropper's color (refreshing the screenshot it reads now and then).
+/// Returns (cell, color, whether a screenshot was asked for in this frame).
+fn hover(
+    ctx: &egui::Context,
+    st: Sampler<'_>,
+    s: &mut CpState,
+    p: Pos2,
+    o: Pos2,
+    own: &[Id],
+    now: f64,
+) -> (Option<(usize, usize)>, Option<Argb>, bool) {
+    let rect = Rect::from_min_size(o, vec2(POPUP_W, POPUP_H));
+    if rect.contains(p) {
+        let cell = cell_at(o, p);
+        return (cell, cell.map(|(cc, rr)| grid_color(cc, rr)), false);
+    }
+    if s.sys {
+        return (None, None, false);
+    }
+    let mut shot_frame = false;
+    let live = sample(ctx, st, s, p, own);
+    // Bildschirmfoto auffrischen, solange der Zeiger draußen ist (höchstens alle 0,4 s)
+    // (das Foto zeigt dieses Bild: hier ohne den eigenen Zeiger, sonst läse die Pipette ihn selbst)
+    if now - s.shot_asked > 0.4 && s.shot_pos != Some(p) && screenshots_allowed() {
+        s.shot_asked = now;
+        s.shot_pos = Some(p);
+        s.shot_pending = Some(now);
+        shot_frame = true;
+        let repaint = ctx.clone();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(
+            move |img| {
+                store_shot(img);
+                repaint.request_repaint();
+            },
+        )));
+        ctx.request_repaint();
+    }
+    (None, live, shot_frame)
+}
+
+/// A press on a grid cell or outside (eyedropper) starts tracking; at the release the color under
+/// the pointer is taken. `Some`: the pop-up's result now.
+fn track(
+    ctx: &egui::Context,
+    st: Sampler<'_>,
+    s: &mut CpState,
+    o: Pos2,
+    pass: u64,
+    own: &[Id],
+    blocked: &dyn Fn(Pos2) -> bool,
+) -> Option<(Option<ColorChoice>, bool)> {
+    let rect = Rect::from_min_size(o, vec2(POPUP_W, POPUP_H));
+    let slider_rect = slider_rect(o, ctx.content_rect());
+    let press = ctx.input(|i| {
+        if i.pointer.primary_pressed() {
+            i.pointer.press_origin().or(i.pointer.latest_pos())
+        } else {
+            None
+        }
+    });
+    if let Some(p) = press
+        && pass > s.opened_pass
+        && !blocked(p)
+    {
+        if s.slider && !slider_rect.contains(p) {
+            s.slider = false;
+        } else if s.sys {
+            // Klick neben den Farbdialog: nichts (modal wie der Systemdialog)
+        } else if cell_at(o, p).is_some() || !rect.contains(p) {
+            s.track = true;
+        }
+    }
+    let release = ctx.input(|i| {
+        if i.pointer.primary_released() {
+            i.pointer.latest_pos().or(i.pointer.interact_pos())
+        } else {
+            None
+        }
+    });
+    if s.track && (release.is_some() || !ctx.input(|i| i.pointer.primary_down())) {
+        s.track = false;
+        if let Some(p) = release.filter(|p| !blocked(*p) && !s.sys) {
+            if let Some((cc, rr)) = cell_at(o, p) {
+                return Some((Some(ColorChoice::Color(grid_choice(cc, rr))), true));
+            } else if !rect.contains(p) {
+                let picked = sample(ctx, st, s, p, own);
+                return Some((picked.map(|col| ColorChoice::Color(s.finish(col))), true));
+            }
+        }
+    }
+    None
+}
+
+/// The color grid (and the cell under the pointer) and the preview of `preview`.
+fn paint_grid(
+    p: &egui::Painter,
+    c: &super::theme::Palette,
+    o: Pos2,
+    rect: Rect,
+    hover_cell: Option<(usize, usize)>,
+    preview: Option<Argb>,
+) {
+    let grid = grid_rect(o);
+    p.rect_filled(rect, 0.0, c.menu_bg);
+    p.rect_stroke(rect, 0.0, Stroke::new(1.0, c.menu_border), StrokeKind::Inside);
+    // Raster
+    p.rect_filled(grid, 0.0, Color32::BLACK);
+    for rr in 0..GRID_ROWS {
+        for cc in 0..GRID_COLS {
+            p.rect_filled(cell_rect(o, cc, rr), 0.0, c32(grid_color(cc, rr)));
+        }
+    }
+    let frame = Color32::from_gray(0x64);
+    p.vline(o.x + 3.5, (o.y + 3.0)..=(o.y + 184.0), Stroke::new(1.0, frame));
+    p.vline(o.x + 255.5, (o.y + 3.0)..=(o.y + 184.0), Stroke::new(1.0, frame));
+    p.hline((o.x + 3.0)..=(o.x + 256.0), o.y + 3.5, Stroke::new(1.0, frame));
+    p.hline((o.x + 3.0)..=(o.x + 256.0), o.y + 183.5, Stroke::new(1.0, frame));
+    if let Some((cc, rr)) = hover_cell {
+        p.rect_stroke(
+            cell_rect(o, cc, rr).expand(1.0),
+            0.0,
+            Stroke::new(1.0, Color32::WHITE),
+            StrokeKind::Inside,
+        );
+    }
+    // Vorschau
+    let pv = Rect::from_min_max(o + vec2(3.0, 191.0), o + vec2(48.0, 211.0));
+    match preview {
+        Some(col) => {
+            p.rect_filled(pv, 0.0, c32(opaque(col)));
+        }
+        None => {
+            p.rect_filled(pv, 0.0, Color32::WHITE);
+            p.line_segment([pv.left_bottom(), pv.right_top()], Stroke::new(1.5, c.icon_red));
+        }
+    }
+    p.rect_stroke(
+        pv,
+        0.0,
+        Stroke::new(1.0, Color32::from_gray(0x69)),
+        StrokeKind::Inside,
+    );
+}
+
+/// The HEX field and its copy button. `true`: copied (the pop-up closes).
+fn hex_row(ui: &mut Ui, s: &mut CpState, pid: Id, o: Pos2, footer: Footer, shown: Option<Argb>) -> bool {
+    fields::label_right(
+        ui,
+        Rect::from_min_max(o + vec2(96.0, 191.0), o + vec2(133.0, 212.0)),
+        &texts::t("pi-color-hex"),
+        true,
+    );
+    let hex_r = Rect::from_min_max(o + vec2(137.0, 191.0), o + vec2(234.0, 212.0));
+    let mut hex = s.hex.clone();
+    if field(ui, pid.with("hex"), hex_r, &mut hex, false).changed() {
+        // every keystroke sets the color (re 46 §2.3); the field keeps the typed text
+        s.hex = hex.clone();
+        let v = hex_value(&hex);
+        s.work = Some(Argb(0xff00_0000 | v));
+        s.dirty = true;
+        s.rgb = [
+            (v >> 16 & 0xff).to_string(),
+            (v >> 8 & 0xff).to_string(),
+            (v & 0xff).to_string(),
+        ];
+        // alpha comes from the opacity field; at 0 it jumps to 100
+        if footer.has_opacity() && s.opacity == 0 {
+            s.opacity = 100;
+            s.op = "100".into();
+            s.opacity_dirty = true;
+        }
+    }
+    if copy_button(
+        ui,
+        pid.with("copy-hex"),
+        Rect::from_min_max(o + vec2(238.0, 193.0), o + vec2(254.0, 209.0)),
+        &texts::t("pi-color-copy-hex"),
+    ) {
+        ui.ctx().copy_text(hex_text(shown.unwrap_or(Argb(0xff00_0000))));
+        return true;
+    }
+    false
+}
+
+/// The opacity field and the arrow that opens its slider (a drag from the arrow moves the
+/// slider). `true`: such a drag was let go.
+fn opacity_field(ui: &mut Ui, p: &egui::Painter, t: &Theme, s: &mut CpState, pid: Id, o: Pos2) -> bool {
+    let c = &t.colors;
+    let ck = Rect::from_min_max(o + vec2(3.0, 219.0), o + vec2(13.0, 229.0));
+    super::fields::checker(p, ck, 2.5, t);
+    p.rect_stroke(ck, 0.0, Stroke::new(1.0, c.field_border), StrokeKind::Inside);
+    let op_r = Rect::from_min_max(o + vec2(15.0, 214.0), o + vec2(46.0, 235.0));
+    let mut op = s.op.clone();
+    if field(ui, pid.with("op"), op_r, &mut op, false).changed() {
+        s.op = op.clone();
+        if let Some(v) = fields::parse_digits(&op) {
+            s.opacity = v.clamp(0.0, 100.0) as u8;
+            s.opacity_dirty = true;
+        }
+    }
+    let dd = Rect::from_min_max(o + vec2(47.0, 214.0), o + vec2(61.0, 235.0));
+    let ddr = ui
+        .interact(dd, pid.with("op-dd"), Sense::click_and_drag())
+        .on_hover_text(texts::t("pi-color-opacity"));
+    p.rect_stroke(
+        dd,
+        0.0,
+        Stroke::new(1.0, if ddr.hovered() { c.focus } else { c.field_border }),
+        StrokeKind::Inside,
+    );
+    super::glyphs::chevron_down(p, dd, c.icon_fg);
+    if ddr.clicked() {
+        s.slider = !s.slider;
+    }
+    // press on the arrow and drag: the slider follows the pointer, release applies
+    if ddr.drag_started() {
+        s.slider = true;
+        s.slider_drag = Some((s.opacity, s.opacity_dirty));
+    }
+    ddr.drag_stopped() && s.slider_drag.is_some()
+}
+
+/// The R, G and B fields and the copy button. `true`: copied (the pop-up closes).
+fn rgb_row(ui: &mut Ui, s: &mut CpState, pid: Id, o: Pos2, shown: Option<Argb>) -> bool {
+    fields::label_right(
+        ui,
+        Rect::from_min_max(o + vec2(96.0, 214.0), o + vec2(133.0, 235.0)),
+        &texts::t("pi-color-rgb"),
+        true,
+    );
+    for (k, (x0, x1)) in [(137.0, 168.0), (171.0, 202.0), (204.0, 235.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let r = Rect::from_min_max(o + vec2(x0, 214.0), o + vec2(x1, 235.0));
+        let mut b = s.rgb[k].clone();
+        if field(ui, pid.with(["r", "g", "b"][k]), r, &mut b, false).changed() {
+            s.rgb[k] = b.clone();
+            if let Some(v) = fields::parse_digits(&b) {
+                let v = v.clamp(0.0, 255.0) as u32;
+                let w = s.work.unwrap_or(Argb(0xff00_0000)).0;
+                let shift = 16 - 8 * k as u32;
+                s.work = Some(Argb((w & !(0xff << shift)) | v << shift | 0xff00_0000));
+                s.dirty = true;
+                s.hex = hex_text(s.work.unwrap_or(Argb(0xff00_0000)));
+            }
+        }
+    }
+    if copy_button(
+        ui,
+        pid.with("copy-rgb"),
+        Rect::from_min_max(o + vec2(238.0, 216.0), o + vec2(254.0, 232.0)),
+        &texts::t("pi-color-copy-rgb"),
+    ) {
+        let col = if s.start.is_none() && !s.dirty && !s.opacity_dirty {
+            None
+        } else {
+            shown.map(|x| s.finish(x))
+        };
+        ui.ctx().copy_text(rgba_text(col));
+        return true;
+    }
+    false
+}
+
+/// The footer's None, fill kind and stroke placement buttons: the one clicked.
+fn footer_row(
+    ui: &mut Ui,
+    p: &egui::Painter,
+    c: &super::theme::Palette,
+    s: &CpState,
+    pid: Id,
+    o: Pos2,
+    footer: Footer,
+) -> Option<ColorChoice> {
+    let mut out = None;
+    p.hline(
+        (o.x + 1.0)..=(o.x + POPUP_W - 1.0),
+        o.y + 245.5,
+        Stroke::new(1.0, c.line_dark),
+    );
+    let btn = |cx: f32| Rect::from_center_size(o + vec2(cx, 260.5), vec2(20.0, 20.0));
+    if footer.has_none()
+        && fields::toggle(
+            ui,
+            pid.with("none"),
+            btn(16.0),
+            Glyph::FillNone,
+            s.start.is_none(),
+            true,
+            &texts::t("pi-fill-none"),
+        )
+    {
+        out = Some(ColorChoice::None);
+    }
+    match footer {
+        Footer::Fill { kinds } => {
+            // Einfarbig: gedrückt, lässt das Popup offen und ändert noch nichts (§2.3)
+            if fields::toggle(
+                ui,
+                pid.with("solid"),
+                btn(40.5),
+                Glyph::FillSolid,
+                s.start.is_some(),
+                true,
+                &texts::t("pi-fill-solid"),
+            ) && s.start.is_none()
+            {
+                // With no fill, Solid gives one (FirePixel's button did nothing).
+                out = Some(ColorChoice::Solid);
+            }
+            if fields::toggle(
+                ui,
+                pid.with("gradient"),
+                btn(64.5),
+                Glyph::FillGradient,
+                false,
+                kinds,
+                &texts::t("pi-fill-gradient"),
+            ) {
+                out = Some(ColorChoice::Gradient);
+            }
+            if fields::toggle(
+                ui,
+                pid.with("pattern"),
+                btn(88.5),
+                Glyph::FillPattern,
+                false,
+                kinds,
+                &texts::t("pi-fill-pattern"),
+            ) {
+                out = Some(ColorChoice::Pattern);
+            }
+            if kinds
+                && fields::toggle(
+                    ui,
+                    pid.with("dither"),
+                    btn(112.5),
+                    Glyph::FillDither,
+                    false,
+                    true,
+                    &texts::t("pi-fill-dither"),
+                )
+            {
+                out = Some(ColorChoice::WebDither);
+            }
+        }
+        Footer::Stroke {
+            placement,
+            enabled,
+            options,
+        } => {
+            if options {
+                let at = btn(112.5);
+                let r =
+                    Rect::from_min_size(pos2(at.left() + 6.0, at.top()), vec2(104.0, at.height()));
+                if ui.put(r, egui::Button::new("Stroke Options...")).clicked() {
+                    out = Some(ColorChoice::StrokeOptions);
+                }
+            }
+            for (k, (g, tip)) in [
+                (Glyph::StrokeInside, "pi-stroke-inside"),
+                (Glyph::StrokeCenter, "pi-stroke-center"),
+                (Glyph::StrokeOutside, "pi-stroke-outside"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if fields::toggle(
+                    ui,
+                    pid.with(("place", k)),
+                    btn(40.5 + 24.0 * k as f32),
+                    g,
+                    placement == Some(k as u8),
+                    enabled,
+                    &texts::t(tip),
+                ) {
+                    out = Some(ColorChoice::Placement(k as u8));
+                }
+            }
+        }
+        Footer::Plain | Footer::NoneOnly | Footer::Canvas => {}
+    }
+    out
+}
+
+/// The button that opens the color dialog (a color wheel).
+fn system_button(
+    ui: &mut Ui,
+    p: &egui::Painter,
+    c: &super::theme::Palette,
+    s: &mut CpState,
+    swatch_pid: Id,
+    o: Pos2,
+) {
+    let btn = |cx: f32| Rect::from_center_size(o + vec2(cx, 260.5), vec2(20.0, 20.0));
+    let wr = btn(234.5);
+    let wresp = fields::icon_button(
+        ui,
+        swatch_pid.with("sysb"),
+        wr,
+        Glyph::Picker,
+        true,
+        &texts::t("pi-color-system"),
+    );
+    p.rect_filled(wr.shrink(3.0), 2.0, c.menu_bg);
+    paint_wheel(p, wr.center(), 6.0);
+    if wresp.clicked() {
+        s.sys = true;
+        ui.ctx().data_mut(|d| d.insert_temp(swatch_pid.with("sys"), true));
+    }
+}
+
+/// The opacity slider (upright, 100 at the top).
+fn opacity_slider(
+    ui: &mut Ui,
+    c: &super::theme::Palette,
+    s: &mut CpState,
+    pid: Id,
+    slider_rect: Rect,
+    pointer: Option<Pos2>,
+) {
+    let r = slider_rect;
+    let resp = ui.interact(r, pid.with("op-slider"), Sense::click_and_drag());
+    ui.painter().rect_filled(r, 0.0, c.menu_bg);
+    ui.painter()
+        .rect_stroke(r, 0.0, Stroke::new(1.0, c.menu_border), StrokeKind::Inside);
+    let (tt, tl) = alpha_track(r);
+    let track =
+        Rect::from_min_max(pos2(r.center().x - 2.0, tt), pos2(r.center().x + 2.0, tt + tl));
+    ui.painter().rect_filled(track, 1.0, c.field_bg);
+    ui.painter()
+        .rect_stroke(track, 1.0, Stroke::new(1.0, c.field_border), StrokeKind::Inside);
+    let at = if s.slider_drag.is_some() {
+        pointer
+    } else {
+        resp.interact_pointer_pos()
+            .filter(|_| resp.dragged() || resp.clicked() || resp.is_pointer_button_down_on())
+    };
+    if let Some(pp) = at {
+        let v = (1.0 - (pp.y - track.top()) / track.height()).clamp(0.0, 1.0);
+        s.opacity = (v * 100.0).round() as u8;
+        s.opacity_dirty = true;
+        s.op = s.opacity.to_string();
+    }
+    let ky = track.bottom() - track.height() * s.opacity as f32 / 100.0;
+    let knob = Rect::from_center_size(pos2(r.center().x, ky), vec2(16.0, 7.0));
+    ui.painter().rect_filled(knob, 1.0, c.icon_fg);
+}
+
+/// The eyedropper's crosshair over everything but the input fields and controls.
+fn eyedropper_cursor(ctx: &egui::Context, s: &CpState, o: Pos2, pointer: Option<Pos2>, shot_frame: bool) {
+    let rect = Rect::from_min_size(o, vec2(POPUP_W, POPUP_H));
+    let grid = grid_rect(o);
+    let slider_rect = slider_rect(o, ctx.content_rect());
     // ---- Zeiger: Pipette (eigener Zeiger) über allem außer Eingabefeldern
     if let Some(p) = pointer
         && !s.sys
@@ -1295,8 +1419,6 @@ fn body(
             }
         }
     }
-    let _ = ui;
-    (None, false)
 }
 
 /// Top end (thumb of 100 %) and length of the track of the alpha slider `r` (from
