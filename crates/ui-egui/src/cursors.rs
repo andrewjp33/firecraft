@@ -122,6 +122,8 @@ pub enum Badge {
     Caret,
     /// The Pen: join another path's end.
     Join,
+    /// The Polygon Lasso: close the polygon (over its first corner), a small solid square.
+    Square,
 }
 
 impl Badge {
@@ -346,6 +348,7 @@ fn design(cur: Cur) -> Design {
             Badge::None => Vec::new(),
             Badge::Plus => vec![across, bar(x, y - 2.0, x + 1.0, y + 3.0)],
             Badge::Minus => vec![across],
+            Badge::Square => vec![bar(x - 1.0, y - 1.0, x + 3.0, y + 3.0)],
             Badge::Cross => (-2..=2).flat_map(|k| [px(k as f32, k as f32), px(k as f32, -k as f32)]).collect(),
             // A small round ring: a 5 x 5 square without its corners.
             Badge::Ring => vec![
@@ -907,6 +910,9 @@ mod tests {
         assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 13, 3), [0, 255], "the loop's top");
         assert_eq!(at(&image(Cur::Lasso(Badge::None), true, 24), 13, 7)[1], 0, "open inside the loop");
         assert_eq!(at(&image(Cur::Lasso(Badge::Plus), true, 24), 18, 19), [0, 255], "a badge");
+        let close = image(Cur::PolygonLasso(Badge::Square), true, 24);
+        assert_eq!(at(&close, 17, 18), [0, 255], "the close square");
+        assert_eq!(at(&close, 20, 21), [0, 255]);
         let pen = image(Cur::Pen(Badge::None), true, 24);
         assert_eq!(pen.hotspot, [6, 1]);
         assert_eq!(at(&pen, 6, 1), [0, 255], "the nib's tip");

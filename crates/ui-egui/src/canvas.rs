@@ -906,6 +906,7 @@ fn marquee_moves(tool: Tool) -> bool {
 /// A Polygon Lasso press, release or click at screen point `at`: the first corner of a new
 /// polygon (combining as `combine` says, the modifiers held now), the next corner, or, on the
 /// first corner, the last one, closing it into a selection.
+#[allow(clippy::too_many_arguments)]
 fn polygon_corner(
     view: &mut View,
     d: &mut DocState,
@@ -914,17 +915,18 @@ fn polygon_corner(
     ppp: f32,
     options: &firecraft_engine::ToolOptions,
     combine: Combine,
+    snap: bool,
 ) {
     let q = vp.to_doc(at);
     match view.lasso.as_mut() {
         None => view.lasso = Some(crate::lasso_tool::Drawing::new(q, combine)),
         Some(l) if l.closes_at(at, vp, ppp) => {
-            l.push(q);
+            l.push(l.next(q, snap));
             if let Some(l) = view.lasso.take() {
                 l.finish(d, options);
             }
         }
-        Some(l) => l.push(q),
+        Some(l) => l.push(l.next(q, snap)),
     }
 }
 
@@ -1251,6 +1253,15 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             // The badge says how the shape being drawn will combine (it was decided when it
             // began), else what the modifiers held now would do.
+            // Over the first corner the Polygon Lasso's badge is a small square: a click closes
+            // it (Fireworks MX).
+            Tool::PolygonLasso
+                if view.lasso.as_ref().is_some_and(|l| {
+                    resp.hover_pos().is_some_and(|h| l.closes_at(h, vp, ctx.pixels_per_point()))
+                }) =>
+            {
+                Some(crate::cursors::Cur::PolygonLasso(crate::cursors::Badge::Square))
+            }
             Tool::Lasso | Tool::PolygonLasso if !over_marquee => {
                 let badge = match view.lasso.as_ref().map(|l| l.combine) {
                     Some(Combine::Add) => crate::cursors::Badge::Plus,
@@ -1444,7 +1455,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         {
             match tool {
                 Tool::Lasso => view.lasso = Some(crate::lasso_tool::Drawing::new(vp.to_doc(pos), combine)),
-                Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine),
+                Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine, mods.shift),
                 _ => {}
             }
         }
@@ -1553,7 +1564,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 }
                 Tool::PolygonLasso if view.lasso.is_some() => {
                     if let Some(b) = drag_now.or(hover) {
-                        polygon_corner(view, d, b, vp, ppp, &options, combine);
+                        polygon_corner(view, d, b, vp, ppp, &options, combine, mods.shift);
                     }
                 }
                 // The tool's Style decides the box (Normal: the drag's).
@@ -1711,7 +1722,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::PolygonLasso if view.lasso.is_none() && combine == Combine::Replace && d.pixels_contain(x, y) => {
                 d.deselect_pixels();
             }
-            Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine),
+            Tool::PolygonLasso => polygon_corner(view, d, pos, vp, ppp, &options, combine, mods.shift),
             Tool::Zoom => {
                 let f = if mods.alt { 0.5 } else { 2.0 };
                 zoom_at(d, view, rect, Some(pos), f);
@@ -1742,7 +1753,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if matches!(tool, Tool::Lasso | Tool::PolygonLasso)
         && let Some(l) = &view.lasso
     {
-        let to = if tool == Tool::PolygonLasso { hover } else { None };
+        // The next side as a click there would make it (Shift snaps it).
+        let to = hover
+            .filter(|_| tool == Tool::PolygonLasso)
+            .map(|h| vp.to_screen(l.next(vp.to_doc(h), mods.shift)));
         l.draw(&p, vp, to);
     }
     // The Brush and Eraser show their tip instead of a pointer, as Fireworks MX does: a 1 px

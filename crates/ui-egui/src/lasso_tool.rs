@@ -5,9 +5,9 @@
 //! * **Lasso**: a drag draws freehand, closed back to its start when let go. A click deselects.
 //! * **Polygon Lasso**: each click adds a corner, a drag adds where it was pressed and where it
 //!   was let go. A click on the first corner (within a few screen pixels) or a double-click
-//!   closes it; Enter closes it too (FireCraft's addition). Another tool drops it, and so does
-//!   Escape (the app's `escape`: over a selection the next Escape ends bitmap editing and chooses
-//!   the Pointer, as one Escape does with nothing selected).
+//!   closes it; Enter closes it too (FireCraft's addition). Shift snaps each side to 8
+//!   directions. Another tool drops it, and so does Escape (the next Escape, in the app's
+//!   `escape`, ends bitmap editing and chooses the Pointer).
 //! * Both read Shift (add), Alt (subtract) and Shift+Alt (intersect) when they start; a press
 //!   inside the selection drags it, a click inside it deselects, as the Marquee does.
 
@@ -46,6 +46,19 @@ impl Drawing {
         }
     }
 
+    /// The corner canvas point `q` makes: with Shift (`snap`), on the nearest of the 8
+    /// directions (45-degree steps) from the last corner, keeping the longer of its horizontal
+    /// and vertical distances, as Fireworks MX. (Fireworks MX measures from where the last
+    /// corner was clicked, not where Shift put it, so after a snapped corner the next side can
+    /// come out at any angle; FireCraft measures from the corner, so every Shift side is one of
+    /// the 8 directions.)
+    pub fn next(&self, q: (f64, f64), snap: bool) -> (f64, f64) {
+        match self.points.last() {
+            Some(&last) if snap => crate::path_tool::constrain(last, q),
+            _ => q,
+        }
+    }
+
     /// Whether screen point `at` closes the polygon: on its first corner, once it has another.
     pub fn closes_at(&self, at: Pos2, vp: Viewport, ppp: f32) -> bool {
         let Some(&first) = self.points.first() else {
@@ -75,6 +88,22 @@ impl Drawing {
 mod tests {
     use super::*;
     use egui::pos2;
+
+    /// Measured in Fireworks MX (2026-12-05): from (120, 30), Shift at (70, 110) put the corner
+    /// at (40, 110); from (20, 20), Shift at (100, 55) gave (100, 100).
+    #[test]
+    fn shift_snaps_to_eight_directions_keeping_the_longer_side() {
+        let mut l = Drawing::new((20.0, 20.0), Combine::Replace);
+        assert_eq!(l.next((100.0, 55.0), true), (100.0, 100.0));
+        assert_eq!(l.next((100.0, 55.0), false), (100.0, 55.0));
+        l.push((120.0, 30.0));
+        assert_eq!(l.next((70.0, 110.0), true), (40.0, 110.0));
+        assert_eq!(l.next((200.0, 40.0), true), (200.0, 30.0), "horizontal");
+        assert_eq!(l.next((125.0, 0.0), true), (120.0, 0.0), "vertical");
+        // From the corner Shift made, not from where it was clicked.
+        l.push(l.next((180.0, 45.0), true));
+        assert_eq!(l.next((260.0, 30.0), true), (260.0, 30.0));
+    }
 
     #[test]
     fn closes_near_the_first_corner_only_once_there_is_another() {

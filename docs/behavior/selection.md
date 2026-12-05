@@ -211,17 +211,27 @@ Marquee.
   closes within 5 screen pixels every way, at any zoom.
 * Shift, Alt or both are read at the first click: Shift there and none at the end added to the
   selection; Shift only on the closing click replaced it.
+* **Shift on a later corner snaps its side to 8 directions** (measured 2026-12-05), the nearest
+  45-degree step, keeping the longer of the horizontal and vertical distances to the pointer (from
+  120,30, Shift at 70,110 put the corner at 40,110; from 20,20, Shift at 100,55 gave 100,100; a
+  pointer at 23.6 degrees snapped to the diagonal). The line to the pointer shows the snapped
+  side. Fireworks MX measures from where the last corner was *clicked*, not where Shift put it:
+  after that 100,100 corner (clicked at 100,70), Shift at 180,85 gave 180,70 (horizontal from
+  100,70), a side at 20 degrees, and Shift at 110,110 gave 100,110 (vertical from 100,55).
+  FireCraft measures from the corner, so every Shift side is one of the 8 directions; the Line
+  tool's rule (`path_tool::constrain`) is the same.
+* **Over the first corner the cursor gets a small solid square** below right of the loop (within
+  the closing distance; 7 pixels away it had none). FireCraft draws its own (`Badge::Square`).
 * A click inside the selection before a polygon is begun ends the selection (no polygon starts).
 * Escape dropped the unfinished polygon and also ended bitmap editing, choosing the Pointer tool;
   choosing another tool dropped it too (the history then showed only "Edit Bitmap", from the first
   click entering bitmap mode). In FireCraft another tool drops it too, and Escape (the user's
   choice, 2026-12-05):
-  * With pixels selected, the first Escape only drops the polygon, so the selection isn't lost
-    with it; the next ends bitmap editing and chooses the Pointer tool.
-  * With none selected, one Escape does all three, as in Fireworks MX.
-  * With no polygon being drawn, Escape with either Lasso ends bitmap editing and chooses the
-    Pointer tool. (With other tools FireCraft's Escape ends bitmap editing and keeps the tool;
-    whether Fireworks MX switches to the Pointer there too wasn't checked.)
+  * The first Escape only drops the unfinished polygon (any selection stays).
+  * With no polygon being drawn, Escape with either Lasso ends bitmap editing (the selection
+    with it) and chooses the Pointer tool, as Fireworks MX. (With other tools FireCraft's Escape
+    ends bitmap editing and keeps the tool; whether Fireworks MX switches to the Pointer there
+    too wasn't checked.)
 
   Enter closes it too (FireCraft's addition).
 

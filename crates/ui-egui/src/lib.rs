@@ -1508,16 +1508,14 @@ impl FireCraftApp {
 
     /// Escape that nothing else wanted stops playback, drops a Polygon Lasso being drawn, or else
     /// ends bitmap editing (as in Fireworks MX). With the Lasso tools, ending bitmap editing also
-    /// chooses the Pointer tool (Fireworks MX did so with a Polygon Lasso being drawn); a
-    /// Polygon Lasso drawn with no pixels selected goes with the same Escape, as in Fireworks
-    /// MX, while one drawn over a selection takes an Escape of its own first (the user's
-    /// choice, 2026-12-05), so the selection isn't lost with it.
+    /// chooses the Pointer tool (Fireworks MX did so with a Polygon Lasso being drawn). A
+    /// Polygon Lasso being drawn takes an Escape of its own, selection or not (the user's
+    /// choice, 2026-12-05; Fireworks MX does all of it with one).
     fn escape(&mut self, escape_free: bool, ctx: &egui::Context) {
         if !escape_free || !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             return;
         }
         let id = self.session.active_doc().map(|d| d.id);
-        let selected = self.session.active_doc().is_some_and(|d| d.pixels.is_some());
         let view = id.and_then(|id| self.views.get_mut(&id));
         match view {
             Some(view) if view.playing => {
@@ -1526,9 +1524,7 @@ impl FireCraftApp {
             }
             Some(view) if view.lasso.is_some() => {
                 view.lasso = None;
-                if selected {
-                    return;
-                }
+                return;
             }
             _ => {}
         }
