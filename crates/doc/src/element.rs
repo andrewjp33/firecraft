@@ -194,6 +194,58 @@ fn warp_detail(matrix: &Affine, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> f64 {
     detail
 }
 
+/// The canvas rectangle (x0, y0, x1, y1) that `children` reach, effects and strokes included.
+fn contents_extent(children: &[Element], inner: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for (rx, ry, rw, rh) in children.iter().filter_map(|c| c.full_region(inner)) {
+            x0 = x0.min(rx as f64);
+            y0 = y0.min(ry as f64);
+            x1 = x1.max((rx + i64::from(rw)) as f64);
+            y1 = y1.max((ry + i64::from(rh)) as f64);
+        }
+        (x0 <= x1).then_some((x0, y0, x1, y1))
+}
+
+/// Warps `flat` (its pixel (0, 0) at (`fx`, `fy`), drawn `detail` times enlarged) through `matrix`
+/// into the output area (`ox`, `oy`, `w`, `h`). Each output pixel is mapped back; only points in front
+/// of the horizon show.
+fn warp_pixels(
+    flat: &RgbaImage,
+    (fx, fy): (i64, i64),
+    matrix: &Affine,
+    detail: f64,
+    (ox, oy, w, h): (i64, i64, u32, u32),
+) -> Option<RgbaImage> {
+    // Inverse-map each output pixel; only points in front of the horizon (w > 0 on the
+    // same side as the matrix's own w) are visible.
+    let inv = matrix.invert()?;
+    let side = matrix.i.signum();
+    let texel = |u: f64, v: f64| {
+        let (sx, sy) = inv.apply(u, v);
+        (sx * detail - fx as f64 - 0.5, sy * detail - fy as f64 - 0.5)
+    };
+    let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+    for ty in 0..h as i64 {
+        for tx in 0..w as i64 {
+            let (u, v) = ((ox + tx) as f64 + 0.5, (oy + ty) as f64 + 0.5);
+            let (sx, sy) = inv.apply(u, v);
+            if (matrix.g * sx + matrix.h * sy + matrix.i) * side <= 0.0 {
+                continue;
+            }
+            let p = if detail > 1.0 {
+                sample_footprint(flat, u, v, &texel)
+            } else {
+                let (px, py) = texel(u, v);
+                sample(flat, px, py)
+            };
+            if p.a != 0 {
+                layer.set(tx, ty, p);
+            }
+        }
+    }
+    Some(layer)
+}
+
 /// An output pixel of a warp over a detailed image: one sample where the image is about pixel
 /// sized there, and an average over the pixel where it's denser (the far side of a perspective),
 /// which keeps edges anti-aliased.
@@ -1350,103 +1402,7 @@ impl Element {
             ElementKind::Text(Text { cached: Some(b), .. }) | ElementKind::Other { cached: Some(b), .. } => {
                 Some((b.image.clone(), b.x - ox, b.y - oy))
             }
-            ElementKind::Path(p) => {
-                // Render only the path's bounds (plus stroke), clipped to the output.
-                let (bx, by, bw, bh) = self.bounds()?;
-                let feather = p.fill.as_ref().map_or(0.0, |f| f.feather as f64 + 2.0);
-                let pad = p
-                    .stroke
-                    .as_ref()
-                    .map_or(2.0, crate::stroke_fw::margin)
-                    .max(feather);
-                let x0 = ((bx - pad).floor() as i64 - ox).max(0);
-                let y0 = ((by - pad).floor() as i64 - oy).max(0);
-                let x1 = ((bx + bw + pad).ceil() as i64 - ox).min(w as i64);
-                let y1 = ((by + bh + pad).ceil() as i64 - oy).min(h as i64);
-                if x1 <= x0 || y1 <= y0 {
-                    return None;
-                }
-                let mut layer = RgbaImage::new((x1 - x0) as u32, (y1 - y0) as u32, Rgba::TRANSPARENT);
-                let (fx, fy) = (-((ox + x0) as f64), -((oy + y0) as f64));
-                // "Draw fill over stroke" (`FOTb`): the fill goes on a layer of its own, laid over
-                // the stroke afterwards.
-                let fill_over = p.stroke.is_some()
-                    && p.fill.is_some()
-                    && self.raw.as_ref().and_then(|r| r.bool_of("FOT")).unwrap_or(false);
-                let mut stroke_layer = None;
-                if fill_over {
-                    let mut st = RgbaImage::new(layer.width(), layer.height(), Rgba::TRANSPARENT);
-                    if let Some(s) = &p.stroke {
-                        crate::stroke_fw::draw(&mut st, p, s, self.raw.as_ref(), (fx, fy));
-                    }
-                    stroke_layer = Some(st);
-                }
-                if let Some(f) = &p.fill {
-                    // Shade in canvas coordinates (the layer's pixel + its canvas offset).
-                    // Fireworks samples gradients at the pixel's integer coordinate (its
-                    // top-left corner), not its centre (measured on Folds/Pinch/Waves).
-                    let shade = |x: f64, y: f64| {
-                        let (cx, cy) = (x - 0.5 - fx, y - 0.5 - fy);
-                        match (&f.gradient, &f.pattern, &f.dither) {
-                            (Some(g), _, _) => g.color_at(cx, cy),
-                            (_, Some(pattern), _) => pattern.color_at(cx, cy),
-                            (_, _, Some(tile)) => {
-                                let c = web_dither_at(tile, cx, cy);
-                                if f.dither_transparent && (cx.round() as i64 + cy.round() as i64) % 2 != 0 {
-                                    Rgba { a: 0, ..c }
-                                } else {
-                                    c
-                                }
-                            }
-                            _ => f.color,
-                        }
-                    };
-                    // Coverage as Fireworks MX rasterizes it (stroke_fw::fill_coverage).
-                    let (lw, lh) = (layer.width(), layer.height());
-                    if f.feather > 0 {
-                        let r = (f.feather as usize).min(1024);
-                        let cover = crate::stroke_fw::fill_coverage(
-                            p,
-                            self.raw.as_ref(),
-                            (fx + r as f64, fy + r as f64),
-                            (lw + 2 * r as u32, lh + 2 * r as u32),
-                            true,
-                        );
-                        fill_feathered_from(&mut layer, &cover, r, &shade);
-                    } else {
-                        let cover = crate::stroke_fw::fill_coverage(p, self.raw.as_ref(), (fx, fy), (lw, lh), f.anti_alias);
-                        for (i, &c) in cover.iter().enumerate() {
-                            if c == 0 {
-                                continue;
-                            }
-                            let (x, y) = ((i % lw as usize) as i64, (i / lw as usize) as i64);
-                            if let Some(d) = layer.get(x, y) {
-                                layer.set(x, y, d.over(shade(x as f64 + 0.5, y as f64 + 0.5), c));
-                            }
-                        }
-                    }
-                    let origin = if ctx.canvas_textures {
-                        (0.0, 0.0)
-                    } else {
-                        crate::stroke_fw::texture_origin(p)
-                    };
-                    apply_fill_texture(&mut layer, f, origin, (ox + x0, oy + y0));
-                }
-                match stroke_layer {
-                    Some(mut st) => {
-                        for (d, f) in st.pixels_mut().iter_mut().zip(layer.pixels()) {
-                            *d = d.over(*f, 255);
-                        }
-                        layer = st;
-                    }
-                    None => {
-                        if let Some(s) = &p.stroke {
-                            crate::stroke_fw::draw(&mut layer, p, s, self.raw.as_ref(), (fx, fy));
-                        }
-                    }
-                }
-                Some((layer, x0, y0))
-            }
+            ElementKind::Path(p) => self.rasterize_path(p, ox, oy, w, h, ctx),
             ElementKind::Group(children) => {
                 let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
                 children
@@ -1457,103 +1413,7 @@ impl Element {
             ElementKind::Instance { matrix, .. }
                 if !matrix.is_affine() && !self.mapped_in_perspective(ctx) =>
             {
-                // Perspective: render the symbol flat, then warp its pixels (exact for fills and
-                // effects, unlike mapping the geometry, which is the Fireworks MX preference). A 9-slice symbol is rendered sliced at the
-                // instance's stretch, then warped by the rest of the transform.
-                let mut children = self.symbol_elements(ctx)?;
-                let nine = self.nine_split(ctx);
-                if let Some((mx, my, _)) = &nine {
-                    children.iter_mut().for_each(|c| c.map_nine(mx, my));
-                }
-                let matrix = nine.map_or(*matrix, |(_, _, rest)| rest);
-                let matrix = &matrix;
-                let inner = ctx.deeper(self);
-                // What the contents reach, effects and strokes included.
-                let extent = |children: &[Element]| {
-                    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-                    for (rx, ry, rw, rh) in children.iter().filter_map(|c| c.full_region(&inner)) {
-                        x0 = x0.min(rx as f64);
-                        y0 = y0.min(ry as f64);
-                        x1 = x1.max((rx + i64::from(rw)) as f64);
-                        y1 = y1.max((ry + i64::from(rh)) as f64);
-                    }
-                    (x0 <= x1).then_some((x0, y0, x1, y1))
-                };
-                let (x0, y0, x1, y1) = extent(&children)?;
-                // Vector contents are drawn at the size they're seen, so an enlarged symbol
-                // resolves detail instead of magnifying its pixels.
-                let detail = if nine.is_none() && children.iter().all(redraws_at_any_scale) {
-                    warp_detail(matrix, (x0, y0, x1, y1))
-                } else {
-                    1.0
-                };
-                let key = crate::cache::contents_key(&children, &inner, detail);
-                let crate::cache::Kept {
-                    image: flat,
-                    x: fx,
-                    y: fy,
-                } = crate::cache::warp_source(key, || {
-                    let mut children = children.clone();
-                    if detail > 1.0 {
-                        let up = Affine {
-                            a: detail,
-                            d: detail,
-                            ..Affine::IDENTITY
-                        };
-                        children.iter_mut().for_each(|c| {
-                            c.transform(&up);
-                            for x in &mut c.effects {
-                                x.effect = x.effect.as_ref().and_then(|e| e.scaled(detail as f32));
-                            }
-                        });
-                    }
-                    let (x0, y0, x1, y1) = extent(&children)?;
-                    let (fx, fy) = (x0.floor() as i64 - 2, y0.floor() as i64 - 2);
-                    let (fw, fh) = (
-                        (x1.ceil() as i64 + 2 - fx).max(1),
-                        (y1.ceil() as i64 + 2 - fy).max(1),
-                    );
-                    if fw * fh > 1 << 26 {
-                        return None;
-                    }
-                    let mut flat = RgbaImage::new(fw as u32, fh as u32, Rgba::TRANSPARENT);
-                    children
-                        .iter()
-                        .for_each(|c| c.render_onto(&mut flat, fx, fy, &inner));
-                    Some(crate::cache::Kept {
-                        image: std::sync::Arc::new(flat),
-                        x: fx,
-                        y: fy,
-                    })
-                })?;
-                // Inverse-map each output pixel; only points in front of the horizon (w > 0 on the
-                // same side as the matrix's own w) are visible.
-                let inv = matrix.invert()?;
-                let side = matrix.i.signum();
-                let texel = |u: f64, v: f64| {
-                    let (sx, sy) = inv.apply(u, v);
-                    (sx * detail - fx as f64 - 0.5, sy * detail - fy as f64 - 0.5)
-                };
-                let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-                for ty in 0..h as i64 {
-                    for tx in 0..w as i64 {
-                        let (u, v) = ((ox + tx) as f64 + 0.5, (oy + ty) as f64 + 0.5);
-                        let (sx, sy) = inv.apply(u, v);
-                        if (matrix.g * sx + matrix.h * sy + matrix.i) * side <= 0.0 {
-                            continue;
-                        }
-                        let p = if detail > 1.0 {
-                            sample_footprint(flat.as_ref(), u, v, &texel)
-                        } else {
-                            let (px, py) = texel(u, v);
-                            sample(flat.as_ref(), px, py)
-                        };
-                        if p.a != 0 {
-                            layer.set(tx, ty, p);
-                        }
-                    }
-                }
-                Some((layer, 0, 0))
+                self.rasterize_in_perspective(matrix, ox, oy, w, h, ctx)
             }
             ElementKind::Instance { matrix, .. } => {
                 let children = self.instance_elements(ctx)?;
@@ -1566,44 +1426,257 @@ impl Element {
                     .for_each(|c| c.render_onto(&mut layer, ox, oy, &inner));
                 Some((layer, 0, 0))
             }
-            ElementKind::Masked {
-                content,
-                mask,
-                mode,
-                flags,
-                ..
-            } => {
-                let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-                content.iter().for_each(|c| c.render_kept(&mut layer, ox, oy, ctx));
-                if !flags.enabled {
-                    return Some((layer, 0, 0));
-                }
-                let coverage = mask_coverage(mask, *mode, ox, oy, w, h, ctx);
-                for (p, &m) in layer.pixels_mut().iter_mut().zip(coverage.pixels()) {
-                    p.a = (p.a as u32 * m.a as u32 / 255) as u8;
-                }
-                // "Show fill and stroke": the mask's fill under the content and its stroke over
-                // it (path outline and alpha channel masks; a grayscale mask never shows).
-                // Measured in Fireworks MX (pasteInside.png): content clipped to the path, the
-                // path's wide stroke covering the content's edge.
-                if flags.show_attrs && *mode != MaskMode::Grayscale {
-                    let mut under = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-                    let mut fill = (**mask).clone();
-                    fill.visible = true;
-                    strip_paint(&mut fill, false);
-                    fill.render_onto(&mut under, ox, oy, ctx);
-                    under.draw_blend_with(&layer, 0, 0, 255, BlendMode::Normal, ctx.math);
-                    let mut stroke = (**mask).clone();
-                    stroke.visible = true;
-                    if strip_paint(&mut stroke, true) {
-                        stroke.render_onto(&mut under, ox, oy, ctx);
-                    }
-                    return Some((under, 0, 0));
-                }
-                Some((layer, 0, 0))
-            }
+            ElementKind::Masked { .. } => self.rasterize_masked(ox, oy, w, h, ctx),
             _ => None,
         }
+    }
+
+    /// A path: its fill and stroke, drawn over its bounds clipped to the output.
+    fn rasterize_path(
+        &self,
+        p: &Path,
+        ox: i64,
+        oy: i64,
+        w: u32,
+        h: u32,
+        ctx: &RenderCtx,
+    ) -> Option<(RgbaImage, i64, i64)> {
+        // Render only the path's bounds (plus stroke), clipped to the output.
+        let (bx, by, bw, bh) = self.bounds()?;
+        let feather = p.fill.as_ref().map_or(0.0, |f| f.feather as f64 + 2.0);
+        let pad = p
+            .stroke
+            .as_ref()
+            .map_or(2.0, crate::stroke_fw::margin)
+            .max(feather);
+        let x0 = ((bx - pad).floor() as i64 - ox).max(0);
+        let y0 = ((by - pad).floor() as i64 - oy).max(0);
+        let x1 = ((bx + bw + pad).ceil() as i64 - ox).min(w as i64);
+        let y1 = ((by + bh + pad).ceil() as i64 - oy).min(h as i64);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let mut layer = RgbaImage::new((x1 - x0) as u32, (y1 - y0) as u32, Rgba::TRANSPARENT);
+        let (fx, fy) = (-((ox + x0) as f64), -((oy + y0) as f64));
+        // "Draw fill over stroke" (`FOTb`): the fill goes on a layer of its own, laid over
+        // the stroke afterwards.
+        let fill_over = p.stroke.is_some()
+            && p.fill.is_some()
+            && self.raw.as_ref().and_then(|r| r.bool_of("FOT")).unwrap_or(false);
+        let mut stroke_layer = None;
+        if fill_over {
+            let mut st = RgbaImage::new(layer.width(), layer.height(), Rgba::TRANSPARENT);
+            if let Some(s) = &p.stroke {
+                crate::stroke_fw::draw(&mut st, p, s, self.raw.as_ref(), (fx, fy));
+            }
+            stroke_layer = Some(st);
+        }
+        if let Some(f) = &p.fill {
+            self.paint_path_fill(&mut layer, p, f, (fx, fy), (ox + x0, oy + y0), ctx);
+        }
+        match stroke_layer {
+            Some(mut st) => {
+                for (d, f) in st.pixels_mut().iter_mut().zip(layer.pixels()) {
+                    *d = d.over(*f, 255);
+                }
+                layer = st;
+            }
+            None => {
+                if let Some(s) = &p.stroke {
+                    crate::stroke_fw::draw(&mut layer, p, s, self.raw.as_ref(), (fx, fy));
+                }
+            }
+        }
+        Some((layer, x0, y0))
+    }
+
+    /// A path's fill on `layer`, whose pixel (0, 0) is canvas `at`; (`fx`, `fy`) is the canvas
+    /// origin in layer coordinates.
+    fn paint_path_fill(
+        &self,
+        layer: &mut RgbaImage,
+        p: &Path,
+        f: &Fill,
+        (fx, fy): (f64, f64),
+        at: (i64, i64),
+        ctx: &RenderCtx,
+    ) {
+            // Shade in canvas coordinates (the layer's pixel + its canvas offset).
+            // Fireworks samples gradients at the pixel's integer coordinate (its
+            // top-left corner), not its centre (measured on Folds/Pinch/Waves).
+            let shade = |x: f64, y: f64| {
+                let (cx, cy) = (x - 0.5 - fx, y - 0.5 - fy);
+                match (&f.gradient, &f.pattern, &f.dither) {
+                    (Some(g), _, _) => g.color_at(cx, cy),
+                    (_, Some(pattern), _) => pattern.color_at(cx, cy),
+                    (_, _, Some(tile)) => {
+                        let c = web_dither_at(tile, cx, cy);
+                        if f.dither_transparent && (cx.round() as i64 + cy.round() as i64) % 2 != 0 {
+                            Rgba { a: 0, ..c }
+                        } else {
+                            c
+                        }
+                    }
+                    _ => f.color,
+                }
+            };
+            // Coverage as Fireworks MX rasterizes it (stroke_fw::fill_coverage).
+            let (lw, lh) = (layer.width(), layer.height());
+            if f.feather > 0 {
+                let r = (f.feather as usize).min(1024);
+                let cover = crate::stroke_fw::fill_coverage(
+                    p,
+                    self.raw.as_ref(),
+                    (fx + r as f64, fy + r as f64),
+                    (lw + 2 * r as u32, lh + 2 * r as u32),
+                    true,
+                );
+                fill_feathered_from(layer, &cover, r, &shade);
+            } else {
+                let cover =
+                crate::stroke_fw::fill_coverage(p, self.raw.as_ref(), (fx, fy), (lw, lh), f.anti_alias);
+                for (i, &c) in cover.iter().enumerate() {
+                    if c == 0 {
+                        continue;
+                    }
+                    let (x, y) = ((i % lw as usize) as i64, (i / lw as usize) as i64);
+                    if let Some(d) = layer.get(x, y) {
+                        layer.set(x, y, d.over(shade(x as f64 + 0.5, y as f64 + 0.5), c));
+                    }
+                }
+            }
+            let origin = if ctx.canvas_textures {
+                (0.0, 0.0)
+            } else {
+                crate::stroke_fw::texture_origin(p)
+            };
+            apply_fill_texture(layer, f, origin, at);
+    }
+
+    /// A symbol instance in perspective: the symbol drawn flat (sliced first, for a 9-slice symbol),
+    /// then its pixels warped.
+    fn rasterize_in_perspective(
+        &self,
+        matrix: &Affine,
+        ox: i64,
+        oy: i64,
+        w: u32,
+        h: u32,
+        ctx: &RenderCtx,
+    ) -> Option<(RgbaImage, i64, i64)> {
+        // Perspective: render the symbol flat, then warp its pixels (exact for fills and
+        // effects, unlike mapping the geometry, which is the Fireworks MX preference). A 9-slice
+        // symbol is rendered sliced at the instance's stretch, then warped by the rest of the
+        // transform.
+        let mut children = self.symbol_elements(ctx)?;
+        let nine = self.nine_split(ctx);
+        if let Some((mx, my, _)) = &nine {
+            children.iter_mut().for_each(|c| c.map_nine(mx, my));
+        }
+        let matrix = nine.map_or(*matrix, |(_, _, rest)| rest);
+        let matrix = &matrix;
+        let inner = ctx.deeper(self);
+        // What the contents reach, effects and strokes included.
+        let extent = |children: &[Element]| contents_extent(children, &inner);
+        let (x0, y0, x1, y1) = extent(&children)?;
+        // Vector contents are drawn at the size they're seen, so an enlarged symbol
+        // resolves detail instead of magnifying its pixels.
+        let detail = if nine.is_none() && children.iter().all(redraws_at_any_scale) {
+            warp_detail(matrix, (x0, y0, x1, y1))
+        } else {
+            1.0
+        };
+        let key = crate::cache::contents_key(&children, &inner, detail);
+        let crate::cache::Kept {
+            image: flat,
+            x: fx,
+            y: fy,
+        } = crate::cache::warp_source(key, || {
+            let mut children = children.clone();
+            if detail > 1.0 {
+                let up = Affine {
+                    a: detail,
+                    d: detail,
+                    ..Affine::IDENTITY
+                };
+                children.iter_mut().for_each(|c| {
+                    c.transform(&up);
+                    for x in &mut c.effects {
+                        x.effect = x.effect.as_ref().and_then(|e| e.scaled(detail as f32));
+                    }
+                });
+            }
+            let (x0, y0, x1, y1) = extent(&children)?;
+            let (fx, fy) = (x0.floor() as i64 - 2, y0.floor() as i64 - 2);
+            let (fw, fh) = (
+                (x1.ceil() as i64 + 2 - fx).max(1),
+                (y1.ceil() as i64 + 2 - fy).max(1),
+            );
+            if fw * fh > 1 << 26 {
+                return None;
+            }
+            let mut flat = RgbaImage::new(fw as u32, fh as u32, Rgba::TRANSPARENT);
+            children
+                .iter()
+                .for_each(|c| c.render_onto(&mut flat, fx, fy, &inner));
+            Some(crate::cache::Kept {
+                image: std::sync::Arc::new(flat),
+                x: fx,
+                y: fy,
+            })
+        })?;
+        let layer = warp_pixels(flat.as_ref(), (fx, fy), matrix, detail, (ox, oy, w, h))?;
+        Some((layer, 0, 0))
+    }
+
+    /// A masked object: its content through the mask, and the mask's own fill and stroke when it
+    /// shows them.
+    fn rasterize_masked(
+        &self,
+        ox: i64,
+        oy: i64,
+        w: u32,
+        h: u32,
+        ctx: &RenderCtx,
+    ) -> Option<(RgbaImage, i64, i64)> {
+        let ElementKind::Masked {
+            content,
+            mask,
+            mode,
+            flags,
+            ..
+        } = &self.kind
+        else {
+            return None;
+        };
+        let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+        content.iter().for_each(|c| c.render_kept(&mut layer, ox, oy, ctx));
+        if !flags.enabled {
+            return Some((layer, 0, 0));
+        }
+        let coverage = mask_coverage(mask, *mode, ox, oy, w, h, ctx);
+        for (p, &m) in layer.pixels_mut().iter_mut().zip(coverage.pixels()) {
+            p.a = (p.a as u32 * m.a as u32 / 255) as u8;
+        }
+        // "Show fill and stroke": the mask's fill under the content and its stroke over
+        // it (path outline and alpha channel masks; a grayscale mask never shows).
+        // Measured in Fireworks MX (pasteInside.png): content clipped to the path, the
+        // path's wide stroke covering the content's edge.
+        if flags.show_attrs && *mode != MaskMode::Grayscale {
+            let mut under = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+            let mut fill = (**mask).clone();
+            fill.visible = true;
+            strip_paint(&mut fill, false);
+            fill.render_onto(&mut under, ox, oy, ctx);
+            under.draw_blend_with(&layer, 0, 0, 255, BlendMode::Normal, ctx.math);
+            let mut stroke = (**mask).clone();
+            stroke.visible = true;
+            if strip_paint(&mut stroke, true) {
+                stroke.render_onto(&mut under, ox, oy, ctx);
+            }
+            return Some((under, 0, 0));
+        }
+        Some((layer, 0, 0))
     }
 
     /// Composite this element onto `out` (whose top-left is canvas (`ox`, `oy`)).

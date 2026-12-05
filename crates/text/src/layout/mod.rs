@@ -721,18 +721,7 @@ impl<'a> Builder<'a> {
             .unwrap_or(n_chars);
         if on_path {
             // Pfadtext ist einzeilig: Umbrüche entfallen
-            let mut all = RawLine {
-                items: Vec::new(),
-                meta_run: 0,
-                para_start: true,
-                chars: 0..n_chars,
-                wrapped: false,
-                last_of_paragraph: true,
-            };
-            for l in lines.drain(..) {
-                all.items.extend(l.items);
-            }
-            lines = vec![all];
+            lines = join_for_path(lines, n_chars);
         }
         // TW-40 (Q-15, TX1 10 px breit, 18/24 pt): Ist ein Zeichen breiter als der feste Textrahmen,
         // setzt das Original gar nichts – keine Tinte, und „In Pfade konvertieren“ ändert nichts
@@ -743,7 +732,6 @@ impl<'a> Builder<'a> {
                 .flat_map(|l| l.items.iter())
                 .any(|it| !it.tab && !it.ch.is_whitespace() && it.adv - it.trk > width + 1e-9)
         };
-        let x_anchor = b.bounds.left as f64;
         let y_anchor = b.bounds.top as f64;
         let mut out_lines: Vec<LineLayout> = Vec::new();
         let mut glyphs: Vec<PositionedGlyph> = Vec::new();
@@ -790,37 +778,20 @@ impl<'a> Builder<'a> {
             // Leerzeichen am Ende umbrochener Zeilen zählen für die Ausrichtung nicht
             let (order, mut xs, w, mut wa) = self.arrange(items);
             if fixed && wrapped {
-                let mut k = items.len();
-                while k > 0 && items[k - 1].ch.is_whitespace() {
-                    k -= 1;
-                }
-                wa = items[..k].iter().map(|it| it.adv).sum::<f64>()
-                    - items[..k].last().map(|it| it.trk).unwrap_or(0.0);
+                wa = trimmed_width(items);
             }
-            let x0 = if fixed {
-                let width = (b.bounds.right - b.bounds.left) as f64 - indent;
-                let left = x_anchor + indent;
-                let justify = match align {
+            // A fixed-width line that is justified (or stretched) spreads its items over the width.
+            let justify = fixed
+                && match align {
                     Alignment::Justify => wrapped && !last_of_para,
                     Alignment::Stretch => true,
                     _ => false,
                 };
-                if justify {
-                    justify_line(items, &order, &mut xs, width - wa);
-                }
-                match align {
-                    Alignment::Center => left + (width - wa) / 2.0,
-                    Alignment::Right => left + width - wa,
-                    _ => left,
-                }
-            } else {
-                indent
-                    + match align {
-                        Alignment::Center => x_anchor - wa / 2.0,
-                        Alignment::Right => x_anchor - wa,
-                        _ => x_anchor,
-                    }
-            };
+            if justify {
+                let width = (b.bounds.right - b.bounds.left) as f64 - indent;
+                justify_line(items, &order, &mut xs, width - wa);
+            }
+            let x0 = line_x(&b.bounds, fixed, align, indent, wa);
             let g0 = glyphs.len();
             let mut carets = vec![x0 + w; chars.len() + 1];
             // TW-214 (re 63 section 2.3): fixed-width text sits on whole pixels, each line at
@@ -828,87 +799,21 @@ impl<'a> Builder<'a> {
             // rasterizer rounds the baseline (`render::snapped_origin`); the layout keeps the exact
             // value, which "Convert to Paths" needs (TW-56b, Myriad Pro 14 pt ink bottom 194)
             for (k, it) in items.iter().enumerate() {
-                let a = self.attrs(it.run).clone();
-                let gx = x0 + xs[k];
-                let gy = y - base_shift - a.baseline_shift;
-                let ksz = a.size / it.font.units_per_em() as f64;
-                let tan = if a.italic { self.opts.italic_shear } else { 0.0 };
-                let (ox, oy) = it
-                    .hb_advance
-                    .map(|(_, dx, dy)| (dx as f64 * ksz, dy as f64 * ksz))
-                    .unwrap_or((0.0, 0.0));
-                let transform = Affine {
-                    a: ksz * a.h_scale,
-                    b: 0.0,
-                    c: ksz * tan,
-                    d: -ksz,
-                    e: gx + ox,
-                    f: gy - oy,
-                };
+                let g = self.glyph(it, x0 + xs[k], y - base_shift, li);
                 for c in 0..it.char_len {
                     let ci = it.char_index + c;
                     if ci >= chars.start && ci < chars.end {
-                        carets[ci - chars.start] = gx + (it.adv - it.trk) * c as f64 / it.char_len as f64;
+                        carets[ci - chars.start] = g.x + (it.adv - it.trk) * c as f64 / it.char_len as f64;
                     }
                 }
-                glyphs.push(PositionedGlyph {
-                    font: it.font.clone(),
-                    glyph_id: it.gid,
-                    char_index: it.char_index,
-                    char_len: it.char_len,
-                    ch: it.ch,
-                    run: it.run,
-                    line: li,
-                    x: gx,
-                    y: gy,
-                    size: a.size,
-                    advance: it.adv,
-                    tracking: it.trk,
-                    h_scale: a.h_scale,
-                    faux_bold: a.bold,
-                    faux_italic: a.italic,
-                    color: a.color,
-                    transform,
-                    visible: true,
-                    is_tab: it.tab,
-                });
+                glyphs.push(g);
             }
             // Caret am Ende eines Umbruchzeichens = Zeilenende; Zeichen ohne Glyphe bekommen die Lage
             // der folgenden Glyphe
-            for k in (0..chars.len()).rev() {
-                let ci = chars.start + k;
-                if !glyphs[g0..]
-                    .iter()
-                    .any(|g| ci >= g.char_index && ci < g.char_index + g.char_len)
-                {
-                    carets[k] = carets[k + 1];
-                }
-            }
+            fill_caret_gaps(&glyphs[g0..], &chars, &mut carets);
             // Rahmen horizontal: Vorschubbox ∪ Tinte; an indented line of point text keeps the
             // unindented start, so the object keeps its position (re 60 section 3)
-            let (mut lo, mut hi) = (x0.min(x0 - indent), x0 + w);
-            for g in &glyphs[g0..] {
-                if g.is_tab {
-                    continue;
-                }
-                let o = g.font.outline(g.glyph_id);
-                let k = g.size / g.font.units_per_em() as f64;
-                let tan = if g.faux_italic {
-                    self.opts.italic_shear / g.h_scale
-                } else {
-                    0.0
-                };
-                let Some((ix0, ix1)) = o.ink_x_sheared(tan) else {
-                    continue;
-                };
-                let (el, er) = if g.faux_bold {
-                    (FAUX_BOLD_INK.0 * g.size, FAUX_BOLD_INK.1 * g.size)
-                } else {
-                    (0.0, 0.0)
-                };
-                lo = lo.min(g.x + ix0 * k * g.h_scale - el);
-                hi = hi.max(g.x + ix1 * k * g.h_scale + er);
-            }
+            let (lo, hi) = self.ink_extent(&glyphs[g0..], (x0.min(x0 - indent), x0 + w));
             lefts.push(lo);
             rights.push(hi);
             underlines(b, &glyphs[g0..], &mut decorations);
@@ -941,34 +846,7 @@ impl<'a> Builder<'a> {
             (frame_exact[3] - 1e-6).ceil() as f32,
         );
         if fixed {
-            // TW-214 (re 63 section 2.3, B): the horizontal frame ends at the descent (`head.yMin`)
-            // below the unrounded last baseline, rounded up; one line is `ceil((d + desc)·s)`
-            // (Arial 12/15/30/60 pt -> 13/16/32/63, Myriad Pro 60 -> 58, Times 60 -> 61), each
-            // further line adds leading·s (Arial 12 pt, three lines: 42). Corpus of stored fixed
-            // frames: bottom exact 630/676 (before, with the em box rounded: 305/676)
-            let em_bottom = (!vertical && b.em_box_lines).then(|| {
-                let last = lines.last().map_or(&[][..], |l| l.items.as_slice());
-                last_base + (1.0 - EM_BASELINE) * self.line_size(last, last_run)
-            });
-            let bottom = em_bottom.unwrap_or(if vertical { y + emb } else { last_base + desc });
-            frame_exact = [b.bounds.left as f64, y_anchor, b.bounds.right as f64, bottom];
-            // vertical text keeps the em-box bottom, rounded
-            let bottom = if em_bottom.is_some() {
-                bottom
-            } else if vertical {
-                bottom.round()
-            } else {
-                (bottom - 1e-6).ceil()
-            };
-            // a frame of width 0 (script `addNewText` with a zero-width rect) shows 10 px wide,
-            // without ink (re 63 section 2.2: object 14 px wide incl. the 2 px margins)
-            let right = if !vertical && b.bounds.right <= b.bounds.left {
-                frame_exact[2] = b.bounds.left as f64 + ZERO_WIDTH_FRAME;
-                b.bounds.left + ZERO_WIDTH_FRAME as f32
-            } else {
-                b.bounds.right
-            };
-            frame = Rect::new(b.bounds.left, b.bounds.top, right, bottom as f32);
+            (frame_exact, frame) = self.fixed_frame(&lines, y, last_base, (desc, emb));
         }
         if too_narrow {
             glyphs.clear();
@@ -996,6 +874,118 @@ impl<'a> Builder<'a> {
             self.make_vertical(&mut lay);
         }
         lay
+    }
+
+    /// The glyph of `it` with its pen at `gx` on line `line`, whose baseline is at `baseline`.
+    fn glyph(&self, it: &Item, gx: f64, baseline: f64, line: usize) -> PositionedGlyph {
+        let a = self.attrs(it.run).clone();
+        let gy = baseline - a.baseline_shift;
+        let ksz = a.size / it.font.units_per_em() as f64;
+        let tan = if a.italic { self.opts.italic_shear } else { 0.0 };
+        let (ox, oy) = it
+            .hb_advance
+            .map(|(_, dx, dy)| (dx as f64 * ksz, dy as f64 * ksz))
+            .unwrap_or((0.0, 0.0));
+        let transform = Affine {
+            a: ksz * a.h_scale,
+            b: 0.0,
+            c: ksz * tan,
+            d: -ksz,
+            e: gx + ox,
+            f: gy - oy,
+        };
+        PositionedGlyph {
+            font: it.font.clone(),
+            glyph_id: it.gid,
+            char_index: it.char_index,
+            char_len: it.char_len,
+            ch: it.ch,
+            run: it.run,
+            line,
+            x: gx,
+            y: gy,
+            size: a.size,
+            advance: it.adv,
+            tracking: it.trk,
+            h_scale: a.h_scale,
+            faux_bold: a.bold,
+            faux_italic: a.italic,
+            color: a.color,
+            transform,
+            visible: true,
+            is_tab: it.tab,
+        }
+    }
+
+    /// A line's horizontal frame: `start` (its advance box) grown to its glyphs' ink.
+    fn ink_extent(&self, glyphs: &[PositionedGlyph], start: (f64, f64)) -> (f64, f64) {
+        let (mut lo, mut hi) = start;
+        for g in glyphs {
+            if g.is_tab {
+                continue;
+            }
+            let o = g.font.outline(g.glyph_id);
+            let k = g.size / g.font.units_per_em() as f64;
+            let tan = if g.faux_italic {
+                self.opts.italic_shear / g.h_scale
+            } else {
+                0.0
+            };
+            let Some((ix0, ix1)) = o.ink_x_sheared(tan) else {
+                continue;
+            };
+            let (el, er) = if g.faux_bold {
+                (FAUX_BOLD_INK.0 * g.size, FAUX_BOLD_INK.1 * g.size)
+            } else {
+                (0.0, 0.0)
+            };
+            lo = lo.min(g.x + ix0 * k * g.h_scale - el);
+            hi = hi.max(g.x + ix1 * k * g.h_scale + er);
+        }
+        (lo, hi)
+    }
+
+    /// A fixed-width frame (exact, and as shown): the block's width, down to the last line's
+    /// descent.
+    fn fixed_frame(
+        &self,
+        lines: &[RawLine],
+        y: f64,
+        last_base: f64,
+        (desc, emb): (f64, f64),
+    ) -> ([f64; 4], Rect) {
+        let b = self.block;
+        let vertical = b.orientation.is_vertical();
+        let y_anchor = b.bounds.top as f64;
+        let last_run = b.runs.len().saturating_sub(1);
+        // TW-214 (re 63 section 2.3, B): the horizontal frame ends at the descent (`head.yMin`)
+        // below the unrounded last baseline, rounded up; one line is `ceil((d + desc)·s)`
+        // (Arial 12/15/30/60 pt -> 13/16/32/63, Myriad Pro 60 -> 58, Times 60 -> 61), each
+        // further line adds leading·s (Arial 12 pt, three lines: 42). Corpus of stored fixed
+        // frames: bottom exact 630/676 (before, with the em box rounded: 305/676)
+        let em_bottom = (!vertical && b.em_box_lines).then(|| {
+            let last = lines.last().map_or(&[][..], |l| l.items.as_slice());
+            last_base + (1.0 - EM_BASELINE) * self.line_size(last, last_run)
+        });
+        let bottom = em_bottom.unwrap_or(if vertical { y + emb } else { last_base + desc });
+        let mut frame_exact = [b.bounds.left as f64, y_anchor, b.bounds.right as f64, bottom];
+        // vertical text keeps the em-box bottom, rounded
+        let bottom = if em_bottom.is_some() {
+            bottom
+        } else if vertical {
+            bottom.round()
+        } else {
+            (bottom - 1e-6).ceil()
+        };
+        // a frame of width 0 (script `addNewText` with a zero-width rect) shows 10 px wide,
+        // without ink (re 63 section 2.2: object 14 px wide incl. the 2 px margins)
+        let right = if !vertical && b.bounds.right <= b.bounds.left {
+            frame_exact[2] = b.bounds.left as f64 + ZERO_WIDTH_FRAME;
+            b.bounds.left + ZERO_WIDTH_FRAME as f32
+        } else {
+            b.bounds.right
+        };
+        (frame_exact, Rect::new(b.bounds.left, b.bounds.top, right, bottom as f32))
     }
 
     /// Text auf Pfad: Glyphen entlang der ersten Pfadkontur platzieren (A, siehe Moduldoku).
@@ -1328,6 +1318,67 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
             run: g.run,
         });
         i = j;
+    }
+}
+
+/// Text on a path is one line: its lines joined, without their breaks.
+fn join_for_path(lines: Vec<RawLine>, n_chars: usize) -> Vec<RawLine> {
+    let mut all = RawLine {
+        items: Vec::new(),
+        meta_run: 0,
+        para_start: true,
+        chars: 0..n_chars,
+        wrapped: false,
+        last_of_paragraph: true,
+    };
+    for l in lines {
+        all.items.extend(l.items);
+    }
+    vec![all]
+}
+
+/// The advance width of a wrapped line without its trailing spaces.
+fn trimmed_width(items: &[Item]) -> f64 {
+    let mut k = items.len();
+    while k > 0 && items[k - 1].ch.is_whitespace() {
+        k -= 1;
+    }
+    items[..k].iter().map(|it| it.adv).sum::<f64>() - items[..k].last().map(|it| it.trk).unwrap_or(0.0)
+}
+
+/// Where a line of advance width `wa` starts: fixed-width text aligns in its frame after the
+/// indent; point text aligns about its anchor, moved by the indent.
+fn line_x(bounds: &Rect, fixed: bool, align: Alignment, indent: f64, wa: f64) -> f64 {
+    let x_anchor = bounds.left as f64;
+    if fixed {
+        let width = (bounds.right - bounds.left) as f64 - indent;
+        let left = x_anchor + indent;
+        match align {
+            Alignment::Center => left + (width - wa) / 2.0,
+            Alignment::Right => left + width - wa,
+            _ => left,
+        }
+    } else {
+        indent
+            + match align {
+                Alignment::Center => x_anchor - wa / 2.0,
+                Alignment::Right => x_anchor - wa,
+                _ => x_anchor,
+            }
+    }
+}
+
+/// Carets: the end of a break character is the line's end; a character without a glyph takes
+/// the place of the glyph after it.
+fn fill_caret_gaps(glyphs: &[PositionedGlyph], chars: &std::ops::Range<usize>, carets: &mut [f64]) {
+    for k in (0..chars.len()).rev() {
+        let ci = chars.start + k;
+        if !glyphs
+            .iter()
+            .any(|g| ci >= g.char_index && ci < g.char_index + g.char_len)
+        {
+            carets[k] = carets[k + 1];
+        }
     }
 }
 
