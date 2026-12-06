@@ -165,7 +165,7 @@ Modify > Flatten Layers (also in the canvas context menus with objects or nothin
 Measured in Fireworks MX on 2026-12-06 with JSF `dom.flattenDocument()` (its name for it) on
 `layers.png` from `merge_doc.rs` (Layer 1, Layer 2 hidden, Layer 3 locked, Layer 4 current, each
 with a rectangle; Layer 4 also a bitmap), then with an object hidden and a second frame added,
-and from the Modify menu:
+on `frames.png` and `frames_shared.png` (same example), and from the Modify menu:
 
 * Every layer but the Web Layer becomes **one layer named "Layer"**, at the bottom, visible,
   unlocked and the current layer; the Web Layer stays on top.
@@ -174,15 +174,21 @@ and from the Modify menu:
 * **What isn't shown is deleted**: the hidden layer's objects and a hidden object in a shown
   layer went. The locked layer's objects came in.
 * **Frames**: each frame keeps its own objects (a rectangle drawn in frame 2 stayed in frame 2
-  only). Not measured: a layer shared across frames (FireCraft puts its objects into every frame,
-  or keeps the new layer shared when every layer was), a layer hidden in some frames only
-  (FireCraft keeps its objects where it is shown).
-* Undo step "Flatten Layers". Disabled with pixels selected.
+  only). A layer **shared across frames** has its objects **copied into every frame** it is shown
+  in, and the new layer is **not shared**, even when every layer was (`frames_shared.png`: two
+  shared layers over two frames gave an unshared "Layer" with both rectangles in each frame). A
+  layer hidden in one frame loses its objects in that frame only, shared or not
+  (`frames.png`: three frames, a shared layer, a layer hidden in frame 2, a shared layer hidden in
+  frame 3). The current frame makes no difference.
+* **Disabled with a single layer** besides the Web Layer (the user noticed; flattening it would
+  only rename it), and with pixels selected. Undo step "Flatten Layers".
 
-FireCraft (`DocState::flatten_layers`) does the same; on `layers.png` its result has the same
-layer, the same objects in the same order and the same flat image as Fireworks MX's
+FireCraft (`DocState::flatten_layers`) does the same; on `layers.png`, `frames.png` and
+`frames_shared.png` its result has the same layer, the same objects in the same order in every
+frame and the same flat image as Fireworks MX's
 (`crates/engine/examples/flatten_layers_probe.rs`). Selected objects stay selected in their new
-places.
+places. FireCraft can't yet share a layer across frames or hide it in some frames from its UI
+(it keeps both as read from files).
 
 ## Alt+drag duplicates
 

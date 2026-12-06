@@ -105,10 +105,10 @@ impl DocState {
         self.flatten_refs(&refs, "Merge Down");
     }
 
-    /// Whether Flatten Layers has layers to flatten (not with pixels selected: Fireworks MX
-    /// disables it then).
+    /// Whether Flatten Layers has layers to flatten: two or more besides the Web Layer, and no
+    /// pixels selected (Fireworks MX disables it otherwise).
     pub fn can_flatten_layers(&self) -> bool {
-        self.pixels.is_none() && self.doc.layers.iter().any(|l| !l.web)
+        self.pixels.is_none() && self.doc.layers.iter().filter(|l| !l.web).count() >= 2
     }
 
     /// Modify > Flatten Layers: every layer but the Web Layer becomes one layer, "Layer", holding
@@ -116,8 +116,8 @@ impl DocState {
     /// MX (docs/behavior/objects.md#flatten-layers) deletes what isn't shown: hidden layers'
     /// objects (in the frames where the layer is hidden) and hidden objects; locked layers'
     /// objects come in and the new layer is unlocked. It becomes the current layer; selected
-    /// objects stay selected. A shared layer's objects go into every frame, unless all the
-    /// layers are shared (the new layer is shared then).
+    /// objects stay selected. It isn't shared across frames: a shared layer's objects are copied
+    /// into every frame it is shown in, even when every layer was shared (Fireworks MX).
     pub fn flatten_layers(&mut self) {
         if !self.can_flatten_layers() {
             return;
@@ -126,11 +126,8 @@ impl DocState {
         let current = self.frame();
         self.edit("Flatten Layers", |s| {
             let layers = std::mem::take(&mut s.doc.layers);
-            let shared = layers.iter().filter(|l| !l.web).all(|l| l.shared);
             let mut merged = Layer::new("Layer");
-            merged.shared = shared;
-            merged.cells = vec![Vec::new(); if shared { 1 } else { frames }];
-            let shown_cell = if shared { 0 } else { current };
+            merged.cells = vec![Vec::new(); frames];
             // Where each object of the current frame went: (old layer, index) -> new place.
             let mut moved: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
             let mut web = Vec::new();
@@ -149,7 +146,7 @@ impl DocState {
                     }
                     for (i, e) in l.elements(f).iter().enumerate() {
                         if e.visible {
-                            if f == shown_cell {
+                            if f == current {
                                 moved.insert((li, i), (0, cell.len()));
                             }
                             cell.push(e.clone());
@@ -423,5 +420,35 @@ mod tests {
         assert_eq!(d.selection, vec![ElementRef::new(0, 2)]);
         d.undo();
         assert_eq!(d.doc.layers.len(), 5);
+    }
+
+    /// Fireworks MX, 2026-12-06: with one layer besides the Web Layer Flatten Layers is
+    /// disabled; a shared layer's objects are copied into every frame it is shown in, and the new
+    /// layer isn't shared, even when every layer was.
+    #[test]
+    fn flatten_layers_unshares_and_needs_two_layers() {
+        let mut d = DocState::new(Document::new(100, 100, 72.0, None));
+        d.doc.frames.push(firecraft_doc::Frame::default());
+        d.doc.frames.push(firecraft_doc::Frame::default());
+        d.add_element(solid(0, 0, RED), "Add");
+        assert!(!d.can_flatten_layers());
+        d.new_layer();
+        d.add_element(solid(1, 0, BLUE), "Add");
+        for l in d.doc.layers.iter_mut().filter(|l| !l.web) {
+            l.shared = true;
+            l.cells.truncate(1);
+        }
+        d.doc.layers[1].frame_visible = vec![true, false, true];
+        assert!(d.can_flatten_layers());
+        d.doc.current_frame = 2;
+        d.selection = vec![ElementRef::new(1, 0)];
+        d.flatten_layers();
+        let l = &d.doc.layers[0];
+        assert!(!l.shared);
+        assert_eq!(l.cells.len(), 3);
+        let count = |f: usize| l.elements(f).len();
+        assert_eq!((count(0), count(1), count(2)), (2, 1, 2));
+        assert_eq!(d.selection, vec![ElementRef::new(0, 1)]);
+        assert!(!d.can_flatten_layers());
     }
 }

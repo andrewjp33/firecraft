@@ -10,6 +10,13 @@
 //!
 //! layers.png, 200 x 150: Layer 1 (a rectangle), Layer 2 hidden (a rectangle), Layer 3 locked (a
 //! rectangle), Layer 4 (the current layer: a bitmap and a rectangle), the Web Layer.
+//!
+//! frames.png, 200 x 150, three frames: Layer 1 (red rectangles: frame 1 at 10,10, frame 2 at
+//! 10,60, frame 3 none), Layer 2 shared (a green rectangle at 60,10), Layer 3 hidden in frame 2
+//! (blue rectangles at 110,10 / 110,60 / 110,110), Layer 4 shared and hidden in frame 3 (an
+//! orange rectangle at 150,10).
+//!
+//! frames_shared.png, two frames: Layer 1 and Layer 2 both shared (a rectangle each).
 use firecraft_doc::{Bitmap, Document, Element, ElementKind};
 use firecraft_engine::{DocState, ToolOptions};
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
@@ -105,6 +112,70 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     d.doc.current_layer = 3;
     std::fs::write(dir.join("layers.png"), firecraft_io::save_fireworks_png(&d.doc)?)?;
+    std::fs::write(dir.join("frames.png"), firecraft_io::save_fireworks_png(&frames_doc(&fill, 3, false))?)?;
+    std::fs::write(dir.join("frames_shared.png"), firecraft_io::save_fireworks_png(&frames_doc(&fill, 2, true))?)?;
     println!("-> {}", dir.display());
     Ok(())
+}
+
+/// frames.png (`all_shared` false) or frames_shared.png.
+fn frames_doc(fill: &dyn Fn(Rgba, Option<Rgba>) -> ToolOptions, frames: usize, all_shared: bool) -> Document {
+    let mut d = DocState::new(Document::new(200, 150, 72.0, Some(Rgba::WHITE)));
+    d.doc.frames = (1..=frames)
+        .map(|i| firecraft_doc::Frame {
+            name: format!("Frame {i}"),
+            ..Default::default()
+        })
+        .collect();
+    let rect = |d: &mut DocState, frame: usize, x: f64, y: f64, c: Rgba| {
+        d.doc.current_frame = frame;
+        d.add_shape((x, y, x + 30.0, y + 30.0), false, &fill(c, None));
+    };
+    let (red, green) = (Rgba::new(220, 60, 40, 255), Rgba::new(40, 180, 90, 255));
+    let (blue, orange) = (Rgba::new(40, 90, 220, 255), Rgba::new(240, 150, 20, 255));
+    for l in &mut d.doc.layers {
+        l.cells.resize_with(frames, Vec::new);
+    }
+    if all_shared {
+        for l in d.doc.layers.iter_mut().filter(|l| !l.web) {
+            l.shared = true;
+            l.cells.truncate(1);
+        }
+        rect(&mut d, 0, 10.0, 10.0, red);
+        d.new_layer();
+        if let Some(l) = d.doc.layers.get_mut(1) {
+            l.shared = true;
+            l.cells.truncate(1);
+        }
+        rect(&mut d, 0, 60.0, 10.0, green);
+        d.doc.current_frame = 0;
+        return d.doc;
+    }
+    rect(&mut d, 0, 10.0, 10.0, red);
+    rect(&mut d, 1, 10.0, 60.0, red);
+    d.doc.current_frame = 0;
+    d.new_layer();
+    if let Some(l) = d.doc.layers.get_mut(1) {
+        l.shared = true;
+        l.cells.truncate(1);
+    }
+    rect(&mut d, 0, 60.0, 10.0, green);
+    d.doc.current_frame = 0;
+    d.new_layer();
+    for f in 0..3 {
+        rect(&mut d, f, 110.0, 10.0 + 50.0 * f as f64, blue);
+    }
+    if let Some(l) = d.doc.layers.get_mut(2) {
+        l.frame_visible = vec![true, false, true];
+    }
+    d.doc.current_frame = 0;
+    d.new_layer();
+    if let Some(l) = d.doc.layers.get_mut(3) {
+        l.shared = true;
+        l.cells.truncate(1);
+        l.frame_visible = vec![true, true, false];
+    }
+    rect(&mut d, 0, 150.0, 10.0, orange);
+    d.doc.current_frame = 0;
+    d.doc
 }
