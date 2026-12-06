@@ -583,10 +583,14 @@ impl DocState {
         self.after_history();
     }
 
-    /// Drop references the document no longer has.
+    /// Drop references the document no longer has, and objects it hides now (undoing "Show
+    /// Object", redoing "Hide Object": a hidden object isn't left selected). Masks keep theirs.
     fn after_history(&mut self) {
         let sel = std::mem::take(&mut self.selection);
-        self.selection = sel.into_iter().filter(|r| self.element(*r).is_some()).collect();
+        self.selection = sel
+            .into_iter()
+            .filter(|r| self.element(*r).is_some_and(|e| e.visible || r.is_mask()))
+            .collect();
         let target_ok = |s: &Self, r: ElementRef| matches!(s.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
         if self.pixels.as_ref().is_some_and(|p| p.target.is_some_and(|t| !target_ok(self, t))) {
             self.pixels = None;
@@ -826,20 +830,28 @@ impl DocState {
             .collect();
     }
 
-    /// Show `r` if it is hidden: picking a hidden object in the Layers panel (a click or
-    /// Shift+click on its row) shows it. Fireworks MX, 2026-12-05: not an undo step, and the
-    /// document isn't marked changed (docs/behavior/objects.md#hidden-objects). Masks aren't
-    /// touched (their own flag says whether the mask is shown on the canvas).
-    pub fn show_picked(&mut self, r: ElementRef) {
-        if r.is_mask() {
+    /// Show the objects among `refs` that are hidden: picking a hidden object in the Layers panel (a click or
+    /// Shift+click on its row) shows it, as Fireworks MX does. Unlike Fireworks MX (which keeps
+    /// no undo step for it), FireCraft records "Show Object": undo hides it again and deselects
+    /// it (docs/behavior/objects.md#hidden-objects). Masks
+    /// aren't touched (their own flag says whether the mask is shown on the canvas).
+    /// Several picked at once (a mask's content row) are shown in one step.
+    pub fn show_picked(&mut self, refs: &[ElementRef]) {
+        let hidden: Vec<ElementRef> = refs
+            .iter()
+            .copied()
+            .filter(|r| !r.is_mask() && self.element(*r).is_some_and(|e| !e.visible))
+            .collect();
+        if hidden.is_empty() {
             return;
         }
-        if let Some(e) = self.element_mut(r)
-            && !e.visible
-        {
-            e.visible = true;
-            self.revision = self.revision.wrapping_add(1);
-        }
+        self.edit("Show Object", |s| {
+            for r in hidden {
+                if let Some(e) = s.element_mut(r) {
+                    e.visible = true;
+                }
+            }
+        });
     }
 
     /// Show/hide an object (Layers panel eye). One undo step.
@@ -851,10 +863,24 @@ impl DocState {
             if let Some(e) = s.element_mut(r) {
                 e.visible = on;
             }
+            // Only what is being hidden leaves the selection: the object and anything selected
+            // inside it; other objects stay selected (FireCraft's choice; Fireworks MX deselects
+            // everything).
             if !on {
-                s.selection.retain(|x| *x != r);
+                s.selection.retain(|x| *x != r && !x.is_within(r));
             }
         });
+    }
+
+    /// Show/hide layer `i` (Layers panel eye; not an undo step). Hiding it deselects the objects
+    /// selected in it, and only those.
+    pub fn toggle_layer_visible(&mut self, i: usize) {
+        let Some(l) = self.doc.layers.get_mut(i) else { return };
+        l.visible = !l.visible;
+        if !l.visible {
+            self.selection.retain(|x| x.layer != i);
+        }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Lock/unlock an object (Fireworks CS's per-object lock; Layers panel). A locked object
@@ -868,7 +894,7 @@ impl DocState {
                 e.locked = on;
             }
             if on {
-                s.selection.retain(|x| *x != r);
+                s.selection.retain(|x| *x != r && !x.is_within(r));
             }
         });
     }

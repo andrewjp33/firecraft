@@ -34,7 +34,7 @@
   locked objects; Deselect (Ctrl+D).
 * Hidden and locked objects can't be selected on the canvas or with Select All; locked ones
   can't be selected from the Layers panel either. **A hidden object picked in the Layers
-  panel shows** (below).
+  panel shows**, as an undo step "Show Object" (below).
 
 ### Hidden objects
 
@@ -42,13 +42,25 @@ Fireworks MX, 2026-12-05 (a hidden rectangle beside a bitmap, under Wine): a hid
 can't stay selected while hidden. A click on its row in the Layers panel selects it and shows it;
 Shift+click adds it to the selection and shows it the same way. Showing it this way is not an
 undo step (Edit read "Can't Undo" after it) and doesn't mark the document changed (no `*` in the
-title). FireCraft does the same (`DocState::show_picked`), for a mask's content row too; with
-pixels selected, picking a hidden bitmap shows it and edits it. Not measured: a member of a hidden
-group, an object in a hidden layer.
+title).
 
 The eye in Fireworks MX: hiding the selected rectangle was the undo step "Hide Selection" and
-cleared the whole selection (the bitmap selected with it was deselected too). FireCraft's eye
-names its step "Hide Object" / "Show Object" and deselects only that object; not changed yet.
+cleared the whole selection (the bitmap selected with it was deselected too).
+
+**FireCraft differs on purpose** (the user's choice, 2026-12-06):
+
+* Picking a hidden object shows it as in Fireworks MX, but as an undo step, **"Show Object"**
+  (`DocState::show_picked`; objects picked together from a mask's content row in one step).
+  Undo hides it again and deselects it; the document is marked changed. With pixels selected,
+  picking a hidden bitmap shows it and edits it.
+* Hiding an object with its eye ("Hide Object") deselects **only that object** and anything
+  selected inside it; the rest of the selection stays. Hiding a layer (not an undo step)
+  deselects only the objects selected in that layer. Locking an object deselects only it, and
+  locking a layer deselects nothing, as before.
+* After undo and redo, hidden objects leave the selection (redoing "Hide Object" doesn't leave it
+  selected).
+
+Not measured in Fireworks MX: a member of a hidden group, an object in a hidden layer.
 
 Only a script can select a hidden object in Fireworks MX (`fw.selection = [...]` in a `.jsf`).
 

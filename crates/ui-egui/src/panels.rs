@@ -810,10 +810,8 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
     if let Some(refs) = actions.select_many.take()
         && let Some(first) = refs.first()
     {
-        // Picked in the Layers panel, hidden objects show (Fireworks MX).
-        for &r in &refs {
-            d.show_picked(r);
-        }
+        // Picked in the Layers panel, hidden objects show (one "Show Object" step).
+        d.show_picked(&refs);
         d.doc.current_layer = first.layer;
         d.selection = refs;
         d.pixels = None;
@@ -972,10 +970,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     }
     if let Some(i) = toggle_vis {
-        if let Some(l) = d.doc.layers.get_mut(i) {
-            l.visible = !l.visible;
-        }
-        d.revision += 1;
+        d.toggle_layer_visible(i);
     }
     if let Some(i) = toggle_lock
         && let Some(l) = d.doc.layers.get_mut(i)
@@ -1000,10 +995,10 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     // it (Fireworks MX, "Edit Bitmap"); the same selection can then be cleared or filled on
     // one bitmap after another.
     let shift = ui.input(|i| i.modifiers.shift);
-    // A hidden object picked here shows (Fireworks MX), whether it's selected or, with pixels
-    // selected, edited.
+    // A hidden object picked here shows ("Show Object", undone with the selection before the
+    // click), whether it's selected or, with pixels selected, edited.
     if let Some(r) = select {
-        d.show_picked(r);
+        d.show_picked(&[r]);
     }
     if let Some(r) = select
         && (shift || !d.edit_bitmap(r))

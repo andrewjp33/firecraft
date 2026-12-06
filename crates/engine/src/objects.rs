@@ -1990,21 +1990,66 @@ mod tests {
         assert!(alone.element(alone.selection[0]).is_some_and(|e| e.visible));
     }
 
-    /// Fireworks MX, 2026-12-05: picking a hidden object in the Layers panel shows it, with
-    /// no undo step and nothing to save.
+    /// Picking a hidden object in the Layers panel shows it (Fireworks MX), as an undo step
+    /// "Show Object" (FireCraft's choice: Fireworks MX keeps none); undo hides it again and
+    /// deselects it, keeping the rest of the selection.
     #[test]
     fn picking_a_hidden_object_shows_it() {
         let mut d = DocState::new(Document::new(100, 100, 72.0, None));
         d.add_element(bitmap(0, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
-        let r = ElementRef::new(0, 0);
-        d.toggle_object_visible(r);
-        assert!(d.element(r).is_some_and(|e| !e.visible));
-        d.dirty = false;
-        let steps = d.history.next_undo().map(str::to_owned);
-        d.show_picked(r);
-        assert!(d.element(r).is_some_and(|e| e.visible));
-        assert!(!d.dirty);
-        assert_eq!(d.history.next_undo().map(str::to_owned), steps);
+        d.add_element(bitmap(20, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        let (a, b) = (ElementRef::new(0, 0), ElementRef::new(0, 1));
+        d.toggle_object_visible(a);
+        d.selection = vec![b];
+        d.show_picked(&[a]);
+        d.selection = vec![b, a];
+        assert!(d.element(a).is_some_and(|e| e.visible));
+        assert_eq!(d.history.next_undo(), Some("Show Object"));
+        d.undo();
+        assert!(d.element(a).is_some_and(|e| !e.visible));
+        assert_eq!(d.selection, vec![b]);
+        // Redo shows it; redoing a "Hide Object" doesn't leave it selected either.
+        d.redo();
+        assert!(d.element(a).is_some_and(|e| e.visible));
+        d.selection = vec![a, b];
+        d.toggle_object_visible(a);
+        d.undo();
+        d.selection = vec![a, b];
+        d.redo();
+        assert_eq!(d.selection, vec![b]);
+        // Shown already: no step.
+        d.show_picked(&[b]);
+        assert_eq!(d.history.next_undo(), Some("Hide Object"));
+    }
+
+    /// Hiding an object or a layer deselects only what it hides (FireCraft's choice: Fireworks
+    /// MX's eye deselects everything).
+    #[test]
+    fn hiding_deselects_only_what_it_hides() {
+        let mut d = DocState::new(Document::new(100, 100, 72.0, None));
+        let px = |x| bitmap(x, 0, 10, 10, Rgba::new(9, 9, 9, 255));
+        d.add_element(px(0), "Add");
+        d.add_element(px(20), "Add");
+        d.add_element(px(40), "Add");
+        d.new_layer();
+        d.add_element(px(60), "Add");
+        let (a, b, c, other) = (ElementRef::new(0, 0), ElementRef::new(0, 1), ElementRef::new(0, 2), ElementRef::new(1, 0));
+        d.selection = vec![a, b, other];
+        d.toggle_object_visible(a);
+        assert_eq!(d.selection, vec![b, other]);
+        // A member selected inside a group goes with the group.
+        d.selection = vec![b, c];
+        d.group();
+        let g = d.selection[0];
+        let member = g.child(0).expect("member");
+        d.selection = vec![member, other];
+        d.toggle_object_visible(g);
+        assert_eq!(d.selection, vec![other]);
+        // A layer: its objects leave the selection, the others' stay.
+        d.toggle_object_visible(g);
+        d.selection = vec![g, other];
+        d.toggle_layer_visible(1);
+        assert_eq!(d.selection, vec![g]);
     }
 
     #[test]
