@@ -473,7 +473,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.close();
         return;
     };
-    let (id, layer) = (d.id, d.doc.current_layer);
+    let (id, layer, single_frame) = (d.id, d.doc.current_layer, d.doc.frames.len() <= 1);
     let current = d.doc.layers.get(layer);
     let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, l.name.clone()));
     // The Web Layer's items show Fireworks MX's notice instead.
@@ -495,8 +495,13 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if clicked && web {
         crate::dialogs::offer_web_layer_notice(app);
         ui.close();
+    } else if clicked && single_frame {
+        // One frame: nothing to delete or copy, and Fireworks MX doesn't ask.
+        with_doc(app, |d| if shared { d.unshare_layer(layer, true) } else { d.share_layer(layer) });
+        ui.close();
     } else if clicked {
-        // Fireworks MX asks first either way (docs/behavior/layers.md#share-across-frames).
+        // With several frames Fireworks MX asks first, even when the other frames are empty
+        // (docs/behavior/layers.md#share-across-frames).
         app.dialogs.share_layer = Some(crate::dialogs::ShareLayer {
             doc: id,
             layer,

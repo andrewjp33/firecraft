@@ -26,10 +26,15 @@ results read with JSF:
 * **Sharing** asks first: *Sharing layer "Layer 1" will delete any objects on that layer in
   frames other than the current frame. OK to proceed?* (OK, Cancel). OK keeps the current frame's
   objects, now in every frame (Layer 1 from frame 1: its frame-1 rectangle in all three frames,
-  frame 2's gone). It asks even when the other frames are empty. Cancel changes nothing.
+  frame 2's gone). It asks whenever the document has more than one frame, even when the
+  other frames are empty (Layer 2 unshared to frame 1 only, then shared again). Cancel changes
+  nothing.
 * **Unsharing** asks *Copy shared data from "Layer 2" to the current frame or to all frames?*
   (Current, All; no Cancel). Current leaves the objects in the current frame only, the other
   frames empty; All copies them into every frame.
+* **With a single frame neither question is asked** (the user noticed it with circles_hi.png;
+  measured with the one-frame `layers.png`: Layer 1 shared, then unshared, without a word).
+  Both are still undo steps.
 * Both are one undo step, **"Layer Options"** (Fireworks MX's Layer Options dialog has the same
   setting as a checkbox), and Fireworks MX deselects everything.
 * A shared layer's row shows a film-strip icon at its right end (the Web Layer's too).
