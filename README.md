@@ -64,6 +64,8 @@ Highlights of recent work (the full list is in the release notes):
   big tips stay smooth.
 - **Whole-pixel editing**, sub-pixel with Ctrl.
 - **Lasso and Polygon Lasso**, selecting exactly the pixels Fireworks MX selects.
+- **Modify > Flatten Selection**: the selected objects become one bitmap, placed and sized as in
+  Fireworks MX.
 
 ### Only in FireCraft
 

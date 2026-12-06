@@ -43,6 +43,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let has_objects = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
     let several = app.session.active_doc().is_some_and(|d| d.selection.len() >= 2);
     let can_ungroup = app.session.active_doc().is_some_and(|d| d.can_ungroup());
+    let can_flatten = app.session.active_doc().is_some_and(|d| d.can_flatten_selection());
     let can_paste = has_doc && can_paste(app);
     let has_sel = app
         .session
@@ -235,7 +236,9 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.menu_button("Mask", |ui| mask_items(app, ui));
             todo(ui, "Selective JPEG", "");
             ui.separator();
-            todo(ui, "Flatten Selection", "Ctrl+Alt+Shift+Z");
+            if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+                with_doc(app, |d| d.flatten_selection());
+            }
             todo(ui, "Merge Down", "Ctrl+E");
             todo(ui, "Flatten Layers", "");
             ui.separator();
@@ -465,6 +468,7 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let has_pixels = d.pixels.is_some();
     let has_objects = !d.selection.is_empty();
     let can_ungroup = d.can_ungroup();
+    let can_flatten = d.can_flatten_selection();
     let can_paste = can_paste(app);
     if has_pixels {
         ui.menu_button("Edit", |ui| edit_items(app, ui, can_paste, false));
@@ -581,7 +585,9 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         // Fireworks MX's own wording.
         todo(ui, "Export Select Slice...", "");
         ui.separator();
-        todo(ui, "Flatten Selection", "Ctrl+Alt+Shift+Z");
+        if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+            with_doc(app, |d| d.flatten_selection());
+        }
         todo(ui, "Merge Down", "Ctrl+E");
         todo(ui, "Flatten Layers", "");
     }
@@ -767,6 +773,9 @@ pub fn export(app: &mut FireCraftApp) {
     }
 }
 
+/// Modify > Flatten Selection's shortcut (Fireworks MX's).
+const FLATTEN_KEY: &str = "Ctrl+Alt+Shift+Z";
+
 /// The shortcuts shown for commands whose usual keys a browser keeps for itself.
 pub(crate) const NEW_KEY: &str = if cfg!(target_arch = "wasm32") {
     "Ctrl+Alt+N"
@@ -834,6 +843,10 @@ fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     if pressed(shift, Key::D) {
         with_doc(app, |d| d.duplicate(false));
+    }
+    // Modify > Flatten Selection, before Redo's Ctrl+Shift+Z takes it.
+    if pressed(shift | Modifiers::ALT, Key::Z) {
+        with_doc(app, |d| d.flatten_selection());
     }
     if pressed(shift, Key::G) {
         with_doc(app, |d| d.ungroup());

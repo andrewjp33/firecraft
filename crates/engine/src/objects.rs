@@ -572,6 +572,96 @@ impl DocState {
         });
     }
 
+    /// Whether Flatten Selection has something to do: top-level objects selected, outside the
+    /// Web Layer, and no pixel selection.
+    pub fn can_flatten_selection(&self) -> bool {
+        self.pixels.is_none()
+            && !self.selection_nested()
+            && self
+                .stacking_selection()
+                .iter()
+                .any(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
+    }
+
+    /// Modify > Flatten Selection: the selected objects become one bitmap of what they draw
+    /// (strokes, effects, opacity and blend modes applied among themselves, over transparency),
+    /// placed where the bottom one of them was. Measured in Fireworks MX
+    /// (docs/behavior/objects.md#flatten-selection): the bitmap is trimmed to its
+    /// non-transparent pixels and not cut to the canvas; hidden objects among visible ones are
+    /// dropped; the current layer stays.
+    pub fn flatten_selection(&mut self) {
+        if !self.can_flatten_selection() {
+            return;
+        }
+        let refs: Vec<ElementRef> = self
+            .stacking_selection()
+            .into_iter()
+            .filter(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
+            .collect();
+        let Some(&bottom) = refs.first() else { return };
+        // Too big to draw: the objects stay.
+        let Some(bitmap) = self.flattened(&refs) else { return };
+        self.edit("Flatten Selection", |s| {
+            s.take(&refs);
+            let f = s.frame();
+            if let Some(cell) = s.doc.layers.get_mut(bottom.layer).and_then(|l| l.elements_mut(f)) {
+                let at = bottom.index.min(cell.len());
+                cell.insert(at, Element::new(ElementKind::Bitmap(bitmap)));
+                s.selection = vec![ElementRef::new(bottom.layer, at)];
+            }
+        });
+    }
+
+    /// What objects `refs` (stacking order) draw together over transparency, trimmed to its
+    /// non-transparent pixels; hidden objects draw nothing. When nothing is drawn (only hidden
+    /// objects, say), Fireworks MX makes a transparent bitmap the size of the objects. `None`:
+    /// too big to draw.
+    fn flattened(&self, refs: &[ElementRef]) -> Option<Bitmap> {
+        const MAX_PIXELS: i64 = 40_000_000;
+        let ctx = self.render_ctx();
+        let els: Vec<&Element> = refs.iter().filter_map(|r| self.element(*r)).collect();
+        let canvas = (0, 0, i64::from(self.doc.width), i64::from(self.doc.height));
+        let drawn = els
+            .iter()
+            .filter(|e| e.visible)
+            .map(|e| {
+                e.full_region(&ctx)
+                    .map_or(canvas, |(x, y, w, h)| (x, y, x + i64::from(w), y + i64::from(h)))
+            })
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+        let image = match drawn {
+            Some((x0, y0, x1, y1)) => {
+                let (w, h) = (x1 - x0, y1 - y0);
+                if w <= 0 || h <= 0 || w * h > MAX_PIXELS {
+                    return None;
+                }
+                let mut image = RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT);
+                for e in &els {
+                    e.render_onto(&mut image, x0, y0, &ctx);
+                }
+                crate::paint::opaque_bounds(&image).map(|(l, t, r, b)| {
+                    let mut trimmed = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::TRANSPARENT);
+                    trimmed.copy_from(&image, -l, -t);
+                    Bitmap {
+                        x: x0 + l,
+                        y: y0 + t,
+                        image: trimmed,
+                    }
+                })
+            }
+            None => None,
+        };
+        image.or_else(|| {
+            let owned: Vec<Element> = els.iter().map(|e| (*e).clone()).collect();
+            let (x, y, w, h) = picture_rect(&owned, &ctx)?;
+            ((w * h) as i64 <= MAX_PIXELS).then(|| Bitmap {
+                x: x as i64,
+                y: y as i64,
+                image: RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT),
+            })
+        })
+    }
+
     /// Whether Ungroup has something to do.
     pub fn can_ungroup(&self) -> bool {
         // Groups, and masked objects (Fireworks MX ungroups a masked object into its content
@@ -1826,5 +1916,88 @@ mod tests {
         assert_eq!(d.doc.layers[0].name, "Moved");
         d.rename_object(ElementRef::new(0, 0), "first");
         assert_eq!(d.doc.layers[0].elements(0)[0].label(), "first");
+    }
+
+    fn bitmap(x: i64, y: i64, w: u32, h: u32, c: Rgba) -> Element {
+        Element::new(ElementKind::Bitmap(Bitmap {
+            x,
+            y,
+            image: RgbaImage::new(w, h, c),
+        }))
+    }
+
+    fn flat(d: &DocState) -> Bitmap {
+        match d.selection.first().and_then(|r| d.element(*r)).map(|e| &e.kind) {
+            Some(ElementKind::Bitmap(b)) => b.clone(),
+            other => panic!("not a bitmap: {other:?}"),
+        }
+    }
+
+    /// Fireworks MX, 2026-12-05 (docs/behavior/objects.md#flatten-selection): one bitmap, where
+    /// the bottom selected object was, opacity applied; the objects between stay above it.
+    #[test]
+    fn flatten_selection_goes_where_the_bottom_object_was() {
+        let mut d = DocState::new(Document::new(200, 100, 72.0, Some(Rgba::WHITE)));
+        let red = Rgba::new(255, 0, 0, 255);
+        d.add_element(bitmap(10, 10, 20, 20, red), "Add");
+        d.add_element(bitmap(20, 20, 20, 20, Rgba::new(0, 0, 255, 255)), "Add");
+        let mut half = bitmap(30, 30, 20, 20, Rgba::new(0, 255, 0, 255));
+        half.opacity = 50.0;
+        d.add_element(half, "Add");
+        d.new_layer();
+        d.add_element(bitmap(150, 70, 100, 50, red), "Add");
+        d.doc.current_layer = 1;
+        d.selection = vec![ElementRef::new(1, 0), ElementRef::new(0, 2), ElementRef::new(0, 0)];
+        d.flatten_selection();
+        assert_eq!(d.selection, vec![ElementRef::new(0, 0)]);
+        assert_eq!(d.doc.layers[0].elements(0).len(), 2);
+        assert!(d.doc.layers[1].elements(0).is_empty());
+        assert_eq!(d.doc.current_layer, 1);
+        let b = flat(&d);
+        // Not cut to the canvas.
+        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (10, 10, 240, 110));
+        assert_eq!(b.image.get(0, 0), Some(red));
+        assert_eq!(b.image.get(35, 35).map(|p| p.a), Some(128));
+        assert_eq!(d.history.next_undo(), Some("Flatten Selection"));
+        d.undo();
+        assert_eq!(d.doc.layers[0].elements(0).len(), 3);
+    }
+
+    /// Fireworks MX: trimmed to the pixels drawn; a hidden object among visible ones draws
+    /// nothing and goes; hidden objects alone become a transparent bitmap their size.
+    #[test]
+    fn flatten_selection_trims_and_drops_hidden_objects() {
+        let mut d = DocState::new(Document::new(200, 100, 72.0, None));
+        let mut img = RgbaImage::new(60, 60, Rgba::TRANSPARENT);
+        img.set(25, 30, Rgba::new(1, 2, 3, 200));
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 10, y: 20, image: img })), "Add");
+        let mut hidden = bitmap(100, 30, 50, 50, Rgba::new(9, 9, 9, 255));
+        hidden.visible = false;
+        d.add_element(hidden, "Add");
+        let mut alone = d.clone();
+        d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+        d.flatten_selection();
+        assert_eq!(d.doc.layers[0].elements(0).len(), 1);
+        let b = flat(&d);
+        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (35, 50, 1, 1));
+        alone.selection = vec![ElementRef::new(0, 1)];
+        alone.flatten_selection();
+        let b = flat(&alone);
+        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (100, 30, 50, 50));
+        assert!(b.image.pixels().iter().all(|p| p.a == 0));
+        assert!(alone.element(alone.selection[0]).is_some_and(|e| e.visible));
+    }
+
+    #[test]
+    fn flatten_selection_needs_top_level_objects() {
+        let mut d = DocState::new(Document::new(100, 100, 72.0, None));
+        assert!(!d.can_flatten_selection());
+        d.add_element(bitmap(0, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        d.add_element(bitmap(20, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+        d.group();
+        assert!(d.can_flatten_selection());
+        d.selection = vec![ElementRef::new(0, 0).child(0).expect("nested")];
+        assert!(!d.can_flatten_selection());
     }
 }

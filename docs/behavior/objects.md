@@ -48,10 +48,49 @@
 | Align | Ctrl+Alt+1..7, 9 | left, centre, right, top, centre, bottom; distribute widths/heights (the objects between the outermost land on whole pixels); more in Window > Align ([align.md](align.md)) |
 | Rotate / Flip | Ctrl+Shift+9 / 7 | Modify > Transform; also Numeric Transform (Ctrl+Shift+T) |
 | Convert to Symbol | F8 | see [symbols.md](symbols.md) |
+| Flatten Selection | Ctrl+Alt+Shift+Z | the selected objects become one bitmap (below) |
 | Arrow keys | (Shift: 10 px) | nudge the selection, or the selected path points |
 
 Group, Ungroup, Break Apart and Convert to Symbol don't act on members selected with the
 Subselection tool yet (roadmap).
+
+## Flatten Selection
+
+Modify > Flatten Selection (Ctrl+Alt+Shift+Z, also in the canvas context menu with objects
+selected) turns the selected objects into one bitmap of what they draw. Measured in Fireworks MX
+on 2026-12-05 with JSF `dom.flattenSelection()` on probes from
+`crates/ui-egui/examples/flatten_doc.rs` (two layers: a rectangle, a soft-edged gradient disc at
+60% opacity, an ellipse with Multiply and a drop shadow, a rectangle at 70% with a 4 px stroke,
+a rectangle hanging off the canvas; a bitmap with a transparent margin and a hidden rectangle);
+the undo step was read from the Edit menu after the shortcut.
+
+* **One bitmap, named "Bitmap"**, at 100% opacity, Normal, no effects: opacity, blend modes,
+  strokes and effects are drawn into it. The objects are drawn over transparency, among
+  themselves only (the canvas and unselected objects don't show through, so Multiply onto nothing
+  is the colour itself).
+* **Where**: at the place of the bottom selected object, the lowest one in the lowest layer;
+  unselected objects between the selected ones stay where they were (above it). The order the
+  objects were selected in doesn't matter. Objects from other layers leave their layers. The
+  current layer stays as it was, even when the bitmap lands in another layer.
+* **Size**: the pixels drawn, trimmed of transparent edges (a 60 x 60 bitmap with only its
+  middle 20 x 20 drawn becomes 20 x 20), with the stroke and shadow (a 100 x 100 ellipse with the
+  default drop shadow: 108 x 108; a 130 x 60 rectangle with a 4 px centred stroke: 134 x 64 from
+  2 px up and left). **Not cut to the canvas**: a rectangle hanging off it keeps its whole size.
+* **Hidden objects** among shown ones draw nothing and are removed. Flattened alone, a hidden
+  rectangle became a shown, fully transparent bitmap of its size (its pixels gone).
+* The new bitmap is selected; undo step "Flatten Selection".
+
+FireCraft (`DocState::flatten_selection`, crates/engine/src/objects.rs) draws the objects with
+its renderer and does the same. Compared with `crates/engine/examples/flatten_compare.rs` on 14
+cases: placement, size and selection match in all. Pixels match exactly for rectangles, strokes,
+the disc and opacity, apart from one level where the 60% disc lies over the rectangle (2 pixels).
+Where the Multiply ellipse and its drop shadow are drawn they differ by 1 level (a few by 2 to 4;
+about 700 pixels in the cases with the ellipse), and by up to 10 at the shadow's faint edge
+(alpha under 20): the rounding of effects and blending still open for the canvas too
+([effects.md](effects.md)), not something of flattening's own (the probe's canvas, drawn by
+both, differs in the same place: 181 pixels by up to 2 levels over white). Not measured: groups, masks, symbols and text (drawn
+as the canvas draws them), slices and hotspots (FireCraft leaves Web Layer objects out), objects
+selected inside groups (FireCraft: disabled).
 
 ## Alt+drag duplicates
 

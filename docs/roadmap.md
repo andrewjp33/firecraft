@@ -41,7 +41,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   canvas, Gradient tool, Hard/Anti-Alias/Feather edges ([behavior/gradients.md](behavior/gradients.md))
 - Objects: clipboard (shared with Fireworks), Duplicate/Clone, Group/Ungroup, Arrange, Align,
   Rotate/Flip, Numeric Transform, names, per-object show/hide and lock, Layers panel reordering,
-  Superselect/Subselect, live dragging
+  Superselect/Subselect, live dragging, Modify > Flatten Selection
+  ([behavior/objects.md](behavior/objects.md#flatten-selection))
 - Live Effects editor in the Property inspector
 - Window > Align: Fireworks MX's Align panel (Align, Distribute, Match Size, Space, To Canvas,
   and Anchors mode for path points), plus Fireworks CS6's Space by a gap in pixels
