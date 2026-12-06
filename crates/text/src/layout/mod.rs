@@ -469,12 +469,10 @@ impl<'a> Builder<'a> {
     /// Positionieren.
     fn advances(&self, items: &mut [Item], unrounded: bool) {
         let n = items.len();
-        // Fireworks MX (through Windows): exact advances accumulate along the line and each
-        // character lands on the nearest whole pixel; the `kern` table's pair kerning is scaled by
-        // the font's cell height (measured on Arial 8-36 px: 494 of 507 positions exact, the
-        // rest within 1 px).
+        // Fireworks MX (through Windows; docs/behavior/text.md#auto-kern): exact advances, the
+        // `kern` table's pair kerning scaled by the font's cell height; with Auto Kern off each
+        // advance rounded on its own.
         let mx = self.block.em_box_lines && !unrounded;
-        let mut exact = 0.0f64;
         for i in 0..n {
             let a = self.attrs(items[i].run).clone();
             let k = a.size / items[i].font.units_per_em() as f64;
@@ -501,17 +499,18 @@ impl<'a> Builder<'a> {
                 let v = (font.advance(items[i].gid) as f64 * k + extra) * a.h_scale
                     + kern as f64 * font.kerning_scale(a.size) * a.h_scale
                     + trk;
-                // Auto Kern off: each character's advance rounded to whole pixels on its own and
-                // added up, so the line drifts from the exact positions (measured under Wine
-                // 2026-12-06, docs/behavior/text.md#auto-kern: Arial and Arial Bold at 24 and
-                // 48 px exact over "Hello wave", up to 3 px apart at 96 px).
-                if !items[i].kern_on {
+                // Auto Kern on: the exact advances, the characters at fractional positions
+                // (Fireworks MX on Windows, measured 2026-12-06 on helloText2.png and
+                // autokern_probe.png: "lo" and "Hello" in Arial 96 match to the pixel; FireCraft
+                // put them on whole pixels before). Auto Kern off: each advance rounded to whole
+                // pixels on its own and added up (exact at 24 and 48 px; at 96 px Fireworks MX
+                // makes Arial's 53.39 px "e" 54). Toggling moves the characters by those
+                // fractions, as it does in Fireworks MX.
+                if items[i].kern_on {
+                    items[i].adv = v;
+                } else {
                     items[i].adv = (v + 0.5).floor();
-                    exact = (exact + 0.5).floor() + items[i].adv;
-                    continue;
                 }
-                items[i].adv = (exact + v + 0.5).floor() - (exact + 0.5).floor();
-                exact += v;
                 continue;
             }
             let base = match items[i].hb_advance {

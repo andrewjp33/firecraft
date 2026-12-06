@@ -17,7 +17,9 @@ fn main() {
     for c in text.chars() {
         let g = f.glyph_index(c);
         let adv = f64::from(f.advance(g));
-        let hinted = f.hinted_advance(g, size as f32);
+        use firecraft_text::font::face::HintStyle;
+        let hinted = [HintStyle::Mono, HintStyle::Normal, HintStyle::Light]
+            .map(|st| f.hinted_advance_with(g, size as f32, st).unwrap_or(f64::NAN));
         println!(
             "{c:?} gid {g} {adv} units = {:.3} px, hinted {hinted:?}; pen exact {:.3} (rounded {}), each rounded {}",
             adv * k,

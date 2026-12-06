@@ -331,6 +331,11 @@ impl Font {
     /// The glyph's advance at `ppem` after the font's hinting (full, as Windows reports character
     /// widths), in pixels. `None` when the font has no hinting.
     pub fn hinted_advance(&self, gid: u16, ppem: f32) -> Option<f64> {
+        self.hinted_advance_with(gid, ppem, HintStyle::Mono)
+    }
+
+    /// [`hinted_advance`](Self::hinted_advance) with the given hinting.
+    pub fn hinted_advance_with(&self, gid: u16, ppem: f32, style: HintStyle) -> Option<f64> {
         use skrifa::MetadataProvider;
         use skrifa::instance::{LocationRef, Size};
         use skrifa::outline::{DrawSettings, HintingInstance, HintingOptions};
@@ -339,7 +344,6 @@ impl Font {
         }
         let font = skrifa::FontRef::from_index(&self.data, self.index).ok()?;
         let outlines = font.outline_glyphs();
-        let style = HintStyle::Mono;
         let ikey = (ppem.to_bits(), style.code());
         let inst = {
             let mut hs = self.hinters.lock().unwrap_or_else(|e| e.into_inner());

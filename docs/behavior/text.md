@@ -121,16 +121,26 @@ FireCraft's (roadmap).
 
 ### Auto Kern
 
-Auto Kern on: the line's exact advances accumulate, each character on the nearest whole pixel,
-with the `kern` table's pairs (above). Auto Kern off, measured under Wine on 2026-12-06
-(`kern2.png` from `text_handles_doc.rs`, Arial and Arial Bold at 12 to 96 px): each
-character's advance is rounded to whole pixels on its own and the advances added up, so the line
-drifts from the exact positions by a pixel here and there, not only at the kerning pairs. Arial
-has no pairs for "Hello", so turning Auto Kern off changes only that rounding: in Arial Bold 96
-the letters from the first "l" on move right (Wine: 1 px; the user saw it on Windows).
-FireCraft does the same: "Hello wave" at 24 and 48 px, regular and bold, lands exactly where
-Fireworks MX puts it with Auto Kern off; at 96 px Fireworks MX under Wine is up to 3 px wider over
-nine letters (it rounds Arial's 53.39 px "e" up to 54 there), not confirmed on Windows yet.
+Measured on 2026-12-06 with Fireworks MX on Windows (`helloText2.png`: "lo" in Arial and Arial
+Bold 96, Auto Kern on and off; `autokern_probe.png`: `kern2.png` from `text_handles_doc.rs`,
+"Hello wave Typography LT AV To" in Arial and Arial Bold at 12, 24, 48 and 96 px, each with Auto
+Kern on and off, opened and saved by the user so Fireworks MX drew every line) and under Wine:
+
+* **Auto Kern on**: the exact advances, with the `kern` table's pairs (above), and **each
+  character at its fractional position**, anti-aliased there: the "o" of "lo" in Arial 96 sits
+  21.33 px after the "l". Whole-pixel positions were 1.7 to 2.7% off those four objects; fractional
+  ones match them exactly, and "Hello" in `helloText.png` too. Across the reference files the
+  text's mean difference fell from 25.4% to 22.8% (UIQ.png 18.8% to 0.3%). Fireworks MX under Wine
+  puts the characters on whole pixels.
+* **Auto Kern off**: each character's advance rounded to whole pixels on its own and the
+  advances added up (no pairs). Exact at 24 and 48 px, regular and bold; at 96 px Fireworks MX
+  rounds Arial's 53.39 px "e" and "o" up to 54 (not its hinted width, which is 53, nor what the
+  font's device metrics or cell-height widths give at 24 px), so long lines drift up to a few
+  pixels; 12 px lines differ too. Not matched yet.
+* Toggling Auto Kern therefore moves characters by those fractions even without kerning pairs
+  ("l" and "o" in "lo"), which is what the user saw in Fireworks MX.
+* Still open: Fireworks MX doesn't kern " A", though " T" is (above): the " AV" of the probe
+  lands 2 px later at 48 px, 5 px at 96 px.
 
 ## Stroke
 
