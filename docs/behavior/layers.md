@@ -33,7 +33,8 @@ results read with JSF:
 * Both are one undo step, **"Layer Options"** (Fireworks MX's Layer Options dialog has the same
   setting as a checkbox), and Fireworks MX deselects everything.
 * A shared layer's row shows a film-strip icon at its right end (the Web Layer's too).
-* The Web Layer's menu shows the item checked. Not tried: unsharing it.
+* The Web Layer's menu shows the item checked; unchecking it shows the Web Layer notice
+  ([below](#the-web-layer)) and changes nothing.
 
 FireCraft (`DocState::share_layer`, `DocState::unshare_layer`) does the same, with the same
 questions, except:
@@ -41,9 +42,24 @@ questions, except:
 * the **selection stays** (the selected objects are in the current frame, which keeps them;
   in line with hiding, which in FireCraft deselects only what it hides,
   [objects.md](objects.md#hidden-objects));
-* **Escape** cancels the unshare question too;
-* the item is **disabled for the Web Layer**, which is always shared in FireCraft.
+* **Escape** cancels the unshare question too.
 
 Fireworks MX's Layer Options dialog (double-clicking a layer) isn't built; FireCraft's
 double-click renames the layer in place. Showing or hiding a layer in some frames only has no UI
 yet (it is read and saved).
+
+## The Web Layer
+
+The Web Layer holds slices and hotspots; Fireworks keeps exactly one, on top, shared across
+frames. Fireworks MX (2026-12-06, the user found it; measured with `frames.png`): unchecking
+Share This Layer, Delete Layer and Duplicate Layer... in the options menu, and double-clicking
+its name, all show the same notice and change
+nothing: *The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared,
+duplicated or deleted.* with a **Don't show again** box and OK. Once Don't show again is ticked,
+those actions silently do nothing, all four of them (one setting: `DisableNotice 3132` in
+Fireworks MX's preferences file).
+
+FireCraft shows the same notice for Share This Layer and Delete Layer in the options menu, the
+panel's Delete Layer button and a double-click on the name (Duplicate Layer isn't built), with
+Don't show again kept in its preferences (`web_layer_notice`). Enter or Escape closes it as OK.
+

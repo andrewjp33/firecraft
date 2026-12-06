@@ -871,6 +871,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     st.open_content
         .retain(|r| matches!(d.element(*r).map(|e| &e.kind), Some(ElementKind::Masked { content, .. }) if content.len() > 1));
     let mut set_current: Option<usize> = None;
+    // Renaming or deleting the Web Layer was tried: Fireworks MX's notice.
+    let mut web_notice = false;
     let mut toggle_vis: Option<usize> = None;
     let mut toggle_lock: Option<usize> = None;
     let mut toggle_disc: Option<usize> = None;
@@ -937,8 +939,13 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if r.clicked() {
                 set_current = Some(li);
             }
-            if r.double_clicked() && !layer.web {
-                st.renaming = Some((li, None, layer.name.clone()));
+            if r.double_clicked() {
+                if layer.web {
+                    // Fireworks MX's notice: the Web Layer can't be renamed.
+                    web_notice = true;
+                } else {
+                    st.renaming = Some((li, None, layer.name.clone()));
+                }
             }
             if r.drag_started() && !layer.web {
                 st.dragging = Some(Dragged::Layer(li));
@@ -1063,7 +1070,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .clicked()
             {
                 let cur = d.doc.current_layer;
-                d.delete_layer(cur);
+                if d.doc.layers.get(cur).is_some_and(|l| l.web) {
+                    web_notice = true;
+                } else {
+                    d.delete_layer(cur);
+                }
             }
             if icons::glyph_button(ui, Glyph::NewBitmap, 16.0, true)
                 .on_hover_text("New Bitmap Image")
@@ -1094,6 +1105,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         });
     });
+    if web_notice {
+        crate::dialogs::offer_web_layer_notice(app);
+    }
 }
 
 fn align_tab_id() -> egui::Id {

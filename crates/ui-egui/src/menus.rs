@@ -476,8 +476,10 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (id, layer) = (d.id, d.doc.current_layer);
     let current = d.doc.layers.get(layer);
     let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, l.name.clone()));
-    let can_share = d.can_share_layer(layer);
-    let can_delete = current.is_some_and(|l| !l.web) && d.doc.layers.iter().filter(|l| !l.web).count() > 1;
+    // The Web Layer's items show Fireworks MX's notice instead.
+    let web = current.is_some_and(|l| l.web);
+    let can_share = web || d.can_share_layer(layer);
+    let can_delete = web || d.doc.layers.iter().filter(|l| !l.web).count() > 1;
     let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
     let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
     if item(ui, "New Image", "", true) {
@@ -489,7 +491,11 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     todo(ui, "Duplicate Layer...", "");
     let mut on = shared;
-    if ui.add_enabled(can_share, egui::Checkbox::new(&mut on, "Share This Layer")).clicked() {
+    let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, "Share This Layer")).clicked();
+    if clicked && web {
+        crate::dialogs::offer_web_layer_notice(app);
+        ui.close();
+    } else if clicked {
         // Fireworks MX asks first either way (docs/behavior/layers.md#share-across-frames).
         app.dialogs.share_layer = Some(crate::dialogs::ShareLayer {
             doc: id,
@@ -501,7 +507,11 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     todo(ui, "Single Layer Editing", "");
     if item(ui, "Delete Layer", "", can_delete) {
-        with_doc(app, |d| d.delete_layer(layer));
+        if web {
+            crate::dialogs::offer_web_layer_notice(app);
+        } else {
+            with_doc(app, |d| d.delete_layer(layer));
+        }
     }
     ui.separator();
     if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {

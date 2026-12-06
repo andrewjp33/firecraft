@@ -56,6 +56,9 @@ pub struct Dialogs {
     pub paste_mask: Option<firecraft_engine::Clipboard>,
     /// Share This Layer's question (the Layers panel's options menu).
     pub share_layer: Option<ShareLayer>,
+    /// The Web Layer can't be renamed, unshared, duplicated or deleted (Fireworks MX's notice);
+    /// the value is its Don't show again box.
+    pub web_layer_notice: Option<bool>,
 }
 
 /// The Animate dialog (Fireworks MX's, values as it shows them).
@@ -112,6 +115,7 @@ impl Dialogs {
             || self.revert.is_some()
             || self.paste_mask.is_some()
             || self.share_layer.is_some()
+            || self.web_layer_notice.is_some()
     }
 }
 
@@ -447,6 +451,7 @@ impl Default for Dialogs {
             revert: None,
             paste_mask: None,
             share_layer: None,
+            web_layer_notice: None,
         }
     }
 }
@@ -546,6 +551,37 @@ fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     } else if cancel {
         app.dialogs.share_layer = None;
+    }
+}
+
+/// Renaming, unsharing, duplicating or deleting the Web Layer: Fireworks MX's notice, unless
+/// its Don't show again was ticked (then nothing happens, as in Fireworks MX).
+pub(crate) fn offer_web_layer_notice(app: &mut FireCraftApp) {
+    if app.prefs.web_layer_notice {
+        app.dialogs.web_layer_notice = Some(false);
+    }
+}
+
+/// "The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated
+/// or deleted." (Fireworks MX's words), with Don't show again and OK.
+fn web_layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(mut dont_show) = app.dialogs.web_layer_notice else { return };
+    let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
+    dialog("FireCraft").show(ctx, |ui| {
+        ui.label("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.");
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut dont_show, "Don't show again");
+            ui.add_space(24.0);
+            ok |= ui.button("OK").clicked();
+        });
+    });
+    app.dialogs.web_layer_notice = Some(dont_show);
+    if ok {
+        app.dialogs.web_layer_notice = None;
+        if dont_show {
+            app.prefs.web_layer_notice = false;
+        }
     }
 }
 
@@ -879,6 +915,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     numeric_transform(app, ctx);
     delete_mask(app, ctx);
     share_layer(app, ctx);
+    web_layer_notice(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);
     convert_symbol(app, ctx);
