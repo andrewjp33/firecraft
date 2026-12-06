@@ -342,6 +342,12 @@ pub enum Glyph {
     /// A double-headed arrow across (width) or up and down (height): the Marquee's Style fields.
     ArrowsH,
     ArrowsV,
+    /// A panel's options menu (the right end of its title): three lines over a small down
+    /// triangle.
+    Options,
+    /// A layer shared across frames (the right end of its row in the Layers panel): a film
+    /// strip, a frame between two sprocket edges.
+    Shared,
 }
 
 pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
@@ -409,6 +415,32 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             let box_ = Rect::from_min_max(at(0.15, 0.2), at(0.85, 0.8));
             p.rect_stroke(box_, 0.0, s, egui::StrokeKind::Inside);
             p.circle_filled(box_.center(), box_.height() * 0.3, c);
+        }
+        Glyph::Options => {
+            for y in [0.2, 0.38, 0.56] {
+                p.line_segment([at(0.15, y), at(0.85, y)], Stroke::new(1.0, c));
+            }
+            p.add(egui::Shape::convex_polygon(
+                vec![at(0.32, 0.7), at(0.68, 0.7), at(0.5, 0.9)],
+                c,
+                Stroke::NONE,
+            ));
+        }
+        Glyph::Shared => {
+            // Two sprocket edges with a frame between them.
+            for x in [0.12, 0.88] {
+                p.line_segment([at(x, 0.15), at(x, 0.85)], Stroke::new(1.0, c));
+                for y in [0.28, 0.5, 0.72] {
+                    let dx = if x < 0.5 { 0.1 } else { -0.1 };
+                    p.line_segment([at(x, y), at(x + dx, y)], Stroke::new(1.0, c));
+                }
+            }
+            p.rect_stroke(
+                Rect::from_min_max(at(0.32, 0.25), at(0.68, 0.75)),
+                0.0,
+                Stroke::new(1.0, c),
+                egui::StrokeKind::Inside,
+            );
         }
         Glyph::Plus | Glyph::Minus => {
             p.line_segment([at(0.2, 0.5), at(0.8, 0.5)], Stroke::new(1.5, c));

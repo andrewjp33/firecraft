@@ -54,6 +54,8 @@ pub struct Dialogs {
     pub revert: Option<(u64, String)>,
     /// Paste as Mask onto an object with a mask: what to paste, while asking Replace or Add.
     pub paste_mask: Option<firecraft_engine::Clipboard>,
+    /// Share This Layer's question (the Layers panel's options menu).
+    pub share_layer: Option<ShareLayer>,
 }
 
 /// The Animate dialog (Fireworks MX's, values as it shows them).
@@ -109,7 +111,18 @@ impl Dialogs {
             || self.delete_mask.is_some()
             || self.revert.is_some()
             || self.paste_mask.is_some()
+            || self.share_layer.is_some()
     }
+}
+
+/// Share This Layer, waiting for its answer: layer `layer` of document `doc`, named `name`;
+/// `unshare` when the layer is shared now (the toggle turns it off).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShareLayer {
+    pub doc: u64,
+    pub layer: usize,
+    pub name: String,
+    pub unshare: bool,
 }
 
 /// Numeric Transform: scale by percentages, resize to pixel sizes, or rotate by degrees,
@@ -433,6 +446,7 @@ impl Default for Dialogs {
             delete_mask: None,
             revert: None,
             paste_mask: None,
+            share_layer: None,
         }
     }
 }
@@ -482,6 +496,56 @@ fn revert(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.revert(id);
     } else if cancel {
         app.dialogs.revert = None;
+    }
+}
+
+/// Share This Layer's questions, in Fireworks MX's words: sharing deletes the other frames'
+/// objects (OK, Cancel); unsharing copies the objects to the current frame or to all of them
+/// (Current, All; Fireworks MX has no Cancel there, FireCraft's Escape cancels).
+fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(q) = app.dialogs.share_layer.clone() else { return };
+    let mut answer = None;
+    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    dialog("Share This Layer").show(ctx, |ui| {
+        if q.unshare {
+            ui.label(format!(
+                "Copy shared data from \"{}\" to the current frame or to all frames?",
+                q.name
+            ));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button("Current").clicked() {
+                    answer = Some(false);
+                }
+                if ui.button("All").clicked() {
+                    answer = Some(true);
+                }
+            });
+        } else {
+            ui.label(format!(
+                "Sharing layer \"{}\" will delete any objects on that layer in frames other than the current frame. OK to proceed?",
+                q.name
+            ));
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    answer = Some(true);
+                }
+                cancel |= ui.button("Cancel").clicked();
+            });
+        }
+    });
+    if let Some(all) = answer {
+        app.dialogs.share_layer = None;
+        if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == q.doc) {
+            if q.unshare {
+                d.unshare_layer(q.layer, all);
+            } else {
+                d.share_layer(q.layer);
+            }
+        }
+    } else if cancel {
+        app.dialogs.share_layer = None;
     }
 }
 
@@ -814,6 +878,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     numeric_transform(app, ctx);
     delete_mask(app, ctx);
+    share_layer(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);
     convert_symbol(app, ctx);

@@ -28,14 +28,38 @@ fn set_group_open(ui: &egui::Ui, g: Group, v: bool) {
         .data_mut(|d| d.insert_temp(egui::Id::unique(("dock_open", g as u8)), v));
 }
 
-fn group(ui: &mut egui::Ui, g: Group, title: &str, default: bool, body: impl FnOnce(&mut egui::Ui)) {
+/// A dock group: its title bar (click to open or close) and, when open, `body`. With `menu`,
+/// the title bar has an options-menu button (Fireworks MX's panel menus); its response is
+/// returned for the caller to attach the menu to.
+fn group(
+    ui: &mut egui::Ui,
+    g: Group,
+    title: &str,
+    default: bool,
+    menu: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) -> Option<egui::Response> {
     let mut open = group_open(ui, g, default);
     let p = theme::pal();
+    let mut menu_button = None;
     // Modern: each group is a rounded card, the title on it.
     let w = ui.available_width();
     ui.allocate_ui(vec2(w, 0.0), |ui| {
         theme::card(ui, p.panel, p.panel_bottom, 6, |ui| {
-            theme::group_header(ui, title, &mut open);
+            let header = theme::group_header(ui, title, &mut open);
+            if menu {
+                let rect = theme::group_menu_rect(header.rect);
+                let resp = ui
+                    .interact(rect, egui::Id::unique(("group_menu", g as u8)), Sense::click())
+                    .on_hover_text("Options menu");
+                let name = format!("{title} Options");
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                if resp.hovered() {
+                    ui.painter().rect_filled(rect.expand(1.0), 2.0, p.button_active.gamma_multiply(0.6));
+                }
+                icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Options, p.header_ink);
+                menu_button = Some(resp);
+            }
             if open {
                 egui::Frame::new()
                     .fill(if p.modern { Color32::TRANSPARENT } else { p.panel })
@@ -49,6 +73,7 @@ fn group(ui: &mut egui::Ui, g: Group, title: &str, default: bool, body: impl FnO
     });
     set_group_open(ui, g, open);
     ui.add_space(if p.modern { 10.0 } else { 2.0 });
+    menu_button
 }
 
 pub fn dock(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -73,15 +98,19 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 ui.set_clip_rect(clip);
             }
             // Fireworks MX groups the Align panel with Optimize as a second tab.
-            group(ui, Group::Optimize, "Optimize and Align", false, |ui| optimize_align(app, ui));
-            group(ui, Group::Layers, "Layers", true, |ui| layers(app, ui));
-            group(ui, Group::Frames, "Frames and History", true, |ui| {
+            group(ui, Group::Optimize, "Optimize and Align", false, false, |ui| optimize_align(app, ui));
+            if let Some(resp) = group(ui, Group::Layers, "Layers", true, true, |ui| layers(app, ui)) {
+                egui::Popup::menu(&resp)
+                    .style(theme::menu_popup_style())
+                    .show(|ui| crate::menus::layers_options(app, ui));
+            }
+            group(ui, Group::Frames, "Frames and History", true, false, |ui| {
                 frames_history(app, ui)
             });
-            group(ui, Group::Assets, "Assets (Library)", false, |ui| {
+            group(ui, Group::Assets, "Assets (Library)", false, false, |ui| {
                 crate::library::panel(app, ui)
             });
-            group(ui, Group::Answers, "Answers", false, |ui| {
+            group(ui, Group::Answers, "Answers", false, false, |ui| {
                 ui.weak("FireCraft documentation: docs/ in the source tree.");
             });
         });
@@ -913,6 +942,14 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             if r.drag_started() && !layer.web {
                 st.dragging = Some(Dragged::Layer(li));
+            }
+            // Shared across frames: a film strip at the row's right end, as in Fireworks MX.
+            if layer.shared {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                    icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Shared, theme::pal().glyph);
+                    resp.on_hover_text("Shared across frames");
+                });
             }
         });
         rows.push((header.response.rect, Row::Layer(li)));

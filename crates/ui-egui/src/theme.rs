@@ -978,7 +978,7 @@ pub fn combo<'a>(id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
 }
 
 /// A panel-group title bar like Fireworks' ("> Layers") that toggles `open`.
-pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) {
+pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) -> egui::Response {
     let p = pal();
     let h = if p.modern { 24.0 } else { 18.0 };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::click());
@@ -1050,6 +1050,14 @@ pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) {
     if resp.clicked() {
         *open = !*open;
     }
+    resp
+}
+
+/// Where a dock group's options-menu button goes in its title bar `header`: at the right end
+/// (Classic, as in Fireworks MX), or left of the chevron (Modern).
+pub fn group_menu_rect(header: egui::Rect) -> egui::Rect {
+    let x = if pal().modern { header.right() - 32.0 } else { header.right() - 10.0 };
+    egui::Rect::from_center_size(egui::pos2(x, header.center().y), egui::vec2(14.0, 14.0))
 }
 
 #[cfg(test)]

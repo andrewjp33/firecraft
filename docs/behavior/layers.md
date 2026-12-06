@@ -1,0 +1,49 @@
+# Layers
+
+## The Layers panel's options menu
+
+Fireworks MX's Layers panel has an options menu at the right end of its title bar: New Image |
+New Layer..., Duplicate Layer..., Share This Layer, Single Layer Editing, Delete Layer | Flatten
+Selection, Merge Down | Hide All, Show All, Lock All, Unlock All | Add Mask, Edit Mask, Disable
+Mask, Delete Mask | Thumbnail Options... | Help, Group Layers with ▸, Rename Panel Group..., Close
+Panel Group (seen 2026-12-06).
+
+FireCraft has the same button (`menus::layers_options`; left of the chevron in the Modern
+themes) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
+works differently). Working: New Image (the panel's New Bitmap Image), New Layer (no dialog yet,
+as the panel's + button), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
+Mask (as the panel's Add Mask button); the others are disabled until built.
+
+## Share Across Frames
+
+A layer shared across frames shows the same objects in every frame (Fireworks keeps one cell for
+it). Measured in Fireworks MX on 2026-12-06 with `frames.png` from
+`crates/ui-egui/examples/merge_doc.rs` (three frames; Layer 1 with a different rectangle in
+frames 1 and 2 and none in frame 3, Layer 2 and Layer 4 shared), from the options menu, the
+results read with JSF:
+
+* **Share This Layer** is a check item for the current layer: checked when it is shared.
+* **Sharing** asks first: *Sharing layer "Layer 1" will delete any objects on that layer in
+  frames other than the current frame. OK to proceed?* (OK, Cancel). OK keeps the current frame's
+  objects, now in every frame (Layer 1 from frame 1: its frame-1 rectangle in all three frames,
+  frame 2's gone). It asks even when the other frames are empty. Cancel changes nothing.
+* **Unsharing** asks *Copy shared data from "Layer 2" to the current frame or to all frames?*
+  (Current, All; no Cancel). Current leaves the objects in the current frame only, the other
+  frames empty; All copies them into every frame.
+* Both are one undo step, **"Layer Options"** (Fireworks MX's Layer Options dialog has the same
+  setting as a checkbox), and Fireworks MX deselects everything.
+* A shared layer's row shows a film-strip icon at its right end (the Web Layer's too).
+* The Web Layer's menu shows the item checked. Not tried: unsharing it.
+
+FireCraft (`DocState::share_layer`, `DocState::unshare_layer`) does the same, with the same
+questions, except:
+
+* the **selection stays** (the selected objects are in the current frame, which keeps them;
+  in line with hiding, which in FireCraft deselects only what it hides,
+  [objects.md](objects.md#hidden-objects));
+* **Escape** cancels the unshare question too;
+* the item is **disabled for the Web Layer**, which is always shared in FireCraft.
+
+Fireworks MX's Layer Options dialog (double-clicking a layer) isn't built; FireCraft's
+double-click renames the layer in place. Showing or hiding a layer in some frames only has no UI
+yet (it is read and saved).

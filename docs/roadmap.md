@@ -137,9 +137,9 @@ Other items keep their numbers.
      pipeline, 16-bit PNG/TIFF/PSD import, and a document setting
 8. **Frames**: adding/removing/timing frames, onion skinning, animated GIF export; Tween
    Instances; button symbol states
-   - **Layers across frames**: Share Across Frames (Fireworks MX's Layer Options and the Layers
-     panel menu) and showing/hiding a layer in some frames only; FireCraft reads and saves both
-     but can't change them yet
+   - **Layers across frames**: showing/hiding a layer in some frames only (read and saved, no UI
+     yet); Fireworks MX's Layer Options dialog (Share This Layer in the Layers panel's options
+     menu is done, [behavior/layers.md](behavior/layers.md#share-across-frames))
    - **Animation symbols**: playback, Modify > Animation, the Animate dialog, the Property
      inspector's fields and the motion path (shown and dragged) done
      ([behavior/symbols.md](behavior/symbols.md#animation-symbols)). Still to do: selecting an

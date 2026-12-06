@@ -1905,6 +1905,50 @@ impl DocState {
         });
     }
 
+    /// Whether layer `i` can be shared or unshared (the Layers panel's Share This Layer). The Web
+    /// Layer is always shared.
+    pub fn can_share_layer(&self, i: usize) -> bool {
+        self.doc.layers.get(i).is_some_and(|l| !l.web)
+    }
+
+    /// Share This Layer turned on for layer `i`: the current frame's objects become the layer's
+    /// objects in every frame; the other frames' objects are deleted (Fireworks MX asks first,
+    /// docs/behavior/layers.md#share-across-frames). One undo step, "Layer Options" (Fireworks
+    /// MX's name: its Layer Options dialog has the same checkbox). Selected objects stay
+    /// selected (they're in the current frame; Fireworks MX deselects everything).
+    pub fn share_layer(&mut self, i: usize) {
+        if !self.can_share_layer(i) || self.doc.layers.get(i).is_some_and(|l| l.shared) {
+            return;
+        }
+        let f = self.frame();
+        self.edit("Layer Options", |s| {
+            if let Some(l) = s.doc.layers.get_mut(i) {
+                let kept = l.elements(f).to_vec();
+                l.cells = vec![kept];
+                l.shared = true;
+            }
+        });
+    }
+
+    /// Share This Layer turned off for layer `i`: its objects go to the current frame only, the
+    /// other frames left empty (`to_all` false, Fireworks MX's "Current"), or are copied into
+    /// every frame (`to_all`, "All"). One undo step, "Layer Options".
+    pub fn unshare_layer(&mut self, i: usize, to_all: bool) {
+        if !self.can_share_layer(i) || self.doc.layers.get(i).is_some_and(|l| !l.shared) {
+            return;
+        }
+        let (f, frames) = (self.frame(), self.doc.frames.len().max(1));
+        self.edit("Layer Options", |s| {
+            if let Some(l) = s.doc.layers.get_mut(i) {
+                let objects = l.elements(0).to_vec();
+                l.cells = (0..frames)
+                    .map(|k| if to_all || k == f { objects.clone() } else { Vec::new() })
+                    .collect();
+                l.shared = false;
+            }
+        });
+    }
+
     /// Pointer drag on empty canvas (rubber band from (`x0`, `y0`) to (`x1`, `y1`)): select every
     /// object whose bounds the band overlaps, as Fireworks MX does (measured 2026-11-15: a band
     /// over part of an object selects it, even over a corner of its box with none of its pixels,
@@ -3349,5 +3393,60 @@ mod tests {
         d.select_behind(45.0, 45.0);
         assert_eq!(d.selection, vec![ElementRef::new(0, 1)]);
         assert!(d.selection_contains(50.0, 50.0));
+    }
+
+    /// Fireworks MX, 2026-12-06 (docs/behavior/layers.md#share-across-frames): sharing keeps
+    /// the current frame's objects for every frame; unsharing puts them in the current frame
+    /// ("Current") or copies them into every frame ("All"). Undo step "Layer Options".
+    #[test]
+    fn sharing_a_layer_across_frames() {
+        let mut doc = Document::new(50, 50, 72.0, None);
+        doc.frames = vec![firecraft_doc::Frame::default(); 3];
+        for l in &mut doc.layers {
+            l.cells.resize_with(3, Vec::new);
+        }
+        let mut d = DocState::new(doc);
+        let px = |x| {
+            Element::new(ElementKind::Bitmap(firecraft_doc::Bitmap {
+                x,
+                y: 0,
+                image: firecraft_raster::RgbaImage::new(2, 2, Rgba::new(9, 9, 9, 255)),
+            }))
+        };
+        for f in 0..2 {
+            d.doc.current_frame = f;
+            d.add_element(px(f as i64 * 10), "Add");
+        }
+        let xs = |d: &DocState| -> Vec<Vec<i64>> {
+            (0..3)
+                .map(|f| {
+                    d.doc.layers[0]
+                        .elements(f)
+                        .iter()
+                        .filter_map(|e| e.bounds().map(|b| b.0 as i64))
+                        .collect()
+                })
+                .collect()
+        };
+        // Shared from frame 2: its object in every frame, frame 1's gone.
+        d.share_layer(0);
+        assert!(d.doc.layers[0].shared);
+        assert_eq!(xs(&d), vec![vec![10], vec![10], vec![10]]);
+        assert_eq!(d.history.next_undo(), Some("Layer Options"));
+        // The Web Layer stays shared.
+        assert!(!d.can_share_layer(1));
+        d.unshare_layer(1, true);
+        assert!(d.doc.layers[1].shared);
+        // Unshared to the current frame only, or to all of them.
+        d.unshare_layer(0, false);
+        assert!(!d.doc.layers[0].shared);
+        assert_eq!(xs(&d), vec![vec![], vec![10], vec![]]);
+        d.undo();
+        d.unshare_layer(0, true);
+        assert_eq!(xs(&d), vec![vec![10], vec![10], vec![10]]);
+        assert_eq!(d.doc.layers[0].cells.len(), 3);
+        d.undo();
+        d.undo();
+        assert_eq!(xs(&d), vec![vec![0], vec![10], vec![]]);
     }
 }

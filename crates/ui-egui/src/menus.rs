@@ -466,6 +466,73 @@ pub(crate) const FOLLOW_SYSTEM_UNKNOWN: &str = "FireCraft couldn't detect the sy
 
 pub(crate) const FOLLOW_SYSTEM_TIP: &str = "Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.";
 
+/// The Layers panel's options menu, Fireworks MX's items in its order (its panel-group items,
+/// Help to Close Panel Group, left out). Items FireCraft doesn't have yet are disabled.
+pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let Some(d) = app.session.active_doc() else {
+        ui.close();
+        return;
+    };
+    let (id, layer) = (d.id, d.doc.current_layer);
+    let current = d.doc.layers.get(layer);
+    let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, l.name.clone()));
+    let can_share = d.can_share_layer(layer);
+    let can_delete = current.is_some_and(|l| !l.web) && d.doc.layers.iter().filter(|l| !l.web).count() > 1;
+    let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
+    let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
+    if item(ui, "New Image", "", true) {
+        with_doc(app, |d| d.insert_empty_bitmap());
+    }
+    ui.separator();
+    if item(ui, "New Layer", "", true) {
+        with_doc(app, |d| d.new_layer());
+    }
+    todo(ui, "Duplicate Layer...", "");
+    let mut on = shared;
+    if ui.add_enabled(can_share, egui::Checkbox::new(&mut on, "Share This Layer")).clicked() {
+        // Fireworks MX asks first either way (docs/behavior/layers.md#share-across-frames).
+        app.dialogs.share_layer = Some(crate::dialogs::ShareLayer {
+            doc: id,
+            layer,
+            name,
+            unshare: shared,
+        });
+        ui.close();
+    }
+    todo(ui, "Single Layer Editing", "");
+    if item(ui, "Delete Layer", "", can_delete) {
+        with_doc(app, |d| d.delete_layer(layer));
+    }
+    ui.separator();
+    if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+        with_doc(app, |d| d.flatten_selection());
+    }
+    if item(ui, "Merge Down", "Ctrl+E", can_merge) {
+        with_doc(app, |d| d.merge_down());
+    }
+    ui.separator();
+    todo(ui, "Hide All", "");
+    todo(ui, "Show All", "");
+    todo(ui, "Lock All", "");
+    todo(ui, "Unlock All", "");
+    ui.separator();
+    if item(ui, "Add Mask", "", can_mask) {
+        // As the panel's Add Mask button: Reveal Selection with a marquee, else Reveal All.
+        with_doc(app, |d| {
+            if d.can_add_mask_from_selection() {
+                d.add_mask_from_selection(true);
+            } else {
+                d.add_mask(true);
+            }
+        });
+    }
+    todo(ui, "Edit Mask", "");
+    todo(ui, "Disable Mask", "");
+    todo(ui, "Delete Mask", "");
+    ui.separator();
+    todo(ui, "Thumbnail Options...", "");
+}
+
 pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let Some(d) = app.session.active_doc() else {
         ui.close();

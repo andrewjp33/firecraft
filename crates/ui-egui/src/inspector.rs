@@ -52,7 +52,7 @@ pub(crate) fn geometry_grid(ui: &mut egui::Ui, id: &str, mut field: impl FnMut(&
 
 fn header(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut open = app.pi_open;
-    theme::group_header(ui, "Properties", &mut open);
+    let _ = theme::group_header(ui, "Properties", &mut open);
     app.pi_open = open;
 }
 
