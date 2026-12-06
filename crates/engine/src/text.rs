@@ -106,6 +106,7 @@ pub fn text_block(t: &Text) -> TextBlock {
         path,
         em_box_lines: !t.cs_layout,
         column_wrap: !t.cs_layout && !t.auto_width && matches!(t.orientation, 1 | 3),
+        flat_columns: false,
     }
 }
 
@@ -1742,8 +1743,7 @@ mod tests {
 
     /// Fireworks MX, 2026-12-06 (docs/behavior/text.md#justify-and-stretch): Justify spaces out
     /// the characters of every line of a fixed block, the last too; Stretch draws the glyphs
-    /// wider. Either fills the block's width. Fireworks CS text keeps the earlier rules (the
-    /// spaces, and not a paragraph's last line).
+    /// wider. Either fills the block's width, for Fireworks CS text too (CS6 draws them the same).
     #[test]
     fn justify_and_stretch_fill_the_block() {
         let mut opts = ToolOptions::default();
@@ -1766,7 +1766,7 @@ mod tests {
         assert!(justified.lines.len() >= 2);
         assert!((last_right(&justified) - 320.0).abs() < 1.0, "{}", last_right(&justified));
         let cs = make("A paragraph that wraps over two lines of the block or more", 3, true);
-        assert!(last_right(&cs) < 300.0);
+        assert!((last_right(&cs) - 320.0).abs() < 1.0, "{}", last_right(&cs));
         let stretched = make("Stretched", 4, false);
         assert!(stretched.glyphs.iter().all(|g| g.h_scale > 1.5));
         assert!((last_right(&stretched) - 320.0).abs() < 1.0, "{}", last_right(&stretched));

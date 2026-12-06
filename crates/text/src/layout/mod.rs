@@ -147,6 +147,7 @@ pub fn layout(block: &TextBlock, fonts: &FontDb, opts: &LayoutOptions) -> TextLa
         // character (one em tall) would pass its bottom (measured 2026-12-06: 240 px of 18 px
         // characters hold 13 a column, broken between words).
         if block.orientation.is_vertical() {
+            flat.flat_columns = true;
             flat.bounds.right = if block.column_wrap {
                 flat.bounds.left + (block.bounds.bottom - block.bounds.top)
             } else {
@@ -173,9 +174,28 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
     lay.decorations.clear();
     if block.orientation == Orientation::HorizontalRtl {
         for line in &lay.lines {
-            let (start, end) = (line.start, line.start + line.width);
+            // Mirrored within the span its characters cover (spaces ending a wrapped line left
+            // out, a justified or stretched line's whole width counted; measured 2026-12-06).
+            // A justified or stretched line of a fixed block is mirrored within the block's width:
+            // one that can't be spread (a single character) ends up on the right.
+            let start = line.start;
+            let spread = block.kind == FrameKind::FixedWidth
+                && lay.glyphs[line.glyphs.clone()].first().is_some_and(|g| {
+                    block
+                        .runs
+                        .get(g.run)
+                        .is_some_and(|r| matches!(r.attrs.alignment, Alignment::Justify | Alignment::Stretch))
+                });
+            let ink_end = lay.glyphs[line.glyphs.clone()]
+                .iter()
+                .filter(|g| !g.ch.is_whitespace())
+                .map(|g| g.x + g.advance - g.tracking)
+                .fold(start, f64::max);
+            let end = if spread { ink_end.max(f64::from(block.bounds.right)) } else { ink_end };
+            // Each character mirrored without the spacing after it (tracking, a justified line's
+            // spread), so the gaps stay between the characters.
             for g in &mut lay.glyphs[line.glyphs.clone()] {
-                let x = start + end - (g.x + g.advance);
+                let x = start + end - (g.x + g.advance - g.tracking);
                 g.transform.e += x - g.x;
                 g.x = x;
             }
@@ -206,12 +226,49 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
             .max()
             .unwrap_or(0) as f64;
         // The alignment along the column, within the block's height.
-        let free = (f64::from(b.bottom) - top - rows * size).max(0.0);
+        let height = f64::from(b.bottom) - top;
         let align = glyphs
             .first()
             .and_then(|g| block.runs.get(g.run))
             .map(|r| r.attrs.alignment)
             .unwrap_or_default();
+        // A column of fixed height, justified or stretched, fills it (Fireworks MX, measured
+        // 2026-12-06, every column, the last too): Justify spaces out its characters, Stretch
+        // draws them taller. Spaces ending the column don't count.
+        let ink_rows = glyphs
+            .iter()
+            .filter(|g| !g.ch.is_whitespace())
+            .map(|g| g.char_index.saturating_sub(line.chars.start) + 1)
+            .max()
+            .unwrap_or(0) as f64;
+        let room = block.column_wrap && ink_rows > 0.0 && height > ink_rows * size;
+        // Centred and right-aligned columns are placed without the spaces ending them, as lines
+        // are (measured 2026-12-06: "Vertical " centred in 200 px starts 10 px lower than with
+        // its space counted).
+        // The column's pair kerning shortens it too ("Ve" right-aligned: 2 px lower).
+        let kerning: f64 = if block.auto_kern {
+            glyphs
+                .windows(2)
+                .filter(|w| {
+                    let (a, b) = (&w[0], &w[1]);
+                    !b.ch.is_whitespace()
+                        && b.char_index == a.char_index + 1
+                        && Arc::ptr_eq(&a.font, &b.font)
+                })
+                .map(|w| f64::from(w[0].font.legacy_kerning(w[0].glyph_id, w[1].glyph_id) as i16) * w[1].font.kerning_scale(w[1].size))
+                .sum()
+        } else {
+            0.0
+        };
+        let free = (height - ink_rows * size - kerning).max(0.0);
+        let (step, scale) = match align {
+            Alignment::Justify if room && ink_rows > 1.0 => (size + (height - ink_rows * size) / (ink_rows - 1.0), 1.0),
+            Alignment::Stretch if room => {
+                let f = height / (ink_rows * size);
+                (size * f, f)
+            }
+            _ => (size, 1.0),
+        };
         let shift = match align {
             Alignment::Center => free / 2.0,
             Alignment::Right => free,
@@ -222,18 +279,18 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
         let pixel = |v: f64| (v + 0.5).trunc();
         // Down the column: one em a character, less the pair kerning (MX applies it here too,
         // scaled as across: "Ve" in Arial 24 puts the e 1 px higher).
-        let mut down = top + shift + 0.8 * size;
+        let mut down = top + shift + 0.8 * size * scale;
         let mut prev: Option<(usize, u16, Arc<Font>)> = None;
         for g in glyphs.iter_mut() {
             let row = g.char_index.saturating_sub(line.chars.start);
             if let Some((r, gid, font)) = &prev {
-                down += (row - r) as f64 * size;
+                down += (row - r) as f64 * step;
                 if row == r + 1 && block.auto_kern && Arc::ptr_eq(font, &g.font) {
                     down +=
                         f64::from(font.legacy_kerning(*gid, g.glyph_id) as i16) * font.kerning_scale(g.size);
                 }
             } else {
-                down += row as f64 * size;
+                down += row as f64 * step;
             }
             prev = Some((row, g.glyph_id, g.font.clone()));
             let exact = g.font.advance(g.glyph_id) as f64 * g.size / g.font.units_per_em() as f64 * g.h_scale;
@@ -243,11 +300,16 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
             g.transform.f += y - g.y;
             g.x = x;
             g.y = y;
+            if scale != 1.0 {
+                // Taller about its baseline.
+                g.transform.c *= scale;
+                g.transform.d *= scale;
+            }
         }
         line.baseline = col_left + size / 2.0;
         line.start = top + shift;
         right = right.max(col_left + size);
-        bottom = bottom.max(top + shift + rows * size);
+        bottom = bottom.max(top + shift + (rows - 1.0).max(0.0) * step + size * scale);
     }
     lay.frame = Rect::new(b.left, b.top, right as f32, bottom as f32);
     lay.frame_exact = [left, top, right, bottom];
@@ -782,7 +844,6 @@ impl<'a> Builder<'a> {
             let align = self.alignment_of(&lines[li]);
             let para_start = lines[li].para_start;
             let wrapped = lines[li].wrapped;
-            let last_of_para = lines[li].last_of_paragraph;
             let chars = lines[li].chars.clone();
             let items = &mut lines[li].items;
             // Paragraph indent (TW-204, re 60 section 3): the first line of every paragraph moves
@@ -797,25 +858,18 @@ impl<'a> Builder<'a> {
             if fixed && wrapped {
                 wa = trimmed_width(items);
             }
-            // A fixed-width line that is justified (or stretched) spreads its items over the width.
-            // Fireworks MX (`em_box_lines`, measured 2026-12-06, docs/behavior/text.md#justify-and-stretch):
-            // Justify spaces out the characters of every line, the last too; Stretch widens the
-            // glyphs. Fireworks CS text keeps the earlier rules (not measured against CS): Justify
-            // widens the spaces of all but a paragraph's last line, Stretch of every line.
-            let mx_rules = b.em_box_lines;
-            let justify = fixed
-                && match align {
-                    Alignment::Justify => mx_rules || (wrapped && !last_of_para),
-                    Alignment::Stretch => true,
-                    _ => false,
-                };
+            // A fixed-width line that is justified (or stretched) fills the width (Fireworks MX,
+            // measured 2026-12-06, docs/behavior/text.md#justify-and-stretch; Fireworks CS6 the
+            // same, the user checked): Justify spaces out the characters of every line, the last
+            // too; Stretch widens the glyphs.
+            let justify = fixed && !b.flat_columns && matches!(align, Alignment::Justify | Alignment::Stretch);
             let mut stretch = 1.0;
             if justify {
                 let width = (b.bounds.right - b.bounds.left) as f64 - indent;
-                match (mx_rules, align) {
-                    (true, Alignment::Stretch) => stretch = stretch_line(items, &order, &mut xs, width, wa),
-                    (true, _) => letter_space_line(items, &order, &mut xs, width - wa),
-                    _ => justify_line(items, &order, &mut xs, width - wa),
+                if align == Alignment::Stretch {
+                    stretch = stretch_line(items, &order, &mut xs, width, wa);
+                } else {
+                    letter_space_line(items, &order, &mut xs, width - wa);
                 }
             }
             let x0 = line_x(&b.bounds, fixed, align, indent, wa);
@@ -1425,9 +1479,12 @@ fn letter_space_line(items: &mut [Item], order: &[usize], xs: &mut [f64], extra:
     if last < 2 {
         return;
     }
+    // Spacing after the character, as tracking is (right-to-left text mirrors the characters
+    // without it, so the gaps stay between them).
     let per = extra / (last - 1) as f64;
     for it in items.iter_mut().take(last - 1) {
         it.adv += per;
+        it.trk += per;
     }
     let mut x = 0.0;
     for &i in order {
@@ -1453,30 +1510,6 @@ fn stretch_line(items: &mut [Item], order: &[usize], xs: &mut [f64], width: f64,
         x += items[i].adv;
     }
     s
-}
-
-/// Blocksatz: `extra` px auf die inneren Leerzeichen verteilen (ohne Leerzeichen am Zeilenende).
-fn justify_line(items: &mut [Item], order: &[usize], xs: &mut [f64], extra: f64) {
-    if extra <= 0.0 {
-        return;
-    }
-    let mut last = items.len();
-    while last > 0 && items[last - 1].ch.is_whitespace() {
-        last -= 1;
-    }
-    let spaces: Vec<usize> = (0..last).filter(|&i| items[i].ch == ' ').collect();
-    if spaces.is_empty() {
-        return;
-    }
-    let per = extra / spaces.len() as f64;
-    for &i in &spaces {
-        items[i].adv += per;
-    }
-    let mut x = 0.0;
-    for &i in order {
-        xs[i] = x;
-        x += items[i].adv;
-    }
 }
 
 /// Setzt einen Abschnitt mit rustybuzz. `None`, wenn die Schrift nicht lesbar ist.

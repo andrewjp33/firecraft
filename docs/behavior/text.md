@@ -214,21 +214,32 @@ to 200: `MTX` `M00` 1.290323, `M20` -10.451613, the block itself unchanged), und
 
 ## Justify and Stretch
 
-Measured in Fireworks MX on 2026-12-06 with `align.png` from `text_handles_doc.rs` (DejaVu Sans
-18, which Fireworks MX finds under Wine; blocks 300 wide), saved without the texts' stored images
-(`NO_IMAGES`) so Fireworks MX drew them itself:
+Measured in Fireworks MX on 2026-12-06 with `align.png`, `align2.png` and `align3.png` from
+`crates/engine/examples/text_handles_doc.rs` (DejaVu Sans 18, which Fireworks MX finds under
+Wine; blocks 300 wide or 200 tall; every alignment on two paragraphs that wrap, horizontal, right
+to left and in vertical columns of both directions), saved without the texts' stored images
+(`NO_IMAGES`) so Fireworks MX drew them itself. Fireworks CS6 draws them the same (the user
+checked).
 
 * **Justify** spaces out **the characters** (not only the words) so that each line fills the
-  block's width, **the last line too** ("paragraph" spread letter by letter over 300 px).
-* **Stretch** draws the line's **glyphs wider** to fill the width ("Stretch me" and "Stretched",
-  a word with no spaces, both widened).
-* A block that grows with its text isn't changed by either.
+  block's width, **every line, the last of a paragraph too** ("Second one" spread letter by
+  letter over 300 px). A line of one character can't be spread and stays put.
+* **Stretch** draws each line's **glyphs wider** to fill the width ("Stretched", a word with no
+  spaces, widened; a lone "x" drawn 27 times as wide).
+* **Right-to-left text** (`ORIi` 2) is each line mirrored within the span its characters cover,
+  spaces ending a wrapped line left out; a justified or stretched line is mirrored across the
+  whole block, so a lone character of a justified block ends up on the right.
+* **Vertical columns** the same turned round, within the block's height: Justify spaces each
+  column's characters from the top to the bottom, Stretch draws them taller. Centred and
+  right-aligned columns are placed without the spaces ending them, and with their pair kerning
+  ("Ve"), as lines are.
+* A block that grows with its text isn't changed by Justify or Stretch.
 
-FireCraft does the same for Fireworks MX's text (the layout's Fireworks MX rules): the justified
-lines' ink spans the same pixels as Fireworks MX's; stretched lines within 1 to 2 px, the
-widened glyphs drawn a little differently. Fireworks CS text keeps the layout FireCraft had for
-both (not measured against Fireworks CS here): Justify widens the spaces of all but a
-paragraph's last line, Stretch the spaces of every line.
+FireCraft does the same for all text: lines and columns land within 1 px of Fireworks MX's,
+apart from the most widened stretched glyphs (the lone "x": 5 px). Before this, FireCraft's text
+layout (taken from FirePixel's, where justified text was never measured) widened only the
+spaces, left a paragraph's last line as it was, and turned vertical Justify and Stretch into
+overlapping glyphs.
 
 ## Compared with Fireworks MX
 

@@ -464,6 +464,9 @@ pub struct TextBlock {
     /// when its characters, one em tall each, would pass the block's bottom. Otherwise columns
     /// break only at line breaks (a block that grows with its text).
     pub column_wrap: bool,
+    /// Laid out as flat lines to be turned into Fireworks MX's vertical columns: Justify and
+    /// Stretch don't spread the lines across (the columns are spread along their height).
+    pub flat_columns: bool,
 }
 
 /// How far down its em box Fireworks MX puts a line's baseline.
@@ -482,6 +485,7 @@ impl Default for TextBlock {
             path: None,
             em_box_lines: false,
             column_wrap: false,
+            flat_columns: false,
         }
     }
 }

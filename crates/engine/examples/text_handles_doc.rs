@@ -9,6 +9,9 @@
 //! * vertical.png: vertical text (columns right to left) in a fixed block and a growing one, and
 //!   vertical text with columns left to right.
 //!
+//! * align2.png and align3.png: every alignment on wrapping paragraphs, horizontal, right to
+//!   left and in vertical columns (both directions).
+//!
 //! With NO_IMAGES set the texts are saved without their stored images, so Fireworks MX draws
 //! them itself (it shows a text's stored image until it is edited).
 use firecraft_doc::Document;
@@ -82,6 +85,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     block(&mut d, &o, (200.0, 40.0, 218.0, 41.0), true, "Growing vertical", vertical(1));
     block(&mut d, &o, (300.0, 40.0, 318.0, 200.0), false, "Left to right columns", vertical(3));
     std::fs::write(dir.join("vertical.png"), saved(&d)?)?;
+    // Every alignment on paragraphs that wrap (a hard return between them), horizontal blocks
+    // 300 wide in rows of three, then right-to-left text and vertical columns 200 tall.
+    let mut d = DocState::new(Document::new(1000, 900, 72.0, Some(Rgba::WHITE)));
+    let para = "First paragraph that wraps over a few lines\rSecond one\rx";
+    for (i, a) in [0u8, 1, 2, 3, 4].iter().enumerate() {
+        let (x, y) = (20.0 + 330.0 * (i % 3) as f64, 20.0 + 170.0 * (i / 3) as f64);
+        block(&mut d, &o, (x, y, x + 300.0, y + 18.0), false, para, align(*a));
+    }
+    for (i, a) in [0u8, 3, 4].iter().enumerate() {
+        let x = 20.0 + 330.0 * i as f64;
+        block(&mut d, &o, (x, 360.0, x + 300.0, 378.0), false, para, move |t: &mut firecraft_doc::Text| {
+            align(*a)(t);
+            t.orientation = 2;
+        });
+    }
+    for (i, a) in [0u8, 1, 2, 3, 4].iter().enumerate() {
+        let x = 40.0 + 120.0 * i as f64;
+        block(&mut d, &o, (x, 560.0, x + 18.0, 760.0), false, "Vertical columns that wrap\rEnd", move |t: &mut firecraft_doc::Text| {
+            align(*a)(t);
+            t.orientation = 1;
+        });
+    }
+    std::fs::write(dir.join("align2.png"), saved(&d)?)?;
+    // The rest: right-to-left text centred and right-aligned, and left-to-right columns.
+    let mut d = DocState::new(Document::new(1000, 500, 72.0, Some(Rgba::WHITE)));
+    for (i, a) in [1u8, 2].iter().enumerate() {
+        let x = 20.0 + 330.0 * i as f64;
+        block(&mut d, &o, (x, 20.0, x + 300.0, 38.0), false, para, move |t: &mut firecraft_doc::Text| {
+            align(*a)(t);
+            t.orientation = 2;
+        });
+    }
+    for (i, a) in [0u8, 1, 2, 3, 4].iter().enumerate() {
+        let x = 40.0 + 120.0 * i as f64;
+        block(&mut d, &o, (x, 200.0, x + 18.0, 400.0), false, "Vertical columns that wrap\rEnd", move |t: &mut firecraft_doc::Text| {
+            align(*a)(t);
+            t.orientation = 3;
+        });
+    }
+    std::fs::write(dir.join("align3.png"), saved(&d)?)?;
     println!("-> {}", dir.display());
     Ok(())
 }
