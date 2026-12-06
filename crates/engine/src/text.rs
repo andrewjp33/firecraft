@@ -1085,6 +1085,117 @@ impl DocState {
     }
 }
 
+/// One of a text block's six resize handles (Fireworks MX: its corners and the middle of its
+/// left and right sides; docs/behavior/text.md#resizing-a-text-block).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextHandle {
+    TopLeft,
+    MiddleLeft,
+    BottomLeft,
+    TopRight,
+    MiddleRight,
+    BottomRight,
+}
+
+impl TextHandle {
+    pub const ALL: [TextHandle; 6] = [
+        TextHandle::TopLeft,
+        TextHandle::MiddleLeft,
+        TextHandle::BottomLeft,
+        TextHandle::TopRight,
+        TextHandle::MiddleRight,
+        TextHandle::BottomRight,
+    ];
+
+    /// On the block's left side (it moves the left edge), else the right.
+    pub fn left(self) -> bool {
+        matches!(self, TextHandle::TopLeft | TextHandle::MiddleLeft | TextHandle::BottomLeft)
+    }
+
+    /// At a top corner (dragging it up or down moves the block).
+    pub fn top(self) -> bool {
+        matches!(self, TextHandle::TopLeft | TextHandle::TopRight)
+    }
+
+    /// Where it sits on `bx` (left, top, right, bottom).
+    pub fn on(self, bx: (f64, f64, f64, f64)) -> (f64, f64) {
+        let (l, t, r, b) = bx;
+        let x = if self.left() { l } else { r };
+        let y = match self {
+            TextHandle::TopLeft | TextHandle::TopRight => t,
+            TextHandle::MiddleLeft | TextHandle::MiddleRight => (t + b) / 2.0,
+            TextHandle::BottomLeft | TextHandle::BottomRight => b,
+        };
+        (x, y)
+    }
+}
+
+/// The narrowest a block gets when one side is dragged past the other (Fireworks MX: 5 px).
+pub const MIN_TEXT_WIDTH: f64 = 5.0;
+
+/// How far outside the text block its selection box and handles sit (Fireworks MX: 4 px; also
+/// the X, Y, W and H it reports for text).
+pub const TEXT_BOX_MARGIN: f64 = 4.0;
+
+/// The box a text block's handles sit on: the block grown by [`TEXT_BOX_MARGIN`].
+pub fn text_handle_box(t: &Text) -> (f64, f64, f64, f64) {
+    let m = TEXT_BOX_MARGIN;
+    (t.rect.0 - m, t.rect.1 - m, t.rect.2 + m, t.rect.3 + m)
+}
+
+/// Whether a text object's block can be resized with the handles: horizontal text laid out in
+/// its block, not transformed (scaled, rotated...), not on a path, not Fireworks CS point text.
+pub fn text_resizable(t: &Text) -> bool {
+    t.path.is_none()
+        && !t.on_path
+        && t.anchor.is_none()
+        && matches!(t.orientation, 0 | 2)
+        && t.matrix == Affine::IDENTITY
+}
+
+/// `t` with handle `h` dragged by (`dx`, `dy`) canvas pixels (Fireworks MX, measured
+/// 2026-12-06): a left handle moves the left edge, a right one the right edge, never closer
+/// than [`MIN_TEXT_WIDTH`] to the other; a top corner also moves the block up or down (its height
+/// still follows its text); a bottom corner's up and down is ignored. The block keeps its width
+/// from then on (it no longer grows with its text). [`refresh`] rewraps it.
+pub fn resized(t: &Text, h: TextHandle, dx: f64, dy: f64) -> Text {
+    let mut out = t.clone();
+    let (l, top, r, b) = t.rect;
+    let (l, r) = if h.left() {
+        ((l + dx).min(r - MIN_TEXT_WIDTH), r)
+    } else {
+        (l, (r + dx).max(l + MIN_TEXT_WIDTH))
+    };
+    let dy = if h.top() { dy } else { 0.0 };
+    out.rect = (l, top + dy, r, b + dy);
+    out.auto_width = false;
+    out
+}
+
+impl DocState {
+    /// The text object at `r` if its block can be resized with the handles.
+    pub fn resizable_text_at(&self, r: ElementRef) -> Option<&Text> {
+        self.editable_text_at(r).filter(|t| text_resizable(t))
+    }
+
+    /// Switch text `r` between growing with its text and keeping its width (Fireworks MX: a
+    /// double-click on the top-right handle while editing). Growing again sizes the block to its
+    /// longest line. Part of the edit in progress, or its own "Text Change" step.
+    pub fn toggle_text_auto_width(&mut self, r: ElementRef) {
+        let Some(auto) = self.resizable_text_at(r).map(|t| t.auto_width) else {
+            return;
+        };
+        let own_step = self.live_edit.is_none();
+        if own_step {
+            self.begin_live_edit("Text Change");
+        }
+        self.change_text(r, |t| t.auto_width = !auto);
+        if own_step {
+            self.commit_live_edit();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1481,5 +1592,36 @@ mod tests {
         refresh(&mut t);
         assert_eq!((t.runs.len(), t.runs[0].size), (1, 40.0));
         assert!(t.cached.is_none());
+    }
+
+    /// Fireworks MX, 2026-12-06 (docs/behavior/text.md#resizing-a-text-block): the sides move,
+    /// a top corner moves the block, a bottom corner's height change is ignored, the width stops
+    /// at 5 px and the text rewraps.
+    #[test]
+    fn dragging_a_text_blocks_handles() {
+        let mut opts = ToolOptions::default();
+        opts.text_style.size = 24.0;
+        let mut t = new_text((40.0, 40.0, 41.0, 64.0), true, &opts);
+        insert(&mut t, 0, "Grow with me", None);
+        refresh(&mut t);
+        let natural = t.rect.2 - t.rect.0;
+        let one_line = t.rect.3 - t.rect.1;
+        let mut wider = resized(&t, TextHandle::MiddleRight, 40.0, 0.0);
+        refresh(&mut wider);
+        assert!(!wider.auto_width);
+        assert_eq!((wider.rect.0, wider.rect.2), (40.0, 40.0 + natural + 40.0));
+        let mut down = resized(&wider, TextHandle::BottomRight, 20.0, 30.0);
+        refresh(&mut down);
+        assert_eq!((down.rect.1, down.rect.3 - down.rect.1), (40.0, one_line));
+        let mut up = resized(&down, TextHandle::TopLeft, -10.0, -20.0);
+        refresh(&mut up);
+        assert_eq!((up.rect.0, up.rect.1, up.rect.3 - up.rect.1), (30.0, 20.0, one_line));
+        let mut narrow = resized(&up, TextHandle::MiddleRight, -1000.0, 0.0);
+        refresh(&mut narrow);
+        assert_eq!(narrow.rect.2 - narrow.rect.0, MIN_TEXT_WIDTH);
+        assert!(narrow.rect.3 - narrow.rect.1 > 3.0 * one_line, "wrapped: {:?}", narrow.rect);
+        let left = resized(&up, TextHandle::BottomLeft, 1000.0, 50.0);
+        assert_eq!((left.rect.2 - left.rect.0, left.rect.1), (MIN_TEXT_WIDTH, 20.0));
+        assert_eq!(TextHandle::MiddleRight.on(text_handle_box(&t)), (t.rect.2 + 4.0, (t.rect.1 + t.rect.3) / 2.0));
     }
 }

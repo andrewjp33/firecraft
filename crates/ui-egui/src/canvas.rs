@@ -1387,7 +1387,22 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         return;
     }
 
+    // A selected (or edited) text block's resize handles, with the Pointer and the Text tool
+    // (Fireworks MX), over the object underneath.
+    let mut text_handles_busy = false;
+    if active && matches!(tool, Tool::Pointer | Tool::SelectBehind | Tool::Text) {
+        let editing = app.text_tool.editing_in(d.id);
+        text_handles_busy = crate::text_handles::handles(&mut app.text_resize, d, editing, resp, vp);
+        if text_handles_busy && tool != Tool::Text {
+            if let Some(r) = crate::text_handles::target(d, None) {
+                crate::text_handles::draw(&p, d, r, vp, false);
+            }
+            return;
+        }
+    }
+
     // The Text tool takes the canvas while it's active (and finishes when another tool is chosen).
+    app.text_tool.handles_busy = text_handles_busy;
     if crate::text_tool::canvas(&mut app.text_tool, d, tool, &options, resp, &p, vp) {
         return;
     }
@@ -1871,6 +1886,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         }
                     }
                 }
+                continue;
+            }
+            // A text block that can be resized: its box and six handles (Fireworks MX).
+            if drag_offset == Vec2::ZERO && d.resizable_text_at(*r).is_some() && boxed.len() == 1 {
+                crate::text_handles::draw(&p, d, *r, vp, false);
                 continue;
             }
             // The whole pixels the object covers, soft edges included (what the Property

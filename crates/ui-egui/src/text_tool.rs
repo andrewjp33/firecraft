@@ -69,9 +69,17 @@ pub struct TextTool {
     pub(crate) focus: Option<egui::Id>,
     /// Text > Size > Other...: the size being typed.
     pub(crate) other_size: Option<f64>,
+    /// The text block's resize handles have the pointer this frame (crate::text_handles): a
+    /// press is theirs, not a caret placement.
+    pub(crate) handles_busy: bool,
 }
 
 impl TextTool {
+    /// The text being edited in document `doc`, if any.
+    pub(crate) fn editing_in(&self, doc: u64) -> Option<ElementRef> {
+        self.editing.as_ref().filter(|e| e.doc == doc).map(|e| e.r)
+    }
+
     /// End editing, keeping the result.
     pub fn finish(&mut self, d: &mut DocState) {
         if let Some(e) = self.editing.take() {
@@ -314,7 +322,9 @@ pub fn canvas(
             i.pointer.interact_pos(),
         )
     });
+    // A press on the block's resize handles is theirs (crate::text_handles).
     if pressed
+        && !state.handles_busy
         && resp.hovered()
         && let Some(p) = press_at.or(pointer)
     {
@@ -350,6 +360,12 @@ pub fn canvas(
     }
     typing(state, d, resp, &ctx);
     paint_editing(state, d, painter, &ctx, vp);
+    // A selected text block not being edited shows its handles too (Fireworks MX).
+    if state.editing.is_none()
+        && let Some(r) = crate::text_handles::target(d, None)
+    {
+        crate::text_handles::draw(painter, d, r, vp, false);
+    }
     true
 }
 
@@ -497,6 +513,10 @@ fn paint_editing(
                     };
                     painter.add(shape);
                 }
+            }
+            // A block that can be resized: its box and six handles (Fireworks MX).
+            _ if !state.contained && d.resizable_text_at(e.r).is_some() => {
+                crate::text_handles::draw(painter, d, e.r, vp, true);
             }
             _ if !state.contained => {
                 painter.add(egui::Shape::closed_line(

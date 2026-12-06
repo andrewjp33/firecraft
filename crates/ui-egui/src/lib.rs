@@ -43,6 +43,7 @@ mod stroke_dialog;
 mod stroke_panel;
 mod tables_ui;
 mod text_editor;
+mod text_handles;
 mod text_menu;
 mod text_tool;
 pub mod theme;
@@ -681,6 +682,8 @@ pub struct FireCraftApp {
     fill_drag: Option<gradient_ui::FillDrag>,
     /// A point of an animation's motion path being dragged.
     path_drag: Option<motion_path::PathDrag>,
+    /// A text block's resize handle being dragged.
+    text_resize: Option<text_handles::TextResize>,
     effects_ui: effects_ui::EffectsUi,
     /// Edit > Copy/Cut: the objects, and the note put on the system clipboard (pasting the
     /// note back pastes them).
@@ -746,6 +749,7 @@ impl FireCraftApp {
             patterns_for: None,
             fill_drag: None,
             path_drag: None,
+            text_resize: None,
             effects_ui: effects_ui::EffectsUi::default(),
             clipboard: None,
             clipboard_picture: None,

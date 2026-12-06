@@ -166,6 +166,33 @@ caret, its changes apply to what you type next.
 A block's height follows its text (measured: `BOT` = top + size x leading x lines). Fireworks MX's record has no flag
 for a growing block, so FireCraft adds `FAWi`, which Fireworks MX ignores.
 
+## Resizing a text block
+
+Measured in Fireworks MX on 2026-12-06 with `crates/engine/examples/text_handles_doc.rs` (a
+growing block "Grow with me" at 40,40 and a 200-wide block that wraps), dragging with the Pointer
+and reading each result's block (`LFT`, `TOP`, `RIT`, `BOT`) from Fireworks MX's save:
+
+* A selected text block has **six handles**: its four corners and the middle of its left and
+  right sides, on a box **4 px outside the block** (the X, Y, W and H Fireworks MX reports for
+  text are that box: 36, 36, 155 x 32 for a block from 40,40 to 187,64). The Text tool shows them
+  too, on a selected block and on the one being edited. The pointer stays the arrow over them.
+* **A left handle moves the left edge, a right handle the right edge**; the text rewraps and the
+  block's height follows it (right side +40: `RIT` 187 to 227; left side -20: `LFT` 40 to 20).
+* **Up and down**: a bottom corner's is ignored (+20, +30: only `RIT` +20); a top corner's
+  moves the block, keeping its height (-10, -20: `LFT` -10, `TOP` 40 to 20, `BOT` 64 to 44).
+* Narrowed below the text, it wraps (72 wide: three lines, `BOT` 92); dragged past the other
+  side it stops **5 px wide** (one character a line), it doesn't flip.
+* The block keeps its width from then on. Undo step **"Resize Text"**.
+* **While editing**, the top-right handle shows the width mode: a **hollow square** when the
+  block keeps its width, a **hollow circle** when it grows with its text; **double-clicking it
+  switches** (a 200-wide block became one line, 336.24 px, Fireworks MX's own measure). That is
+  part of the edit (its step: "Text Change").
+
+FireCraft (`crates/ui-egui/src/text_handles.rs`, `firecraft_engine::text::resized`) does the
+same for horizontal blocks that aren't scaled, rotated or on a path (others keep the plain box).
+Not matched yet: the Property inspector's X, Y, W and H for text, which FireCraft gives as the
+pixels the text covers.
+
 ## Compared with Fireworks MX
 
 In a font both have, line heights match exactly and widths are usually within a few pixels, with no tuning; the
