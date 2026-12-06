@@ -78,6 +78,8 @@ Only a script can select a hidden object in Fireworks MX (`fw.selection = [...]`
 | Rotate / Flip | Ctrl+Shift+9 / 7 | Modify > Transform; also Numeric Transform (Ctrl+Shift+T) |
 | Convert to Symbol | F8 | see [symbols.md](symbols.md) |
 | Flatten Selection | Ctrl+Alt+Shift+Z | the selected objects become one bitmap (below) |
+| Merge Down | Ctrl+E | the selected objects go into the bitmap below them (below) |
+| Flatten Layers | | every layer becomes one, objects kept (below) |
 | Arrow keys | (Shift: 10 px) | nudge the selection, or the selected path points |
 
 Group, Ungroup, Break Apart and Convert to Symbol don't act on members selected with the
@@ -113,7 +115,7 @@ the undo step was read from the Edit menu after the shortcut.
   never holds a hidden object.
 * The new bitmap is selected; undo step "Flatten Selection".
 
-FireCraft (`DocState::flatten_selection`, crates/engine/src/objects.rs) draws the objects with
+FireCraft (`DocState::flatten_selection`, crates/engine/src/flatten.rs) draws the objects with
 its renderer and does the same. Compared with `crates/engine/examples/flatten_compare.rs` on 14
 cases: placement, size and selection match in all. Pixels match exactly for rectangles, strokes,
 the disc and opacity, apart from one level where the 60% disc lies over the rectangle (2 pixels).
@@ -124,6 +126,63 @@ about 700 pixels in the cases with the ellipse), and by up to 10 at the shadow's
 both, differs in the same place: 181 pixels by up to 2 levels over white). Not measured: groups, masks, symbols and text (drawn
 as the canvas draws them), slices and hotspots (FireCraft leaves Web Layer objects out), objects
 selected inside groups (FireCraft: disabled).
+
+## Merge Down
+
+Modify > Merge Down (Ctrl+E; also in the canvas context menu with objects selected) merges the
+selected objects into the bitmap below them. Measured in Fireworks MX on 2026-12-06 with JSF
+`dom.mergeDown()` on `merge.png` from `crates/ui-egui/examples/merge_doc.rs` (Layer 1: a ramp
+bitmap "base", a soft disc bitmap "disc" at 60%, a red rectangle, a Multiply ellipse with a drop
+shadow; Layer 2: a green rectangle with a stroke at 70%, a bitmap "top" with a drop shadow, an
+orange rectangle), plus the menus and undo step read in its UI:
+
+* **Into what**: the next object down from the bottom selected object: below it in its layer
+  or, from a layer's bottom object, the top object of the layers below. Empty layers and hidden
+  objects are passed over (green, at Layer 2's bottom, went into the disc at Layer 1's top, past
+  an empty layer in between too; with the disc hidden it went into "base"). That object must be a
+  bitmap: over a vector object (the ellipse over the rectangle; "top" over the green rectangle) or
+  with nothing below (base), Merge Down is **disabled** in the Modify menu (JSF: an error). With
+  only hidden or locked layers below, there was nothing to merge into either; whether Fireworks MX
+  passes over them or stops at them wasn't told apart (FireCraft passes over them). FireCraft
+  also stops at an object locked with Fireworks CS's per-object lock.
+* **The result** is what Flatten Selection makes of that bitmap and the selected objects together
+  ([Flatten Selection](#flatten-selection)), at the bitmap's place: the bitmap's name ("disc"),
+  opacity (60%) and effects ("top"'s drop shadow) are drawn in and go; trimmed, not cut to the
+  canvas; one bitmap even for objects from other layers (red in Layer 1 and orange in Layer 2
+  both went into the disc). Unselected objects between the bitmap and the selected ones stay,
+  above the result. The result is selected; the current layer stays. Undo step "Merge Down".
+* **Disabled with pixels selected** (a marquee while editing a bitmap), as Flatten Selection and
+  Flatten Layers are.
+
+FireCraft (`DocState::merge_down`, crates/engine/src/flatten.rs) does the same; with
+`crates/engine/examples/flatten_compare.rs` on six cases the place, size and selection match,
+and the pixels are exact except where the Multiply ellipse and its drop shadow are drawn (the
+rounding noted under Flatten Selection). The four selections Fireworks MX refused are refused.
+
+## Flatten Layers
+
+Modify > Flatten Layers (also in the canvas context menus with objects or nothing selected).
+Measured in Fireworks MX on 2026-12-06 with JSF `dom.flattenDocument()` (its name for it) on
+`layers.png` from `merge_doc.rs` (Layer 1, Layer 2 hidden, Layer 3 locked, Layer 4 current, each
+with a rectangle; Layer 4 also a bitmap), then with an object hidden and a second frame added,
+and from the Modify menu:
+
+* Every layer but the Web Layer becomes **one layer named "Layer"**, at the bottom, visible,
+  unlocked and the current layer; the Web Layer stays on top.
+* The objects **stay objects** (not drawn into a bitmap), in their stacking order: the bottom
+  layer's first.
+* **What isn't shown is deleted**: the hidden layer's objects and a hidden object in a shown
+  layer went. The locked layer's objects came in.
+* **Frames**: each frame keeps its own objects (a rectangle drawn in frame 2 stayed in frame 2
+  only). Not measured: a layer shared across frames (FireCraft puts its objects into every frame,
+  or keeps the new layer shared when every layer was), a layer hidden in some frames only
+  (FireCraft keeps its objects where it is shown).
+* Undo step "Flatten Layers". Disabled with pixels selected.
+
+FireCraft (`DocState::flatten_layers`) does the same; on `layers.png` its result has the same
+layer, the same objects in the same order and the same flat image as Fireworks MX's
+(`crates/engine/examples/flatten_layers_probe.rs`). Selected objects stay selected in their new
+places.
 
 ## Alt+drag duplicates
 

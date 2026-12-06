@@ -1,9 +1,12 @@
-//! Compare FireCraft's Modify > Flatten Selection with Fireworks MX's: flatten_compare <dir>
+//! Compare FireCraft's Modify > Flatten Selection and Merge Down with Fireworks MX's:
+//! flatten_compare <dir>
 //!
-//! `dir` holds flat_a.png and flat_a_b.png (crates/ui-egui/examples/flatten_doc.rs) and
-//! Fireworks MX's results, fw_<case>.png (the same selection flattened through JSF
-//! `dom.flattenSelection()`, then saved). For each case: where the bitmap went, its rectangle,
-//! and how its pixels differ.
+//! `dir` holds the probes (flat_a.png and flat_a_b.png from crates/ui-egui/examples/flatten_doc.rs,
+//! merge.png from merge_doc.rs) and Fireworks MX's results, fw_<case>.png (the same selection
+//! flattened or merged through JSF `dom.flattenSelection()` / `dom.mergeDown()`, then saved;
+//! Merge Down cases start with `md_`). Cases without a result are skipped. For each: where the
+//! bitmap went, its rectangle, and how its pixels differ. Merge Down cases Fireworks MX refused
+//! are listed with whether FireCraft refuses them too.
 use firecraft_doc::{Document, ElementKind};
 use firecraft_engine::{DocState, ElementRef};
 
@@ -25,6 +28,21 @@ const CASES: &[Case] = &[
     ("margin", "flat_a_b", &[(0, 0)]),
     ("margin_hidden", "flat_a_b", &[(0, 0), (0, 1)]),
     ("hidden", "flat_a_b", &[(0, 1)]),
+    // merge.png, bottom first: Layer 1 base, disc, red, ellipse; Layer 2 green, top, orange.
+    ("md_red", "merge", &[(0, 2)]),
+    ("md_red_ell", "merge", &[(0, 2), (0, 3)]),
+    ("md_orange", "merge", &[(1, 2)]),
+    ("md_disc", "merge", &[(0, 1)]),
+    ("md_red_orange", "merge", &[(0, 2), (1, 2)]),
+    ("md_ell_disc", "merge", &[(0, 1), (0, 3)]),
+];
+
+/// Merge Down selections Fireworks MX refused (nothing it could merge into).
+const REFUSED: &[(&str, &[(usize, usize)])] = &[
+    ("ellipse over the red rectangle", &[(0, 3)]),
+    ("green, Layer 1's top an ellipse", &[(1, 0)]),
+    ("base, at the bottom", &[(0, 0)]),
+    ("top, over the green rectangle", &[(1, 1)]),
 ];
 
 fn open(path: &std::path::Path) -> Result<Document, Box<dyn std::error::Error>> {
@@ -33,14 +51,24 @@ fn open(path: &std::path::Path) -> Result<Document, Box<dyn std::error::Error>> 
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).ok_or("usage: flatten_compare <dir>")?);
+    if let Ok(doc) = open(&dir.join("merge.png")) {
+        for (what, sel) in REFUSED {
+            let mut d = DocState::new(doc.clone());
+            d.selection = sel.iter().map(|&(l, i)| ElementRef::new(l, i)).collect();
+            println!("refused by Fireworks MX, {what}: FireCraft can merge down {}", d.can_merge_down());
+        }
+    }
     for (case, src, sel) in CASES {
         let Ok(mx) = open(&dir.join(format!("fw_{case}.png"))) else {
-            println!("{case}: no Fireworks result");
             continue;
         };
         let mut d = DocState::new(open(&dir.join(format!("{src}.png")))?);
         d.selection = sel.iter().map(|&(l, i)| ElementRef::new(l, i)).collect();
-        d.flatten_selection();
+        if case.starts_with("md_") {
+            d.merge_down();
+        } else {
+            d.flatten_selection();
+        }
         let Some(&r) = d.selection.first() else {
             println!("{case}: FireCraft flattened nothing");
             continue;

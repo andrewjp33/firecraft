@@ -10,6 +10,7 @@ mod crop;
 pub use crop::CropRect;
 mod fills;
 mod filters;
+mod flatten;
 pub use filters::filter_image;
 mod animation;
 mod history;
