@@ -8,8 +8,8 @@ Selection, Merge Down | Hide All, Show All, Lock All, Unlock All | Add Mask, Edi
 Mask, Delete Mask | Thumbnail Options... | Help, Group Layers with ▸, Rename Panel Group..., Close
 Panel Group (seen 2026-12-06).
 
-FireCraft has the same button (`menus::layers_options`; left of the chevron in the Modern
-themes) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
+FireCraft has the same button (`menus::layers_options`; the Modern themes' panel titles have no
+open/close arrow, as in Fireworks CS6, so it is the only icon there) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
 works differently). Working: New Image (the panel's New Bitmap Image), New Layer (no dialog yet,
 as the panel's + button), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
 Mask (as the panel's Add Mask button); the others are disabled until built.

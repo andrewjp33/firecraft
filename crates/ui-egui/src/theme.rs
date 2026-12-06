@@ -991,7 +991,8 @@ pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) -> egui::Re
         crate::icons::Glyph::TriangleRight
     };
     if p.modern {
-        // A bold title on the card, the chevron on the right.
+        // A bold title on the card, no chevron (as Fireworks CS6's panels): clicking the title
+        // opens and closes the group.
         if resp.hovered() {
             painter.rect_filled(rect, CornerRadius::same(p.r_widget), p.button_active.gamma_multiply(0.6));
         }
@@ -1009,15 +1010,6 @@ pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) -> egui::Re
             title,
             egui::FontId::proportional(13.0),
             p.header_text,
-        );
-        crate::icons::paint_glyph(
-            painter,
-            egui::Rect::from_center_size(
-                egui::pos2(rect.right() - 12.0, rect.center().y),
-                egui::vec2(9.0, 9.0),
-            ),
-            glyph,
-            p.header_ink,
         );
     } else {
         painter.rect_filled(rect, 0.0, p.header);
@@ -1053,10 +1045,9 @@ pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) -> egui::Re
     resp
 }
 
-/// Where a dock group's options-menu button goes in its title bar `header`: at the right end
-/// (Classic, as in Fireworks MX), or left of the chevron (Modern).
+/// Where a dock group's options-menu button goes in its title bar `header`: at the right end.
 pub fn group_menu_rect(header: egui::Rect) -> egui::Rect {
-    let x = if pal().modern { header.right() - 32.0 } else { header.right() - 10.0 };
+    let x = if pal().modern { header.right() - 12.0 } else { header.right() - 10.0 };
     egui::Rect::from_center_size(egui::pos2(x, header.center().y), egui::vec2(14.0, 14.0))
 }
 
