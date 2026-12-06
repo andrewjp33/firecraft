@@ -32,8 +32,25 @@
   **Subselect** (Ctrl+Left) selects the members of the selected groups.
 * Select All (Ctrl+A) selects every object in visible, unlocked layers, except hidden and
   locked objects; Deselect (Ctrl+D).
-* Hidden and locked objects can't be selected on the canvas, with Select All, or from the
-  Layers panel.
+* Hidden and locked objects can't be selected on the canvas or with Select All; locked ones
+  can't be selected from the Layers panel either. **A hidden object picked in the Layers
+  panel shows** (below).
+
+### Hidden objects
+
+Fireworks MX, 2026-12-05 (a hidden rectangle beside a bitmap, under Wine): a hidden object
+can't stay selected while hidden. A click on its row in the Layers panel selects it and shows it;
+Shift+click adds it to the selection and shows it the same way. Showing it this way is not an
+undo step (Edit read "Can't Undo" after it) and doesn't mark the document changed (no `*` in the
+title). FireCraft does the same (`DocState::show_picked`), for a mask's content row too; with
+pixels selected, picking a hidden bitmap shows it and edits it. Not measured: a member of a hidden
+group, an object in a hidden layer.
+
+The eye in Fireworks MX: hiding the selected rectangle was the undo step "Hide Selection" and
+cleared the whole selection (the bitmap selected with it was deselected too). FireCraft's eye
+names its step "Hide Object" / "Show Object" and deselects only that object; not changed yet.
+
+Only a script can select a hidden object in Fireworks MX (`fw.selection = [...]` in a `.jsf`).
 
 ## Commands
 
@@ -76,8 +93,12 @@ the undo step was read from the Edit menu after the shortcut.
   middle 20 x 20 drawn becomes 20 x 20), with the stroke and shadow (a 100 x 100 ellipse with the
   default drop shadow: 108 x 108; a 130 x 60 rectangle with a 4 px centred stroke: 134 x 64 from
   2 px up and left). **Not cut to the canvas**: a rectangle hanging off it keeps its whole size.
-* **Hidden objects** among shown ones draw nothing and are removed. Flattened alone, a hidden
-  rectangle became a shown, fully transparent bitmap of its size (its pixels gone).
+* **Hidden objects**: only a script can select them ([Hidden objects](#hidden-objects); the
+  Layers panel shows them when picked), and these results come from `fw.selection`. Among
+  shown ones they draw nothing and are removed. Flattened alone, a hidden rectangle became a
+  shown, fully transparent bitmap of its size (its pixels gone). FireCraft does the same, for
+  its scripts once they come (roadmap: JSF); from its own UI, as in Fireworks MX's, a selection
+  never holds a hidden object.
 * The new bitmap is selected; undo step "Flatten Selection".
 
 FireCraft (`DocState::flatten_selection`, crates/engine/src/objects.rs) draws the objects with

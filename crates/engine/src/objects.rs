@@ -1964,7 +1964,9 @@ mod tests {
     }
 
     /// Fireworks MX: trimmed to the pixels drawn; a hidden object among visible ones draws
-    /// nothing and goes; hidden objects alone become a transparent bitmap their size.
+    /// nothing and goes; hidden objects alone become a transparent bitmap their size. In MX
+    /// only a script can select hidden objects (`fw.selection`; picking one in the Layers panel
+    /// shows it), so these are for scripts once FireCraft runs them (roadmap: JSF).
     #[test]
     fn flatten_selection_trims_and_drops_hidden_objects() {
         let mut d = DocState::new(Document::new(200, 100, 72.0, None));
@@ -1986,6 +1988,23 @@ mod tests {
         assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (100, 30, 50, 50));
         assert!(b.image.pixels().iter().all(|p| p.a == 0));
         assert!(alone.element(alone.selection[0]).is_some_and(|e| e.visible));
+    }
+
+    /// Fireworks MX, 2026-12-05: picking a hidden object in the Layers panel shows it, with
+    /// no undo step and nothing to save.
+    #[test]
+    fn picking_a_hidden_object_shows_it() {
+        let mut d = DocState::new(Document::new(100, 100, 72.0, None));
+        d.add_element(bitmap(0, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        let r = ElementRef::new(0, 0);
+        d.toggle_object_visible(r);
+        assert!(d.element(r).is_some_and(|e| !e.visible));
+        d.dirty = false;
+        let steps = d.history.next_undo().map(str::to_owned);
+        d.show_picked(r);
+        assert!(d.element(r).is_some_and(|e| e.visible));
+        assert!(!d.dirty);
+        assert_eq!(d.history.next_undo().map(str::to_owned), steps);
     }
 
     #[test]

@@ -178,6 +178,9 @@ Other items keep their numbers.
       `ExpandSelectionAmount`, `ContractSelectionAmount`, `BorderSelectionAmount`,
       `SmoothSelectionAmount`)
 13. JavaScript API compatibility for `.jsf` commands (Commands menu)
+    - `fw.selection` can hold hidden objects, which Fireworks MX's UI never selects (picking one
+      shows it). Flatten Selection already does what Fireworks MX does with them
+      ([behavior/objects.md](behavior/objects.md#flatten-selection)); check other commands then.
 14. **Opening and importing other applications' files**, in this order:
     1. **Photoshop (PSD)**, highest priority: layers as bitmap objects with names, visibility,
        opacity and blend modes; layer groups; text layers as editable text where possible

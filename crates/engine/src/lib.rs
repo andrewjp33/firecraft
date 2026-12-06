@@ -826,6 +826,22 @@ impl DocState {
             .collect();
     }
 
+    /// Show `r` if it is hidden: picking a hidden object in the Layers panel (a click or
+    /// Shift+click on its row) shows it. Fireworks MX, 2026-12-05: not an undo step, and the
+    /// document isn't marked changed (docs/behavior/objects.md#hidden-objects). Masks aren't
+    /// touched (their own flag says whether the mask is shown on the canvas).
+    pub fn show_picked(&mut self, r: ElementRef) {
+        if r.is_mask() {
+            return;
+        }
+        if let Some(e) = self.element_mut(r)
+            && !e.visible
+        {
+            e.visible = true;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
     /// Show/hide an object (Layers panel eye). One undo step.
     pub fn toggle_object_visible(&mut self, r: ElementRef) {
         let Some(on) = self.element(r).map(|e| !e.visible) else {
