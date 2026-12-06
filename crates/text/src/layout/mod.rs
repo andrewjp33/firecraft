@@ -496,9 +496,13 @@ impl<'a> Builder<'a> {
                     Some(nx) if items[i].kern_on => font.legacy_kerning(items[i].gid, nx.gid),
                     _ => 0,
                 };
-                let v = (font.advance(items[i].gid) as f64 * k + extra) * a.h_scale
-                    + kern as f64 * font.kerning_scale(a.size) * a.h_scale
-                    + trk;
+                let pair = next.map(|nx| (items[i].ch, nx.ch));
+                let kern_px = if items[i].kern_on {
+                    mx_pair_kerning(font, pair, kern, a.size)
+                } else {
+                    0.0
+                };
+                let v = (font.advance(items[i].gid) as f64 * k + extra) * a.h_scale + kern_px * a.h_scale + trk;
                 // Auto Kern on: the exact advances, the characters at fractional positions
                 // (Fireworks MX on Windows, measured 2026-12-06 on helloText2.png and
                 // autokern_probe.png: "lo" and "Hello" in Arial 96 match to the pixel; FireCraft
@@ -1483,6 +1487,22 @@ fn fill_caret_gaps(glyphs: &[PositionedGlyph], chars: &std::ops::Range<usize>, c
         {
             carets[k] = carets[k + 1];
         }
+    }
+}
+
+/// The pair kerning Fireworks MX applies, in pixels at `size`: the `kern` table's `units` scaled
+/// by the font's cell height, except that it leaves out " A" and kerns "St" (in no table) by
+/// " A"'s amount cut to whole pixels (measured 2026-12-06 on Windows, kernpairs_probe.png, and
+/// under Wine, in Arial and Liberation Sans: "St" -1, -2, -4 px at 24, 48, 96 px, " A" 0).
+fn mx_pair_kerning(font: &Font, pair: Option<(char, char)>, units: i32, size: f64) -> f64 {
+    let scale = font.kerning_scale(size);
+    match pair {
+        Some((' ', 'A')) => 0.0,
+        Some(('S', 't')) if units == 0 => {
+            let a = font.legacy_kerning(font.glyph_index(' '), font.glyph_index('A'));
+            (f64::from(a) * scale).trunc()
+        }
+        _ => f64::from(units) * scale,
     }
 }
 

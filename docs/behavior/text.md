@@ -139,8 +139,8 @@ Kern on and off, opened and saved by the user so Fireworks MX drew every line) a
   pixels; 12 px lines differ too. Not matched yet.
 * Toggling Auto Kern therefore moves characters by those fractions even without kerning pairs
   ("l" and "o" in "lo"), which is what the user saw in Fireworks MX.
-* Still open: Fireworks MX doesn't kern " A", though " T" is (above): the " AV" of the probe
-  lands 2 px later at 48 px, 5 px at 96 px.
+* Fireworks MX doesn't kern " A", and kerns "St" instead ([Kerning in Fireworks
+  CS6](#kerning-in-fireworks-cs6), with Windows' figures); FireCraft does the same.
 
 ### Kerning in Fireworks CS6
 
@@ -166,8 +166,17 @@ the legacy text, Update chosen). The kerning each applied (on minus off, in pixe
 
 FireCraft lays out Fireworks CS text (`cs_layout`, from CS files) with the em-scaled pairs (GPOS,
 then the `kern` table), as FirePixel does, which agrees with these; MX text and new text follow
-Fireworks MX. Fireworks MX's " A"/"St" behaviour isn't reproduced yet: kernpairs_probe.png (the
-same pairs in Arial) is waiting for a render on Windows.
+Fireworks MX.
+
+**Fireworks MX on Windows** (`kernpairs_probe.png`, the same pairs in Arial, rendered by the
+user): every pair is where FireCraft's model puts it (fractional, the `kern` table's pairs scaled
+by the cell height) to within 0.15 px, except the two above, the same as under Wine: " A" not
+kerned, and "St" kerned by exactly -1.00, -2.00 and -4.00 px, " A"'s 1.18, 2.37 and 4.74 px cut to
+whole pixels (so from another, integer source). FireCraft does both for Fireworks MX text
+(`mx_pair_kerning`): the probe's lines now match to 0.0 or 0.1% apart from the Auto Kern off
+lines at 96 px that hold a 53.39 px character (the rounding below), and the Auto Kern on lines of
+`autokern_probe.png` fell from 7 to 15% to 0.1 to 1.3%. Whether other fonts and pairs are confused
+the same way is untested.
 
 ## Stroke
 
