@@ -277,9 +277,10 @@ impl Effect {
                 distance: num("ShadowDistance", 7.0),
                 angle: num("ShadowAngle", 315.0),
                 softness: num("ShadowBlur", 4.0),
-                inner: num("ShadowType", 0.0) == 1.0,
-                knock_out: truthy("ShadowKnockOut")
-                    || p.get("ShowObject").is_some_and(|v| v == "false") && name.contains("Knock"),
+                // `ShadowType` 1 is Knock Out (measured in Fireworks MX, knockout_doc: the shadow
+                // alone, the object cut out); Inner Shadow is an effect of its own.
+                inner: false,
+                knock_out: num("ShadowType", 0.0) == 1.0,
             },
             // Measured: the glow's width is GlowWidth (0 with no softness = no glow), colour OuterBevelColor,
             // softness MaskSoftness, gap GlowStartDistance, opacity BevelContrast.
@@ -308,7 +309,8 @@ impl Effect {
                 angle: num("ShadowAngle", 315.0),
                 softness: num("ShadowBlur", 4.0),
                 inner: true,
-                knock_out: false,
+                // Knock Out: the inner shadow alone, the object's own colours gone.
+                knock_out: num("ShadowType", 0.0) == 1.0,
             },
             INNER_GLOW => Effect::Glow {
                 color: color("OuterBevelColor", Rgba::BLACK),
@@ -506,7 +508,7 @@ impl Effect {
                     soft.iter_mut().for_each(|x| *x = 255.0 - *x);
                 }
                 if *inner {
-                    paint_inside(img, &soft, *color);
+                    paint_inside(img, &soft, *color, *knock_out);
                 } else {
                     paint_under(img, &soft, *color, *knock_out);
                 }
@@ -579,7 +581,7 @@ impl Effect {
                 }
                 let c = Rgba { a: 255, ..*color };
                 if *inner {
-                    paint_inside(img, &soft, c);
+                    paint_inside(img, &soft, c, false);
                 } else {
                     paint_under(img, &soft, c, false);
                 }
@@ -1144,12 +1146,20 @@ fn paint_under(img: &mut RgbaImage, plane: &[f32], color: Rgba, knock_out: bool)
 }
 
 /// Composite a coloured plane over the object, inside its alpha.
-fn paint_inside(img: &mut RgbaImage, plane: &[f32], color: Rgba) {
+/// `knock_out`: only the shadow stays, within the object's alpha (Fireworks MX's Knock Out).
+fn paint_inside(img: &mut RgbaImage, plane: &[f32], color: Rgba, knock_out: bool) {
     for (p, &a) in img.pixels_mut().iter_mut().zip(plane) {
         if p.a == 0 {
             continue;
         }
         let k = (a * color.a as f32 / 255.0).round().clamp(0.0, 255.0) as u8;
+        if knock_out {
+            *p = Rgba {
+                a: (u32::from(k) * u32::from(p.a) / 255) as u8,
+                ..color
+            };
+            continue;
+        }
         let mixed = Rgba { a: 255, ..*p }.over(Rgba { a: 255, ..color }, k);
         *p = Rgba { a: p.a, ..mixed };
     }

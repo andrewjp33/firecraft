@@ -100,6 +100,8 @@ enum Kind {
         log: bool,
     },
     Bool,
+    /// A checkbox stored as "1" or "0" (the shadows' Knock Out, `ShadowType`).
+    Flag,
     /// `#rrggbb`.
     Color,
     /// `#rrggbbaa` (shadow colour and opacity).
@@ -272,6 +274,8 @@ const SHADOW_FIELDS: &[Field] = &[
     field("ShadowColor", "Color", Kind::ColorAlpha),
     num("ShadowBlur", "Softness", 0.0, 50.0, 0),
     num("ShadowAngle", "Angle", 0.0, 360.0, 0),
+    // Fireworks MX: the shadow alone, the object cut out (`ShadowType` 1).
+    field("ShadowType", "Knock out", Kind::Flag),
 ];
 const GLOW_FIELDS: &[Field] = &[
     num("GlowWidth", "Width", 0.0, 100.0, 0),
@@ -818,6 +822,12 @@ fn edit_field(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) 
             let mut v = raw.trim() == "true";
             if ui.checkbox(&mut v, "").changed() {
                 out = Some(if v { "true" } else { "false" }.to_owned());
+            }
+        }
+        Kind::Flag => {
+            let mut v = raw.trim() == "1";
+            if ui.checkbox(&mut v, "").changed() {
+                out = Some(if v { "1" } else { "0" }.to_owned());
             }
         }
         Kind::Color | Kind::ColorAlpha => {
