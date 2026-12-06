@@ -105,6 +105,7 @@ pub fn text_block(t: &Text) -> TextBlock {
         kind: if path.is_some() { FrameKind::OnPath } else { kind },
         path,
         em_box_lines: !t.cs_layout,
+        column_wrap: !t.cs_layout && !t.auto_width && matches!(t.orientation, 1 | 3),
     }
 }
 
@@ -581,8 +582,26 @@ pub fn refresh(t: &mut Text) {
         t.cached = if t.text.is_empty() { None } else { rasterize(t) };
         return;
     }
-    // Vertical text: the block is the columns it lays out (Fireworks MX).
-    if t.anchor.is_some() || (!t.cs_layout && matches!(t.orientation, 1 | 3)) {
+    // A vertical block of fixed height keeps its height and is as wide as its columns, which
+    // wrap at its bottom; right-to-left columns keep its right edge (Fireworks MX, measured
+    // 2026-12-06: shortened to 240 px, LFT 60 to 24, RIT 78 kept).
+    let vertical = !t.cs_layout && matches!(t.orientation, 1 | 3);
+    if vertical && t.anchor.is_none() && !t.auto_width {
+        if !t.text.is_empty() {
+            let f = layout_of(t).frame;
+            let w = f64::from(f.right - f.left);
+            if t.orientation == 1 {
+                t.rect.0 = t.rect.2 - w;
+            } else {
+                t.rect.2 = t.rect.0 + w;
+            }
+        }
+        t.cached = if t.text.is_empty() { None } else { rasterize(t) };
+        return;
+    }
+    // Point text, and vertical text growing with its text: the block is what it lays out
+    // (Fireworks MX).
+    if t.anchor.is_some() || vertical {
         let f = layout_of(t).frame;
         if !t.text.is_empty() {
             t.rect = (
@@ -1044,12 +1063,13 @@ impl DocState {
 
     /// Set the selected text objects' orientation (0 horizontal, 1 vertical right to left, 2
     /// horizontal right to left, 3 vertical left to right). Text turned horizontal again grows
-    /// with its text, so it doesn't wrap at the column's width.
+    /// with its text, so it doesn't wrap at the column's width; text turned vertical grows too,
+    /// so its columns don't wrap at the line's height.
     pub fn set_text_orientation(&mut self, orientation: u8) {
         self.change_selected_text_objects("Text Orientation", &move |t| {
             let was_vertical = matches!(t.orientation, 1 | 3);
             t.orientation = orientation.min(3);
-            if was_vertical && !matches!(t.orientation, 1 | 3) {
+            if was_vertical != matches!(t.orientation, 1 | 3) {
                 t.auto_width = true;
             }
         });
@@ -1085,48 +1105,51 @@ impl DocState {
     }
 }
 
-/// One of a text block's six resize handles (Fireworks MX: its corners and the middle of its
-/// left and right sides; docs/behavior/text.md#resizing-a-text-block).
+/// A text block's resize handles (Fireworks MX; docs/behavior/text.md#resizing-a-text-block):
+/// six of them, its corners and the middle of the two sides its lines run between (left and
+/// right for horizontal text, top and bottom for vertical).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextHandle {
     TopLeft,
-    MiddleLeft,
-    BottomLeft,
     TopRight,
-    MiddleRight,
+    BottomLeft,
     BottomRight,
+    Left,
+    Right,
+    Top,
+    Bottom,
 }
 
 impl TextHandle {
-    pub const ALL: [TextHandle; 6] = [
-        TextHandle::TopLeft,
-        TextHandle::MiddleLeft,
-        TextHandle::BottomLeft,
-        TextHandle::TopRight,
-        TextHandle::MiddleRight,
-        TextHandle::BottomRight,
-    ];
-
-    /// On the block's left side (it moves the left edge), else the right.
-    pub fn left(self) -> bool {
-        matches!(self, TextHandle::TopLeft | TextHandle::MiddleLeft | TextHandle::BottomLeft)
-    }
-
-    /// At a top corner (dragging it up or down moves the block).
-    pub fn top(self) -> bool {
-        matches!(self, TextHandle::TopLeft | TextHandle::TopRight)
-    }
-
     /// Where it sits on `bx` (left, top, right, bottom).
     pub fn on(self, bx: (f64, f64, f64, f64)) -> (f64, f64) {
         let (l, t, r, b) = bx;
-        let x = if self.left() { l } else { r };
-        let y = match self {
-            TextHandle::TopLeft | TextHandle::TopRight => t,
-            TextHandle::MiddleLeft | TextHandle::MiddleRight => (t + b) / 2.0,
-            TextHandle::BottomLeft | TextHandle::BottomRight => b,
-        };
-        (x, y)
+        let (cx, cy) = ((l + r) / 2.0, (t + b) / 2.0);
+        match self {
+            TextHandle::TopLeft => (l, t),
+            TextHandle::TopRight => (r, t),
+            TextHandle::BottomLeft => (l, b),
+            TextHandle::BottomRight => (r, b),
+            TextHandle::Left => (l, cy),
+            TextHandle::Right => (r, cy),
+            TextHandle::Top => (cx, t),
+            TextHandle::Bottom => (cx, b),
+        }
+    }
+}
+
+/// Whether `t` runs in columns (vertical text, laid out the Fireworks MX way).
+fn is_vertical(t: &Text) -> bool {
+    !t.cs_layout && matches!(t.orientation, 1 | 3)
+}
+
+/// The six handles of `t`.
+pub fn text_handles(t: &Text) -> [TextHandle; 6] {
+    use TextHandle::*;
+    if is_vertical(t) {
+        [TopLeft, Top, TopRight, BottomLeft, Bottom, BottomRight]
+    } else {
+        [TopLeft, Left, BottomLeft, TopRight, Right, BottomRight]
     }
 }
 
@@ -1143,36 +1166,81 @@ pub fn text_handle_box(t: &Text) -> (f64, f64, f64, f64) {
     (t.rect.0 - m, t.rect.1 - m, t.rect.2 + m, t.rect.3 + m)
 }
 
-/// Whether a text object's block can be resized with the handles: horizontal text laid out in
-/// its block, not transformed (scaled, rotated...), not on a path, not Fireworks CS point text.
+/// Whether a text object's block can be resized with the handles: text laid out in its block
+/// (horizontal, or vertical the Fireworks MX way), not transformed (scaled, rotated...), not on
+/// a path, not Fireworks CS point text.
 pub fn text_resizable(t: &Text) -> bool {
     t.path.is_none()
         && !t.on_path
         && t.anchor.is_none()
-        && matches!(t.orientation, 0 | 2)
+        && (matches!(t.orientation, 0 | 2) || is_vertical(t))
         && t.matrix == Affine::IDENTITY
 }
 
 /// `t` with handle `h` dragged by (`dx`, `dy`) canvas pixels (Fireworks MX, measured
-/// 2026-12-06): a left handle moves the left edge, a right one the right edge, never closer
-/// than [`MIN_TEXT_WIDTH`] to the other; a top corner also moves the block up or down (its height
-/// still follows its text); a bottom corner's up and down is ignored. The block keeps its width
-/// from then on (it no longer grows with its text). [`refresh`] rewraps it.
+/// 2026-12-06). Horizontal text: a left handle moves the left edge, a right one the right edge;
+/// a top corner also moves the block up or down (its height still follows its text), a bottom
+/// corner's up and down is ignored. Vertical text the same turned round: the top and bottom
+/// edges move, the columns wrap at the bottom, and the corners on the side the columns start
+/// from (right for right-to-left columns, left for left-to-right) also move the block across.
+/// The dragged edge stops [`MIN_TEXT_WIDTH`] from the other. The block keeps its size from then
+/// on (it no longer grows with its text). [`refresh`] lays it out again.
 pub fn resized(t: &Text, h: TextHandle, dx: f64, dy: f64) -> Text {
+    use TextHandle::*;
     let mut out = t.clone();
-    let (l, top, r, b) = t.rect;
-    let (l, r) = if h.left() {
-        ((l + dx).min(r - MIN_TEXT_WIDTH), r)
+    let (mut l, mut top, mut r, mut b) = t.rect;
+    if is_vertical(t) {
+        match h {
+            TopLeft | Top | TopRight => top = (top + dy).min(b - MIN_TEXT_WIDTH),
+            _ => b = (b + dy).max(top + MIN_TEXT_WIDTH),
+        }
+        let start_side = if t.orientation == 1 {
+            matches!(h, TopRight | BottomRight)
+        } else {
+            matches!(h, TopLeft | BottomLeft)
+        };
+        if start_side {
+            (l, r) = (l + dx, r + dx);
+        }
     } else {
-        (l, (r + dx).max(l + MIN_TEXT_WIDTH))
-    };
-    let dy = if h.top() { dy } else { 0.0 };
-    out.rect = (l, top + dy, r, b + dy);
+        match h {
+            TopLeft | Left | BottomLeft => l = (l + dx).min(r - MIN_TEXT_WIDTH),
+            _ => r = (r + dx).max(l + MIN_TEXT_WIDTH),
+        }
+        if matches!(h, TopLeft | TopRight) {
+            (top, b) = (top + dy, b + dy);
+        }
+    }
+    out.rect = (l, top, r, b);
     out.auto_width = false;
     out
 }
 
 impl DocState {
+    /// The box the Property inspector's X, Y, W and H describe for object `r`. Text: its block
+    /// grown by [`TEXT_BOX_MARGIN`] (Fireworks MX: 36, 36, 155 x 32 for a block from 40,40 to
+    /// 187,64), through its transform when scaled or rotated; text on a path and other objects:
+    /// their bounds.
+    pub fn inspector_bounds(&self, r: ElementRef) -> Option<(f64, f64, f64, f64)> {
+        match self.text_at(r) {
+            Some(t) if t.path.is_none() && !t.on_path => {
+                let (l, top, rr, b) = text_handle_box(t);
+                Some(t.matrix.map_rect(l, top, rr - l, b - top))
+            }
+            _ => self.element(r)?.bounds(),
+        }
+    }
+
+    /// The box around all the selected objects' [`inspector_bounds`](Self::inspector_bounds).
+    pub fn selection_inspector_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        let bs: Vec<_> = self.selection.iter().filter_map(|r| self.inspector_bounds(*r)).collect();
+        let x0 = bs.iter().map(|b| b.0).fold(f64::INFINITY, f64::min);
+        let y0 = bs.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
+        let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::NEG_INFINITY, f64::max);
+        let y1 = bs.iter().map(|b| b.1 + b.3).fold(f64::NEG_INFINITY, f64::max);
+        (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
+    }
+
     /// The text object at `r` if its block can be resized with the handles.
     pub fn resizable_text_at(&self, r: ElementRef) -> Option<&Text> {
         self.editable_text_at(r).filter(|t| text_resizable(t))
@@ -1606,7 +1674,7 @@ mod tests {
         refresh(&mut t);
         let natural = t.rect.2 - t.rect.0;
         let one_line = t.rect.3 - t.rect.1;
-        let mut wider = resized(&t, TextHandle::MiddleRight, 40.0, 0.0);
+        let mut wider = resized(&t, TextHandle::Right, 40.0, 0.0);
         refresh(&mut wider);
         assert!(!wider.auto_width);
         assert_eq!((wider.rect.0, wider.rect.2), (40.0, 40.0 + natural + 40.0));
@@ -1616,12 +1684,91 @@ mod tests {
         let mut up = resized(&down, TextHandle::TopLeft, -10.0, -20.0);
         refresh(&mut up);
         assert_eq!((up.rect.0, up.rect.1, up.rect.3 - up.rect.1), (30.0, 20.0, one_line));
-        let mut narrow = resized(&up, TextHandle::MiddleRight, -1000.0, 0.0);
+        let mut narrow = resized(&up, TextHandle::Right, -1000.0, 0.0);
         refresh(&mut narrow);
         assert_eq!(narrow.rect.2 - narrow.rect.0, MIN_TEXT_WIDTH);
         assert!(narrow.rect.3 - narrow.rect.1 > 3.0 * one_line, "wrapped: {:?}", narrow.rect);
         let left = resized(&up, TextHandle::BottomLeft, 1000.0, 50.0);
         assert_eq!((left.rect.2 - left.rect.0, left.rect.1), (MIN_TEXT_WIDTH, 20.0));
-        assert_eq!(TextHandle::MiddleRight.on(text_handle_box(&t)), (t.rect.2 + 4.0, (t.rect.1 + t.rect.3) / 2.0));
+        assert_eq!(TextHandle::Right.on(text_handle_box(&t)), (t.rect.2 + 4.0, (t.rect.1 + t.rect.3) / 2.0));
+    }
+
+    /// Fireworks MX, 2026-12-06: a vertical block's top and bottom handles change its height,
+    /// its columns wrap there (between words, one em a character) and right-to-left columns keep
+    /// its right edge; the right corners move it across, the left ones don't.
+    #[test]
+    fn dragging_a_vertical_text_blocks_handles() {
+        let mut opts = ToolOptions::default();
+        opts.text_style.size = 18.0;
+        let mut t = new_text((60.0, 40.0, 78.0, 580.0), false, &opts);
+        t.orientation = 1;
+        insert(&mut t, 0, "Vertical text in a fixed block", None);
+        refresh(&mut t);
+        assert_eq!(t.rect, (60.0, 40.0, 78.0, 580.0));
+        assert_eq!(text_handles(&t)[1], TextHandle::Top);
+        let mut short = resized(&t, TextHandle::Top, 0.0, 300.0);
+        refresh(&mut short);
+        assert_eq!(short.rect, (24.0, 340.0, 78.0, 580.0));
+        let mut moved = resized(&short, TextHandle::TopRight, 20.0, 0.0);
+        refresh(&mut moved);
+        assert_eq!(moved.rect, (44.0, 340.0, 98.0, 580.0));
+        let mut kept = resized(&moved, TextHandle::TopLeft, -20.0, 0.0);
+        refresh(&mut kept);
+        assert_eq!(kept.rect, moved.rect);
+    }
+
+    /// Fireworks MX, 2026-12-06: X, Y, W and H for text are its block grown by 4 px, and a W
+    /// typed there scales the text through its matrix about that box's left edge (W 155 to
+    /// 200: `M00` 1.290323, `M20` -10.451613 for a box at x = 36).
+    #[test]
+    fn inspector_box_of_text() {
+        let mut d = DocState::new(firecraft_doc::Document::new(400, 300, 72.0, None));
+        let mut opts = ToolOptions::default();
+        opts.text_style.size = 24.0;
+        let r = d.start_new_text(new_text((40.0, 40.0, 41.0, 64.0), true, &opts));
+        d.change_text(r, |t| insert(t, 0, "Grow with me", None));
+        d.commit_live_edit();
+        d.change_text(r, |t| t.rect.2 = 187.0);
+        d.change_text(r, |t| t.auto_width = false);
+        let (x, y, w, h) = d.inspector_bounds(r).expect("a box");
+        assert_eq!((x, y, w, h), (36.0, 36.0, 155.0, 32.0));
+        let originals = d.selected_elements();
+        d.resize_from(&originals, (x, y, w, h), (200.0, h), false);
+        let t = d.text_at(r).expect("text");
+        assert!((t.matrix.a - 200.0 / 155.0).abs() < 1e-9 && (t.matrix.e - (36.0 - 36.0 * 200.0 / 155.0)).abs() < 1e-9);
+        let (x2, _, w2, _) = d.inspector_bounds(r).expect("a box");
+        assert!((x2 - 36.0).abs() < 1e-9 && (w2 - 200.0).abs() < 1e-9);
+    }
+
+    /// Fireworks MX, 2026-12-06 (docs/behavior/text.md#justify-and-stretch): Justify spaces out
+    /// the characters of every line of a fixed block, the last too; Stretch draws the glyphs
+    /// wider. Either fills the block's width. Fireworks CS text keeps the earlier rules (the
+    /// spaces, and not a paragraph's last line).
+    #[test]
+    fn justify_and_stretch_fill_the_block() {
+        let mut opts = ToolOptions::default();
+        opts.text_style.size = 18.0;
+        let make = |s: &str, align: u8, cs: bool| {
+            let mut t = new_text((20.0, 20.0, 320.0, 38.0), false, &opts);
+            t.cs_layout = cs;
+            insert(&mut t, 0, s, None);
+            let n = char_count(&t);
+            format(&mut t, 0..n, &|r| r.align = align);
+            refresh(&mut t);
+            layout_of(&t)
+        };
+        let last_right = |lay: &TextLayout| {
+            let line = lay.lines.last().expect("a line");
+            let g = lay.glyphs[line.glyphs.clone()].last().expect("a glyph");
+            g.x + g.advance
+        };
+        let justified = make("A paragraph that wraps over two lines of the block or more", 3, false);
+        assert!(justified.lines.len() >= 2);
+        assert!((last_right(&justified) - 320.0).abs() < 1.0, "{}", last_right(&justified));
+        let cs = make("A paragraph that wraps over two lines of the block or more", 3, true);
+        assert!(last_right(&cs) < 300.0);
+        let stretched = make("Stretched", 4, false);
+        assert!(stretched.glyphs.iter().all(|g| g.h_scale > 1.5));
+        assert!((last_right(&stretched) - 320.0).abs() < 1.0, "{}", last_right(&stretched));
     }
 }

@@ -143,9 +143,15 @@ pub fn layout(block: &TextBlock, fonts: &FontDb, opts: &LayoutOptions) -> TextLa
             orientation: Orientation::HorizontalLtr,
             ..block.clone()
         };
-        // Vertical columns break only at line breaks.
+        // Vertical columns break at line breaks, and in a block of fixed height where the next
+        // character (one em tall) would pass its bottom (measured 2026-12-06: 240 px of 18 px
+        // characters hold 13 a column, broken between words).
         if block.orientation.is_vertical() {
-            flat.bounds.right = flat.bounds.left + 1.0e6;
+            flat.bounds.right = if block.column_wrap {
+                flat.bounds.left + (block.bounds.bottom - block.bounds.top)
+            } else {
+                flat.bounds.left + 1.0e6
+            };
         }
         let mut lay = Builder::new(&flat, fonts, opts).run();
         mx_orient(&mut lay, block);
@@ -503,8 +509,15 @@ impl<'a> Builder<'a> {
                 let mut last_break: Option<usize> = None;
                 let mut end = items.len();
                 for (k, it) in items.iter().enumerate().skip(start) {
-                    let adv = if it.tab { self.tab_advance(x) } else { it.adv };
-                    let fit = x + adv - it.trk;
+                    // A vertical column: each character takes one em (see `TextBlock::column_wrap`).
+                    let (adv, trk) = if self.block.column_wrap {
+                        (self.attrs(it.run).size, 0.0)
+                    } else if it.tab {
+                        (self.tab_advance(x), it.trk)
+                    } else {
+                        (it.adv, it.trk)
+                    };
+                    let fit = x + adv - trk;
                     if !it.ch.is_whitespace() && fit > width + 1e-9 && k > start {
                         end = match last_break {
                             Some(b) if b > start => b,
@@ -785,15 +798,25 @@ impl<'a> Builder<'a> {
                 wa = trimmed_width(items);
             }
             // A fixed-width line that is justified (or stretched) spreads its items over the width.
+            // Fireworks MX (`em_box_lines`, measured 2026-12-06, docs/behavior/text.md#justify-and-stretch):
+            // Justify spaces out the characters of every line, the last too; Stretch widens the
+            // glyphs. Fireworks CS text keeps the earlier rules (not measured against CS): Justify
+            // widens the spaces of all but a paragraph's last line, Stretch of every line.
+            let mx_rules = b.em_box_lines;
             let justify = fixed
                 && match align {
-                    Alignment::Justify => wrapped && !last_of_para,
+                    Alignment::Justify => mx_rules || (wrapped && !last_of_para),
                     Alignment::Stretch => true,
                     _ => false,
                 };
+            let mut stretch = 1.0;
             if justify {
                 let width = (b.bounds.right - b.bounds.left) as f64 - indent;
-                justify_line(items, &order, &mut xs, width - wa);
+                match (mx_rules, align) {
+                    (true, Alignment::Stretch) => stretch = stretch_line(items, &order, &mut xs, width, wa),
+                    (true, _) => letter_space_line(items, &order, &mut xs, width - wa),
+                    _ => justify_line(items, &order, &mut xs, width - wa),
+                }
             }
             let x0 = line_x(&b.bounds, fixed, align, indent, wa);
             let g0 = glyphs.len();
@@ -803,7 +826,7 @@ impl<'a> Builder<'a> {
             // rasterizer rounds the baseline (`render::snapped_origin`); the layout keeps the exact
             // value, which "Convert to Paths" needs (TW-56b, Myriad Pro 14 pt ink bottom 194)
             for (k, it) in items.iter().enumerate() {
-                let g = self.glyph(it, x0 + xs[k], y - base_shift, li);
+                let g = self.glyph(it, x0 + xs[k], y - base_shift, li, stretch);
                 for c in 0..it.char_len {
                     let ci = it.char_index + c;
                     if ci >= chars.start && ci < chars.end {
@@ -881,8 +904,11 @@ impl<'a> Builder<'a> {
     }
 
     /// The glyph of `it` with its pen at `gx` on line `line`, whose baseline is at `baseline`.
-    fn glyph(&self, it: &Item, gx: f64, baseline: f64, line: usize) -> PositionedGlyph {
-        let a = self.attrs(it.run).clone();
+    /// `stretch`: how much wider the glyph is drawn than its run's own horizontal scale (a
+    /// stretched line in Fireworks MX; 1 otherwise).
+    fn glyph(&self, it: &Item, gx: f64, baseline: f64, line: usize, stretch: f64) -> PositionedGlyph {
+        let mut a = self.attrs(it.run).clone();
+        a.h_scale *= stretch;
         let gy = baseline - a.baseline_shift;
         let ksz = a.size / it.font.units_per_em() as f64;
         let tan = if a.italic { self.opts.italic_shear } else { 0.0 };
@@ -1384,6 +1410,49 @@ fn fill_caret_gaps(glyphs: &[PositionedGlyph], chars: &std::ops::Range<usize>, c
             carets[k] = carets[k + 1];
         }
     }
+}
+
+/// Fireworks MX's Justify: `extra` px shared out evenly between the line's characters (after
+/// each but the last one before any spaces ending the line).
+fn letter_space_line(items: &mut [Item], order: &[usize], xs: &mut [f64], extra: f64) {
+    if extra <= 0.0 {
+        return;
+    }
+    let mut last = items.len();
+    while last > 0 && items[last - 1].ch.is_whitespace() {
+        last -= 1;
+    }
+    if last < 2 {
+        return;
+    }
+    let per = extra / (last - 1) as f64;
+    for it in items.iter_mut().take(last - 1) {
+        it.adv += per;
+    }
+    let mut x = 0.0;
+    for &i in order {
+        xs[i] = x;
+        x += items[i].adv;
+    }
+}
+
+/// Fireworks MX's Stretch: the line's glyphs drawn wider so that its `natural` width (without
+/// spaces ending it) fills `width`. Returns the factor (1 when the line already fills it).
+fn stretch_line(items: &mut [Item], order: &[usize], xs: &mut [f64], width: f64, natural: f64) -> f64 {
+    if natural <= 0.0 || width <= natural {
+        return 1.0;
+    }
+    let s = width / natural;
+    for it in items.iter_mut() {
+        it.adv *= s;
+        it.trk *= s;
+    }
+    let mut x = 0.0;
+    for &i in order {
+        xs[i] = x;
+        x += items[i].adv;
+    }
+    s
 }
 
 /// Blocksatz: `extra` px auf die inneren Leerzeichen verteilen (ohne Leerzeichen am Zeilenende).

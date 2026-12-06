@@ -1222,9 +1222,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if over_marquee {
             crate::cursors::set(&ctx, crate::cursors::Cur::MovePixels, app.prefs.cursor_style);
         }
+        // Over a text block's resize handles: the white arrow (Fireworks MX, with the Pointer
+        // and the Text tool).
+        let over_text_handle = matches!(tool, Tool::Pointer | Tool::SelectBehind | Tool::Text)
+            && crate::text_handles::hovering(&app.text_resize, d, app.text_tool.editing_in(d.id), resp.hover_pos(), vp);
         // Selection tools: FireCraft's own cursors (Fireworks style: black Pointer, white
         // Subselection arrow, Select Behind).
         let own = match tool {
+            _ if over_text_handle => Some(crate::cursors::Cur::Subselect),
             Tool::Pointer => Some(crate::cursors::Cur::Pointer),
             Tool::Subselect => Some(crate::cursors::Cur::Subselect),
             Tool::SelectBehind => Some(crate::cursors::Cur::SelectBehind),

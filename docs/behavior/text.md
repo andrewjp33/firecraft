@@ -169,29 +169,66 @@ for a growing block, so FireCraft adds `FAWi`, which Fireworks MX ignores.
 ## Resizing a text block
 
 Measured in Fireworks MX on 2026-12-06 with `crates/engine/examples/text_handles_doc.rs` (a
-growing block "Grow with me" at 40,40 and a 200-wide block that wraps), dragging with the Pointer
-and reading each result's block (`LFT`, `TOP`, `RIT`, `BOT`) from Fireworks MX's save:
+growing block "Grow with me" at 40,40, a 200-wide block that wraps, and vertical text), dragging
+with the Pointer and reading each result's block (`LFT`, `TOP`, `RIT`, `BOT`) from Fireworks MX's
+save:
 
 * A selected text block has **six handles**: its four corners and the middle of its left and
-  right sides, on a box **4 px outside the block** (the X, Y, W and H Fireworks MX reports for
-  text are that box: 36, 36, 155 x 32 for a block from 40,40 to 187,64). The Text tool shows them
-  too, on a selected block and on the one being edited. The pointer stays the arrow over them.
+  right sides (of its top and bottom for vertical text), on a box **4 px outside the block**.
+  The Text tool shows them too, on a selected block and on the one being edited.
+* **The pointer** over a handle is **the white arrow** (the Subselection tool's), with the
+  Pointer and with the Text tool; elsewhere the black arrow, or the Text tool's I-beam over the
+  text.
 * **A left handle moves the left edge, a right handle the right edge**; the text rewraps and the
   block's height follows it (right side +40: `RIT` 187 to 227; left side -20: `LFT` 40 to 20).
 * **Up and down**: a bottom corner's is ignored (+20, +30: only `RIT` +20); a top corner's
   moves the block, keeping its height (-10, -20: `LFT` -10, `TOP` 40 to 20, `BOT` 64 to 44).
 * Narrowed below the text, it wraps (72 wide: three lines, `BOT` 92); dragged past the other
   side it stops **5 px wide** (one character a line), it doesn't flip.
-* The block keeps its width from then on. Undo step **"Resize Text"**.
+* **Vertical text** the same, turned round: the top and bottom handles change its height and the
+  columns wrap there, between words, each character one em tall (a column of 30 18-px characters
+  shortened to 240 px: three columns of up to 13, "Vertical text" / "in a fixed" / "block"). The
+  block is as wide as its columns; right-to-left columns keep its right edge (`LFT` 60 to 24,
+  `RIT` 78 kept), left-to-right ones its left. The corners on the side the columns start from
+  (right for right to left, left for left to right) move the block across; the others' sideways
+  motion is ignored.
+* The block keeps its size from then on. Undo step **"Resize Text"**.
 * **While editing**, the top-right handle shows the width mode: a **hollow square** when the
   block keeps its width, a **hollow circle** when it grows with its text; **double-clicking it
   switches** (a 200-wide block became one line, 336.24 px, Fireworks MX's own measure). That is
   part of the edit (its step: "Text Change").
 
 FireCraft (`crates/ui-egui/src/text_handles.rs`, `firecraft_engine::text::resized`) does the
-same for horizontal blocks that aren't scaled, rotated or on a path (others keep the plain box).
-Not matched yet: the Property inspector's X, Y, W and H for text, which FireCraft gives as the
-pixels the text covers.
+same for blocks that aren't scaled, rotated or on a path (others keep the plain box). Text turned
+vertical (or horizontal again) grows with its text, so its columns don't wrap at the old line's
+height.
+
+### X, Y, W and H
+
+The Property inspector's X, Y, W and H for text are that **box, the block grown by 4 px**
+(Fireworks MX: 36, 36, 155 x 32 for a block from 40,40 to 187,64; 26 wide for an 18 px vertical
+column). Typing a W **scales the text** about the box's left edge, through its transform (W 155
+to 200: `MTX` `M00` 1.290323, `M20` -10.451613, the block itself unchanged), undo step
+"Transform"; H the same about the top. FireCraft shows and edits the same box
+(`DocState::inspector_bounds`; a scaled or rotated text's box is mapped through its transform).
+
+## Justify and Stretch
+
+Measured in Fireworks MX on 2026-12-06 with `align.png` from `text_handles_doc.rs` (DejaVu Sans
+18, which Fireworks MX finds under Wine; blocks 300 wide), saved without the texts' stored images
+(`NO_IMAGES`) so Fireworks MX drew them itself:
+
+* **Justify** spaces out **the characters** (not only the words) so that each line fills the
+  block's width, **the last line too** ("paragraph" spread letter by letter over 300 px).
+* **Stretch** draws the line's **glyphs wider** to fill the width ("Stretch me" and "Stretched",
+  a word with no spaces, both widened).
+* A block that grows with its text isn't changed by either.
+
+FireCraft does the same for Fireworks MX's text (the layout's Fireworks MX rules): the justified
+lines' ink spans the same pixels as Fireworks MX's; stretched lines within 1 to 2 px, the
+widened glyphs drawn a little differently. Fireworks CS text keeps the layout FireCraft had for
+both (not measured against Fireworks CS here): Justify widens the spaces of all but a
+paragraph's last line, Stretch the spaces of every line.
 
 ## Compared with Fireworks MX
 

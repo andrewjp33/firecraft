@@ -656,13 +656,10 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     // Several objects: the box around them all (Fireworks MX).
     // A transform tool's box being dragged: its bounds, live.
     let dragging = crate::transform_tool::dragged_bounds(&app.transform, d);
-    let bounds = dragging.or_else(|| d.animation_bounds()).or_else(|| {
-        if count > 1 {
-            d.selection_bounds()
-        } else {
-            first.as_ref().and_then(|e| e.bounds())
-        }
-    });
+    // Text: its block grown by 4 px (Fireworks MX's X, Y, W and H for text).
+    let bounds = dragging
+        .or_else(|| d.animation_bounds())
+        .or_else(|| d.selection_inspector_bounds());
     let mask = count == 1 && d.selection.first().is_some_and(|r| r.is_mask());
     let (title, tool) = match paint.as_ref().map(|e| &e.kind) {
         _ if count > 1 => (format!("{count} objects"), Some(Tool::Pointer)),

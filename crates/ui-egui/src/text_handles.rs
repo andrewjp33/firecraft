@@ -1,12 +1,13 @@
 //! A text block's six resize handles, as Fireworks MX has them (docs/behavior/text.md#resizing-a-text-block):
-//! its corners and the middle of its left and right sides, on a box 4 px outside the block. The
+//! its corners and the middle of its left and right sides (top and bottom for vertical text), on
+//! a box 4 px outside the block. The
 //! Pointer and the Text tool drag them; while text is edited, the top-right one shows whether
 //! the block grows with its text (a hollow circle) or keeps its width (a hollow square), and a
 //! double-click on it switches.
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, vec2};
 use firecraft_doc::Text;
-use firecraft_engine::text::{TextHandle, resized, text_handle_box};
+use firecraft_engine::text::{TextHandle, resized, text_handle_box, text_handles};
 use firecraft_engine::{DocState, ElementRef};
 
 use crate::{Viewport, theme};
@@ -43,10 +44,24 @@ pub fn target(d: &DocState, editing: Option<ElementRef>) -> Option<ElementRef> {
 /// The handle of `t` within reach of canvas point `at` (`tol` canvas pixels).
 fn handle_at(t: &Text, at: (f64, f64), tol: f64) -> Option<TextHandle> {
     let bx = text_handle_box(t);
-    TextHandle::ALL.into_iter().find(|h| {
+    text_handles(t).into_iter().find(|h| {
         let (x, y) = h.on(bx);
         (x - at.0).abs() <= tol && (y - at.1).abs() <= tol
     })
+}
+
+/// Whether the pointer at screen point `pos` is over a handle of the text [`target`] picks, or
+/// one is being dragged: Fireworks MX shows its white arrow then (with the Pointer and the Text
+/// tool).
+pub fn hovering(drag: &Option<TextResize>, d: &DocState, editing: Option<ElementRef>, pos: Option<Pos2>, vp: Viewport) -> bool {
+    if drag.as_ref().is_some_and(|a| a.doc == d.id) {
+        return true;
+    }
+    let tol = (GRIP / vp.zoom.max(1e-3)) as f64;
+    match (target(d, editing).and_then(|r| d.text_at(r)), pos) {
+        (Some(t), Some(p)) => handle_at(t, vp.to_doc(p), tol).is_some(),
+        _ => false,
+    }
 }
 
 /// Drag the handles of the text [`target`] picks. Returns whether the pointer is busy with them
@@ -141,7 +156,7 @@ pub fn draw(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editin
     let screen = |c: (f64, f64)| -> Pos2 { vp.to_screen(c) };
     let rect = Rect::from_min_max(screen((bx.0, bx.1)), screen((bx.2, bx.3)));
     p.rect_stroke(rect, 0.0, Stroke::new(1.0, blue), egui::StrokeKind::Middle);
-    for h in TextHandle::ALL {
+    for h in text_handles(t) {
         let c = screen(h.on(bx));
         let square = Rect::from_center_size(c, vec2(5.0, 5.0));
         if editing && h == TextHandle::TopRight {

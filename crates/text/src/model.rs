@@ -460,6 +460,10 @@ pub struct TextBlock {
     /// Fireworks MX's fixed blocks: every line is an em box with its baseline
     /// [`EM_BASELINE`] of the way down, whatever the font (Fireworks CS uses the font's metrics).
     pub em_box_lines: bool,
+    /// Fireworks MX's vertical text in a block of fixed height: a column wraps (between words)
+    /// when its characters, one em tall each, would pass the block's bottom. Otherwise columns
+    /// break only at line breaks (a block that grows with its text).
+    pub column_wrap: bool,
 }
 
 /// How far down its em box Fireworks MX puts a line's baseline.
@@ -477,6 +481,7 @@ impl Default for TextBlock {
             antialias: AntiAlias::default(),
             path: None,
             em_box_lines: false,
+            column_wrap: false,
         }
     }
 }
