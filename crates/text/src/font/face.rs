@@ -328,6 +328,42 @@ impl Font {
         r
     }
 
+    /// The glyph's advance at `ppem` after the font's hinting (full, as Windows reports character
+    /// widths), in pixels. `None` when the font has no hinting.
+    pub fn hinted_advance(&self, gid: u16, ppem: f32) -> Option<f64> {
+        use skrifa::MetadataProvider;
+        use skrifa::instance::{LocationRef, Size};
+        use skrifa::outline::{DrawSettings, HintingInstance, HintingOptions};
+        if !(ppem.is_finite() && ppem > 0.0 && ppem <= 16384.0) {
+            return None;
+        }
+        let font = skrifa::FontRef::from_index(&self.data, self.index).ok()?;
+        let outlines = font.outline_glyphs();
+        let style = HintStyle::Mono;
+        let ikey = (ppem.to_bits(), style.code());
+        let inst = {
+            let mut hs = self.hinters.lock().unwrap_or_else(|e| e.into_inner());
+            if hs.len() >= MAX_HINTERS && !hs.contains_key(&ikey) {
+                hs.clear();
+            }
+            hs.entry(ikey)
+                .or_insert_with(|| {
+                    let opts = HintingOptions {
+                        engine: skrifa::outline::Engine::Interpreter,
+                        target: style.target(),
+                    };
+                    HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), opts)
+                        .ok()
+                        .map(Arc::new)
+                })
+                .clone()?
+        };
+        let glyph = outlines.get(skrifa::GlyphId::new(gid as u32))?;
+        let mut pen = SkPen::default();
+        let m = glyph.draw(DrawSettings::hinted(&inst, false), &mut pen).ok()?;
+        m.advance_width.map(f64::from)
+    }
+
     fn compute_hinted(&self, gid: u16, ppem: f32, style: HintStyle) -> Option<GlyphOutline> {
         use skrifa::MetadataProvider;
         use skrifa::instance::{LocationRef, Size};

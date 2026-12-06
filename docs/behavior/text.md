@@ -103,8 +103,34 @@ pair kerning comes from the `kern` table only (as Windows applies it, not GPOS) 
 the test lines exact, the rest within 1 px; across the reference files the mean difference from MX's stored images fell
 from 46% to 35%. Two results don't fit, and Fireworks MX on Windows shows them too (`kerning_check_win2.png`): no kerning for
 " A" (while " T" is kerned) and a 2 px kerning for "St", which Arial doesn't define. FireCraft doesn't reproduce them yet. Fireworks CS
-records keep FirePixel's per-character rounding. MX's synthetic bold (a font without a bold file) keeps the outlines'
-curves and is narrower than FireCraft's (roadmap).
+records keep FirePixel's per-character rounding.
+
+### Bold and italic faces
+
+Bold and italic text uses the family's own bold or italic face when it is installed, as Windows
+picks it for Fireworks MX: Arial bold is Arial Bold's outlines and advances (`arialbd.ttf`).
+Only a family without such a face is emboldened or slanted. Before 2026-12-06 FireCraft always
+emboldened the regular face (its text layout, from FirePixel's, resolved every run as regular),
+so bold text was lighter than Fireworks MX's wherever a real bold face exists, Windows
+included: `helloText.png`'s "Hello" (Arial Bold 96) fell from 30% to 1.9% different from Fireworks
+MX's stored image, its squashed "helloworld" from 63% to 2.0%, and the reference files' text
+from 30.3% to 26.1% on average (`crates/engine/examples/text_compare.rs` with the fonts folder;
+the few objects that got worse use fonts not installed here, Georgia, or small sizes). Fireworks
+MX's synthetic bold (a font without a bold file) keeps the outlines' curves and is narrower than
+FireCraft's (roadmap).
+
+### Auto Kern
+
+Auto Kern on: the line's exact advances accumulate, each character on the nearest whole pixel,
+with the `kern` table's pairs (above). Auto Kern off, measured under Wine on 2026-12-06
+(`kern2.png` from `text_handles_doc.rs`, Arial and Arial Bold at 12 to 96 px): each
+character's advance is rounded to whole pixels on its own and the advances added up, so the line
+drifts from the exact positions by a pixel here and there, not only at the kerning pairs. Arial
+has no pairs for "Hello", so turning Auto Kern off changes only that rounding: in Arial Bold 96
+the letters from the first "l" on move right (Wine: 1 px; the user saw it on Windows).
+FireCraft does the same: "Hello wave" at 24 and 48 px, regular and bold, lands exactly where
+Fireworks MX puts it with Auto Kern off; at 96 px Fireworks MX under Wine is up to 3 px wider over
+nine letters (it rounds Arial's 53.39 px "e" up to 54 there), not confirmed on Windows yet.
 
 ## Stroke
 

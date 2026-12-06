@@ -12,6 +12,9 @@
 //! * align2.png and align3.png: every alignment on wrapping paragraphs, horizontal, right to
 //!   left and in vertical columns (both directions).
 //!
+//! * kern.png: Auto Kern on and off, Arial Bold and Arial 96, "Hello AVTe St"; kern2.png the
+//!   same at 12, 24, 48 and 96 px, a row each.
+//!
 //! With NO_IMAGES set the texts are saved without their stored images, so Fireworks MX draws
 //! them itself (it shows a text's stored image until it is edited).
 use firecraft_doc::Document;
@@ -125,6 +128,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     std::fs::write(dir.join("align3.png"), saved(&d)?)?;
+    // Auto Kern on and off: "Hello" and pairs with and without kerning, Arial regular and bold.
+    let mut d = DocState::new(Document::new(900, 600, 72.0, Some(Rgba::WHITE)));
+    let mut k = o.clone();
+    k.text_style.font = "Arial".into();
+    k.text_style.size = 96.0;
+    for (i, (bold, kern)) in [(true, true), (true, false), (false, true), (false, false)].iter().enumerate() {
+        let y = 20.0 + 140.0 * i as f64;
+        k.text_style.bold = *bold;
+        k.text_auto_kern = *kern;
+        block(&mut d, &k, (20.0, y, 21.0, y + 96.0), true, "Hello AVTe St", |_| {});
+    }
+    std::fs::write(dir.join("kern.png"), saved(&d)?)?;
+    // Auto Kern on and off at several sizes, each text on its own row: kern2.png.
+    let mut d = DocState::new(Document::new(1600, 1400, 72.0, Some(Rgba::WHITE)));
+    let mut y = 10.0;
+    for size in [12.0, 24.0, 48.0, 96.0] {
+        for bold in [false, true] {
+            for kern in [true, false] {
+                k.text_style.size = size;
+                k.text_style.bold = bold;
+                k.text_auto_kern = kern;
+                block(&mut d, &k, (10.0, y, 1590.0, y + size), false, "Hello wave Typography LT AV To", |_| {});
+                y += size * 1.4;
+            }
+        }
+    }
+    std::fs::write(dir.join("kern2.png"), saved(&d)?)?;
     println!("-> {}", dir.display());
     Ok(())
 }

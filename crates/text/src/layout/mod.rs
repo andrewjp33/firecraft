@@ -315,6 +315,9 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
     lay.frame_exact = [left, top, right, bottom];
 }
 
+/// A run's font as asked for: family, bold, italic.
+type FaceKey = (String, bool, bool);
+
 struct Builder<'a> {
     block: &'a TextBlock,
     opts: &'a LayoutOptions,
@@ -326,20 +329,24 @@ struct Builder<'a> {
 impl<'a> Builder<'a> {
     fn new(block: &'a TextBlock, fonts: &FontDb, opts: &'a LayoutOptions) -> Self {
         let mut missing = Vec::new();
-        let mut cache: Vec<(String, Option<Arc<Font>>)> = Vec::new();
+        let mut cache: Vec<(FaceKey, Option<Arc<Font>>)> = Vec::new();
         let run_fonts = block
             .runs
             .iter()
             .map(|r| {
-                if let Some((_, f)) = cache.iter().find(|(n, _)| *n == r.attrs.font) {
+                // The family's bold or italic face when it has one (as Windows picks it for
+                // Fireworks MX: Arial bold is Arial Bold's own outlines and advances); only a
+                // family without one is emboldened or slanted (see `faux_styles`).
+                let key = (r.attrs.font.clone(), r.attrs.bold, r.attrs.italic);
+                if let Some((_, f)) = cache.iter().find(|(n, _)| *n == key) {
                     return f.clone();
                 }
-                let res = fonts.resolve(&r.attrs.font, false, false);
+                let res = fonts.resolve(&r.attrs.font, r.attrs.bold, r.attrs.italic);
                 if res.as_ref().is_none_or(|x| x.substituted) && !missing.contains(&r.attrs.font) {
                     missing.push(r.attrs.font.clone());
                 }
                 let f = res.map(|x| x.font);
-                cache.push((r.attrs.font.clone(), f.clone()));
+                cache.push((key, f.clone()));
                 f
             })
             .collect();
@@ -480,7 +487,11 @@ impl<'a> Builder<'a> {
             let next = items.get(i + 1).filter(|nx| {
                 !nx.tab && Arc::ptr_eq(&nx.font, &items[i].font) && self.attrs(nx.run).size == a.size
             });
-            let extra = if a.bold { FAUX_BOLD_ADVANCE * a.size } else { 0.0 };
+            let extra = if faux_styles(&a, &items[i].font).0 {
+                FAUX_BOLD_ADVANCE * a.size
+            } else {
+                0.0
+            };
             if mx && items[i].hb_advance.is_none() {
                 let font = &items[i].font;
                 let kern = match next {
@@ -490,6 +501,15 @@ impl<'a> Builder<'a> {
                 let v = (font.advance(items[i].gid) as f64 * k + extra) * a.h_scale
                     + kern as f64 * font.kerning_scale(a.size) * a.h_scale
                     + trk;
+                // Auto Kern off: each character's advance rounded to whole pixels on its own and
+                // added up, so the line drifts from the exact positions (measured under Wine
+                // 2026-12-06, docs/behavior/text.md#auto-kern: Arial and Arial Bold at 24 and
+                // 48 px exact over "Hello wave", up to 3 px apart at 96 px).
+                if !items[i].kern_on {
+                    items[i].adv = (v + 0.5).floor();
+                    exact = (exact + 0.5).floor() + items[i].adv;
+                    continue;
+                }
                 items[i].adv = (exact + v + 0.5).floor() - (exact + 0.5).floor();
                 exact += v;
                 continue;
@@ -965,7 +985,8 @@ impl<'a> Builder<'a> {
         a.h_scale *= stretch;
         let gy = baseline - a.baseline_shift;
         let ksz = a.size / it.font.units_per_em() as f64;
-        let tan = if a.italic { self.opts.italic_shear } else { 0.0 };
+        let (faux_bold, faux_italic) = faux_styles(&a, &it.font);
+        let tan = if faux_italic { self.opts.italic_shear } else { 0.0 };
         let (ox, oy) = it
             .hb_advance
             .map(|(_, dx, dy)| (dx as f64 * ksz, dy as f64 * ksz))
@@ -992,8 +1013,8 @@ impl<'a> Builder<'a> {
             advance: it.adv,
             tracking: it.trk,
             h_scale: a.h_scale,
-            faux_bold: a.bold,
-            faux_italic: a.italic,
+            faux_bold,
+            faux_italic,
             color: a.color,
             transform,
             visible: true,
@@ -1464,6 +1485,13 @@ fn fill_caret_gaps(glyphs: &[PositionedGlyph], chars: &std::ops::Range<usize>, c
             carets[k] = carets[k + 1];
         }
     }
+}
+
+/// Whether bold and italic are made up for `font` (bold drawn thicker, italic slanted): only
+/// when the run asks for them and the face isn't already bold or italic.
+fn faux_styles(a: &CharAttrs, font: &Font) -> (bool, bool) {
+    let (bold, italic) = crate::font::style_flags(font.subfamily());
+    (a.bold && !bold, a.italic && !italic)
 }
 
 /// Fireworks MX's Justify: `extra` px shared out evenly between the line's characters (after

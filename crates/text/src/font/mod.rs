@@ -75,7 +75,7 @@ fn ps_key(s: &str) -> String {
 }
 
 /// Stilwörter als (fett, kursiv) bzw. `None` bei unbekanntem Stil.
-fn style_flags(style: &str) -> (bool, bool) {
+pub(crate) fn style_flags(style: &str) -> (bool, bool) {
     let s = style.to_lowercase();
     let bold = s.contains("bold") || s.contains("black") || s.contains("heavy") || s.contains("fett");
     let italic = s.contains("italic") || s.contains("oblique") || s.ends_with("it") || s.contains("kursiv");
