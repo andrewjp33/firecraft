@@ -14,6 +14,9 @@
 //!
 //! * kern.png: Auto Kern on and off, Arial Bold and Arial 96, "Hello AVTe St"; kern2.png the
 //!   same at 12, 24, 48 and 96 px, a row each.
+//! * pairs_arial.png and pairs_liberation.png: 16 kerning pairs, each between two "l"s, at 24,
+//!   48 and 96 px with Auto Kern on and off, in Arial (for Windows) and Liberation Sans (Arial's
+//!   metrics, for Fireworks MX and CS6 under Wine).
 //!
 //! With NO_IMAGES set the texts are saved without their stored images, so Fireworks MX draws
 //! them itself (it shows a text's stored image until it is edited).
@@ -47,6 +50,9 @@ fn saved(d: &DocState) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     }
     Ok(firecraft_io::save_fireworks_png(&doc)?)
 }
+
+/// The kerning pairs of pairs_*.png, each between two "l"s.
+const PAIRS: [&str; 16] = [" A", " T", " Y", "St", "AV", "Te", "To", "LT", "Yo", "Ta", "PA", "Ty", "AT", "VA", "r.", "F,"];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).ok_or("usage: text_handles_doc <dir>")?);
@@ -155,6 +161,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     std::fs::write(dir.join("kern2.png"), saved(&d)?)?;
+    // Kerning pairs between two "l"s (which kern with nothing), at 24, 48 and 96 px, Auto Kern on
+    // (left column) and off (right): the distance between the l's is the pair's spacing.
+    // pairs_arial.png for Fireworks MX on Windows, pairs_liberation.png (Liberation Sans, Arial's
+    // metrics) for Fireworks MX and CS6 under Wine.
+    for (file, font) in [("pairs_arial.png", "Arial"), ("pairs_liberation.png", "Liberation Sans")] {
+        let mut d = DocState::new(Document::new(900, 3500, 72.0, Some(Rgba::WHITE)));
+        let mut y = 10.0;
+        for size in [24.0, 48.0, 96.0] {
+            for pair in PAIRS {
+                for (col, kern) in [(0.0, true), (450.0, false)] {
+                    let mut p = k.clone();
+                    p.text_style.font = font.into();
+                    p.text_style.size = size;
+                    p.text_style.bold = false;
+                    p.text_auto_kern = kern;
+                    block(&mut d, &p, (10.0 + col, y, 440.0 + col, y + size), false, &format!("l{pair}l"), |_| {});
+                }
+                y += size * 1.25;
+            }
+        }
+        std::fs::write(dir.join(file), saved(&d)?)?;
+    }
     println!("-> {}", dir.display());
     Ok(())
 }

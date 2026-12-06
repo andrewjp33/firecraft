@@ -142,6 +142,33 @@ Kern on and off, opened and saved by the user so Fireworks MX drew every line) a
 * Still open: Fireworks MX doesn't kern " A", though " T" is (above): the " AV" of the probe
   lands 2 px later at 48 px, 5 px at 96 px.
 
+### Kerning in Fireworks CS6
+
+Fireworks CS6 kerns differently from Fireworks MX (measured 2026-12-06 under Wine, both on the
+same file: `pairs_liberation.png` from `text_handles_doc.rs`, 16 pairs each between two "l"s in
+Liberation Sans, Arial's metrics, at 24, 48 and 96 px, Auto Kern on and off; CS6 asked to update
+the legacy text, Update chosen). The kerning each applied (on minus off, in pixels at 24 / 48 /
+96 px):
+
+| Pair | Fireworks MX | Fireworks CS6 |
+|---|---|---|
+| " A" (in the `kern` table, -113 units) | 0 / 0 / 0 | -2 / -2 / -6 |
+| "St" (in no table) | -1 / -2 / -4 | 0 / 0 / 0 |
+| "AV" (-152 units) | -2 / -3 / -6 | -2 / -4 / -7 |
+| "Te", "To", "Ta" (-227 units) | -2 / -5 / -11 | -3 / -5 / -11 |
+| "F," (-227 units) | -3 / -4 / -10 | -3 / -5 / -11 |
+
+* Fireworks MX leaves out " A" and kerns "St" by about what " A" would get (1.2 / 2.4 / 4.7 px
+  at its cell-height scale), as if a lookup confused the two (they are 0x33 apart in both
+  characters: 0x20 to 0x53, 0x41 to 0x74). Fireworks CS6 kerns " A" and not "St", as the font says.
+* Fireworks CS6's kerning is often a pixel stronger: scaled by the em, not by the cell height as
+  Fireworks MX's is.
+
+FireCraft lays out Fireworks CS text (`cs_layout`, from CS files) with the em-scaled pairs (GPOS,
+then the `kern` table), as FirePixel does, which agrees with these; MX text and new text follow
+Fireworks MX. Fireworks MX's " A"/"St" behaviour isn't reproduced yet: kernpairs_probe.png (the
+same pairs in Arial) is waiting for a render on Windows.
+
 ## Stroke
 
 A text object's stroke is stored as a path's (`PATv`'s `BPLv` brush, `BRPi` placement, textures) and edited with the
