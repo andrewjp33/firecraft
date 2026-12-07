@@ -28,6 +28,20 @@
   (see [paths.md](paths.md)). A selected member can be moved, transformed, given effects,
   opacity and blend mode, reordered (Arrange), duplicated and deleted, all within its group;
   deleting a group's last member removes the group.
+* **Ctrl: a temporary Pointer.** Holding Ctrl (Cmd on a Mac) with any tool but a selection tool
+  gives the Pointer until it's let go: the black arrow, and a click selects and a drag moves as
+  the Pointer's do; the chosen tool stays chosen. Measured in Fireworks MX on 2026-12-06 with
+  every tool (circles_hi.png plus a rectangle; Ctrl held, then the pointer over the rectangle,
+  a click, a drag 30,10): the Pointer for Select Behind, Marquee, Oval Marquee, Lasso, Polygon
+  Lasso, Magic Wand, Brush, Pencil, Eraser, Blur, Rubber Stamp, Eyedropper, Paint Bucket,
+  Gradient, Line, Rectangle, Ellipse, Text, Freeform, Hotspot, Slice, Hand and Zoom; the
+  **Subselection tool** (white arrow) for the **Pen** and the **Knife**. The Pointer,
+  Subselection, Scale and Crop tools keep their own behaviour (Crop: the crop cursor, a click
+  crops). It doesn't apply in the middle of a Polygon Lasso (Ctrl+click adds a corner, the lasso
+  cursor stays) or while a text block is being edited (the I-beam stays; Ctrl+click on another
+  object leaves the text selected). FireCraft decides at the press: a drag begun with Ctrl
+  stays the Pointer's when Ctrl is let go, and Ctrl pressed during a drag is the tool's own
+  modifier (a rectangle drawn sub-pixel, below).
 * **Select > Superselect** (Ctrl+Right) selects the groups the selected members are in;
   **Subselect** (Ctrl+Left) selects the members of the selected groups.
 * Select All (Ctrl+A) selects every object in visible, unlocked layers, except hidden and
@@ -310,8 +324,8 @@ tool's instructions.
 ## Rectangle and Ellipse tools: whole pixels
 
 A drawn rectangle or ellipse has its corners on the pixel grid lines nearest the press and release
-points, and the drag outline shows it there; holding **Ctrl** draws it exactly where the pointer
-is, sub-pixel (as with the Scale tool). Note that the default stroke, Fireworks' Pencil "1-Pixel
+points, and the drag outline shows it there; holding **Ctrl** once the drag has begun draws it
+exactly where the pointer is (Ctrl held before the press gives the Pointer instead), sub-pixel (as with the Scale tool). Note that the default stroke, Fireworks' Pencil "1-Pixel
 Anti-Aliased", centred on a grid line covers half of the pixels each side of it; "1-Pixel Hard"
 draws it crisp.
 

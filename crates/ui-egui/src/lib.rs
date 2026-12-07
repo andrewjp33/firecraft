@@ -620,6 +620,10 @@ struct View {
     band: bool,
     /// The Lasso drag or Polygon Lasso in progress.
     lasso: Option<lasso_tool::Drawing>,
+    /// Decided when the button went down on the canvas and kept until it comes up: the
+    /// temporary tool Ctrl gave then, or `Some(None)` for none (Ctrl pressed later, during the
+    /// drag, is the tool's own modifier). `None` between presses.
+    press_tool: Option<Option<firecraft_engine::Tool>>,
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,

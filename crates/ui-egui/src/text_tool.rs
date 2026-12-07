@@ -80,6 +80,12 @@ impl TextTool {
         self.editing.as_ref().filter(|e| e.doc == doc).map(|e| e.r)
     }
 
+    /// A text block being edited or drawn, in any document: Ctrl then keeps the Text tool rather
+    /// than giving the Pointer (Fireworks MX).
+    pub(crate) fn busy(&self) -> bool {
+        self.editing.is_some() || self.new_at.is_some()
+    }
+
     /// End editing, keeping the result.
     pub fn finish(&mut self, d: &mut DocState) {
         if let Some(e) = self.editing.take() {

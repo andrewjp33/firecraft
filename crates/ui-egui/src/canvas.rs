@@ -800,6 +800,81 @@ fn paint_tool(tool: Tool) -> Option<PaintTool> {
     }
 }
 
+/// The tool Ctrl (Cmd on a Mac) gives for as long as it's held, measured in Fireworks MX: the
+/// Pointer, selecting and moving as it does, for the bitmap, vector, web and view tools; the
+/// Subselection tool for the Knife. The Pointer, Subselection, Scale (Skew, Distort) and Crop
+/// tools keep their own behaviour; the Pen switches to the Subselection tool itself, keeping
+/// the path it's drawing (`path_tool`).
+fn ctrl_tool(tool: Tool) -> Option<Tool> {
+    match tool {
+        Tool::Pointer
+        | Tool::Subselect
+        | Tool::Scale
+        | Tool::Skew
+        | Tool::Distort
+        | Tool::NineSlice
+        | Tool::Crop
+        | Tool::Pen => None,
+        Tool::Knife => Some(Tool::Subselect),
+        Tool::SelectBehind
+        | Tool::Marquee
+        | Tool::OvalMarquee
+        | Tool::Lasso
+        | Tool::PolygonLasso
+        | Tool::MagicWand
+        | Tool::Brush
+        | Tool::Pencil
+        | Tool::Eraser
+        | Tool::Blur
+        | Tool::RubberStamp
+        | Tool::Eyedropper
+        | Tool::PaintBucket
+        | Tool::Gradient
+        | Tool::Line
+        | Tool::Rectangle
+        | Tool::Ellipse
+        | Tool::Text
+        | Tool::Freeform
+        | Tool::Hotspot
+        | Tool::Slice
+        | Tool::Hand
+        | Tool::Zoom => Some(Tool::Pointer),
+    }
+}
+
+/// The temporary tool Ctrl gives now, if any. Whether it applies is decided when the button
+/// goes down and holds until it comes up: a drag begun with Ctrl stays the Pointer's when Ctrl
+/// is let go, and Ctrl pressed during a drag is the tool's own modifier (Fireworks MX: a
+/// rectangle drawn sub-pixel). A Polygon Lasso half drawn and a text block being edited keep
+/// their tool, Ctrl+click adding a corner (Fireworks MX).
+fn held_tool(view: &mut View, tool: Tool, text_busy: bool, resp: &egui::Response, ctx: &egui::Context) -> Option<Tool> {
+    let (ctrl, pressed, down, released) = ctx.input(|i| {
+        (
+            i.modifiers.ctrl || i.modifiers.command,
+            i.pointer.primary_pressed(),
+            i.pointer.primary_down(),
+            i.pointer.primary_released(),
+        )
+    });
+    let busy = match tool {
+        Tool::PolygonLasso => view.lasso.is_some(),
+        Tool::Text => text_busy,
+        _ => false,
+    };
+    let now = ctrl_tool(tool).filter(|_| ctrl && !busy);
+    if pressed && resp.hovered() {
+        view.press_tool = Some(now);
+    } else if !down && !released {
+        view.press_tool = None;
+    }
+    match view.press_tool {
+        Some(kept) => kept,
+        // A press that began off the canvas: the tool as it is.
+        None if down => None,
+        None => now,
+    }
+}
+
 /// Mouse input for a stroke. It starts at the press, not after egui's drag threshold, and takes
 /// every pointer position of the frame, so a quick stroke doesn't turn into straight segments.
 fn paint_input(
@@ -940,7 +1015,6 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     let ctx = ui.ctx().clone();
     // Holding Space switches to the Hand tool temporarily, as in Fireworks.
     let space = !ui.ctx().egui_wants_keyboard_input() && ui.ctx().input(|i| i.key_down(egui::Key::Space));
-    let tool = if space { Tool::Hand } else { app.session.tool };
     let options = app.session.options.clone();
     let live_drag = app.prefs.live_drag;
     // Whether Enter and Escape are free for the crop box (no dialog or text field wants them).
@@ -953,6 +1027,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         return;
     };
     let view = app.views.entry(d.id).or_default();
+    let held = held_tool(view, app.session.tool, app.text_tool.busy(), resp, &ctx);
+    let tool = if space { Tool::Hand } else { held.unwrap_or(app.session.tool) };
     // A Polygon Lasso being drawn goes when another tool is chosen (Fireworks MX); a Lasso
     // drawing lasts as long as its drag. (Space's Hand keeps it.)
     let keep_lasso = match app.session.tool {
@@ -1369,8 +1445,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         }
         return;
     }
-    // The Hand and Zoom tools (Space too) keep the crop box and show it.
-    if matches!(tool, Tool::Hand | Tool::Zoom) && active {
+    // The Hand and Zoom tools (Space too) keep the crop box and show it, also while Ctrl gives
+    // the Pointer.
+    if (matches!(tool, Tool::Hand | Tool::Zoom) || matches!(app.session.tool, Tool::Hand | Tool::Zoom)) && active {
         crate::crop_tool::overlay(&app.crop, d, &p, vp);
     }
     // The 9-slice tool handles its own input and overlay.
@@ -2253,6 +2330,19 @@ pub(crate) fn file_size(bytes: usize) -> String {
 #[cfg(test)]
 mod shape_tests {
     use super::*;
+
+    /// Ctrl's temporary tool, as Fireworks MX gives it (measured 2026-12-06).
+    #[test]
+    fn ctrl_gives_fireworks_mx_temporary_tool() {
+        for t in [Tool::Brush, Tool::Marquee, Tool::PolygonLasso, Tool::Text, Tool::Rectangle, Tool::Hand, Tool::Zoom] {
+            assert_eq!(ctrl_tool(t), Some(Tool::Pointer), "{t:?}");
+        }
+        assert_eq!(ctrl_tool(Tool::Knife), Some(Tool::Subselect));
+        // The Pen does it itself; the selection tools keep their own.
+        for t in [Tool::Pen, Tool::Pointer, Tool::Subselect, Tool::Scale, Tool::Crop] {
+            assert_eq!(ctrl_tool(t), None, "{t:?}");
+        }
+    }
 
     /// Fireworks MX's Rectangle and Line tools with modifiers (measured 2026-11-26).
     #[test]
