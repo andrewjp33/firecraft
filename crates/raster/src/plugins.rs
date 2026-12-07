@@ -428,8 +428,10 @@ fn over_f(base: Rgba, colour: Rgba, alpha: f64) -> Rgba {
     )
 }
 
-/// Motion Trail's narrowing: at taper 100% a copy k pixels along is squeezed by k/D (fitted).
-const TAPER_DISTANCE: f64 = 57.3;
+/// Motion Trail's narrowing: each pixel along squeezes the copy by another factor of
+/// 1 − taper·RATE (taper 0..=1), so copy k is (1 − taper·RATE)^k as wide as the object
+/// (measured in Fireworks MX on a 400 px bar, tapers 25–100%, lengths 40–274).
+const TAPER_RATE: f64 = 0.02;
 
 /// Eye Candy 4000 Motion Trail.
 #[derive(Clone, Debug, PartialEq)]
@@ -464,13 +466,14 @@ impl MotionTrail {
 
     /// The trail: copies of the object's shape (its pixels at least half opaque) shifted
     /// k = 1..=length pixels towards `direction`, each squeezed across the direction by
-    /// 1 − taper·k/D about the object's centre line and faded to opacity·(1 − k/length). Each
-    /// trail pixel takes the strongest copy, coloured by the object's pixel it maps to (its edge,
-    /// for the nearest copy) smeared slightly along the edge; the trail is then softened by a
-    /// Gaussian of sigma 1 and drawn behind the object. Fitted to Fireworks MX on Windows
-    /// (crates/io/examples/trail_probe.rs, the user's render) and SOLAR.png: the fade is linear
-    /// over exactly `length` whatever the taper; the narrowing depends on the taper only, not on
-    /// length or object size (D 55–60 px on a 60 px disc and on 119 px and 231 px planets); a
+    /// (1 − taper·0.02)^k about the object's centre line and faded to opacity·(1 − k/length).
+    /// Each trail pixel takes the strongest copy, coloured by the object's pixel it maps to (its
+    /// edge, for the nearest copy) smeared slightly along the edge; the trail is then softened by
+    /// a Gaussian of sigma 1 and drawn behind the object. Fitted to Fireworks MX on Windows
+    /// (crates/io/examples/trail_probe.rs, the user's render), SOLAR.png and Wine renders of
+    /// wide objects (helloLinesBG.png): the fade is linear over exactly `length` whatever the
+    /// taper; the narrowing is exponential and depends on the taper only, not on length or
+    /// object size, so wide objects trail in curves converging on their centre line; a
     /// soft-edged object trails from its half-opaque outline at full strength. Not matched yet:
     /// "Smear Color from Edges" off (Fireworks MX then draws the trail over the object, colours
     /// dragged from its far side).
@@ -494,16 +497,22 @@ impl MotionTrail {
         let src = img.clone();
         let opacity = (self.opacity as f64 / 100.0).clamp(0.0, 1.0);
         let taper = (self.taper as f64 / 100.0).clamp(0.0, 1.0);
-        // The object's centre line across the direction (pixels at least half opaque).
+        // The object's shape (pixels at least half opaque): its box, its centre line across
+        // the direction and its extent along it.
+        let solid_px: Vec<bool> = src.pixels().iter().map(|p| p.a >= 128).collect();
         let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-        for y in 0..h {
-            for x in 0..w {
-                if src.get(x, y).is_some_and(|p| p.a >= 128) {
-                    let pe = (x as f64 + 0.5) * vx + (y as f64 + 0.5) * vy;
-                    lo = lo.min(pe - 0.5);
-                    hi = hi.max(pe + 0.5);
-                }
-            }
+        let (mut along_lo, mut along_hi) = (f64::MAX, f64::MIN);
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, -1i64, -1i64);
+        for (i, _) in solid_px.iter().enumerate().filter(|(_, s)| **s) {
+            let (x, y) = (i as i64 % w, i as i64 / w);
+            let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
+            let pe = cx * vx + cy * vy;
+            lo = lo.min(pe - 0.5);
+            hi = hi.max(pe + 0.5);
+            let pa = cx * ux + cy * uy;
+            along_lo = along_lo.min(pa);
+            along_hi = along_hi.max(pa);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
         }
         if lo > hi {
             return;
@@ -511,46 +520,126 @@ impl MotionTrail {
         let mid = (lo + hi) / 2.0;
         let len = steps as f64;
         let sample = |x: f64, y: f64| crate::transform::sample(&src, x - 0.5, y - 0.5);
+        // Where the copies can hit: the object's extent along the trail and half its width
+        // across, grown by the bilinear sample's reach.
+        let (along_lo, along_hi) = (along_lo - 1.5, along_hi + 1.5);
+        let half = (hi - lo) / 2.0 + 1.5;
+        let plane: Vec<f32> = src.pixels().iter().map(|p| p.a as f32).collect();
+        // `sample(x, y).a >= 128` without the colour: bilinear alpha at least 127.5.
+        let solid = |x: f64, y: f64| -> bool {
+            let (x, y) = (x - 0.5, y - 0.5);
+            let (fx0, fy0) = (x.floor(), y.floor());
+            let (fx, fy) = ((x - fx0) as f32, (y - fy0) as f32);
+            let (xi, yi) = (fx0 as i64, fy0 as i64);
+            let at = |dx: i64, dy: i64| -> f32 {
+                let (xx, yy) = (xi + dx, yi + dy);
+                if xx < 0 || yy < 0 || xx >= w || yy >= h {
+                    return 0.0;
+                }
+                plane.get((yy * w + xx) as usize).copied().unwrap_or(0.0)
+            };
+            let top = at(0, 0) * (1.0 - fx) + at(1, 0) * fx;
+            let bottom = at(0, 1) * (1.0 - fx) + at(1, 1) * fx;
+            top * (1.0 - fy) + bottom * fy >= 127.5
+        };
+        // A lower bound on how far (x, y) is from any point the sample calls solid: the distance
+        // from its nearest pixel to the shape (measured within the shape's box, which holds every
+        // solid pixel; outside it, the distance to the box), less that pixel's offset (0.71) and
+        // the sample's reach (sqrt 2).
+        let (sw, sh) = (x1 - x0 + 1, y1 - y0 + 1);
+        let boxed: Vec<bool> = (y0..=y1)
+            .flat_map(|y| (x0..=x1).map(move |x| (x, y)))
+            .map(|(x, y)| solid_px.get((y * w + x) as usize).copied().unwrap_or(false))
+            .collect();
+        let dist = crate::effects::distance_to_pub(&boxed, sw as u32, sh as u32);
+        let clear_by = |x: f64, y: f64| -> f64 {
+            let (xi, yi) = (x.floor() as i64 - x0, y.floor() as i64 - y0);
+            let (cx, cy) = (xi.clamp(0, sw - 1), yi.clamp(0, sh - 1));
+            let d = if (cx, cy) == (xi, yi) {
+                dist.get((cy * sw + cx) as usize).copied().unwrap_or(0.0) as f64
+            } else {
+                ((xi - cx) as f64).hypot((yi - cy) as f64)
+            };
+            d - 0.71 - std::f64::consts::SQRT_2
+        };
+        let factor = 1.0 - taper * TAPER_RATE;
+        // How far the copy's pixel moves per step at most while it stays within `half` across:
+        // one along, and the unsqueezing across.
+        let speed = (1.0 + (half * (1.0 / factor - 1.0)).powi(2)).sqrt();
+        // The work box: the object swept `steps` along, grown by the sample's reach and twice
+        // the softening's (3 px), so cutting the blur's window at the box's sides only cuts
+        // zeros. Outside it there is no trail.
+        let (sx, sy) = (ux * len, uy * len);
+        let bx0 = ((x0 as f64 + sx.min(0.0)).floor() as i64 - 9).clamp(0, w);
+        let bx1 = ((x1 as f64 + 1.0 + sx.max(0.0)).ceil() as i64 + 9).clamp(0, w);
+        let by0 = ((y0 as f64 + sy.min(0.0)).floor() as i64 - 9).clamp(0, h);
+        let by1 = ((y1 as f64 + 1.0 + sy.max(0.0)).ceil() as i64 + 9).clamp(0, h);
+        let (bw, bh) = (bx1 - bx0, by1 - by0);
+        if bw <= 0 || bh <= 0 {
+            return;
+        }
         // Drawn on its own first (under the object's opaque pixels too, so the softening sees
         // the whole trail): alpha 0..=255 and colour, unrounded.
-        let (wu, hu) = (w as usize, h as usize);
+        let (wu, hu) = (bw as usize, bh as usize);
         let mut alpha = vec![0.0f64; wu * hu];
         let mut colour = vec![[0.0f64; 3]; wu * hu];
-        for y in 0..h {
-            for x in 0..w {
+        // One row of the box: alpha and colour of each trail pixel.
+        let row = |y: i64, alpha: &mut [f64], colour: &mut [[f64; 3]]| {
+            for x in bx0..bx1 {
                 if self.outside_only && src.get(x, y).is_some_and(|p| p.a > 0) {
                     continue;
                 }
                 let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
                 let across = px * vx + py * vy - mid;
-                // The nearest copy covering this pixel is the strongest.
+                let along = px * ux + py * uy;
+                // The nearest copy covering this pixel is the strongest. Copies nearer than
+                // `first` lie wholly ahead of the object's back; past the object's front or
+                // its widened sides no later copy can cover the pixel; while the copy's pixel
+                // is clear of the shape by more than it can move, steps are skipped.
+                let mut k = (along - along_hi).ceil().max(1.0) as i64;
+                let mut squeeze = factor.powi(k.min(i32::MAX as i64) as i32);
                 let mut hit = None;
-                for k in 1..=steps {
-                    let squeeze = 1.0 - taper * k as f64 / TAPER_DISTANCE;
-                    if squeeze <= 0.0 {
+                while k <= steps {
+                    if along - (k as f64) < along_lo || across.abs() > half * squeeze || squeeze <= 0.0 {
                         break;
                     }
                     // The copy's pixel here, in the object: back k along, unsqueezed across.
                     let back = across / squeeze - across;
-                    let (sx, sy) = (px - ux * k as f64 + vx * back, py - uy * k as f64 + vy * back);
-                    if sample(sx, sy).a >= 128 {
-                        hit = Some((k, sx, sy));
-                        break;
+                    let (qx, qy) = (px - ux * k as f64 + vx * back, py - uy * k as f64 + vy * back);
+                    let clear = clear_by(qx, qy);
+                    if clear <= 0.0 {
+                        if solid(qx, qy) {
+                            hit = Some((k, qx, qy));
+                            break;
+                        }
+                        k += 1;
+                        squeeze *= factor;
+                    } else {
+                        let skip = (clear / speed - 1e-6).floor().max(0.0) as i64 + 1;
+                        k += skip;
+                        squeeze *= factor.powi(skip.min(i32::MAX as i64) as i32);
                     }
                 }
-                let Some((k, sx, sy)) = hit else { continue };
-                let i = (y * w + x) as usize;
+                let Some((k, qx, qy)) = hit else { continue };
+                let i = (x - bx0) as usize;
                 if let (Some(a), Some(c)) = (alpha.get_mut(i), colour.get_mut(i)) {
                     *a = opacity * (1.0 - k as f64 / len) * 255.0;
-                    *c = smeared_colour(&sample, sx, sy, vx, vy);
+                    *c = smeared_colour(&sample, qx, qy, vx, vy);
                 }
             }
-        }
+        };
+        let rows: Vec<Row<'_, [f64; 3]>> = alpha
+            .chunks_mut(wu)
+            .zip(colour.chunks_mut(wu))
+            .enumerate()
+            .map(|(r, (a, c))| (by0 + r as i64, a, c))
+            .collect();
+        for_rows(rows, &row);
         if math == crate::ColorMath::Precise {
             blur_plane_f64(&mut alpha, &mut colour, wu, hu, 1.0);
         } else {
             // In bytes, softened with Fireworks MX's blur.
-            let mut trail = RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT);
+            let mut trail = RgbaImage::new(bw as u32, bh as u32, Rgba::TRANSPARENT);
             for (p, (a, c)) in trail.pixels_mut().iter_mut().zip(alpha.iter().zip(&colour)) {
                 let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
                 if b(*a) > 0 {
@@ -563,16 +652,16 @@ impl MotionTrail {
                 *c = [p.r, p.g, p.b].map(f64::from);
             }
         }
-        for y in 0..h {
-            for x in 0..w {
-                let i = (y * w + x) as usize;
+        for y in by0..by1 {
+            for x in bx0..bx1 {
+                let i = ((y - by0) * bw + (x - bx0)) as usize;
                 let own = src.get(x, y).unwrap_or_default();
                 let ta = alpha.get(i).copied().unwrap_or(0.0);
                 if own.a == 255 || ta <= 0.0 || (self.outside_only && own.a > 0) {
                     continue;
                 }
                 let tc = colour.get(i).copied().unwrap_or_default();
-                let Some(p) = img.pixels_mut().get_mut(i) else { continue };
+                let Some(p) = img.pixels_mut().get_mut((y * w + x) as usize) else { continue };
                 // Behind the object: the object's own (partial) pixel stays on top.
                 if math == crate::ColorMath::Precise {
                     let (oa, ta) = (own.a as f64 / 255.0, ta / 255.0);
@@ -589,6 +678,39 @@ impl MotionTrail {
                 }
             }
         }
+    }
+}
+
+/// A row of the trail's box: its y, alpha and colour.
+type Row<'a, T> = (i64, &'a mut [f64], &'a mut [T]);
+
+/// Run `row` on every row, on several threads where the platform has them (rows interleaved,
+/// so each thread gets busy and empty rows alike).
+fn for_rows<T: Send>(rows: Vec<Row<'_, T>>, row: &(impl Fn(i64, &mut [f64], &mut [T]) + Sync)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
+        if threads > 1 && rows.len() > 16 {
+            let mut parts: Vec<Vec<Row<'_, T>>> = (0..threads).map(|_| Vec::new()).collect();
+            for (i, r) in rows.into_iter().enumerate() {
+                if let Some(p) = parts.get_mut(i % threads) {
+                    p.push(r);
+                }
+            }
+            std::thread::scope(|scope| {
+                for part in parts {
+                    scope.spawn(move || {
+                        for (y, a, c) in part {
+                            row(y, a, c);
+                        }
+                    });
+                }
+            });
+            return;
+        }
+    }
+    for (y, a, c) in rows {
+        row(y, a, c);
     }
 }
 
@@ -695,25 +817,45 @@ impl Edges {
         }
     }
 
-    /// Edge band of `width` inside the object (after `margin`): the pattern decides, per pixel,
-    /// whether the object shows or is replaced by the colour (or transparency).
+    /// [`apply_with`](Self::apply_with) in Classic colour math.
     pub fn apply(&self, img: &mut RgbaImage) {
+        self.apply_with(img, crate::ColorMath::Classic);
+    }
+
+    /// A band of about `width` inside the object's half-opaque outline (after `margin`; every
+    /// pixel less than half opaque is in it) takes the edge colour, or is cleared with
+    /// Transparent Fill; the pattern shapes the band's inner side. Measured in Fireworks MX
+    /// (Wine; helloLinesBG2.png and probes): the plug-in returns, per pixel with band coverage
+    /// t, the colour mixed towards the edge colour by t and alpha mixed towards opaque by t
+    /// (Transparent Fill: alpha × (1 − t), colour kept), and Fireworks MX then multiplies that
+    /// alpha by the pixel's own: the band keeps the object's alpha, the inside is left with
+    /// alpha²/255 (rounded down), colour unchanged. Lumpy's inner side wanders smoothly
+    /// between about a third of the width and all of it over a few feature sizes, anti-aliased;
+    /// Splat's random pattern itself isn't reproduced.
+    pub fn apply_with(&self, img: &mut RgbaImage, math: crate::ColorMath) {
         let (w, h) = (img.width(), img.height());
         let outside: Vec<bool> = img.pixels().iter().map(|p| p.a < 128).collect();
         let dist = crate::effects::distance_to_pub(&outside, w, h);
         let width = self.width.max(0.5);
         let cell = (4.0 * self.feature.max(0.2)).max(2.0);
+        let lump_cell = (1.5 * self.feature).max(2.0);
         let (s, c) = self.direction.to_radians().sin_cos();
         for (i, p) in img.pixels_mut().iter_mut().enumerate() {
             if p.a == 0 {
                 continue;
             }
+            // From the outline to the pixel's far side (a pixel next to the outside: 1).
             let d = dist.get(i).copied().unwrap_or(f32::MAX) - self.margin;
             let (x, y) = ((i as u32 % w) as f32, (i as u32 / w) as f32);
-            let cover = if d <= 0.0 {
-                0.0
-            } else if d >= width {
+            // Band coverage, 0 (the object) ..= 1 (the band).
+            let band = if d <= 0.0 {
                 1.0
+            } else if self.mode == 0 {
+                // Lumpy: a smooth inner side, anti-aliased.
+                let reach = width * (0.7 + 0.35 * value_noise(x / lump_cell, y / lump_cell, self.seed));
+                (reach - (d - 1.0)).clamp(0.0, 1.0)
+            } else if d >= width {
+                0.0
             } else {
                 let t = d / width; // 0 at the edge, 1 inside
                 let (u, v) = (x * c + y * s, -x * s + y * c);
@@ -726,50 +868,54 @@ impl Edges {
                     z ^= z >> 32;
                     (z & 0xFFFF) as f32 / 65535.0
                 };
-                match self.mode {
+                let shows = match self.mode {
                     // Halftone dots: dots on a rotated grid growing towards the inside.
                     3 => {
                         let (fu, fv) = ((u / cell).rem_euclid(1.0) - 0.5, (v / cell).rem_euclid(1.0) - 0.5);
-                        let r = (fu * fu + fv * fv).sqrt();
-                        if r < t * 0.72 { 1.0 } else { 0.0 }
+                        (fu * fu + fv * fv).sqrt() < t * 0.72
                     }
                     // Halftone lines: lines thickening towards the inside.
-                    5 => {
-                        if ((v / cell).rem_euclid(1.0) - 0.5).abs() < t * 0.5 {
-                            1.0
-                        } else {
-                            0.0
-                        }
-                    }
+                    5 => ((v / cell).rem_euclid(1.0) - 0.5).abs() < t * 0.5,
                     // Pixels: square cells kept more often towards the inside.
-                    4 => {
-                        if hash((u / cell).floor() as i64, (v / cell).floor() as i64) < t {
-                            1.0
-                        } else {
-                            0.0
-                        }
-                    }
-                    // Lumpy / Rough / Torn Paper: a noisy threshold.
+                    4 => hash((u / cell).floor() as i64, (v / cell).floor() as i64) < t,
+                    // Rough / Torn Paper: a noisy threshold.
                     _ => {
                         let fine = hash(x as i64, y as i64);
                         let coarse = hash((x / cell).floor() as i64, (y / cell).floor() as i64);
-                        let noise = match self.mode {
-                            0 => coarse,
-                            1 => 0.5 * coarse + 0.5 * fine,
-                            _ => 0.3 * coarse + 0.7 * fine,
+                        let noise = if self.mode == 1 {
+                            0.5 * coarse + 0.5 * fine
+                        } else {
+                            0.3 * coarse + 0.7 * fine
                         };
-                        if t + (noise - 0.5) * 0.8 > 0.5 { 1.0 } else { 0.0 }
+                        t + (noise - 0.5) * 0.8 > 0.5
                     }
-                }
-            };
-            if cover < 1.0 {
-                *p = if self.transparent {
-                    Rgba::TRANSPARENT
-                } else {
-                    Rgba { a: p.a, ..self.color }
                 };
-            }
+                if shows { 0.0 } else { 1.0 }
+            };
+            *p = self.band_pixel(*p, band as f64, math);
         }
+    }
+
+    /// The pixel after the plug-in (band coverage `t`) and Fireworks MX's alpha multiply.
+    fn band_pixel(&self, p: Rgba, t: f64, math: crate::ColorMath) -> Rgba {
+        let own = p.a as f64;
+        let mix = |a: u8, b: u8| a as f64 + (b as f64 - a as f64) * t;
+        let (rgb, alpha) = if self.transparent {
+            ([p.r, p.g, p.b].map(f64::from), own * (1.0 - t))
+        } else {
+            (
+                [mix(p.r, self.color.r), mix(p.g, self.color.g), mix(p.b, self.color.b)],
+                own + (255.0 - own) * t,
+            )
+        };
+        let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+        let a = if math == crate::ColorMath::Precise {
+            b(alpha * own / 255.0)
+        } else {
+            // In bytes, the multiply rounded down.
+            ((b(alpha) as u32 * p.a as u32) / 255) as u8
+        };
+        Rgba::new(b(rgb[0]), b(rgb[1]), b(rgb[2]), a)
     }
 }
 
@@ -985,6 +1131,64 @@ mod tests {
             assert!(a.a.abs_diff(b.a) <= 2, "{a:?} vs {b:?}");
         }
         assert!(q.get(50, 20).unwrap().a > 0);
+    }
+
+    #[test]
+    fn motion_trail_narrows_exponentially() {
+        // A 200 px bar trailing down at taper 100: copy k is 0.98^k as wide (Fireworks MX).
+        let mut img = RgbaImage::new(240, 140, Rgba::TRANSPARENT);
+        for y in 10..20 {
+            for x in 20..220 {
+                img.set(x, y, Rgba::new(0, 0, 0, 255));
+            }
+        }
+        let kv = params(&[
+            ("external_filter_key__Drct", "270"),
+            ("external_filter_key__Lngt", "3132302e303020706978656c73 0"),
+            ("external_filter_key__TApe", "100"),
+        ]);
+        MotionTrail::parse(&Params(&kv)).apply(&mut img);
+        for k in [10i64, 40, 70] {
+            let y = 19 + k;
+            let centre = img.get(120, y).unwrap().a as f64;
+            let width: f64 = (0..240).map(|x| (img.get(x, y).unwrap().a as f64 / centre).min(1.0)).sum();
+            let want = 200.0 * 0.98f64.powi(k as i32);
+            assert!((width - want).abs() < 2.0, "k {k}: width {width} want {want}");
+        }
+    }
+
+    #[test]
+    fn edges_band_keeps_alpha_and_inside_squares_it() {
+        // Fireworks MX multiplies the plug-in's alpha by the object's: the band (edge colour,
+        // opaque in the plug-in) keeps the object's alpha, the untouched inside gets alpha².
+        let mut img = RgbaImage::new(80, 80, Rgba::TRANSPARENT);
+        for y in 10..70 {
+            for x in 10..70 {
+                img.set(x, y, Rgba::new(60, 200, 60, 230));
+            }
+        }
+        let e = Edges {
+            width: 8.0,
+            margin: 0.0,
+            feature: 74.0,
+            direction: 335.0,
+            mode: 0,
+            color: Rgba::new(200, 40, 200, 255),
+            transparent: false,
+            seed: 1,
+        };
+        let (mut c, mut q) = (img.clone(), img.clone());
+        e.apply_with(&mut c, crate::ColorMath::Classic);
+        e.apply_with(&mut q, crate::ColorMath::Precise);
+        assert_eq!(c.get(10, 40).unwrap(), Rgba::new(200, 40, 200, 230));
+        assert_eq!(c.get(40, 40).unwrap(), Rgba::new(60, 200, 60, 207));
+        for (a, b) in c.pixels().iter().zip(q.pixels()) {
+            assert!(a.a.abs_diff(b.a) <= 1, "{a:?} vs {b:?}");
+        }
+        let t = Edges { transparent: true, ..e };
+        t.apply(&mut img);
+        assert_eq!(img.get(10, 40).unwrap().a, 0);
+        assert_eq!(img.get(40, 40).unwrap(), Rgba::new(60, 200, 60, 207));
     }
 
     #[test]

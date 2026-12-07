@@ -516,7 +516,7 @@ impl Effect {
             Effect::Bevel(b) => b.apply_with(img, math),
             Effect::BevelBoss(b) => b.apply(img),
             Effect::MotionTrail(m) => m.apply_with(img, math),
-            Effect::Edges(e) => e.apply(img),
+            Effect::Edges(e) => e.apply_with(img, math),
             Effect::Marble(m) => m.apply(img),
             Effect::Glow {
                 color,

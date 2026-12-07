@@ -35,6 +35,13 @@ unreliable there, so references come from Fireworks MX on Windows: `tools/fwmx-o
 plugin_test.jsf` builds a grid of shapes with one setting varied per cell (its rounded
 rectangles use roundness 8, a script bug that makes self-intersecting shapes; use the circles).
 
+Since 2026-12-07 re-saving through `tools/fwmx-oracle/fw_inspect.sh` (Wine, `~/.wine`) is
+reliable for shape and alpha (Eye Candy still loses blue there; Splat Edges keeps its colours):
+helloLinesBG.png and helloLinesBG2.png re-saved there are identical to the stored images. `crates/io/examples/effect_variant.rs` makes probe
+variants of a reference: swap the bitmap for a test picture, change an effect's parameters
+(`fx0.external_filter_key__TApe=50`), drop effects, clear the canvas (`transparent`, so the
+render keeps the effect's alpha), and write FireCraft's render beside it.
+
 ## Bevel Boss (fitted, 2026-11-16)
 
 References: the grid's circle cells, then `crates/io/examples/bevel_probe.rs` rendered by
@@ -108,8 +115,28 @@ Windows (`probes/soft_bevel_probe_win.png`), and the spectrum_wave{0,10,...,100}
 - A distance weighted by how far alpha is past 50% (ramping over 10 levels) helps slightly
   (bevel probe 140 -> 133 with plain smoothing); not adopted on its own.
 
-Edges and Marble are first versions from the reference files (sun) and the test grid, not yet
-fitted.
+Marble is a first version from the test grid, not yet fitted.
+
+## Edges (measured, 2026-12-07)
+
+References: helloLinesBG2.png (a soft-alpha black bitmap, Edges Lumpy then Invert; before this
+FireCraft's band was black on black, so Edges looked like it did nothing) and Wine renders of a
+probe with an opaque rectangle, a soft-edged disc and alpha ramps (`effect_variant`, edge colour
+200/40/200, Transparent Fill on and off, two seeds).
+
+- The band lies inside the object's half-opaque outline; every pixel less than half opaque is in
+  it (the faint half of an alpha ramp turns wholly edge-coloured). Its inner side is anti-aliased.
+- The plug-in returns, for band coverage t, colour mixed from the object's towards the edge
+  colour by t and alpha mixed towards opaque by t (Transparent Fill: alpha × (1 − t), colour
+  kept). Fireworks MX then multiplies the returned alpha by the object's own (rounded down). So
+  the band keeps the object's alpha, and the inside, which the plug-in leaves alone, comes out
+  with alpha²/255: 230 → 207, 240 → 225, 200 → 156; colour unchanged. Exact on every probe pixel.
+- Lumpy, Width 13.1, Feature Size 74: the band's width wanders smoothly between about a third
+  of the width and all of it (4.3–12.7 px along the rectangle's sides), changing over a few
+  hundred pixels. FireCraft draws value noise of cell 1.5 × Feature Size between 0.35 and 1.05 ×
+  Width; Splat's own random pattern (seeded by `RndS`) isn't reproduced, which is most of what
+  is left (helloLinesBG2 97.9%, probes 96%). The other modes keep their first-version patterns
+  with the same compositing (sun.png, Halftone, 79.7 → 94.1%).
 
 ## Motion Trail (fitted, 2026-11-16)
 
@@ -120,9 +147,14 @@ once `mfc42.dll` is in the prefix's `syswow64`; shape and alpha come out right t
 lost (about value/20), also when the effects are re-applied from a script.
 
 - The object's shape is its pixels at least half opaque. Copies of it are shifted k = 1..Length
-  pixels along the direction, each squeezed across the direction by 1 - Taper·k/57.3 about the
-  object's centre line. The narrowing doesn't depend on Length or on the object's size (fits
-  55-60 px on the disc and on SOLAR's 119 px and 231 px planets), so long trails taper to a point.
+  pixels along the direction, copy k squeezed across the direction by (1 − Taper/5000)^k about
+  the object's centre line (the middle of its half-opaque pixels' extent across). Measured
+  2026-12-07 on Wine renders of a 400 × 20 px bar trailing 274 px down: the trail's width per
+  row follows the power within 0.002 for Taper 25, 50, 75 and 100, and doesn't depend on Length
+  (40, 100, 274) or the object's size. Wide objects therefore trail in curves converging on their
+  centre line, never quite to a point (helloLinesBG.png 90.3 → 97.7%, helloLines.png 91.0 →
+  98.0%). The 2026-11-16 fit (linear, 1 − Taper·k/57.3, from 60–231 px discs over at most 108 px)
+  stopped wide trails after 57 px.
 - A trail pixel takes the nearest copy covering it: alpha Opacity × (1 - k/Length), linear over
   exactly Length whatever the Taper. A soft-edged object therefore trails at full strength from
   its half-opaque outline. The trail is then softened (Gaussian, sigma 1) and drawn behind the
@@ -137,8 +169,22 @@ lost (about value/20), also when the effects are re-applied from a script.
   Classic, averages the colours of all pixels with any alpha alike). Same accuracy overall against
   the Windows render; at sharp colour borders on the trail's edge it is closer (411 of 575 pixels
   that differ by more than 4 levels between the modes).
+- Softening, open: Fireworks MX's trail sides are perfectly sharp at Taper 0 (alpha 0 → 199 in
+  one pixel), and with taper they soften as the trail goes on: about 1.7 px across the edge 11 px
+  down the bar's trail, about 6 px at 100 px. FireCraft's sigma-1 Gaussian is too soft near the
+  object and too sharp far along. Resampling each copy from the previous one (bilinear, one step
+  along and one squeeze; whole-pixel shifts don't blur) reproduces the bar's edges closely but
+  thins the converging trails near helloLinesBG's centre line (alpha 112 where MX has 135), also
+  when the copies are painted far to near at their coverage; both lost 1–2 points on
+  helloLinesBG, helloLines and SOLAR, so the Gaussian stays. Storing each copy in 8 bits (rounded
+  down) eats the trail's inside, so MX keeps them more precisely.
+- Speed: each pixel looks for its nearest covering copy only within the box the trail can reach,
+  from the first copy that reaches back to the object's far side, stops once the copy's pixel is
+  past the object's front or sides, and skips copies while the pixel is further from the shape
+  (distance field) than it can move; rows run on several threads natively. helloLinesBG's trail
+  takes ~125 ms, was 1.5 s.
 - Accuracy: trail alpha on the probe within about 5 levels on average for the plain disc and 9-13
-  for the halo disc (the halo's outer sides trail a little further in Fireworks MX); SOLAR.png 99.0%.
+  for the halo disc (the halo's outer sides trail a little further in Fireworks MX); SOLAR.png 99.1%.
 - SOLAR.png on Windows sometimes shows a green cast on first render; opening the effect and
   pressing Cancel re-renders it correctly (the user's observation). Check a reference for that
   before fitting colours to it.
