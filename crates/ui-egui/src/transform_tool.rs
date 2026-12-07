@@ -543,21 +543,38 @@ pub(crate) fn picture_preview(
     originals: &[(ElementRef, Element)],
     what: &str,
 ) -> Option<Vec<Baked>> {
-    // Rendering the objects once tells how heavy they are. One timing can be thrown by a
-    // hiccup (first use, the system scheduler), which sent plain rectangles down the
-    // picture preview: a time not far over the limit is measured again and the faster
-    // one counts. Truly slow objects (several times over) aren't rendered twice.
-    let time = || {
+    // Rendering the objects once, moved a fraction of a pixel, tells how heavy a frame is.
+    // Not as they are: their look now is often kept by caches (a symbol instance's took 20 ms
+    // where every new place took 250, foo3.png, 2026-12-06), so timing it chose exact frames
+    // too slow to follow the pointer. One timing can be thrown by a hiccup (first use, the
+    // system scheduler), which sent plain rectangles down the picture preview: a time not far
+    // over the limit is measured again, at another fraction (the first one's look may now be
+    // kept), and the faster one counts. Truly slow objects aren't rendered twice.
+    let time = |dx: f64, dy: f64| {
+        let moved: Vec<(ElementRef, Element)> = originals
+            .iter()
+            .map(|(r, e)| {
+                let mut e = e.clone();
+                e.move_exact(dx, dy, d.interpolation);
+                (*r, e)
+            })
+            .collect();
         let t = Instant::now();
-        let baked = d.bake(originals);
-        (baked, t.elapsed().as_secs_f64() * 1000.0)
+        d.bake(&moved);
+        t.elapsed().as_secs_f64() * 1000.0
     };
-    let (mut baked, mut ms) = time();
+    // A fraction not used before: a copy (Alt) looks like its original, and would find the
+    // original's timed look kept.
+    static PROBES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let fraction = || {
+        let k = f64::from(PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        // Golden-ratio steps never repeat and stay well away from whole pixels.
+        let f = (0.37 + k * 0.618_033_988_75).fract();
+        0.1 + 0.8 * f
+    };
+    let mut ms = time(fraction(), fraction());
     if ms > EXACT_PREVIEW_MS && ms <= 4.0 * EXACT_PREVIEW_MS {
-        let (again, ms2) = time();
-        if ms2 < ms {
-            (baked, ms) = (again, ms2);
-        }
+        ms = ms.min(time(fraction(), fraction()));
     }
     let quick = ms <= EXACT_PREVIEW_MS;
     // FIRECRAFT_PROFILE=1: which preview a drag uses, and why.
@@ -565,7 +582,8 @@ pub(crate) fn picture_preview(
         let kind = if quick { "exact" } else { "picture" };
         eprintln!("{what} preview: {kind} ({ms:.1} ms to render {} objects)", originals.len());
     }
-    (!quick).then_some(baked)
+    // The pictures: the objects as they look now.
+    (!quick).then(|| d.bake(originals))
 }
 
 /// Follows a drag to `at` (document coordinates). `true`: the preview changed (repaint).
