@@ -351,6 +351,12 @@ pub fn transform_image_with(
     // footprint), not just the 2 x 2 or 4 x 4 nearest its centre, which skipped most of them
     // and left shrunk symbols jagged (bolBadge.png at 20.8%).
     if let Some(shrink) = Shrink::plan(m, method, img) {
+        // Scaled without turning: the same weights, one axis at a time (about ten times less
+        // work: bolBadge.png's 733 px badge at 20.8% took 60 ms drawn in two dimensions).
+        if m.b == 0.0 && m.c == 0.0 && inv.b == 0.0 && inv.c == 0.0 {
+            shrink.resample_scaled(&inv, (x, y), (x0, y0), &mut out);
+            return Some((out, x0, y0));
+        }
         for ty in 0..h {
             for tx in 0..w {
                 let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
@@ -445,6 +451,93 @@ impl Shrink {
             img = halve(&img);
             halvings += 1;
             lc = [[lc[0][0] * 2.0, lc[0][1] * 2.0], [lc[1][0] * 2.0, lc[1][1] * 2.0]];
+        }
+    }
+
+    /// Taps along one axis for output positions `0..n`: for each, the first source index, the
+    /// weights from there, and their sum. `at(t)` maps output `t`'s centre to source pixel
+    /// coordinates; `k` turns a source offset into kernel units.
+    fn taps(&self, n: usize, at: impl Fn(usize) -> f64, k: f64, reach: f64) -> Vec<(i64, Vec<f64>, f64)> {
+        let f = f64::from(1u32 << self.halvings.min(30));
+        (0..n)
+            .map(|t| {
+                let c = (at(t) + 0.5) / f - 0.5;
+                let (lo, hi) = ((c - reach).floor() as i64, (c + reach).ceil() as i64);
+                let weights: Vec<f64> = (lo..=hi)
+                    .map(|u| {
+                        let d = k * (u as f64 - c);
+                        if d.abs() >= self.radius { 0.0 } else { (self.kernel)(d) }
+                    })
+                    .collect();
+                let sum = weights.iter().sum();
+                (lo, weights, sum)
+            })
+            .collect()
+    }
+
+    /// [`sample`](Self::sample) for every pixel of `out` (placed at `origin` on the canvas) when
+    /// the transform only scales and moves (`inv` its inverse; the source at `src`): the 2-D
+    /// weights are a product of one per axis, so rows are filtered first, then columns.
+    fn resample_scaled(&self, inv: &Affine, src: (i64, i64), origin: (i64, i64), out: &mut RgbaImage) {
+        let (w, h) = (out.width() as usize, out.height() as usize);
+        let cols = self.taps(w, |t| inv.a * ((origin.0 + t as i64) as f64 + 0.5) + inv.e - src.0 as f64 - 0.5, self.to_kernel[0][0], self.reach.0);
+        let rows = self.taps(h, |t| inv.d * ((origin.1 + t as i64) as f64 + 0.5) + inv.f - src.1 as f64 - 0.5, self.to_kernel[1][1], self.reach.1);
+        let (Some(v0), Some(v1)) = (rows.iter().map(|r| r.0).min(), rows.iter().map(|r| r.0 + r.1.len() as i64).max()) else {
+            return;
+        };
+        // Pass 1: each needed source row filtered across, premultiplied, per output column.
+        let span = (v1 - v0).max(0) as usize;
+        let mut mid = vec![[0f64; 4]; span * w];
+        for (row, v) in (v0..v1).enumerate() {
+            if v < 0 || v >= i64::from(self.img.height()) {
+                continue;
+            }
+            for (tx, (lo, weights, sum)) in cols.iter().enumerate() {
+                if *sum <= 0.0 {
+                    continue;
+                }
+                let mut acc = [0f64; 4];
+                for (i, wgt) in weights.iter().enumerate() {
+                    if *wgt == 0.0 {
+                        continue;
+                    }
+                    let Some(c) = self.img.get(lo + i as i64, v) else { continue };
+                    let pa = f64::from(c.a) * wgt;
+                    acc[0] += pa;
+                    acc[1] += f64::from(c.r) * pa;
+                    acc[2] += f64::from(c.g) * pa;
+                    acc[3] += f64::from(c.b) * pa;
+                }
+                if let Some(cell) = mid.get_mut(row * w + tx) {
+                    *cell = acc.map(|x| x / sum);
+                }
+            }
+        }
+        // Pass 2: down each column.
+        for (ty, (lo, weights, sum)) in rows.iter().enumerate() {
+            if *sum <= 0.0 {
+                continue;
+            }
+            for tx in 0..w {
+                let mut acc = [0f64; 4];
+                for (i, wgt) in weights.iter().enumerate() {
+                    if *wgt == 0.0 {
+                        continue;
+                    }
+                    let row = (lo + i as i64 - v0) as usize;
+                    if let Some(cell) = mid.get(row * w + tx) {
+                        for (a, c) in acc.iter_mut().zip(cell) {
+                            *a += c * wgt;
+                        }
+                    }
+                }
+                let a = acc[0] / sum;
+                if a < 0.5 {
+                    continue;
+                }
+                let ch = |v: f64| (v / acc[0]).round().clamp(0.0, 255.0) as u8;
+                out.set(tx as i64, ty as i64, Rgba::new(ch(acc[1]), ch(acc[2]), ch(acc[3]), a.round().clamp(0.0, 255.0) as u8));
+            }
         }
     }
 
@@ -727,6 +820,39 @@ mod tests {
             assert!(opaque.len() > 20);
             for p in opaque {
                 assert!(p.r.abs_diff(128) <= 10 && p.r == p.g && p.g == p.b, "{p:?}");
+            }
+        }
+    }
+
+    /// The one-axis-at-a-time path for plain scaling gives what the 2-D one does (within float
+    /// rounding: at most one level).
+    #[test]
+    fn scaled_shrinking_matches_the_two_dimensional_path() {
+        let mut img = RgbaImage::new(97, 61, Rgba::TRANSPARENT);
+        for y in 0..61_i64 {
+            for x in 0..97_i64 {
+                let v = ((x * 37 + y * 91) % 256) as u8;
+                if (x + y) % 7 != 0 {
+                    img.set(x, y, Rgba::new(v, 255 - v, (x * 3) as u8, ((x * y) % 256) as u8));
+                }
+            }
+        }
+        for (a, d, e, f) in [(0.208, 0.208, 3.37, 1.62), (0.5, 0.31, -2.5, 7.25), (0.9, 0.04, 0.0, 0.0)] {
+            let m = Affine { a, d, e, f, ..Affine::IDENTITY };
+            let Some(plan) = Shrink::plan(&m, Resample::Bicubic, &img) else { panic!("shrinks") };
+            let Some((fast, x0, y0)) = transform_image_with(&img, 2, 3, &m, Resample::Bicubic) else { panic!() };
+            let Some(inv) = m.invert() else { panic!() };
+            for ty in 0..fast.height() as i64 {
+                for tx in 0..fast.width() as i64 {
+                    let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
+                    let slow = plan.sample(sx - 2.0 - 0.5, sy - 3.0 - 0.5);
+                    let quick = fast.get(tx, ty).unwrap_or_default();
+                    let near = |p: u8, q: u8| p.abs_diff(q) <= 1;
+                    assert!(
+                        near(slow.a, quick.a) && (slow.a == 0 || near(slow.r, quick.r) && near(slow.g, quick.g) && near(slow.b, quick.b)),
+                        "{a} {d} at {tx},{ty}: {slow:?} vs {quick:?}"
+                    );
+                }
             }
         }
     }

@@ -1634,7 +1634,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if let (Some(applied), Some(a), Some(b)) = (view.live_move, view.drag_start, drag_now.or(hover)) {
         let target = offset(vp.to_doc(a), vp.to_doc(b));
         if target != applied {
-            if fraction(target) {
+            // Once pictures stand in, they do until the release, whole steps too (going back to
+            // the objects on every whole step redrew bolBadge.png's badge each time: at 200%,
+            // every other 3-pixel mouse step is a whole canvas pixel).
+            let picturing = matches!(view.move_pictures, Some(Some(_)));
+            if fraction(target) || picturing {
                 // Objects slow to render (effects) move as pictures of themselves until the
                 // release, as with the Scale tool.
                 let pictures = view.move_pictures.get_or_insert_with(|| {
@@ -1674,9 +1678,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         d.selection = std::mem::take(&mut view.drag_originals);
                     } else {
                         // Pictures stood in for slow objects: put the real ones in place.
-                        if let (Some((dx, dy)), Some(Some(_))) = (view.live_move, &view.move_pictures)
-                            && fraction((dx, dy))
-                        {
+                        if let (Some((dx, dy)), Some(Some(_))) = (view.live_move, &view.move_pictures) {
                             d.move_from_live(&view.move_originals, dx, dy);
                         }
                         d.commit_live_edit();

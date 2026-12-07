@@ -22,6 +22,10 @@ pub const FRAME: egui::Vec2 = vec2(34.0, 23.0);
 /// How long thumbnails may take to draw in one frame; the rest follow in later frames.
 const BUDGET: Duration = Duration::from_millis(12);
 
+/// A changed object's thumbnail is drawn again once the object has stayed the same this long:
+/// nudging with the arrow keys redrew bolBadge.png's badge (60 ms) on every press.
+const SETTLE: Duration = Duration::from_millis(250);
+
 /// Which picture of a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Which {
@@ -38,6 +42,8 @@ struct Entry {
     checked: u64,
     tex: egui::TextureHandle,
     used: u64,
+    /// The object's newest fingerprint and since when it has had it (see [`SETTLE`]).
+    settling: Option<(u64, Instant)>,
 }
 
 /// Thumbnails drawn so far, per document, row and picture.
@@ -120,7 +126,23 @@ pub fn show(
     let stale = known.is_none_or(|(k, _)| k != key);
     // While the mouse is held (a drag or a stroke), a changed object keeps its old picture.
     let keep_old = stale && held && cache.map.contains_key(&id);
-    if stale && !keep_old {
+    // And until it has stopped changing for a moment (key presses).
+    let settling = stale
+        && !keep_old
+        && cache.map.get_mut(&id).is_some_and(|e| {
+            let now = Instant::now();
+            match e.settling {
+                Some((k, since)) if k == key => now.duration_since(since) < SETTLE,
+                _ => {
+                    e.settling = Some((key, now));
+                    true
+                }
+            }
+        });
+    if settling {
+        ui.ctx().request_repaint_after(SETTLE);
+    }
+    if stale && !keep_old && !settling {
         if !cache.drawn || cache.deadline.is_some_and(|d| Instant::now() < d) {
             cache.drawn = true;
             let img = render(subject, page, r.size() - vec2(2.0, 2.0));
@@ -137,6 +159,7 @@ pub fn show(
                     checked: page.revision,
                     tex,
                     used: cache.tick,
+                    settling: None,
                 },
             );
         } else {

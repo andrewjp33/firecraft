@@ -148,6 +148,30 @@ fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
     }
 }
 
+/// Where `c`, a member of an instance's symbol, reaches once mapped onto the canvas by
+/// `matrix` (affine): its strokes and effects at canvas size. A bitmap reaches its mapped box
+/// (its resampled pixels stay inside it) and its effects' margin; a group without effects, its
+/// members'; anything else is mapped as drawing it would map it.
+fn mapped_reach(c: &Element, matrix: &Affine, inner: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
+    match &c.kind {
+        ElementKind::Bitmap(b) => {
+            let (x, y, w, h) =
+                matrix.map_rect(b.x as f64, b.y as f64, f64::from(b.image.width()), f64::from(b.image.height()));
+            let m = c.effect_margin() as f64 + 1.0;
+            Some((x - m, y - m, w + 2.0 * m, h + 2.0 * m))
+        }
+        ElementKind::Group(children) if c.effects.iter().all(|e| !e.visible()) => {
+            let (x, y, w, h) = union_rects(&mut children.iter().filter_map(|k| mapped_reach(k, matrix, inner)))?;
+            Some((x - 1.0, y - 1.0, w + 2.0, h + 2.0))
+        }
+        _ => {
+            let mut moved = c.clone();
+            map_instance_child(&mut moved, matrix, inner.interpolation);
+            moved.visual_bounds(inner)
+        }
+    }
+}
+
 /// Whether an element redraws faithfully at a larger scale: plain paths, whose fills, simple
 /// strokes and resizable effects (colour adjustments, blurs, shadows, glows, bevels) can all be
 /// drawn bigger. Textures, natural brushes and the plug-in effects change with scale.
@@ -1718,7 +1742,11 @@ impl Element {
     /// with no effects, full opacity and Normal blending): each child blends with what lies
     /// beneath on its own.
     pub fn is_pass_through(&self) -> bool {
-        let plain = self.opacity >= 100.0
+        // A transform preview is drawn as its picture: the members aren't drawn (a plain symbol
+        // instance, entered here, ignored its preview and was redrawn in place on every frame of
+        // a Ctrl move or a Scale tool drag).
+        let plain = self.preview.is_none()
+            && self.opacity >= 100.0
             && self.blend == BlendMode::Normal
             && self.effects.iter().all(|e| e.active().is_none());
         plain
@@ -1969,11 +1997,20 @@ impl Element {
                 let reach = |kids: Option<Vec<Element>>| {
                     kids.and_then(|k| union_rects(&mut k.iter().filter_map(|c| c.visual_bounds(&inner))))
                 };
-                let drawn_in_symbol = reach(self.symbol_elements(ctx)).map(|(x, y, w, h)| matrix.map_rect(x, y, w, h));
-                let on_canvas = if matrix.is_affine() {
+                let kids = self.symbol_elements(ctx);
+                let drawn_in_symbol = reach(kids.clone()).map(|(x, y, w, h)| matrix.map_rect(x, y, w, h));
+                // Moved onto the canvas: worked out without resampling bitmaps (that cost 70 ms
+                // per mouse movement on bolBadge.png's 733 px badge, through the hit test, the
+                // render cache's regions and the selection box). A 9-slice instance maps its
+                // members its own way: those are mapped for real.
+                let on_canvas = if !matrix.is_affine() {
+                    None
+                } else if self.nine_split(ctx).is_some() {
                     reach(self.instance_elements(ctx))
                 } else {
-                    None
+                    kids.and_then(|k| {
+                        union_rects(&mut k.iter().filter_map(|c| mapped_reach(c, matrix, &inner)))
+                    })
                 };
                 union_rects(&mut drawn_in_symbol.into_iter().chain(on_canvas))
                     .or_else(|| self.deep_bounds(ctx))
