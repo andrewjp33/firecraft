@@ -620,10 +620,6 @@ struct View {
     band: bool,
     /// The Lasso drag or Polygon Lasso in progress.
     lasso: Option<lasso_tool::Drawing>,
-    /// Decided when the button went down on the canvas and kept until it comes up: the
-    /// temporary tool Ctrl gave then, or `Some(None)` for none (Ctrl pressed later, during the
-    /// drag, is the tool's own modifier). `None` between presses.
-    press_tool: Option<Option<firecraft_engine::Tool>>,
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
@@ -677,6 +673,13 @@ pub struct FireCraftApp {
     stroke_window: Option<fill_ui::StrokeWindow>,
     /// The tool at the last update: switching to the Pointer ends bitmap editing.
     prev_tool: firecraft_engine::Tool,
+    /// The temporary tool Ctrl gives this frame (`canvas::update_held_tool`): the canvas uses it
+    /// and the Tools panel shows it, as Fireworks MX does.
+    held_tool: Option<firecraft_engine::Tool>,
+    /// Decided when the button went down and kept until it comes up: the temporary tool Ctrl
+    /// gave then, or `Some(None)` for none (Ctrl pressed later, during a drag, is the tool's own
+    /// modifier). `None` between presses.
+    press_tool: Option<Option<firecraft_engine::Tool>>,
     /// The fill and stroke of the selected object the tools last took on.
     adopted: Option<(Option<firecraft_doc::Fill>, Option<firecraft_doc::Stroke>)>,
     /// Where a pattern file chosen with Other... goes, once the browser delivers it.
@@ -747,6 +750,8 @@ impl FireCraftApp {
             fonts_checked: Default::default(),
             stroke_window: None,
             prev_tool: firecraft_engine::Tool::Pointer,
+            held_tool: None,
+            press_tool: None,
             adopted: None,
             awaiting_pattern: None,
             patterns: Default::default(),
@@ -1276,6 +1281,7 @@ impl FireCraftApp {
         prof.lap("texture_library");
         self.adopt_selected_attributes();
         prof.lap("adopt_selected_attributes");
+        canvas::update_held_tool(self, ui.ctx());
         self.refresh_fonts();
         self.installed_fonts_progress();
         text_tool::tidy(self);

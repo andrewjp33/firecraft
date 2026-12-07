@@ -97,6 +97,19 @@ Other items keep their numbers.
      floating pixels as above; measure first: the undo step name, whether the hole is
      transparent, whether Ctrl+Alt+drag moves a copy, Shift+Ctrl+arrow's step (10?), and how a
      soft-edged (anti-aliased or feathered) selection lifts the pixels.
+     Measured 2026-12-06 in bitmap mode with Ctrl held (FireCraft gives no temporary tool in
+     bitmap mode until this is built; item 18's Pointer applies outside it):
+     - With a marquee, the Marquee, Lasso and Magic Wand stay the active tool: over the selection
+       the cursor is a black arrow with scissors, elsewhere the tool's own.
+     - With a marquee, the other tools tried (Brush, Pencil, Eraser, Eyedropper, Paint Bucket,
+       Hand, Zoom) show the Pointer as the active tool in the Tools panel: the scissors arrow
+       over the selection, a "not allowed" sign elsewhere, where a drag does nothing.
+     - With no marquee (just double-clicked), every tool tried, the Marquee too, shows the
+       Pointer, its black arrow everywhere, and a Ctrl+drag moves the whole bitmap's pixels
+       within it (the bitmap grew by the 30 x 10 dragged, its left and top unchanged).
+     - Choosing the Line, Pen, Text or Rectangle tool ends bitmap mode in Fireworks MX (the
+       window title loses "(Bitmap)"); Hand, Zoom and the bitmap tools keep it. FireCraft ends it
+       only for the Pointer today.
 4. Blur/Sharpen/Dodge/Burn/Smudge, Rubber Stamp; the Paint Bucket's gradient and pattern fills;
    write `PCLv` for new paths so random brushes scatter the same in Fireworks
    - Investigate the Outline brush's soft-edge opacity (alpha remap 5) against Fireworks MX

@@ -842,12 +842,15 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
     }
 }
 
-/// The temporary tool Ctrl gives now, if any. Whether it applies is decided when the button
-/// goes down and holds until it comes up: a drag begun with Ctrl stays the Pointer's when Ctrl
-/// is let go, and Ctrl pressed during a drag is the tool's own modifier (Fireworks MX: a
-/// rectangle drawn sub-pixel). A Polygon Lasso half drawn and a text block being edited keep
-/// their tool, Ctrl+click adding a corner (Fireworks MX).
-fn held_tool(view: &mut View, tool: Tool, text_busy: bool, resp: &egui::Response, ctx: &egui::Context) -> Option<Tool> {
+/// The temporary tool Ctrl gives this frame, if any, into `app.held_tool`. Ctrl held anywhere
+/// counts (Fireworks MX switches the Tools panel to the Pointer whether the mouse is over the
+/// canvas, a panel or the empty workspace). Whether it applies is decided when the button goes
+/// down and holds until it comes up: a drag begun with Ctrl stays the Pointer's when Ctrl is let
+/// go, and Ctrl pressed during a drag is the tool's own modifier (a rectangle drawn sub-pixel).
+/// A Polygon Lasso half drawn and a text block being edited keep their tool, Ctrl+click adding
+/// a corner (Fireworks MX). Neither in bitmap mode: Fireworks MX's Ctrl there moves pixels, not
+/// objects (roadmap item 3).
+pub(crate) fn update_held_tool(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (ctrl, pressed, down, released) = ctx.input(|i| {
         (
             i.modifiers.ctrl || i.modifiers.command,
@@ -856,23 +859,22 @@ fn held_tool(view: &mut View, tool: Tool, text_busy: bool, resp: &egui::Response
             i.pointer.primary_released(),
         )
     });
+    let tool = app.session.tool;
     let busy = match tool {
-        Tool::PolygonLasso => view.lasso.is_some(),
-        Tool::Text => text_busy,
+        Tool::PolygonLasso => app.views.values().any(|v| v.lasso.is_some()),
+        Tool::Text => app.text_tool.busy(),
         _ => false,
-    };
+    } || app.session.active_doc().is_some_and(|d| d.in_bitmap_mode());
     let now = ctrl_tool(tool).filter(|_| ctrl && !busy);
-    if pressed && resp.hovered() {
-        view.press_tool = Some(now);
+    if pressed {
+        app.press_tool = Some(now);
     } else if !down && !released {
-        view.press_tool = None;
+        app.press_tool = None;
     }
-    match view.press_tool {
+    app.held_tool = match app.press_tool {
         Some(kept) => kept,
-        // A press that began off the canvas: the tool as it is.
-        None if down => None,
         None => now,
-    }
+    };
 }
 
 /// Mouse input for a stroke. It starts at the press, not after egui's drag threshold, and takes
@@ -1027,8 +1029,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         return;
     };
     let view = app.views.entry(d.id).or_default();
-    let held = held_tool(view, app.session.tool, app.text_tool.busy(), resp, &ctx);
-    let tool = if space { Tool::Hand } else { held.unwrap_or(app.session.tool) };
+    let tool = if space { Tool::Hand } else { app.held_tool.unwrap_or(app.session.tool) };
     // A Polygon Lasso being drawn goes when another tool is chosen (Fireworks MX); a Lasso
     // drawing lasts as long as its drag. (Space's Hand keeps it.)
     let keep_lasso = match app.session.tool {

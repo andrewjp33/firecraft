@@ -30,7 +30,9 @@
   deleting a group's last member removes the group.
 * **Ctrl: a temporary Pointer.** Holding Ctrl (Cmd on a Mac) with any tool but a selection tool
   gives the Pointer until it's let go: the black arrow, and a click selects and a drag moves as
-  the Pointer's do; the chosen tool stays chosen. Measured in Fireworks MX on 2026-12-06 with
+  the Pointer's do. The Tools panel shows the Pointer as the active tool while Ctrl is held,
+  wherever the mouse is (over the canvas, a panel or the empty workspace), and the chosen tool
+  again when it's let go. Measured in Fireworks MX on 2026-12-06 with
   every tool (circles_hi.png plus a rectangle; Ctrl held, then the pointer over the rectangle,
   a click, a drag 30,10): the Pointer for Select Behind, Marquee, Oval Marquee, Lasso, Polygon
   Lasso, Magic Wand, Brush, Pencil, Eraser, Blur, Rubber Stamp, Eyedropper, Paint Bucket,
@@ -39,7 +41,10 @@
   Subselection, Scale and Crop tools keep their own behaviour (Crop: the crop cursor, a click
   crops). It doesn't apply in the middle of a Polygon Lasso (Ctrl+click adds a corner, the lasso
   cursor stays) or while a text block is being edited (the I-beam stays; Ctrl+click on another
-  object leaves the text selected). FireCraft decides at the press: a drag begun with Ctrl
+  object leaves the text selected). **In bitmap mode** Ctrl never selects or moves objects
+  (measured the same day, the top bitmap of circles_hi.png double-clicked): it moves pixels
+  instead, which FireCraft doesn't do yet (roadmap item 3), so FireCraft gives no temporary
+  tool there. FireCraft decides at the press: a drag begun with Ctrl
   stays the Pointer's when Ctrl is let go, and Ctrl pressed during a drag is the tool's own
   modifier (a rectangle drawn sub-pixel, below).
 * **Select > Superselect** (Ctrl+Right) selects the groups the selected members are in;

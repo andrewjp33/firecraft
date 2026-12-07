@@ -82,10 +82,12 @@ fn section_title(ui: &mut egui::Ui, title: &str) {
 }
 
 fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
-    // A slot shows its flyout alternative when that one is the active tool.
+    // A slot shows its flyout alternative when that one is the active tool. Ctrl's temporary
+    // tool shows as the active one while it's held (Fireworks MX).
+    let current = app.held_tool.unwrap_or(app.session.tool);
     let alts = slot_alternatives(slot);
-    let shown = if alts.contains(&app.session.tool) {
-        app.session.tool
+    let shown = if alts.contains(&current) {
+        current
     } else {
         slot
     };
@@ -97,7 +99,7 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
         .and_then(|i| group.get((i + 1) % group.len()))
         .copied();
     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 23.0), Sense::click());
-    let active = app.session.tool == shown;
+    let active = current == shown;
     let p = theme::pal();
     let ink = if active {
         p.tool_active_ink
