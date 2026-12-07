@@ -18,6 +18,7 @@ default 1024 x 740 window; on a bare Xvfb they only show once the main window is
 | Select > Deselect | The marquee ends | Deselect |
 | Select > Select All | | Select All |
 | Choose the Pointer tool, or press Escape | Bitmap editing ends and the marquee with it | Exit Bitmap Mode |
+| Choose a vector or web tool (Line, Pen, Rectangle, Ellipse, Text, Freeform, Hotspot, Slice) | Bitmap editing and the marquee end, and nothing stays selected | Exit Bitmap Mode |
 
 So a selection belongs to the canvas, not to a bitmap: the same marquee can clear or fill one
 bitmap after another.
@@ -35,7 +36,20 @@ FireCraft: the same double-click (`DocState::enter_bitmap_mode`, kept in undo hi
 `bitmap_edit`; it ends when the bitmap is no longer selected); `in_bitmap_mode` is true with a
 pixel selection, a double-clicked bitmap still selected, or an untouched empty bitmap. The
 footer's stop button, after Next frame as in Fireworks MX, is red then and runs
-`exit_bitmap_mode`, as the Pointer tool and Escape do. Picking another bitmap in the Layers panel
+`exit_bitmap_mode`, as the Pointer tool and Escape do.
+
+Choosing a tool, Fireworks MX (2026-12-06, the History panel open; a bitmap double-clicked, or
+also a marquee drawn, then the tool chosen by its button or its key, U for the Rectangle): the
+**Pointer** ends bitmap mode keeping the bitmap selected; the **vector and web tools** (Line,
+Pen, Rectangle, Ellipse, Text, Freeform, Hotspot, Slice) end it leaving **nothing selected**;
+both record "Exit Bitmap Mode", with or without a marquee. The selection, bitmap and view tools
+keep bitmap mode (Subselection, Select Behind, Scale, Crop without a marquee, the marquee and
+lasso tools, Magic Wand, Brush, Pencil, Eraser, Blur, Rubber Stamp, Eyedropper, Paint Bucket,
+Gradient, Hand, Zoom). The Knife can't be chosen then (it needs a selected path). FireCraft does
+the same (`exit_bitmap_mode_deselecting` for the vector and web tools). Read step names from the
+History panel: the Edit menu's Undo label under Wine showed "Edit Bitmap" after such an exit.
+
+Picking another bitmap in the Layers panel
 while editing moves the editing there ("Edit Bitmap").
 
 ## Marquee shape, dragging and clicking

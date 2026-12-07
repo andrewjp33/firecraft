@@ -972,6 +972,17 @@ impl DocState {
     /// into is deselected, so it goes away (on its own that is no undo step, as in Fireworks).
     /// `false` if no bitmap was being edited.
     pub fn exit_bitmap_mode(&mut self) -> bool {
+        self.leave_bitmap_mode(false)
+    }
+
+    /// End bitmap editing as choosing a vector or web tool does in Fireworks MX (Line, Pen,
+    /// Rectangle, Ellipse, Text, Freeform, Hotspot, Slice; measured 2026-12-06): the same
+    /// "Exit Bitmap Mode" step, with or without a marquee, but nothing stays selected.
+    pub fn exit_bitmap_mode_deselecting(&mut self) -> bool {
+        self.leave_bitmap_mode(true)
+    }
+
+    fn leave_bitmap_mode(&mut self, deselect: bool) -> bool {
         if !self.in_bitmap_mode() {
             return false;
         }
@@ -993,6 +1004,9 @@ impl DocState {
             let empty: Vec<ElementRef> =
                 s.selection.iter().copied().filter(|r| s.is_empty_bitmap(*r)).collect();
             s.selection.retain(|r| !empty.contains(r));
+            if deselect {
+                s.selection.clear();
+            }
         };
         if self.pixels.is_some() || self.bitmap_edit.is_some() {
             self.select_step("Exit Bitmap Mode", leave);
@@ -3178,6 +3192,27 @@ mod tests {
         d.begin_paint(PaintTool::Eraser, 40.0, 40.0, &o);
         d.end_paint();
         assert_eq!(d.history.next_undo(), Some("Eraser Tool"));
+    }
+
+    #[test]
+    fn vector_tools_exit_bitmap_mode_deselecting() {
+        // Fireworks MX (2026-12-06): a bitmap double-clicked, then the Rectangle tool chosen:
+        // "Exit Bitmap Mode" in the History panel, without a marquee too, and nothing selected.
+        let (mut d, r) = flat_red_and_blue();
+        assert!(d.enter_bitmap_mode(r));
+        assert!(d.exit_bitmap_mode_deselecting());
+        assert!(!d.in_bitmap_mode());
+        assert!(d.selection.is_empty());
+        assert_eq!(d.history.next_undo(), Some("Exit Bitmap Mode"));
+        d.undo();
+        assert!(d.in_bitmap_mode());
+        assert_eq!(d.selection, vec![r]);
+        // With a marquee: the marquee goes in the same step.
+        d.magic_wand(50.0, 40.0, &ToolOptions::default(), Combine::Replace);
+        assert!(d.exit_bitmap_mode_deselecting());
+        assert!(d.pixels.is_none() && d.selection.is_empty());
+        assert_eq!(d.history.next_undo(), Some("Exit Bitmap Mode"));
+        assert!(!d.exit_bitmap_mode_deselecting());
     }
 
     #[test]

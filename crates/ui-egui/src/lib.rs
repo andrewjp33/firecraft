@@ -1296,7 +1296,7 @@ impl FireCraftApp {
             d.drop_empty_bitmaps();
         }
         prof.lap("drop_empty_bitmaps");
-        self.exit_bitmap_mode_for_pointer();
+        self.exit_bitmap_mode_for_tool();
         // Whether Escape is free for ending bitmap editing this update, decided before anything
         // else that takes Escape gets a look at it.
         let escape_free = self.escape_is_free(&ctx);
@@ -1342,14 +1342,31 @@ impl FireCraftApp {
         }
     }
 
-    /// Choosing the Pointer tool ends bitmap editing (Fireworks MX: "Exit Bitmap Mode").
-    fn exit_bitmap_mode_for_pointer(&mut self) {
+    /// Choosing the Pointer tool ends bitmap editing, keeping the bitmap selected; choosing a
+    /// vector or web tool ends it too, leaving nothing selected (Fireworks MX: "Exit Bitmap
+    /// Mode" either way, measured 2026-12-06). The selection, bitmap and view tools keep it.
+    /// (The Knife can't be chosen in bitmap mode in Fireworks MX: it needs a selected path.)
+    fn exit_bitmap_mode_for_tool(&mut self) {
+        use firecraft_engine::Tool;
         if self.session.tool != self.prev_tool {
             self.prev_tool = self.session.tool;
-            if self.session.tool == firecraft_engine::Tool::Pointer
-                && let Some(d) = self.session.active_doc_mut()
-            {
-                d.exit_bitmap_mode();
+            let tool = self.session.tool;
+            let Some(d) = self.session.active_doc_mut() else { return };
+            match tool {
+                Tool::Pointer => {
+                    d.exit_bitmap_mode();
+                }
+                Tool::Line
+                | Tool::Pen
+                | Tool::Rectangle
+                | Tool::Ellipse
+                | Tool::Text
+                | Tool::Freeform
+                | Tool::Hotspot
+                | Tool::Slice => {
+                    d.exit_bitmap_mode_deselecting();
+                }
+                _ => {}
             }
         }
     }
