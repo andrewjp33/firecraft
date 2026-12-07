@@ -272,6 +272,12 @@ Other items keep their numbers.
     (a 1-pixel line is crisp along pixel centres, not grid lines). Snap the same way, show the
     snapped line while dragging, and let Ctrl mid-drag draw exactly at the pointer, as with the
     Rectangle and Ellipse tools; document it in [behavior/paths.md](behavior/paths.md).
+22. **Shrunk instances, the rest** (the user's report on bolBadge.png, 2026-12-06): shrinking now
+    averages with a stretched cubic ([behavior/symbols.md](behavior/symbols.md#shrunk-instances-2026-12-06)).
+    Still to find with `minify_probe`: Fireworks MX's sub-pixel placement of a shrunk instance,
+    why an odd-sized bitmap and scales of 35-45% fit badly, and why mechscene2.png's shrunk
+    animation frames are drawn crisp. Image Size (`resize_image`) still samples without
+    averaging when shrinking: measure it against Fireworks MX too.
 
 ## When needed
 

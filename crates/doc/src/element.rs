@@ -139,7 +139,9 @@ fn map_instance_child(e: &mut Element, matrix: &Affine) {
     if keep {
         widths(e, &mut kept);
     }
-    e.transform(matrix);
+    // Bitmaps resampled as Fireworks MX's Bicubic (its default Interpolation): shrunk, a
+    // kernel stretched over each pixel's footprint (see `transform_image_with`).
+    e.transform_with(matrix, Resample::Bicubic);
     if keep {
         restore(e, &mut kept.into_iter());
     }

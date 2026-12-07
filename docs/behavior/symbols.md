@@ -62,6 +62,32 @@ selected instance under the pointer first (chosen in the Layers panel, inside a 
 masked instance counts as its symbol), else the instance under the pointer, however deep, opens
 in the Symbol Editor.
 
+## Shrunk instances (2026-12-06)
+
+An instance whose matrix shrinks its symbol's bitmaps is drawn averaged, not sampled: each
+output pixel weighs every source pixel under it, with a cubic stretched over its footprint
+(`transform_image_with` in crates/raster/src/transform.rs; the same for the Scale tool and
+Numeric Transform). Before this, FireCraft took one 2 x 2 (bilinear) sample per pixel, and
+bolBadge.png's badge (a 733 x 733 bitmap at 20.8%) came out jagged where Fireworks MX's is smooth.
+Instances now resample with Bicubic, Fireworks MX's default Interpolation (bilinear before).
+
+Measured against Fireworks MX's own renders with `crates/io/examples/minify_probe.rs`, on
+bolBadge.png, bolWNWide.png and two probe documents made by `crates/engine/examples/minify_doc.rs`
+(a patterned bitmap symbol, instances at 0.208-0.9 and sub-pixel places) and re-saved in
+Fireworks MX under Wine. The probe fits each instance with candidate filters, searching its
+sub-pixel offset:
+
+* A stretched **Keys cubic with a = -1** fits best: 90% of pixels for the badge (72% with the
+  former sampling), 96-99% at 25%, 50% and 66%, 93-97% at 75-90%. A plain (unstretched) cubic
+  fits worse at every scale tried, 0.35 to 0.9; halving with a box first then one cubic fits
+  worse too, and so do area averaging, mipmaps and supersampling.
+* **Not matched yet**: Fireworks MX places a shrunk instance a fraction of a pixel away from
+  where its matrix says (the badge: half a pixel right), with no rule found yet; some instances
+  fit far worse (an odd-sized 401 x 301 bitmap at 20.8%: 59%; 35-45%: 40-65%); and
+  mechscene2.png's animation symbol, whose frames are shrunk to 0.59-0.9, Fireworks MX draws
+  crisp, as if unfiltered (92.4% against 93.9% without the stretching). On the reference set
+  the average stayed 95.69%: bolWNWide.png +1.2, mechscene2.png -1.2.
+
 ## Where FireCraft differs from Fireworks MX
 
 * The Symbol Editor (a document window, as in MX) updates the document and its instances live,

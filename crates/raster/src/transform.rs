@@ -332,6 +332,18 @@ pub fn transform_image_with(
     // Turns by 90 degrees, flips and whole-pixel moves put every pixel exactly on another: copy
     // them, whatever the method (a soft kernel would otherwise blur them).
     let method = if whole_pixels(m) { Resample::NearestNeighbor } else { method };
+    // Shrinking: every source pixel under the output pixel counts (a kernel stretched over its
+    // footprint), not just the 2 x 2 or 4 x 4 nearest its centre, which skipped most of them
+    // and left shrunk symbols jagged (bolBadge.png at 20.8%).
+    if let Some(shrink) = Shrink::plan(m, method, img) {
+        for ty in 0..h {
+            for tx in 0..w {
+                let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
+                out.set(tx, ty, shrink.sample(sx - x as f64 - 0.5, sy - y as f64 - 0.5));
+            }
+        }
+        return Some((out, x0, y0));
+    }
     for ty in 0..h {
         for tx in 0..w {
             let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
@@ -348,6 +360,206 @@ pub fn transform_image_with(
         }
     }
     Some((out, x0, y0))
+}
+
+/// Shrinking an image: each output pixel weighs the source pixels under its footprint with a
+/// kernel stretched over it. Measured against Fireworks MX's Bicubic on shrunk symbol
+/// instances (2026-12-06, `crates/io/examples/minify_probe.rs` on a probe Fireworks MX saved):
+/// a stretched Keys cubic with a = -1 fits best (85-98.5% of pixels at 25%, 26.4%, 50% and
+/// 20.8% of an even-sized bitmap, against 53-72% for FireCraft's former 4 x 4 sample; halving
+/// first then one cubic fitted worse). Fireworks' exact sub-pixel placement of a shrunk instance
+/// and an odd-sized bitmap at 20.8% (59%) are not matched yet, nor mechscene2.png's animation
+/// symbol, whose frames shrunk to 0.59-0.9 Fireworks MX draws crisp, as if unfiltered (92.4%
+/// against 93.9% without the stretching). Bilinear stretches a tent, Soft a B-spline; enlarging
+/// keeps the plain kernels.
+struct Shrink {
+    /// The source, box-halved `halvings` times when the footprint was very large.
+    img: RgbaImage,
+    halvings: u32,
+    kernel: fn(f64) -> f64,
+    radius: f64,
+    /// Source offsets (in the possibly halved source's pixels) to kernel units: the transform's
+    /// linear part with its stretching (singular values over 1) taken out, so only shrinking
+    /// widens the kernel.
+    to_kernel: [[f64; 2]; 2],
+    /// How far the kernel reaches in source pixels, x and y.
+    reach: (f64, f64),
+}
+
+impl Shrink {
+    /// Most source pixels one output pixel may weigh before the source is halved first.
+    const MAX_TAPS: f64 = 1024.0;
+
+    fn plan(m: &Affine, method: Resample, img: &RgbaImage) -> Option<Shrink> {
+        let (kernel, radius): (fn(f64) -> f64, f64) = match method {
+            Resample::Bicubic => (keys_sharp, 2.0),
+            Resample::Bilinear => (tent, 1.0),
+            Resample::Soft => (b_spline, 2.0),
+            Resample::NearestNeighbor => return None,
+        };
+        if !m.is_affine() {
+            return None;
+        }
+        // Linear part (source offset -> canvas offset): L = [[a, c], [b, d]].
+        let l = [[m.a, m.c], [m.b, m.d]];
+        let (s1, s2, v) = singular(l)?;
+        // Enlarging every way keeps the plain kernel; a direction that shrinks widens it there.
+        if s1 >= 1.0 - 1e-9 && s2 >= 1.0 - 1e-9 {
+            return None;
+        }
+        // Lc = L V diag(min(s, 1) / s) V^T.
+        let k = [s1.min(1.0) / s1, s2.min(1.0) / s2];
+        let mut vd = [[0.0; 2]; 2];
+        for (i, row) in vd.iter_mut().enumerate() {
+            for (j, x) in row.iter_mut().enumerate() {
+                *x = v[i][0] * k[0] * v[j][0] + v[i][1] * k[1] * v[j][1];
+            }
+        }
+        let mut lc = mul(l, vd);
+        let mut img = img.clone();
+        let mut halvings = 0;
+        loop {
+            let li = invert2(lc)?;
+            let reach = (
+                radius * (li[0][0].abs() + li[0][1].abs()),
+                radius * (li[1][0].abs() + li[1][1].abs()),
+            );
+            if (2.0 * reach.0 + 1.0) * (2.0 * reach.1 + 1.0) <= Self::MAX_TAPS || img.width() <= 1 && img.height() <= 1 {
+                return Some(Shrink { img, halvings, kernel, radius, to_kernel: lc, reach });
+            }
+            img = halve(&img);
+            halvings += 1;
+            lc = [[lc[0][0] * 2.0, lc[0][1] * 2.0], [lc[1][0] * 2.0, lc[1][1] * 2.0]];
+        }
+    }
+
+    /// The output pixel whose centre maps to source pixel coordinates (`x`, `y`) (pixel `u`'s
+    /// centre at `u`).
+    fn sample(&self, x: f64, y: f64) -> Rgba {
+        let f = f64::from(1u32 << self.halvings.min(30));
+        let (x, y) = ((x + 0.5) / f - 0.5, (y + 0.5) / f - 0.5);
+        let (x0, x1) = ((x - self.reach.0).floor() as i64, (x + self.reach.0).ceil() as i64);
+        let (y0, y1) = ((y - self.reach.1).floor() as i64, (y + self.reach.1).ceil() as i64);
+        let [[p, q], [r, t]] = self.to_kernel;
+        let (mut wsum, mut a, mut cr, mut cg, mut cb) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for v in y0..=y1 {
+            let dy = v as f64 - y;
+            for u in x0..=x1 {
+                let dx = u as f64 - x;
+                let (kx, ky) = (p * dx + q * dy, r * dx + t * dy);
+                if kx.abs() >= self.radius || ky.abs() >= self.radius {
+                    continue;
+                }
+                let wgt = (self.kernel)(kx) * (self.kernel)(ky);
+                if wgt == 0.0 {
+                    continue;
+                }
+                wsum += wgt;
+                let c = self.img.get(u, v).unwrap_or(Rgba::TRANSPARENT);
+                let pa = f64::from(c.a) * wgt;
+                a += pa;
+                cr += f64::from(c.r) * pa;
+                cg += f64::from(c.g) * pa;
+                cb += f64::from(c.b) * pa;
+            }
+        }
+        if wsum <= 0.0 {
+            return Rgba::TRANSPARENT;
+        }
+        let a = a / wsum;
+        if a < 0.5 {
+            return Rgba::TRANSPARENT;
+        }
+        // Premultiplied sums over the weights: colour = sum / alpha sum (the weight sums cancel).
+        let asum = a * wsum;
+        let ch = |v: f64| (v / asum).round().clamp(0.0, 255.0) as u8;
+        Rgba::new(ch(cr), ch(cg), ch(cb), a.round().clamp(0.0, 255.0) as u8)
+    }
+}
+
+/// Singular values of a 2 x 2 matrix and its right singular vectors (columns of `v`).
+fn singular(l: [[f64; 2]; 2]) -> Option<(f64, f64, [[f64; 2]; 2])> {
+    // Eigen-decomposition of L^T L.
+    let ata = [
+        [l[0][0] * l[0][0] + l[1][0] * l[1][0], l[0][0] * l[0][1] + l[1][0] * l[1][1]],
+        [l[0][0] * l[0][1] + l[1][0] * l[1][1], l[0][1] * l[0][1] + l[1][1] * l[1][1]],
+    ];
+    let (p, q, r) = (ata[0][0], ata[0][1], ata[1][1]);
+    let mean = (p + r) / 2.0;
+    let disc = (((p - r) / 2.0).powi(2) + q * q).sqrt();
+    let (e1, e2) = (mean + disc, (mean - disc).max(0.0));
+    let (s1, s2) = (e1.sqrt(), e2.sqrt());
+    if s2 <= 1e-12 || !s1.is_finite() {
+        return None;
+    }
+    // Eigenvector for e1: (q, e1 - p), or the axes when already diagonal.
+    let (vx, vy) = if q.abs() > 1e-15 {
+        (q, e1 - p)
+    } else if p >= r {
+        (1.0, 0.0)
+    } else {
+        (0.0, 1.0)
+    };
+    let n = (vx * vx + vy * vy).sqrt();
+    let (vx, vy) = (vx / n, vy / n);
+    Some((s1, s2, [[vx, -vy], [vy, vx]]))
+}
+
+fn mul(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+    [
+        [a[0][0] * b[0][0] + a[0][1] * b[1][0], a[0][0] * b[0][1] + a[0][1] * b[1][1]],
+        [a[1][0] * b[0][0] + a[1][1] * b[1][0], a[1][0] * b[0][1] + a[1][1] * b[1][1]],
+    ]
+}
+
+fn invert2(m: [[f64; 2]; 2]) -> Option<[[f64; 2]; 2]> {
+    let det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    if det.abs() < 1e-15 {
+        return None;
+    }
+    Some([[m[1][1] / det, -m[0][1] / det], [-m[1][0] / det, m[0][0] / det]])
+}
+
+/// Halve an image with a 2 x 2 box on premultiplied colour (odd sizes: the last row or column
+/// averaged with transparency).
+fn halve(img: &RgbaImage) -> RgbaImage {
+    let (w, h) = (img.width().div_ceil(2), img.height().div_ceil(2));
+    let mut out = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+    for y in 0..i64::from(h) {
+        for x in 0..i64::from(w) {
+            let (mut a, mut r, mut g, mut b) = (0.0, 0.0, 0.0, 0.0);
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let c = img.get(2 * x + dx, 2 * y + dy).unwrap_or(Rgba::TRANSPARENT);
+                let pa = f64::from(c.a);
+                a += pa;
+                r += f64::from(c.r) * pa;
+                g += f64::from(c.g) * pa;
+                b += f64::from(c.b) * pa;
+            }
+            if a > 0.0 {
+                let ch = |v: f64| (v / a).round().clamp(0.0, 255.0) as u8;
+                out.set(x, y, Rgba::new(ch(r), ch(g), ch(b), (a / 4.0).round().clamp(0.0, 255.0) as u8));
+            }
+        }
+    }
+    out
+}
+
+/// A Keys cubic with a = -1: sharper than Catmull-Rom (a = -0.5); what Fireworks MX's Bicubic
+/// shrinking fits best.
+fn keys_sharp(t: f64) -> f64 {
+    let t = t.abs();
+    if t < 1.0 {
+        (t - 2.0) * t * t + 1.0
+    } else if t < 2.0 {
+        -t * t * t + 5.0 * t * t - 8.0 * t + 4.0
+    } else {
+        0.0
+    }
+}
+
+fn tent(t: f64) -> f64 {
+    (1.0 - t.abs()).max(0.0)
 }
 
 /// Resize an image to `w` x `h` with `method` (pixel centres mapped onto pixel centres).
@@ -474,6 +686,53 @@ pub fn sample(img: &RgbaImage, x: f64, y: f64) -> Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 1-pixel checkerboard shrunk to a quarter: every source pixel under an output pixel
+    /// counts, so it comes out an even grey, straight or turned (the former 4 x 4 sample hit a
+    /// few pixels and left black and white patches).
+    #[test]
+    fn shrinking_averages_the_footprint() {
+        let mut img = RgbaImage::new(64, 64, Rgba::BLACK);
+        for y in 0..64_i64 {
+            for x in 0..64_i64 {
+                if (x + y) % 2 == 0 {
+                    img.set(x, y, Rgba::WHITE);
+                }
+            }
+        }
+        let (c, s) = (0.5_f64.cos(), 0.5_f64.sin());
+        let quarter = Affine { a: 0.25, d: 0.25, e: 3.3, f: 1.7, ..Affine::IDENTITY };
+        let turned = Affine { a: 0.25 * c, b: 0.25 * s, c: -0.25 * s, d: 0.25 * c, e: 40.0, f: 2.0, ..Affine::IDENTITY };
+        for m in [quarter, turned] {
+            let Some((out, _, _)) = transform_image_with(&img, 0, 0, &m, Resample::Bicubic) else {
+                panic!("no image");
+            };
+            // Fully covered pixels (opaque) are all near mid grey.
+            let opaque: Vec<Rgba> = out.pixels().iter().copied().filter(|p| p.a == 255).collect();
+            assert!(opaque.len() > 20);
+            for p in opaque {
+                assert!(p.r.abs_diff(128) <= 10 && p.r == p.g && p.g == p.b, "{p:?}");
+            }
+        }
+    }
+
+    /// Only shrinking takes the stretched kernel: turns, moves and enlargements keep theirs.
+    #[test]
+    fn stretched_kernel_only_when_shrinking() {
+        let img = RgbaImage::new(8, 8, Rgba::WHITE);
+        let (c, s) = (0.3_f64.cos(), 0.3_f64.sin());
+        let turn = Affine { a: c, b: s, c: -s, d: c, ..Affine::IDENTITY };
+        let double = Affine { a: 2.0, d: 2.0, ..Affine::IDENTITY };
+        let squash = Affine { a: 2.0, d: 0.5, ..Affine::IDENTITY };
+        assert!(Shrink::plan(&turn, Resample::Bicubic, &img).is_none());
+        assert!(Shrink::plan(&double, Resample::Bicubic, &img).is_none());
+        assert!(Shrink::plan(&Affine::translate(0.4, 0.2), Resample::Bicubic, &img).is_none());
+        assert!(Shrink::plan(&squash, Resample::Bicubic, &img).is_some());
+        assert!(Shrink::plan(&squash, Resample::NearestNeighbor, &img).is_none());
+        // Squashed one way only: the kernel widens along y alone.
+        let Some(sh) = Shrink::plan(&squash, Resample::Bicubic, &img) else { panic!() };
+        assert!((sh.reach.0 - 2.0).abs() < 1e-9 && (sh.reach.1 - 4.0).abs() < 1e-9, "{:?}", sh.reach);
+    }
 
     #[test]
     fn compose_and_invert() {
