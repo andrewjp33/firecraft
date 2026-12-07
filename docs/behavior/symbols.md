@@ -83,10 +83,19 @@ sub-pixel offset:
   worse too, and so do area averaging, mipmaps and supersampling.
 * **Not matched yet**: Fireworks MX places a shrunk instance a fraction of a pixel away from
   where its matrix says (the badge: half a pixel right), with no rule found yet; some instances
-  fit far worse (an odd-sized 401 x 301 bitmap at 20.8%: 59%; 35-45%: 40-65%); and
-  mechscene2.png's animation symbol, whose frames are shrunk to 0.59-0.9, Fireworks MX draws
-  crisp, as if unfiltered (92.4% against 93.9% without the stretching). On the reference set
-  the average stayed 95.69%: bolWNWide.png +1.2, mechscene2.png -1.2.
+  fit far worse (an odd-sized 401 x 301 bitmap at 20.8%: 59%; 35-45%: 40-65%). On the
+  reference set the average stayed 95.69%: bolWNWide.png +1.2, mechscene2.png -1.2 (below).
+* **The Interpolation preference decides, and the file doesn't record it.** Fireworks MX draws
+  instances with Preferences > Interpolation as it is when the document is opened (a change
+  shows after reopening: drawings are cached), and nothing in the PNG says which was used
+  (the instance's `XFMi` is 0 in both files; it is 1 only in some button documents). Only the
+  stored flat image shows it. mechscene2.png (a Game Boy Advance animation, the user, 2026-12-06)
+  was saved with Nearest Neighbor: re-saved in Fireworks MX with `EditTransformMode` 4 in
+  "Fireworks MX Preferences.txt" it came out identical to the stored image (0 pixels differ;
+  1, Bicubic, the default: 6,713; 2: 4,262; 3: 7,261; 0 acts as 1), and FireCraft drawing its
+  instances Nearest Neighbor scores 96.0% (Bicubic 92.4%). So 1 = Bicubic and 4 = Nearest
+  Neighbor; 2 and 3 are presumably Bilinear and Soft, in the dialog's order. FireCraft draws
+  every instance Bicubic for now, whatever its own Interpolation preference.
 
 ## Where FireCraft differs from Fireworks MX
 
