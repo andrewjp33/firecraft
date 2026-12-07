@@ -906,13 +906,15 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     if ctx.egui_wants_keyboard_input() {
         return;
     }
+    // First: egui matches a shortcut with Alt held too, so Ctrl+Up/Down (Bring Forward, Send
+    // Backward; with Shift, to Front and Back) and Ctrl+Left/Right (Subselect, Superselect)
+    // would otherwise take Ctrl+Alt+arrow keys.
+    fine_nudge_shortcuts(app, ctx);
     clipboard_events(app, ctx);
     crate::text_menu::command_shortcuts(app, ctx);
     crate::effects_ui::filter_shortcuts(app, ctx);
     object_shortcuts(app, ctx);
     file_edit_shortcuts(app, ctx);
-    // Before Ctrl+Left/Right (Subselect/Superselect): egui matches those with Alt held too.
-    fine_nudge_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
     tool_shortcuts(app, ctx);
