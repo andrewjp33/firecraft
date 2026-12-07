@@ -1030,6 +1030,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     };
     let view = app.views.entry(d.id).or_default();
     let tool = if space { Tool::Hand } else { app.held_tool.unwrap_or(app.session.tool) };
+    // The Pointer chosen (not Ctrl's temporary one, whose Ctrl is taken): Ctrl moves exactly.
+    let pointer_chosen = tool == Tool::Pointer && app.held_tool.is_none();
     // A Polygon Lasso being drawn goes when another tool is chosen (Fireworks MX); a Lasso
     // drawing lasts as long as its drag. (Space's Hand keeps it.)
     let keep_lasso = match app.session.tool {
@@ -1527,6 +1529,15 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         _ => Combine::Replace,
     };
     let hover = resp.hover_pos();
+    // Ctrl with the Pointer moves by the exact offset, sub-pixel, rather than whole pixels (the
+    // user's request, 2026-11-28; as Ctrl with the Scale tool). What Ctrl says now counts, live
+    // and at the release, as with Alt.
+    let exact = pointer_chosen && (mods.ctrl || mods.command);
+    let fraction = |(x, y): (f64, f64)| x.fract() != 0.0 || y.fract() != 0.0;
+    let offset = |a: (f64, f64), b: (f64, f64)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        if exact { (dx, dy) } else { (dx.round(), dy.round()) }
+    };
     if let Some(kind) = paint_tool(tool) {
         paint_input(d, kind, resp, &ctx, &options, mods.shift, vp);
     }
@@ -1593,6 +1604,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 view.live_dup = mods.alt;
                 d.begin_drag(mods.alt);
                 view.live_move = Some((0.0, 0.0));
+                view.move_originals = d.selected_elements();
             }
         }
     }
@@ -1611,15 +1623,35 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         && mods.alt != view.live_dup
     {
         view.live_dup = mods.alt;
-        d.switch_drag(mods.alt, &view.drag_originals, dx, dy);
+        d.switch_drag(mods.alt, &view.drag_originals, 0.0, 0.0);
+        view.move_originals = d.selected_elements();
+        view.move_pictures = None;
+        d.move_from_live(&view.move_originals, dx, dy);
         ctx.request_repaint();
     }
-    // Live move: follow the pointer in whole pixels.
+    // Live move: follow the pointer in whole pixels (Ctrl: exactly). A fraction is applied to
+    // the objects as the drag found them, so a bitmap is resampled once, not once per move.
     if let (Some(applied), Some(a), Some(b)) = (view.live_move, view.drag_start, drag_now.or(hover)) {
-        let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));
-        let target = ((bx - ax).round(), (by - ay).round());
+        let target = offset(vp.to_doc(a), vp.to_doc(b));
         if target != applied {
-            d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
+            if fraction(target) {
+                // Objects slow to render (effects) move as pictures of themselves until the
+                // release, as with the Scale tool.
+                let pictures = view.move_pictures.get_or_insert_with(|| {
+                    crate::transform_tool::picture_preview(d, &view.move_originals, "Ctrl move")
+                });
+                match pictures {
+                    Some(baked) => d.preview_transform(
+                        baked,
+                        &firecraft_raster::transform::Affine::translate(target.0, target.1),
+                    ),
+                    None => d.move_from_live(&view.move_originals, target.0, target.1),
+                }
+            } else if fraction(applied) {
+                d.move_from_live(&view.move_originals, target.0, target.1);
+            } else {
+                d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
+            }
             view.live_move = Some(target);
             // The canvas texture was drawn earlier this frame: show the move in the next one.
             ctx.request_repaint();
@@ -1641,17 +1673,24 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         d.cancel_live_edit();
                         d.selection = std::mem::take(&mut view.drag_originals);
                     } else {
+                        // Pictures stood in for slow objects: put the real ones in place.
+                        if let (Some((dx, dy)), Some(Some(_))) = (view.live_move, &view.move_pictures)
+                            && fraction((dx, dy))
+                        {
+                            d.move_from_live(&view.move_originals, dx, dy);
+                        }
                         d.commit_live_edit();
                     }
                 }
                 Tool::Pointer | Tool::SelectBehind if mods.alt => {
-                    let (dx, dy) = ((bx - ax).round(), (by - ay).round());
+                    let (dx, dy) = offset((ax, ay), (bx, by));
                     if dx != 0.0 || dy != 0.0 {
                         d.duplicate_moved(dx, dy);
                     }
                 }
                 Tool::Pointer | Tool::SelectBehind => {
-                    d.move_selection((bx - ax).round(), (by - ay).round(), "Move")
+                    let (dx, dy) = offset((ax, ay), (bx, by));
+                    d.move_selection_exact(dx, dy, "Move")
                 }
                 // The Lasso closes back to where it began.
                 Tool::Lasso => {
@@ -1713,6 +1752,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         view.live_move = None;
         view.live_dup = false;
         view.drag_originals.clear();
+        view.move_originals.clear();
+        view.move_pictures = None;
         view.marquee_drag = false;
         view.band = false;
     }

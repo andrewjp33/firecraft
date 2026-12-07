@@ -1541,15 +1541,50 @@ impl DocState {
         });
     }
 
+    /// Move the selected objects by exactly (`dx`, `dy`), fractions included (Ctrl+Alt+arrow
+    /// keys, a Ctrl drag with the Pointer without live dragging): one undo step. A fraction
+    /// resamples bitmaps with the Interpolation preference ([`Element::move_exact`]).
+    pub fn move_selection_exact(&mut self, dx: f64, dy: f64, label: &str) {
+        if self.selection.is_empty() || (dx == 0.0 && dy == 0.0) {
+            return;
+        }
+        let refs = self.motion_refs();
+        let method = self.interpolation;
+        self.edit(label, |s| {
+            for r in refs {
+                if let Some(e) = s.element_mut(r) {
+                    e.move_exact(dx, dy, method);
+                }
+            }
+        });
+    }
+
     /// Move the selected objects as part of a live edit (no undo step of its own; see
-    /// [`begin_live_edit`](Self::begin_live_edit)).
+    /// [`begin_live_edit`](Self::begin_live_edit)). A fraction moves exactly, as
+    /// [`move_selection_exact`](Self::move_selection_exact).
     pub fn move_selection_live(&mut self, dx: f64, dy: f64) {
         if self.selection.is_empty() || (dx == 0.0 && dy == 0.0) {
             return;
         }
+        let method = self.interpolation;
         for r in self.motion_refs() {
             if let Some(e) = self.element_mut(r) {
-                e.move_by(dx, dy);
+                e.move_exact(dx, dy, method);
+            }
+        }
+        self.touch();
+    }
+
+    /// A live Ctrl drag with the Pointer: `originals` ([`selected_elements`](Self::selected_elements)
+    /// when the drag began) put back moved by exactly (`dx`, `dy`) from there, so a bitmap is
+    /// resampled once for where it is now, not once per mouse move.
+    pub fn move_from_live(&mut self, originals: &[(ElementRef, Element)], dx: f64, dy: f64) {
+        let method = self.interpolation;
+        for (r, orig) in originals {
+            if let Some(e) = self.element_mut(*r) {
+                let mut t = orig.clone();
+                t.move_exact(dx, dy, method);
+                *e = t;
             }
         }
         self.touch();
@@ -3192,6 +3227,32 @@ mod tests {
         d.begin_paint(PaintTool::Eraser, 40.0, 40.0, &o);
         d.end_paint();
         assert_eq!(d.history.next_undo(), Some("Eraser Tool"));
+    }
+
+    #[test]
+    fn exact_moves_keep_fractions_and_resample_bitmaps() {
+        // Whole steps copy a bitmap as it is; a quarter pixel resamples it (its pixels sit on
+        // the grid). One undo step each.
+        let (mut d, r) = flat_red_and_blue();
+        d.selection = vec![r];
+        let before = d.element(r).cloned();
+        let (x, y, w, h) = bounds_of(&d, r);
+        d.move_selection_exact(1.0, 0.0, "Move");
+        assert_eq!(bounds_of(&d, r), (x + 1, y, w, h));
+        d.undo();
+        assert_eq!(d.element(r).cloned(), before);
+        d.move_selection_exact(0.25, 0.0, "Move");
+        assert_eq!(d.history.next_undo(), Some("Move"));
+        let quarter = d.element(r).cloned();
+        assert_ne!(quarter, before);
+        // Live from the drag's start: the same result however many steps it took.
+        d.undo();
+        let originals = d.selected_elements();
+        d.begin_drag(false);
+        d.move_from_live(&originals, 0.1, 0.0);
+        d.move_from_live(&originals, 0.25, 0.0);
+        d.commit_live_edit();
+        assert_eq!(d.element(r).cloned(), quarter);
     }
 
     #[test]

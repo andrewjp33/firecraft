@@ -1033,6 +1033,18 @@ impl Element {
         }
     }
 
+    /// Move by exactly (`dx`, `dy`), fractions included (Ctrl with the Pointer, Ctrl+Alt+arrow
+    /// keys): whole steps as [`move_by`](Self::move_by); a fraction transforms the object,
+    /// resampling bitmaps with `method` (their pixels sit on the grid), as Ctrl with the Scale
+    /// tool does.
+    pub fn move_exact(&mut self, dx: f64, dy: f64, method: Resample) {
+        if dx.fract() == 0.0 && dy.fract() == 0.0 {
+            self.move_by(dx, dy);
+        } else {
+            self.transform_by(&Affine::translate(dx, dy), method);
+        }
+    }
+
     /// Transform the object as the user transforms it: an unlinked mask stays as it is (see
     /// [`move_by`](Self::move_by)).
     pub fn transform_by(&mut self, m: &Affine, method: Resample) {

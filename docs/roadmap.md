@@ -258,7 +258,8 @@ Other items keep their numbers.
     Fireworks MX first: the name it suggests, whether the copy joins Open Recent, and what it does
     when the copy is given the document's own file name. On the desktop through the save dialog,
     in the browser as a download or the file picker, like Save As.
-20. **Ctrl for sub-pixel Pointer drags** (the user's request, 2026-11-28): with the Pointer
+20. **Done 2026-12-06** ([behavior/objects.md](behavior/objects.md#moving), plus Ctrl+Alt+arrow keys
+    moving one screen pixel). **Ctrl for sub-pixel Pointer drags** (the user's request, 2026-11-28): with the Pointer
     tool itself, Ctrl during a drag moves by the exact offset instead of whole pixels (live and
     on release, `canvas.rs`), as Ctrl does with the Scale, Skew and Distort tools; Ctrl+Alt+drag
     still duplicates, sub-pixel. Not for a temporary Pointer (Ctrl held with another tool, item

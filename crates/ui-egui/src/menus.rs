@@ -911,6 +911,8 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     crate::effects_ui::filter_shortcuts(app, ctx);
     object_shortcuts(app, ctx);
     file_edit_shortcuts(app, ctx);
+    // Before Ctrl+Left/Right (Subselect/Superselect): egui matches those with Alt held too.
+    fine_nudge_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
     tool_shortcuts(app, ctx);
@@ -1157,6 +1159,56 @@ fn delete_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
             with_doc(app, |d| d.move_selection(dx * step, dy * step, "Move"));
         }
     }
+}
+
+/// Ctrl+Alt+arrow keys: move the selected objects (or, with the Subselection and Pen tools, the
+/// selected path points) one **screen** pixel, so zoomed in less than a canvas pixel; zoomed out,
+/// never more than one canvas pixel (the user's design, 2026-12-06; not in Fireworks MX, whose
+/// Ctrl+Left/Right are Subselect/Superselect). Shift: ten of each. The crop box and the marquee
+/// move by whole pixels only, so these keys leave them be.
+fn fine_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
+    let ctrl_alt = Modifiers::COMMAND | Modifiers::ALT;
+    for (k, dx, dy) in [
+        (Key::ArrowLeft, -1.0, 0.0),
+        (Key::ArrowRight, 1.0, 0.0),
+        (Key::ArrowUp, 0.0, -1.0),
+        (Key::ArrowDown, 0.0, 1.0),
+    ] {
+        let screen_pixels = if pressed(ctrl_alt | Modifiers::SHIFT, k) {
+            10.0
+        } else if pressed(ctrl_alt, k) {
+            1.0
+        } else {
+            continue;
+        };
+        let Some(zoom) = app.session.active_doc().map(|d| f64::from(d.zoom)) else { continue };
+        let step = fine_step(screen_pixels, zoom);
+        let tool = app.session.tool;
+        let marquee_tool = matches!(
+            tool,
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MagicWand
+        );
+        if tool == Tool::Crop || marquee_tool && app.session.active_doc().is_some_and(|d| d.pixels.is_some()) {
+            continue;
+        }
+        let i = app.session.active;
+        let points = matches!(tool, Tool::Subselect | Tool::Pen)
+            && app
+                .session
+                .docs
+                .get_mut(i)
+                .is_some_and(|d| crate::path_tool::nudge(&mut app.path_edit, d, dx * step, dy * step));
+        if !points {
+            with_doc(app, |d| d.move_selection_exact(dx * step, dy * step, "Move"));
+        }
+    }
+}
+
+/// How far `screen_pixels` screen pixels are on the canvas at `zoom` (1: 100%), at most as many
+/// canvas pixels.
+fn fine_step(screen_pixels: f64, zoom: f64) -> f64 {
+    if zoom > 0.0 { (screen_pixels / zoom).min(screen_pixels) } else { screen_pixels }
 }
 
 /// Single-letter tool keys.
@@ -1757,7 +1809,17 @@ fn paste_as_mask_clip(app: &mut FireCraftApp, clip: firecraft_engine::Clipboard)
 
 #[cfg(test)]
 mod tests {
-    use super::same_picture;
+    use super::{fine_step, same_picture};
+
+    /// Ctrl+Alt+arrow: one screen pixel, at most one canvas pixel (Shift: ten of each).
+    #[test]
+    fn fine_nudge_moves_one_screen_pixel_at_most_one_canvas_pixel() {
+        assert_eq!(fine_step(1.0, 4.0), 0.25);
+        assert_eq!(fine_step(1.0, 1.0), 1.0);
+        assert_eq!(fine_step(1.0, 0.5), 1.0);
+        assert_eq!(fine_step(10.0, 8.0), 1.25);
+        assert_eq!(fine_step(10.0, 0.25), 10.0);
+    }
     use firecraft_raster::{Rgba, RgbaImage};
 
     /// What a browser's premultiplied decode and re-encode does to a pixel.

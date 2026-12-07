@@ -100,6 +100,7 @@ Only a script can select a hidden object in Fireworks MX (`fw.selection = [...]`
 | Merge Down | Ctrl+E | the selected objects go into the bitmap below them (below) |
 | Flatten Layers | | every layer becomes one, objects kept (below) |
 | Arrow keys | (Shift: 10 px) | nudge the selection, or the selected path points |
+| Ctrl+Alt+arrow keys | (Shift: 10 screen px) | FireCraft's own: nudge by one **screen** pixel, at most one canvas pixel (below) |
 
 Group, Ungroup, Break Apart and Convert to Symbol don't act on members selected with the
 Subselection tool yet (roadmap).
@@ -244,6 +245,26 @@ Alt+drag on the same MATE desktop (checked 2026-11-18).
 Objects follow the pointer while dragged ("Show objects while moving them" in Preferences; off
 shows only an outline, for slower PCs). The Scale, Skew and Distort tools and rotating preview
 live under the same preference.
+
+**Sub-pixel moves** (FireCraft's own, the user's design, 2026-11-28 and 2026-12-06; not in
+Fireworks MX):
+
+* **Ctrl while dragging with the Pointer** moves by the exact offset instead of whole pixels,
+  live and at the release; what Ctrl says at each moment counts (pressed mid-drag it goes exact,
+  let go it snaps back to whole pixels), as Alt does for duplicating, and Ctrl+Alt+drag
+  duplicates sub-pixel. Only with the Pointer chosen: Ctrl held with another tool gives the
+  temporary Pointer, whose Ctrl is taken (whole pixels).
+* **Ctrl+Alt+arrow keys** move the selection (with the Subselection and Pen tools, the selected
+  path points) one **screen** pixel: at 400%, a quarter of a canvas pixel; zoomed out, never more
+  than one canvas pixel, as a plain arrow key. Shift: ten screen pixels, at most ten canvas
+  pixels. Fireworks MX's Ctrl+Left/Right stay Subselect/Superselect. The crop box and the marquee
+  move by whole pixels only, so these keys leave them be. Each press is a "Move" undo step.
+* A fraction **resamples bitmaps** (their pixels sit on the grid) with the Interpolation
+  preference, as Ctrl with the Scale tool does; paths, text and symbol instances just move.
+  Whole steps copy pixels exactly. A drag resamples once from where the drag began, but each key
+  press resamples again, so many fine nudges soften a bitmap more than one move would. Objects
+  slow to render (heavy effects) move as pictures of themselves during a Ctrl drag, as with the
+  Scale tool, and are redrawn at the release.
 
 ## Interpolation
 

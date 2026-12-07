@@ -55,11 +55,15 @@ enum Preview {
     Exact,
     /// The objects' look when the drag began, warped each frame (slow effects): fast, but
     /// effects are stretched with the object until the drag ends.
-    Warp(Vec<(ElementRef, Element, firecraft_raster::RgbaImage, i64, i64)>),
+    Warp(Vec<Baked>),
 }
 
 /// Objects that render (with their effects) within this are previewed exactly.
 const EXACT_PREVIEW_MS: f64 = 30.0;
+
+/// An object's look baked for a picture preview (`DocState::bake`): the object, its pixels and
+/// where they go.
+pub(crate) type Baked = (ElementRef, Element, firecraft_raster::RgbaImage, i64, i64);
 
 #[derive(Clone, Copy, Debug)]
 struct Drag {
@@ -524,13 +528,28 @@ pub fn canvas(
 /// Starts a drag's live preview: the objects as they look now, drawn exactly while that is
 /// quick enough, else warped as a picture of themselves.
 fn begin_preview(edit: &mut TransformEdit, d: &mut DocState) {
+    edit.preview = Some(match picture_preview(d, &edit.originals, "transform") {
+        None => Preview::Exact,
+        Some(baked) => Preview::Warp(baked),
+    });
+    d.begin_live_edit("Transform");
+}
+
+/// Whether a live drag of `originals` (a transform, a Ctrl move with the Pointer) should show
+/// pictures of them rather than the objects redrawn each frame: their pictures if rendering
+/// them is too slow (`None`: quick enough to draw exactly).
+pub(crate) fn picture_preview(
+    d: &DocState,
+    originals: &[(ElementRef, Element)],
+    what: &str,
+) -> Option<Vec<Baked>> {
     // Rendering the objects once tells how heavy they are. One timing can be thrown by a
     // hiccup (first use, the system scheduler), which sent plain rectangles down the
     // picture preview: a time not far over the limit is measured again and the faster
     // one counts. Truly slow objects (several times over) aren't rendered twice.
     let time = || {
         let t = Instant::now();
-        let baked = d.bake(&edit.originals);
+        let baked = d.bake(originals);
         (baked, t.elapsed().as_secs_f64() * 1000.0)
     };
     let (mut baked, mut ms) = time();
@@ -541,17 +560,12 @@ fn begin_preview(edit: &mut TransformEdit, d: &mut DocState) {
         }
     }
     let quick = ms <= EXACT_PREVIEW_MS;
-    // FIRECRAFT_PROFILE=1: which preview a transform drag uses, and why.
+    // FIRECRAFT_PROFILE=1: which preview a drag uses, and why.
     if std::env::var_os("FIRECRAFT_PROFILE").is_some() {
         let kind = if quick { "exact" } else { "picture" };
-        eprintln!("transform preview: {kind} ({ms:.1} ms to render {} objects)", edit.originals.len());
+        eprintln!("{what} preview: {kind} ({ms:.1} ms to render {} objects)", originals.len());
     }
-    edit.preview = Some(if quick {
-        Preview::Exact
-    } else {
-        Preview::Warp(baked)
-    });
-    d.begin_live_edit("Transform");
+    (!quick).then_some(baked)
 }
 
 /// Follows a drag to `at` (document coordinates). `true`: the preview changed (repaint).
