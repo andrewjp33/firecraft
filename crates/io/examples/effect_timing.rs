@@ -60,6 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             frame: 0,
             depth: 0,
             math: doc.color_math,
+            interpolation: doc.interpolation,
             chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };

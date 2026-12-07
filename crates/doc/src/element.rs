@@ -114,7 +114,7 @@ const MX_PERSPECTIVE_THRESHOLD: f64 = 5e-5;
 
 /// Map `e` through an instance's matrix as Fireworks MX does: strokes scale with a plain matrix
 /// but keep their width in perspective (measured on Confetti strokes at 50% and 100%).
-fn map_instance_child(e: &mut Element, matrix: &Affine) {
+fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
     fn widths(e: &Element, out: &mut Vec<f64>) {
         match &e.kind {
             ElementKind::Path(p) => out.push(p.stroke.as_ref().map_or(0.0, |s| s.diameter)),
@@ -139,9 +139,10 @@ fn map_instance_child(e: &mut Element, matrix: &Affine) {
     if keep {
         widths(e, &mut kept);
     }
-    // Bitmaps resampled as Fireworks MX's Bicubic (its default Interpolation): shrunk, a
-    // kernel stretched over each pixel's footprint (see `transform_image_with`).
-    e.transform_with(matrix, Resample::Bicubic);
+    // Bitmaps resampled with the Interpolation preference, as Fireworks MX draws them (Bicubic
+    // by default); shrunk, a kernel stretched over each pixel's footprint (see
+    // `transform_image_with`).
+    e.transform_with(matrix, method);
     if keep {
         restore(e, &mut kept.into_iter());
     }
@@ -1288,7 +1289,7 @@ impl Element {
             });
             return Some(out);
         }
-        out.iter_mut().for_each(|e| map_instance_child(e, matrix));
+        out.iter_mut().for_each(|e| map_instance_child(e, matrix, ctx.interpolation));
         Some(out)
     }
 
@@ -1876,7 +1877,7 @@ impl Element {
         if self.mapped_in_perspective(ctx) {
             for c in &children {
                 let mut moved = c.clone();
-                map_instance_child(&mut moved, matrix);
+                map_instance_child(&mut moved, matrix, ctx.interpolation);
                 if let Some((rx, ry, rw, rh)) = moved.full_region(&inner) {
                     x0 = x0.min(rx as f64);
                     y0 = y0.min(ry as f64);

@@ -69,7 +69,8 @@ output pixel weighs every source pixel under it, with a cubic stretched over its
 (`transform_image_with` in crates/raster/src/transform.rs; the same for the Scale tool and
 Numeric Transform). Before this, FireCraft took one 2 x 2 (bilinear) sample per pixel, and
 bolBadge.png's badge (a 733 x 733 bitmap at 20.8%) came out jagged where Fireworks MX's is smooth.
-Instances now resample with Bicubic, Fireworks MX's default Interpolation (bilinear before).
+Instances resample with Preferences > Editing > Interpolation (Bicubic by default; bilinear
+always before 2026-12-06), as Fireworks MX draws them with its preference (below).
 
 Measured against Fireworks MX's own renders with `crates/io/examples/minify_probe.rs`, on
 bolBadge.png, bolWNWide.png and two probe documents made by `crates/engine/examples/minify_doc.rs`
@@ -95,7 +96,9 @@ sub-pixel offset:
   1, Bicubic, the default: 6,713; 2: 4,262; 3: 7,261; 0 acts as 1), and FireCraft drawing its
   instances Nearest Neighbor scores 96.0% (Bicubic 92.4%). So 1 = Bicubic and 4 = Nearest
   Neighbor; 2 and 3 are presumably Bilinear and Soft, in the dialog's order. FireCraft draws
-  every instance Bicubic for now, whatever its own Interpolation preference.
+  instances with its Interpolation preference too (`Document::interpolation`, set from the
+  preference and not saved; a change redraws at once, where Fireworks MX needs the document
+  reopened). For parity tests, see [parity.md](../parity.md#interpolation-of-symbol-instances).
 
 ## Where FireCraft differs from Fireworks MX
 

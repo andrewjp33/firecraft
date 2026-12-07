@@ -199,6 +199,7 @@ impl DocState {
             symbols: &self.doc.symbols,
             frame: self.frame(),
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             mx_perspective: self.doc.mx_perspective,
             ..firecraft_doc::RenderCtx::EMPTY
         }

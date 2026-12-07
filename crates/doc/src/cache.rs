@@ -204,6 +204,7 @@ impl Document {
             frame,
             depth: 0,
             math: self.color_math,
+            interpolation: self.interpolation,
             chain: [0; crate::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };
@@ -656,6 +657,7 @@ fn fingerprint(el: &Element, ctx: &RenderCtx) -> u64 {
     ctx.depth.hash(&mut h);
     (ctx.math as u8).hash(&mut h);
     ctx.canvas_textures.hash(&mut h);
+    ctx.interpolation.key().hash(&mut h);
     h.finish()
 }
 
@@ -819,6 +821,7 @@ mod tests {
             frame: 0,
             depth: 0,
             math: doc.color_math,
+            interpolation: doc.interpolation,
             chain: [0; crate::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };

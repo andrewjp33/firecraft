@@ -30,6 +30,8 @@ struct Writer<'a> {
     texture_tiles: Vec<(std::sync::Arc<Vec<u8>>, u32, Vec<u32>)>,
     /// The document's colour math (text effects are drawn into the text's stored image).
     math: ColorMath,
+    /// How instances resample bitmaps (the document's Interpolation).
+    interpolation: firecraft_raster::transform::Resample,
     /// The document's symbols (mask caches are drawn with them).
     symbols: &'a [firecraft_doc::Symbol],
 }
@@ -71,6 +73,7 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
         symbol_frames: doc.symbols.iter().map(|s| (s.id, s.frames)).collect(),
         texture_tiles: Vec::new(),
         math: doc.color_math,
+        interpolation: doc.interpolation,
         symbols: &doc.symbols,
     };
 
@@ -476,6 +479,7 @@ fn mask_cache_node(mask: &Element, cache: Option<&Element>, cache_key: u64, w: &
     let ctx = firecraft_doc::RenderCtx {
         symbols: w.symbols,
         math: w.math,
+        interpolation: w.interpolation,
         ..firecraft_doc::RenderCtx::EMPTY
     };
     firecraft_doc::mask_cache(mask, &ctx).map(|c| write_element(&c, w, depth + 1))

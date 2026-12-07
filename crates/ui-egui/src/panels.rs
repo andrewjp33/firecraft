@@ -889,6 +889,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             symbols: &d.doc.symbols,
             frame,
             math: d.doc.color_math,
+            interpolation: d.doc.interpolation,
             ..firecraft_doc::RenderCtx::EMPTY
         },
     };

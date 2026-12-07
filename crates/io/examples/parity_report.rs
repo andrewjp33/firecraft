@@ -14,7 +14,96 @@
 //! Frame references: a plain exported PNG named `<doc>_frame<N>.png` next to `<doc>.png` is
 //! compared with FireCraft's render of frame N of `<doc>.png` (export single frames from
 //! Fireworks as PNG32 to test animations).
+//!
+//! Interpolation: Fireworks draws symbol instances with its Interpolation preference of the
+//! moment and records none in the file. `interpolation.txt` next to the references lists the
+//! setting each checked file was saved with (`<file><TAB><bicubic|bilinear|soft|nearest>`, `#`
+//! comments; found by tools/fwmx-oracle/interp_sweep.sh and tools/fwcs6-oracle/
+//! cs6_interp_sweep.sh); unlisted files render Bicubic, the default. An unlisted file with
+//! transformed instances of bitmap symbols is also rendered the other ways, and a note says when
+//! one fits clearly better (2 points), so it gets checked; the score stays Bicubic's.
+use firecraft_raster::transform::Resample;
 use firecraft_raster::{Rgba, RgbaImage};
+
+/// Fireworks' render against ours, over white: (pixels within 8 levels, pixels, sum of
+/// differences, difference image).
+fn compare(fw: &RgbaImage, ours: &RgbaImage) -> (u64, u64, u64, RgbaImage) {
+    let (w, h) = (fw.width().min(ours.width()), fw.height().min(ours.height()));
+    let (mut ok, mut sum) = (0u64, 0u64);
+    let mut diff = RgbaImage::new(w, h, Rgba::BLACK);
+    for y in 0..h as i64 {
+        for x in 0..w as i64 {
+            let (a, b) = (fw.get(x, y).unwrap_or_default(), ours.get(x, y).unwrap_or_default());
+            // Compare as composited over white, so fully transparent pixels compare equal.
+            let wa = Rgba::WHITE.over(a, 255);
+            let wb = Rgba::WHITE.over(b, 255);
+            let d = [wa.r.abs_diff(wb.r), wa.g.abs_diff(wb.g), wa.b.abs_diff(wb.b)]
+                .into_iter()
+                .max()
+                .unwrap_or(0);
+            sum += d as u64;
+            if d <= 8 {
+                ok += 1;
+            }
+            let v = (d as u32 * 4).min(255) as u8;
+            diff.set(x, y, Rgba::new(v, v, v, 255));
+        }
+    }
+    (ok, (w as u64 * h as u64).max(1), sum, diff)
+}
+
+/// `interpolation.txt` in `dir`: file name -> setting.
+fn interpolation_list(dir: &std::path::Path) -> std::collections::HashMap<String, Resample> {
+    let Ok(text) = std::fs::read_to_string(dir.join("interpolation.txt")) else {
+        return Default::default();
+    };
+    text.lines()
+        .filter_map(|l| {
+            let l = l.split('#').next()?.trim();
+            let (file, method) = l.split_once('\t')?;
+            let method = match method.trim() {
+                "nearest" => Resample::NearestNeighbor,
+                other => Resample::ALL.into_iter().find(|m| m.key() == other)?,
+            };
+            Some((file.trim().to_owned(), method))
+        })
+        .collect()
+}
+
+/// Whether the document transforms (scales, turns, skews) an instance of a symbol holding a
+/// bitmap somewhere: where the Interpolation setting shows.
+fn interpolation_matters(doc: &firecraft_doc::Document) -> bool {
+    use firecraft_doc::{Element, ElementKind};
+    fn walk(e: &Element, inst: &mut bool, bitmap: &mut bool) {
+        match &e.kind {
+            ElementKind::Bitmap(_) => *bitmap = true,
+            ElementKind::Instance { matrix: m, .. } => {
+                let plain = (m.a - 1.0).abs() < 1e-9 && m.b.abs() < 1e-9 && m.c.abs() < 1e-9 && (m.d - 1.0).abs() < 1e-9;
+                *inst |= !plain || !m.is_affine();
+            }
+            ElementKind::Group(children) => children.iter().for_each(|c| walk(c, inst, bitmap)),
+            ElementKind::Masked { content, mask, .. } => {
+                content.iter().for_each(|c| walk(c, inst, bitmap));
+                walk(mask, inst, bitmap);
+            }
+            _ => {}
+        }
+    }
+    // A transformed instance anywhere (the document or a symbol), and a bitmap in a symbol.
+    let (mut inst, mut symbol_bitmap) = (false, false);
+    let each = |layers: &[firecraft_doc::Layer], f: &mut dyn FnMut(&Element)| {
+        for layer in layers {
+            for cell in 0..layer.cells.len().max(1) {
+                layer.elements(cell).iter().for_each(&mut *f);
+            }
+        }
+    };
+    each(&doc.layers, &mut |e| walk(e, &mut inst, &mut false));
+    for s in doc.symbols.iter() {
+        each(&s.layers, &mut |e| walk(e, &mut inst, &mut symbol_bitmap));
+    }
+    inst && symbol_bitmap
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
@@ -27,6 +116,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{header}");
     let mut report = vec![header];
     let mut rows: Vec<Row> = Vec::new();
+    let mut lists: std::collections::HashMap<std::path::PathBuf, std::collections::HashMap<String, Resample>> =
+        Default::default();
     for path in args {
         let name = std::path::Path::new(&path)
             .file_name()
@@ -78,39 +169,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             None => (doc, 0),
         };
+        // The Interpolation the file was saved with, if listed (else Fireworks' default).
+        let mut doc = doc;
+        let dir = std::path::Path::new(&path).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let listed = lists.entry(dir.clone()).or_insert_with(|| interpolation_list(&dir)).get(&name).copied();
+        doc.interpolation = listed.unwrap_or(Resample::Bicubic);
         let ours = doc.render(frame);
         let (w, h) = (fw.width().min(ours.width()), fw.height().min(ours.height()));
-        let (mut ok, mut sum) = (0u64, 0u64);
-        let mut diff = RgbaImage::new(w, h, Rgba::BLACK);
-        for y in 0..h as i64 {
-            for x in 0..w as i64 {
-                let (a, b) = (
-                    fw.get(x, y).unwrap_or_default(),
-                    ours.get(x, y).unwrap_or_default(),
-                );
-                // Compare as composited over white, so fully transparent pixels compare equal.
-                let wa = Rgba::WHITE.over(a, 255);
-                let wb = Rgba::WHITE.over(b, 255);
-                let d = [wa.r.abs_diff(wb.r), wa.g.abs_diff(wb.g), wa.b.abs_diff(wb.b)]
-                    .into_iter()
-                    .max()
-                    .unwrap_or(0);
-                sum += d as u64;
-                if d <= 8 {
-                    ok += 1;
+        let (ok, n, sum, diff) = compare(&fw, &ours);
+        // Would another setting fit clearly better? Only a note: the score stays.
+        let mut hint = String::new();
+        if listed.is_none() && interpolation_matters(&doc) {
+            let used = doc.interpolation;
+            let mut best: Option<(Resample, f64)> = None;
+            for m in Resample::ALL.into_iter().filter(|m| *m != used) {
+                doc.interpolation = m;
+                let (ok2, n2, _, _) = compare(&fw, &doc.render(frame));
+                let pct = ok2 as f64 * 100.0 / n2 as f64;
+                if best.is_none_or(|(_, b)| pct > b) {
+                    best = Some((m, pct));
                 }
-                let v = (d as u32 * 4).min(255) as u8;
-                diff.set(x, y, Rgba::new(v, v, v, 255));
+            }
+            doc.interpolation = used;
+            let now = ok as f64 * 100.0 / n as f64;
+            if let Some((m, pct)) = best.filter(|(_, pct)| *pct > now + 2.0) {
+                hint = format!("FITS {} BETTER ({pct:.1}% vs {now:.1}%): check it (interpolation.txt); ", m.label());
             }
         }
-        let n = (w as u64 * h as u64).max(1);
         // Save round trip: FireCraft's own save must re-open to the same render.
         let save_ok = firecraft_io::save_fireworks_png(&doc)
             .ok()
             .and_then(|b| firecraft_io::open(&b, None).ok())
-            .map(|d2| d2.render(frame) == ours)
+            .map(|mut d2| {
+                // The setting isn't saved (as in Fireworks): the same one for the re-opened file.
+                d2.interpolation = doc.interpolation;
+                d2.render(frame) == ours
+            })
             .unwrap_or(false);
         let mut notes = String::new();
+        if let Some(m) = listed.filter(|m| *m != Resample::Bicubic) {
+            notes += &format!("Interpolation {} (interpolation.txt); ", m.label());
+        }
+        notes += &hint;
         // A plain PNG (an export, no Fireworks layer data) opens as one bitmap of its own
         // image: comparing it with itself proves nothing.
         if frame_ref.is_some() {

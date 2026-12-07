@@ -1398,9 +1398,9 @@ impl FireCraftApp {
         ) {
             self.path_edit.end_pen();
         }
-        // Objects are transformed with the Interpolation preference.
+        // Objects are transformed, and symbol instances drawn, with the Interpolation preference.
         for d in &mut self.session.docs {
-            d.interpolation = self.prefs.interpolation;
+            d.set_interpolation(self.prefs.interpolation);
         }
         // Choosing another tool drops the crop box without cropping; the Hand and Zoom tools
         // keep it (Fireworks MX).

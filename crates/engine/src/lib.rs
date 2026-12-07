@@ -555,6 +555,17 @@ impl DocState {
         self.revision = self.revision.wrapping_add(1);
     }
 
+    /// Preferences > Interpolation for transforms and for drawing symbol instances. A change
+    /// redraws the document (Fireworks MX needs it reopened) without marking it changed: the file
+    /// keeps no record of it.
+    pub fn set_interpolation(&mut self, method: firecraft_raster::transform::Resample) {
+        self.interpolation = method;
+        if self.doc.interpolation != method {
+            self.doc.interpolation = method;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
     pub fn undo(&mut self) {
         self.commit_live_edit();
         let now = self.selected_now();
@@ -617,6 +628,7 @@ impl DocState {
             frame: self.frame(),
             depth: 0,
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };
@@ -651,6 +663,7 @@ impl DocState {
             symbols: &self.doc.symbols,
             frame: self.frame(),
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             ..firecraft_doc::RenderCtx::EMPTY
         };
         self.selection.iter().copied().find(|s| {
@@ -699,6 +712,7 @@ impl DocState {
             symbols: &self.doc.symbols,
             frame: self.frame(),
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             ..firecraft_doc::RenderCtx::EMPTY
         };
         let mut r = self.hit_test(x, y)?;
@@ -729,6 +743,7 @@ impl DocState {
             frame: self.frame(),
             depth: 0,
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };
@@ -1616,6 +1631,7 @@ impl DocState {
             frame: self.doc.current_frame,
             depth: 0,
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };
@@ -3227,6 +3243,33 @@ mod tests {
         d.begin_paint(PaintTool::Eraser, 40.0, 40.0, &o);
         d.end_paint();
         assert_eq!(d.history.next_undo(), Some("Eraser Tool"));
+    }
+
+    #[test]
+    fn instances_draw_with_the_interpolation_setting() {
+        // Fireworks MX draws instances with its Interpolation preference and records none in
+        // the file: a change redraws (through the render cache too) without marking the
+        // document changed.
+        let (mut d, r) = flat_red_and_blue();
+        d.selection = vec![r];
+        d.convert_to_symbol("s", firecraft_doc::SymbolKind::Graphic).expect("symbol");
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *matrix = firecraft_raster::transform::Affine { a: 0.37, d: 0.37, ..*matrix };
+        }
+        d.dirty = false;
+        let mut cache = firecraft_doc::RenderCache::new();
+        let bicubic = d.doc.render_cached(0, &mut cache);
+        let rev = d.revision;
+        d.set_interpolation(firecraft_raster::transform::Resample::NearestNeighbor);
+        assert_ne!(d.revision, rev);
+        assert!(!d.dirty);
+        let nearest = d.doc.render_cached(0, &mut cache);
+        assert_ne!(bicubic, nearest);
+        assert_eq!(nearest, d.doc.render(0));
+        // Setting it again changes nothing.
+        let rev = d.revision;
+        d.set_interpolation(firecraft_raster::transform::Resample::NearestNeighbor);
+        assert_eq!(d.revision, rev);
     }
 
     #[test]

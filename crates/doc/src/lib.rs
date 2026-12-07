@@ -161,6 +161,8 @@ pub struct RenderCtx<'a> {
     /// the canvas rather than to each path: Fireworks MX draws every tile of mechscene2's floor with
     /// one stripe phase, the same one wherever the tiles are or in what order.
     pub canvas_textures: bool,
+    /// How symbol instances resample their bitmaps (see [`Document::interpolation`]).
+    pub interpolation: firecraft_raster::transform::Resample,
 }
 
 impl RenderCtx<'_> {
@@ -172,6 +174,7 @@ impl RenderCtx<'_> {
         math: ColorMath::Classic,
         chain: [0; MAX_SYMBOL_DEPTH as usize],
         canvas_textures: false,
+        interpolation: firecraft_raster::transform::Resample::Bicubic,
     };
 
     /// Inside `el` (an instance: its symbol joins the chain).
@@ -360,6 +363,10 @@ pub struct Document {
     pub color_math: ColorMath,
     /// How File > Export writes the document (the Optimize panel).
     pub export: ExportSettings,
+    /// How symbol instances resample their bitmaps: Preferences > Interpolation, as Fireworks MX
+    /// draws them with its preference at the time. Not saved: Fireworks keeps no record of it in
+    /// the file (docs/behavior/symbols.md), so the app sets it from its preference.
+    pub interpolation: firecraft_raster::transform::Resample,
 }
 
 impl Document {
@@ -383,6 +390,7 @@ impl Document {
             path: None,
             color_math: ColorMath::Classic,
             export: ExportSettings::default(),
+            interpolation: firecraft_raster::transform::Resample::Bicubic,
         }
     }
 
@@ -419,6 +427,7 @@ impl Document {
             frame,
             depth: 0,
             math: self.color_math,
+            interpolation: self.interpolation,
             chain: [0; crate::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };

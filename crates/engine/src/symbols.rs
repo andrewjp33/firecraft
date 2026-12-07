@@ -328,6 +328,7 @@ impl DocState {
                 mx_perspective: self.doc.mx_perspective,
                 symbols: &self.doc.symbols,
                 frame: self.doc.current_frame,
+                interpolation: self.doc.interpolation,
                 ..firecraft_doc::RenderCtx::EMPTY
             };
             let parts: Vec<(ElementRef, Vec<Element>)> = instances
@@ -362,6 +363,7 @@ impl DocState {
             frame: self.doc.current_frame,
             depth: 0,
             math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
             chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
             canvas_textures: false,
         };

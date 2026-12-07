@@ -24,6 +24,36 @@ compares with Fireworks' render (match% = pixels within 8 levels, composited ove
 that a FireCraft save re-opens to the same render, and writes `OUT_DIR/<name>.cmp.png`
 (Fireworks | FireCraft | difference).
 
+## Interpolation of symbol instances
+
+Fireworks draws scaled or turned symbol instances with its Preferences > Interpolation of the
+moment and records none in the file, so a reference saved with Nearest Neighbor (mechscene2.png,
+a Game Boy Advance animation) can't match a Bicubic render, Fireworks' default.
+`interpolation.txt` in the reference folder lists the setting each checked file was saved with
+(`<file><TAB>bicubic|bilinear|soft|nearest`, `#` comments with the evidence); the report renders
+listed files with theirs and marks a non-Bicubic one in its notes, and unlisted files render
+Bicubic. The list is measured, not remembered:
+
+```sh
+WINEPREFIX=~/.wine tools/fwmx-oracle/interp_sweep.sh OUT file.png...           # Fireworks MX files
+CS6_PREFIX=~/Documents/work/CS6 tools/fwcs6-oracle/cs6_interp_sweep.sh OUT file.png...  # CS files
+```
+
+Each re-saves the files in Fireworks once per setting (`EditTransformMode` 1 Bicubic, 2 Bilinear,
+3 Soft, 4 Nearest Neighbor; the preferences file is restored afterwards) and counts the pixels
+that differ from each file's stored image, and those more than a few levels off (3% tolerance):
+the setting with 0, or alone with 0 within the tolerance, is the one it was saved with; when all
+give the same image, interpolation doesn't show in the file. On 2026-12-07: mechscene2.png
+Nearest Neighbor, hd.png Bilinear (773 pixels 1-5 levels off, all in a skewed symbol: re-render
+rounding; Bicubic up to 110 off; the user spotted it), six files Bicubic, the rest the same for
+every setting, and the four Fireworks CS5 9-slice files the same for every setting in CS6 (which
+reproduced CS5's images exactly). Every checked file is
+listed, Bicubic ones too: for an unlisted file with transformed instances of bitmap symbols the
+report also renders the other settings and notes "FITS ... BETTER" when one scores 2 points
+more, so new references get checked (the score stays Bicubic's). A listed file isn't
+second-guessed: mechscene2_loop2.png fits Nearest Neighbor 0.8 points better where FireCraft
+draws it wrong in other ways, yet it was saved Bicubic.
+
 ## Reference set
 
 The set started as 21 real documents (2007-2026; 20 Fireworks MX, 1 Fireworks CS3) and has grown

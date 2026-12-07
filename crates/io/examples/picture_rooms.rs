@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let ctx = firecraft_doc::RenderCtx {
             symbols: &doc.symbols,
             math: doc.color_math,
+            interpolation: doc.interpolation,
             mx_perspective: doc.mx_perspective,
             ..firecraft_doc::RenderCtx::EMPTY
         };
