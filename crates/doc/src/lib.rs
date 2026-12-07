@@ -185,6 +185,10 @@ impl RenderCtx<'_> {
         {
             *slot = *symbol;
         }
+        // An instance's own Interpolation holds inside it, for nested instances without one.
+        if let ElementKind::Instance { interpolation: Some(m), .. } = &el.kind {
+            c.interpolation = *m;
+        }
         c.depth = self.depth + 1;
         c
     }
@@ -494,6 +498,7 @@ mod animation_tests {
             matrix: Affine::IDENTITY,
             bounds: Some((0.0, 0.0, 10.0, 10.0)),
             anim: anim(frames),
+            interpolation: None,
         })
     }
 
@@ -578,6 +583,7 @@ mod tests {
                         matrix: Affine::translate(5.0 * k as f64, 5.0),
                         bounds: None,
                         anim: Animation::default(),
+                        interpolation: None,
                     }));
                 }
             }
@@ -602,6 +608,7 @@ mod tests {
                 matrix: Affine::translate(10.0, 10.0),
                 bounds: None,
                 anim: Animation::default(),
+                interpolation: None,
             }));
         }
         let t = std::time::Instant::now();
@@ -669,6 +676,7 @@ mod tests {
                 matrix: Affine::translate(dx, 0.0),
                 bounds: None,
                 anim: Animation::default(),
+                interpolation: None,
             })
         };
         let bitmap = Element::new(ElementKind::Bitmap(Bitmap {
@@ -718,6 +726,7 @@ mod tests {
             matrix: Affine::translate(10.0, 50.0),
             bounds: None,
             anim: Animation::default(),
+            interpolation: None,
         });
         inst.effects.push(effects::EffectEntry::from_pairs(&[
             ("EffectMoaID", "{3439b08c-1921-11d3-9bde00e02910d580}"),

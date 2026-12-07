@@ -299,6 +299,21 @@ impl Resample {
     pub fn from_key(k: &str) -> Self {
         Self::ALL.into_iter().find(|m| m.key() == k).unwrap_or_default()
     }
+
+    /// Fireworks' number for it (`EditTransformMode` in its preferences, measured 2026-12-06:
+    /// 1 Bicubic, 4 Nearest Neighbor; 2 and 3 in the dialog's order), also FireCraft's `FCIi`.
+    pub fn fw_code(self) -> i64 {
+        match self {
+            Self::Bicubic => 1,
+            Self::Bilinear => 2,
+            Self::Soft => 3,
+            Self::NearestNeighbor => 4,
+        }
+    }
+
+    pub fn from_fw_code(code: i64) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.fw_code() == code)
+    }
 }
 
 /// Transform an image placed at (`x`, `y`): returns the new image and its integer position.

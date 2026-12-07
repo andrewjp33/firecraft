@@ -291,6 +291,8 @@ fn read_instance(n: &Node, ctx: &Ctx) -> ElementKind {
         matrix,
         bounds,
         anim: read_animation(n),
+        // FireCraft's own (Fireworks writes none): how the instance was drawn when saved.
+        interpolation: n.int_of("FCI").and_then(firecraft_raster::transform::Resample::from_fw_code),
     }
 }
 

@@ -240,6 +240,7 @@ impl DocState {
                 matrix: Affine::translate(cx, cy),
                 bounds: Some((x, y, w, h)),
                 anim: firecraft_doc::Animation::default(),
+                interpolation: None,
             });
             if let Some(at) = nested_at {
                 if s.insert_in_list(at, instance) {
@@ -438,6 +439,7 @@ impl DocState {
             matrix,
             bounds,
             anim,
+            interpolation: None,
         });
         self.add_element(el, "Insert Instance");
     }

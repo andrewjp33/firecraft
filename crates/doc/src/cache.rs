@@ -767,8 +767,11 @@ fn hash_element(el: &Element, ctx: &RenderCtx, h: &mut DefaultHasher) {
                 hash_element(c, ctx, h);
             }
         }
-        ElementKind::Instance { symbol, matrix, .. } => {
+        ElementKind::Instance {
+            symbol, matrix, interpolation, ..
+        } => {
             symbol.hash(h);
+            interpolation.map(firecraft_raster::transform::Resample::key).hash(h);
             (ctx.mx_perspective && !matrix.is_affine()).hash(h);
             let m = [
                 matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f, matrix.g, matrix.h, matrix.i,

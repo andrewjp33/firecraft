@@ -868,6 +868,7 @@ mod tests {
                 matrix,
                 bounds: Some((0.0, 0.0, 400.0, 300.0)),
                 anim: firecraft_doc::Animation::default(),
+                interpolation: None,
             });
         }
         let image = d.doc.render(0);
@@ -954,6 +955,7 @@ mod tests {
                 matrix,
                 bounds: Some((60.0, 80.0, 240.0, 120.0)),
                 anim: firecraft_doc::Animation::default(),
+                interpolation: None,
             });
         }
         assert!(d.hit_test(150.0, 130.0).is_some(), "on the shape");
@@ -999,6 +1001,7 @@ mod tests {
                 matrix,
                 bounds: Some((0.0, 0.0, 400.0, 300.0)),
                 anim: firecraft_doc::Animation::default(),
+                interpolation: None,
             });
         }
         let warped = d.doc.render(0);
@@ -1067,6 +1070,7 @@ mod tests {
                 },
                 bounds: Some((20.0, 20.0, 280.0, 80.0)),
                 anim: firecraft_doc::Animation::default(),
+                interpolation: None,
             });
         }
         d.doc.mx_perspective = true;

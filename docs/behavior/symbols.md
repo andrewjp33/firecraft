@@ -97,8 +97,15 @@ sub-pixel offset:
   instances Nearest Neighbor scores 96.0% (Bicubic 92.4%). So 1 = Bicubic and 4 = Nearest
   Neighbor; 2 and 3 are presumably Bilinear and Soft, in the dialog's order. FireCraft draws
   instances with its Interpolation preference too (`Document::interpolation`, set from the
-  preference and not saved; a change redraws at once, where Fireworks MX needs the document
-  reopened). For parity tests, see [parity.md](../parity.md#interpolation-of-symbol-instances).
+  preference; a change redraws at once, where Fireworks MX needs the document reopened). For
+  parity tests, see [parity.md](../parity.md#interpolation-of-symbol-instances).
+* **FireCraft saves it per instance** (the user's request, 2026-12-07): each instance is written
+  with the Interpolation it is drawn with, FireCraft's own `FCIi` on its `ALSv` node (its own
+  setting, else the document's), so a FireCraft file reopens looking as saved whatever the
+  preferences there. An instance without one (every instance in Fireworks' files, or after
+  Fireworks re-saves a FireCraft file: it drops the field) follows the enclosing instance's
+  setting, else the preference. A per-instance dropdown is on the roadmap
+  ([roadmap.md](../roadmap.md#lowest-priority)).
 
 ## Where FireCraft differs from Fireworks MX
 

@@ -3270,6 +3270,12 @@ mod tests {
         let rev = d.revision;
         d.set_interpolation(firecraft_raster::transform::Resample::NearestNeighbor);
         assert_eq!(d.revision, rev);
+        // An instance's own setting (saved by FireCraft as FCIi) wins over the document's.
+        if let Some(ElementKind::Instance { interpolation, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *interpolation = Some(firecraft_raster::transform::Resample::Bicubic);
+        }
+        d.touch();
+        assert_eq!(d.doc.render_cached(0, &mut cache), bicubic);
     }
 
     #[test]

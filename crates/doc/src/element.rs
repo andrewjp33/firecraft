@@ -795,6 +795,11 @@ pub enum ElementKind {
         bounds: Option<(f64, f64, f64, f64)>,
         /// Animation settings (Fireworks' animation symbols); the default plays nothing.
         anim: Animation,
+        /// How this instance resamples its bitmaps: FireCraft's own `FCIi`, written on every
+        /// instance it saves, so the file reopens looking as it did. `None` (Fireworks' files)
+        /// follows the enclosing instance's, else the document's (Preferences > Interpolation),
+        /// as Fireworks draws them.
+        interpolation: Option<Resample>,
     },
     /// Slices, hotspots and anything not yet modelled.
     Other {
@@ -1289,7 +1294,8 @@ impl Element {
             });
             return Some(out);
         }
-        out.iter_mut().for_each(|e| map_instance_child(e, matrix, ctx.interpolation));
+        let method = ctx.deeper(self).interpolation;
+        out.iter_mut().for_each(|e| map_instance_child(e, matrix, method));
         Some(out)
     }
 
@@ -1877,7 +1883,7 @@ impl Element {
         if self.mapped_in_perspective(ctx) {
             for c in &children {
                 let mut moved = c.clone();
-                map_instance_child(&mut moved, matrix, ctx.interpolation);
+                map_instance_child(&mut moved, matrix, inner.interpolation);
                 if let Some((rx, ry, rw, rh)) = moved.full_region(&inner) {
                     x0 = x0.min(rx as f64);
                     y0 = y0.min(ry as f64);

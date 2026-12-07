@@ -574,7 +574,11 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             Node::vector("GRP", vec![Node::int("GRT", 0), Node::vector("ELM", vec![])])
         }
         ElementKind::Instance {
-            symbol, matrix, anim, ..
+            symbol,
+            matrix,
+            anim,
+            interpolation,
+            ..
         } => {
             let mut n = el.raw.clone().filter(|r| r.is("ALS")).unwrap_or_else(|| {
                 // A new instance, with Fireworks MX's defaults (MTXv goes after MSNi).
@@ -610,6 +614,10 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             );
             put(&mut n, mtx);
             put_animation(&mut n, anim);
+            // FireCraft's own: the Interpolation the instance is drawn with, so the file reopens
+            // looking as saved whatever the preferences there. Fireworks ignores it (and drops it
+            // when it re-saves); 1-4 as Fireworks numbers its setting.
+            put(&mut n, Node::int("FCI", interpolation.unwrap_or(w.interpolation).fw_code()));
             n
         }
     };
@@ -1961,6 +1969,7 @@ mod animation_write_tests {
             matrix: Affine::IDENTITY,
             bounds: None,
             anim,
+            interpolation: None,
         }));
         let (root, _) = super::fireworks_tree(&doc);
         let als = find(&root, "ALS").expect("an instance");
@@ -1987,6 +1996,54 @@ mod animation_write_tests {
         let (root, _) = super::fireworks_tree(&plain);
         let als = find(&root, "ALS").expect("an instance");
         assert!(als.child("ANR").is_none() && als.child("ASO").is_none() && als.child("AEO").is_none());
+    }
+
+    /// Every instance is saved with the Interpolation it is drawn with (`FCIi`, FireCraft's own):
+    /// its own, else the document's; reopened, it keeps it whatever the preferences there. A
+    /// file without it (from Fireworks) leaves instances following the preference.
+    #[test]
+    fn instances_save_their_interpolation() {
+        use firecraft_raster::transform::Resample;
+        let instance = |interpolation| {
+            Element::new(ElementKind::Instance {
+                symbol: 7,
+                name: String::new(),
+                matrix: Affine::IDENTITY,
+                bounds: None,
+                anim: Animation::default(),
+                interpolation,
+            })
+        };
+        let mut doc = Document::new(200, 150, 72.0, None);
+        doc.interpolation = Resample::NearestNeighbor;
+        let cell = doc.layers[0].elements_mut(0).expect("a cell");
+        cell.push(instance(None));
+        cell.push(instance(Some(Resample::Bilinear)));
+        let (root, _) = super::fireworks_tree(&doc);
+        fn instances<'a>(n: &'a Node, out: &mut Vec<&'a Node>) {
+            if n.is("ALS") {
+                out.push(n);
+            }
+            n.children.iter().for_each(|c| instances(c, out));
+        }
+        let mut found = Vec::new();
+        instances(&root, &mut found);
+        let codes: Vec<String> = found.iter().filter_map(|n| n.child("FCI").map(|c| c.text.clone())).collect();
+        // Fireworks lists the topmost object first: the second instance, with its own, then the
+        // first, with the document's.
+        assert_eq!(codes, ["2", "4"]);
+        // Reopened elsewhere (Bicubic there): each keeps what it was saved with.
+        let back = crate::open(&crate::save_fireworks_png(&doc).expect("saved"), None).expect("opened");
+        let read: Vec<Option<Resample>> = back.layers[0]
+            .elements(0)
+            .iter()
+            .filter_map(|e| match &e.kind {
+                ElementKind::Instance { interpolation, .. } => Some(*interpolation),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(back.interpolation, Resample::Bicubic);
+        assert_eq!(read, [Some(Resample::NearestNeighbor), Some(Resample::Bilinear)]);
     }
 }
 

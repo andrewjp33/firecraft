@@ -289,6 +289,13 @@ Other items keep their numbers.
 
 ## Lowest priority
 
+- **Interpolation per symbol instance in the Property inspector** (the user's request,
+  2026-12-07): a dropdown (Bicubic, Bilinear, Soft, Nearest Neighbor, and "Preference") to set
+  the selected instances' own Interpolation at any time, an undo step. The data is there already:
+  each instance's `interpolation` (`ElementKind::Instance`), saved as FireCraft's `FCIi`
+  ([fireworks-png.md](fireworks-png.md#firecraft-extensions)); for now it is set only from the
+  preference, at save.
+
 - Customizable panels as in Fireworks MX: drag panels out to float, regroup them (the panel
   options menu's "Group ... with", "Rename panel group"), and keep the layout between sessions.
   Today the dock's groups are fixed (Align is a tab of "Optimize and Align", as in a fresh MX).
