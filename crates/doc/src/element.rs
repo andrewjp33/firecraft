@@ -1831,7 +1831,7 @@ impl Element {
                 (a, b) => a.or(b).unwrap_or((0, 0, 0, 0)),
             };
             region = Some(r);
-            e.apply_in(&mut buf, ctx.math, r);
+            e.apply_at(&mut buf, ctx.math, r, (dx, dy));
         }
         Some((buf, bx - m, by - m))
     }

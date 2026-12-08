@@ -7,6 +7,7 @@
 //!   `fx0.external_filter_key__TApe=50`;
 //! - `drop<N>`: remove Live Effect N;
 //! - `bitmap=<file.png>`: replace the first bitmap element's image (placed at 0,0);
+//! - `at=<x>,<y>`: move the first bitmap element's image there;
 //! - `render=<file.png>`: also write FireCraft's render (Classic colour math) of the variant.
 //!
 //! Re-save `out.png` through tools/fwmx-oracle/fw_inspect.sh for Fireworks MX's render.
@@ -33,6 +34,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         b.x = 0;
                         b.y = 0;
                         b.image = img.clone();
+                        done = true;
+                    }
+                }
+            }
+        } else if let Some(xy) = arg.strip_prefix("at=") {
+            let (x, y) = xy.split_once(',').ok_or("at=<x>,<y>")?;
+            let (x, y): (i64, i64) = (x.parse()?, y.parse()?);
+            let mut done = false;
+            for layer in &mut doc.layers {
+                for el in layer.elements_mut(0).into_iter().flatten() {
+                    if let (false, ElementKind::Bitmap(b)) = (done, &mut el.kind) {
+                        b.x = x;
+                        b.y = y;
                         done = true;
                     }
                 }

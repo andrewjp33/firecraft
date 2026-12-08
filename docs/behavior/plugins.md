@@ -117,26 +117,80 @@ Windows (`probes/soft_bevel_probe_win.png`), and the spectrum_wave{0,10,...,100}
 
 Marble is a first version from the test grid, not yet fitted.
 
-## Edges (measured, 2026-12-07)
+## Edges (2026-12-07: Lumpy, Rough, Halftone Dots and Lines exact)
 
-References: helloLinesBG2.png (a soft-alpha black bitmap, Edges Lumpy then Invert; before this
-FireCraft's band was black on black, so Edges looked like it did nothing) and Wine renders of a
-probe with an opaque rectangle, a soft-edged disc and alpha ramps (`effect_variant`, edge colour
-200/40/200, Transparent Fill on and off, two seeds).
+Sources: Wine renders of probes made with `effect_variant` (an opaque rectangle, a soft-edged
+disc, alpha ramps; colour and Transparent Fill on and off; seeds, widths, margins, feature sizes,
+an object away from the canvas corner), helloLinesBG2.png and sun.png; and, to know what to
+measure, the plug-in itself (`Plug-Ins/Splat LE Core.dll`, read with REA/Hopper and objdump; RTTI
+names the classes `EdgeDistressPrecisionBevel`, `EdgeHalftoneDotsPrecisionBevel`,
+`EdgePixelizerDistanceTransform`, `EdgeTornPaperPrecisionBevel`, `NoiseField`,
+`VariableProbabilityField`). The rules below are written as behaviour; every one was checked pixel
+for pixel against Fireworks MX, and FireCraft's code (`crates/raster/src/splat.rs`,
+`plugins.rs`) is its own.
 
-- The band lies inside the object's half-opaque outline; every pixel less than half opaque is in
-  it (the faint half of an alpha ramp turns wholly edge-coloured). Its inner side is anti-aliased.
-- The plug-in returns, for band coverage t, colour mixed from the object's towards the edge
-  colour by t and alpha mixed towards opaque by t (Transparent Fill: alpha × (1 − t), colour
-  kept). Fireworks MX then multiplies the returned alpha by the object's own (rounded down). So
-  the band keeps the object's alpha, and the inside, which the plug-in leaves alone, comes out
-  with alpha²/255: 230 → 207, 240 → 225, 200 → 156; colour unchanged. Exact on every probe pixel.
-- Lumpy, Width 13.1, Feature Size 74: the band's width wanders smoothly between about a third
-  of the width and all of it (4.3–12.7 px along the rectangle's sides), changing over a few
-  hundred pixels. FireCraft draws value noise of cell 1.5 × Feature Size between 0.35 and 1.05 ×
-  Width; Splat's own random pattern (seeded by `RndS`) isn't reproduced, which is most of what
-  is left (helloLinesBG2 97.9%, probes 96%). The other modes keep their first-version patterns
-  with the same compositing (sun.png, Halftone, 79.7 → 94.1%).
+Parameters as the plug-in holds them: Margin, Edge Width, Feature Size, Direction, Edge Mode
+(Lumpy, Rough, Halftone Dots, Halftone Lines, Pixels, Torn Paper, in that order; the file's codes
+are `edM0`, `edM1`, `edM3`, `edM5`, `edM4`, `edM6`), colour, Transparent Fill, and the Random Seed
+kept in 16 bits. Patterns are anchored to the object's own image (its top-left pixel is (0, 0)),
+not the canvas.
+
+**The outline and the distance d.** A pixel is inside when its alpha is above 127. Every 2 × 2
+block of pixels whose corners differ gives one outline point: along each side of the block whose
+two ends differ, the place where alpha (linear between the two) crosses 127.5; the point is the
+mean of those places. Pixel centres are at whole coordinates, outside the image counts as clear.
+d is the distance from a pixel's centre to the nearest outline point (Splat finds it by
+propagating the nearest point pixel to pixel; on soft shapes a few pixels in 10,000 get a
+slightly farther point than the exact nearest, up to 12 levels on a 12 px halo). Along a straight
+edge the points sit half a pixel between pixel centres, so d = √(k² + ¼) rather than k.
+
+**Compositing.** The mode gives each pixel a band coverage t (pixels less than half opaque: 1).
+The plug-in returns colour mixed from the object's towards the edge colour by t and alpha mixed
+towards opaque by t (Transparent Fill: alpha × (1 − t), colour kept); Fireworks MX then multiplies
+that alpha by the object's own, rounded down. The band therefore keeps the object's alpha and the
+inside, which the plug-in leaves alone, comes out with alpha²/255 (230 → 207).
+
+**Random numbers.** The "minimal standard" generator: state × 16807 mod 2³¹ − 1, started at the
+seed (at least 1); a number below n is the state mod n.
+
+**Lumpy and Rough.** t = clamp(1 − (d − T), 0, 1) with T = Margin + (noise + ½) × Width. The noise
+is gradient noise over a square lattice of 2 × Feature Size pixels, clamped to ±½:
+- two 4096-entry tables start as P[i] = i and Q[i] = i mod 256 and are shuffled together, each
+  entry i swapped with entry (next mod 4096) of the same generator;
+- a list of 258 values evenly spaced from −0.6 to 0.6 is shuffled with a fresh generator from the
+  same seed (entry i swapped with entry next mod 258);
+- lattice corner (X, Y) uses k = Q[P[X mod 4096] XOR (Y mod 4096)] and contributes
+  G[k]/2 + G[k+1]·dx + G[k+2]·dy at offset (dx, dy) from it in cells; the four corners are blended
+  with smoothstep weights (3 − 2f)f².
+
+Rough adds five such noises at doubling frequency with offsets (0, 0), (23.1, 32.3), (57.5, 69.2),
+(117.4, 138.6), (202.2, 277.7) cells (before the doubling), weighted 1, ½, ¼, ⅛, 1/16 normalised to
+sum 1 and multiplied by 1.33, then clamped. Exact on every probe (Feature Size 10-74, Margin 0 and
+4.5, seeds 1, 123, 6689, object at (0, 0) and (57, 33)) and on helloLinesBG2.png.
+
+**Halftone Dots and Lines.** A depth map: 1 for pixels less than half opaque and within the
+Margin, (Margin + Width − d) / Width beyond it, 0 past Margin + Width. The band starts solid
+(t = 1) wherever the depth is above 0; only pixels with depth strictly between 0 and 1 get the
+screen. The grid has cells of Width × (1/15 + (1/4 − 1/15) × Feature Size / 100) pixels, turned by
+the Direction and shifted by the seed: with the generator's first two numbers n₁ and n₂, the shift
+is (2n₂/2³¹ − 1, 2n₁/2³¹ − 1) × cell size, added in grid units after turning. (This is how the seed
+changes sun.png in Fireworks MX.)
+- Dots: the pixel's four nearest grid corners are dots of radius
+  cell × (0.1 + 1.1 × (1 − depth at the dot)), depth read bilinearly at whole-pixel positions, 1
+  outside the image and on clear pixels. Within radius − 1 of a dot t = 0; in the last pixel of a
+  radius t is multiplied by (distance − radius + 1).
+- Lines run along the grid at whole v. With D the depth at the point of the nearest line level
+  with the pixel and s = 2D² (D < ½) or 1 − 2(1 − D)², the line's half width is (1 − s)/2 grid
+  units; a pixel f grid units from its middle inside it gets t = 1 − (half width − f) × cell if
+  that is positive, else 0.
+
+Exact on the probes (Width 13.1 and 30, Feature Size 74 and 20, Directions 335 and 0, two seeds)
+and sun.png (79.7% before 2026-12-07, 100.0% now).
+
+**Not yet read:** Pixels (`VariableProbabilityField`: the same shuffled tables with values
+i/4095, one random value per rotated grid cell, kept or dropped against the cell's depth, with
+anti-aliasing against neighbouring cells) and Torn Paper (its own noise field). FireCraft still
+draws first versions of these two (Pixels probe 90.7%, Torn Paper probe 96.1%).
 
 ## Motion Trail (fitted, 2026-11-16)
 

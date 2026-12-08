@@ -342,6 +342,19 @@ impl Effect {
     /// Apply the effect, `region` being the object's pixel rectangle in `img`: the classic
     /// filters (Blur, Sharpen, Find Edges, Unsharp Mask) work within it and repeat its edges.
     pub fn apply_in(&self, img: &mut RgbaImage, math: crate::ColorMath, region: crate::filters::Region) {
+        self.apply_at(img, math, region, (region.0 as i64, region.1 as i64));
+    }
+
+    /// [`apply_in`](Self::apply_in) with the object's own image's top-left in `img`, which can
+    /// lie outside it when the buffer is cut to the output (plug-ins that anchor patterns to the
+    /// object's image, as Splat's Edges does).
+    pub fn apply_at(
+        &self,
+        img: &mut RgbaImage,
+        math: crate::ColorMath,
+        region: crate::filters::Region,
+        origin: (i64, i64),
+    ) {
         match self {
             Effect::HueSaturation {
                 hue,
@@ -516,7 +529,7 @@ impl Effect {
             Effect::Bevel(b) => b.apply_with(img, math),
             Effect::BevelBoss(b) => b.apply(img),
             Effect::MotionTrail(m) => m.apply_with(img, math),
-            Effect::Edges(e) => e.apply_with(img, math),
+            Effect::Edges(e) => e.apply_at(img, math, origin),
             Effect::Marble(m) => m.apply(img),
             Effect::Glow {
                 color,
@@ -631,7 +644,11 @@ impl Effect {
     /// Extra room an effect needs around the object, in pixels: its [`reach`](Self::reach)
     /// and 2 px to spare.
     pub fn margin(&self) -> u32 {
-        self.reach().clamp(0.0, 500.0).ceil() as u32 + 2
+        match self {
+            // Draws only on the object but looks Width + Margin past the output's edge.
+            Effect::Edges(e) => e.lookahead().ceil() as u32,
+            _ => self.reach().clamp(0.0, 500.0).ceil() as u32 + 2,
+        }
     }
 
     /// How far the effect draws beyond the object, in pixels (Fireworks' mask caches cover a

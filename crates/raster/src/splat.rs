@@ -1,0 +1,310 @@
+//! Building blocks of Splat LE's Edges as measured in Fireworks MX (docs/behavior/plugins.md,
+//! "Edges"): its random numbers, its noise and the distance it measures from the object's
+//! half-opaque outline. Every rule here was checked pixel for pixel against Fireworks MX's
+//! renders of probes; the code is FireCraft's own.
+
+/// The "minimal standard" random numbers (Park and Miller): state × 16807 mod 2³¹ − 1,
+/// started from the seed (at least 1). `below(n)` is the new state mod n.
+#[derive(Clone, Debug)]
+pub struct MinStd(i64);
+
+impl MinStd {
+    pub fn new(seed: i64) -> MinStd {
+        MinStd(seed.max(1))
+    }
+
+    pub fn next_state(&mut self) -> i64 {
+        self.0 = self.0 * 16807 % 0x7fff_ffff;
+        self.0
+    }
+
+    pub fn below(&mut self, n: usize) -> usize {
+        (self.next_state() as usize) % n.max(1)
+    }
+}
+
+/// Table size of the lattice hash.
+const LATTICE: usize = 4096;
+/// Distinct gradients.
+const GRADIENTS: usize = 256;
+
+/// Splat's gradient noise: smooth noise over a square lattice of `cell` pixels. Each lattice
+/// corner k carries three numbers g0, g1, g2 (consecutive entries of a shuffled table of evenly
+/// spaced values in ±1.2 × limit) and contributes g0/2 + g1·dx + g2·dy at offset (dx, dy) in
+/// cells, blended with smoothstep weights; the sum is clamped to ±limit. Corners are hashed
+/// through two shuffled 4096-entry tables, x then x-entry XOR y. `octaves` > 1 adds the noise at
+/// doubled frequencies with fixed offsets (Rough).
+pub struct GradientNoise {
+    perm: Vec<u16>,
+    grad_index: Vec<u16>,
+    grads: Vec<f64>,
+    inv_cell: f64,
+    limit: f64,
+    octaves: Vec<(f64, f64, f64)>,
+}
+
+/// Rough's octaves: offsets in cells, before the frequency doubles.
+const OCTAVE_OFFSETS: [(f64, f64); 5] = [(0.0, 0.0), (23.1, 32.3), (57.5, 69.2), (117.4, 138.6), (202.2, 277.7)];
+
+impl GradientNoise {
+    /// Lumpy's noise: one octave.
+    pub fn new(seed: i64, cell: f64, limit: f64) -> GradientNoise {
+        let mut rng = MinStd::new(seed);
+        let mut perm: Vec<u16> = (0..LATTICE as u16).collect();
+        let mut grad_index: Vec<u16> = (0..LATTICE).map(|i| (i % GRADIENTS) as u16).collect();
+        for i in 0..LATTICE {
+            let j = rng.below(LATTICE);
+            perm.swap(i, j);
+            grad_index.swap(i, j);
+        }
+        let n = GRADIENTS + 2;
+        let mut grads: Vec<f64> =
+            (0..n).map(|i| (-limit + 2.0 * limit * i as f64 / (n - 1) as f64) * 1.2).collect();
+        // The same seed again for the gradients.
+        let mut rng = MinStd::new(seed);
+        for i in 0..n {
+            let j = rng.below(n);
+            grads.swap(i, j);
+        }
+        GradientNoise {
+            perm,
+            grad_index,
+            grads,
+            inv_cell: 1.0 / cell.max(1e-9),
+            limit,
+            octaves: vec![(1.0, 0.0, 0.0)],
+        }
+    }
+
+    /// Rough's noise: five octaves, amplitudes 1, 1/2, 1/4, 1/8, 1/16 normalised to sum 1 (any
+    /// below 0.03 dropped and the rest renormalised) and scaled by 1.33.
+    pub fn fractal(seed: i64, cell: f64, limit: f64) -> GradientNoise {
+        let mut n = GradientNoise::new(seed, cell, limit);
+        let amps = [1.0, 0.5, 0.25, 0.125, 0.0625];
+        let total: f64 = amps.iter().sum();
+        let kept: Vec<f64> = amps.iter().map(|a| a / total).take_while(|a| *a >= 0.03).collect();
+        let total: f64 = kept.iter().sum();
+        n.octaves = kept
+            .iter()
+            .zip(OCTAVE_OFFSETS)
+            .map(|(a, (ox, oy))| (a / total * 1.33, ox, oy))
+            .collect();
+        n
+    }
+
+    fn lattice(&self, x: f64, y: f64) -> f64 {
+        let (xf, yf) = (x.floor(), y.floor());
+        let (fx, fy) = (x - xf, y - yf);
+        let (sx, sy) = ((3.0 - 2.0 * fx) * fx * fx, (3.0 - 2.0 * fy) * fy * fy);
+        let mask = LATTICE as i64 - 1;
+        let (xi, yi) = (xf as i64, yf as i64);
+        let p = |i: i64| self.perm.get((i & mask) as usize).copied().unwrap_or(0) as usize;
+        let (p0, p1) = (p(xi), p(xi + 1));
+        let (y0, y1) = ((yi & mask) as usize, ((yi + 1) & mask) as usize);
+        let g = |k: usize| self.grads.get(k).copied().unwrap_or(0.0);
+        let corner = |px: usize, yy: usize, dx: f64, dy: f64| {
+            let k = self.grad_index.get(px ^ yy).copied().unwrap_or(0) as usize;
+            0.5 * g(k) + dx * g(k + 1) + dy * g(k + 2)
+        };
+        corner(p0, y0, fx, fy) * (1.0 - sx) * (1.0 - sy)
+            + corner(p1, y0, fx - 1.0, fy) * sx * (1.0 - sy)
+            + corner(p0, y1, fx, fy - 1.0) * (1.0 - sx) * sy
+            + corner(p1, y1, fx - 1.0, fy - 1.0) * sx * sy
+    }
+
+    /// The noise at pixel (x, y) of the object's image.
+    pub fn at(&self, x: f64, y: f64) -> f64 {
+        let (mut u, mut v) = (x * self.inv_cell, y * self.inv_cell);
+        let mut sum = 0.0;
+        for (a, ox, oy) in &self.octaves {
+            sum += a * self.lattice(u + ox, v + oy);
+            u *= 2.0;
+            v *= 2.0;
+        }
+        sum.clamp(-self.limit, self.limit)
+    }
+}
+
+/// Distances from the object's half-opaque outline. The outline is a set of points, one per
+/// 2 × 2 block of pixels whose corners straddle half opacity (alpha above 127 or not): the mean
+/// of the places along the block's sides where alpha, interpolated linearly, crosses 127.5.
+/// Pixel centres sit at whole coordinates; outside the image counts as transparent.
+pub struct OutlineDistance {
+    bucket: i64,
+    cols: i64,
+    rows: i64,
+    buckets: Vec<Vec<(f64, f64)>>,
+}
+
+impl OutlineDistance {
+    pub fn new(alpha: &[u8], w: usize, h: usize) -> OutlineDistance {
+        let (w, h) = (w as i64, h as i64);
+        let a = |x: i64, y: i64| -> f64 {
+            if x < 0 || y < 0 || x >= w || y >= h {
+                0.0
+            } else {
+                alpha.get((y * w + x) as usize).copied().unwrap_or(0) as f64
+            }
+        };
+        let bucket = 8i64;
+        // Buckets cover -1..=w, -1..=h.
+        let (cols, rows) = ((w + 2) / bucket + 1, (h + 2) / bucket + 1);
+        let mut buckets = vec![Vec::new(); (cols * rows) as usize];
+        let cross = |a0: f64, a1: f64| (127.5 - a0) / (a1 - a0);
+        for y in -1..h {
+            for x in -1..w {
+                let (a00, a10, a01, a11) = (a(x, y), a(x + 1, y), a(x, y + 1), a(x + 1, y + 1));
+                let inside = |v: f64| v > 127.0;
+                let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
+                if inside(a00) != inside(a10) {
+                    sx += x as f64 + cross(a00, a10);
+                    sy += y as f64;
+                    n += 1.0;
+                }
+                if inside(a01) != inside(a11) {
+                    sx += x as f64 + cross(a01, a11);
+                    sy += (y + 1) as f64;
+                    n += 1.0;
+                }
+                if inside(a00) != inside(a01) {
+                    sx += x as f64;
+                    sy += y as f64 + cross(a00, a01);
+                    n += 1.0;
+                }
+                if inside(a10) != inside(a11) {
+                    sx += (x + 1) as f64;
+                    sy += y as f64 + cross(a10, a11);
+                    n += 1.0;
+                }
+                if n > 0.0 {
+                    let (px, py) = (sx / n, sy / n);
+                    let (bx, by) = (((px + 1.0) as i64) / bucket, ((py + 1.0) as i64) / bucket);
+                    if let Some(b) = buckets.get_mut((by.clamp(0, rows - 1) * cols + bx.clamp(0, cols - 1)) as usize) {
+                        b.push((px, py));
+                    }
+                }
+            }
+        }
+        OutlineDistance {
+            bucket,
+            cols,
+            rows,
+            buckets,
+        }
+    }
+
+    /// Distance from pixel (x, y)'s centre to the nearest outline point, if one is within
+    /// `limit`.
+    pub fn within(&self, x: i64, y: i64, limit: f64) -> Option<f64> {
+        let (bx, by) = ((x + 1) / self.bucket, (y + 1) / self.bucket);
+        let mut best = f64::MAX;
+        let mut ring = 0i64;
+        loop {
+            // Every point in ring r (Chebyshev, in buckets) is at least (r - 1) buckets away.
+            let floor = ((ring - 1).max(0) * self.bucket) as f64;
+            if floor * floor > best.min(limit * limit) || ring > self.cols.max(self.rows) {
+                break;
+            }
+            for cy in by - ring..=by + ring {
+                for cx in bx - ring..=bx + ring {
+                    if (cy - by).abs() != ring && (cx - bx).abs() != ring {
+                        continue;
+                    }
+                    if cx < 0 || cy < 0 || cx >= self.cols || cy >= self.rows {
+                        continue;
+                    }
+                    for (px, py) in self.buckets.get((cy * self.cols + cx) as usize).into_iter().flatten() {
+                        let d = (px - x as f64).powi(2) + (py - y as f64).powi(2);
+                        if d < best {
+                            best = d;
+                        }
+                    }
+                }
+            }
+            ring += 1;
+        }
+        (best <= limit * limit).then(|| best.sqrt())
+    }
+}
+
+/// The halftone grid of Halftone Dots and Lines: cells of `spacing` pixels turned by the
+/// Direction and shifted by the seed (two numbers of [`MinStd`]: the second for x, the first for
+/// y, each mapped to −1..1 and scaled by the spacing). Coordinates are in the object's image.
+pub struct HalftoneGrid {
+    pub spacing: f64,
+    cos: f64,
+    sin: f64,
+    offset: (f64, f64),
+}
+
+impl HalftoneGrid {
+    /// Spacing = Width × (1/15 + (1/4 − 1/15) × Feature Size / 100).
+    pub fn new(width: f64, feature: f64, direction_deg: f64, seed: i64) -> HalftoneGrid {
+        let spacing = width * (1.0 / 15.0 + (0.25 - 1.0 / 15.0) * feature / 100.0);
+        let mut rng = MinStd::new(seed);
+        let first = rng.next_state() as f64;
+        let second = rng.next_state() as f64;
+        let unit = |v: f64| 2.0 * v / 2_147_483_648.0 - 1.0;
+        let a = direction_deg.to_radians();
+        HalftoneGrid {
+            spacing,
+            cos: a.cos(),
+            sin: a.sin(),
+            offset: (spacing * unit(second), spacing * unit(first)),
+        }
+    }
+
+    /// Image point to grid coordinates.
+    pub fn to_grid(&self, x: f64, y: f64) -> (f64, f64) {
+        let (xs, ys) = (x / self.spacing, y / self.spacing);
+        (
+            xs * self.cos - ys * self.sin + self.offset.0,
+            xs * self.sin + ys * self.cos + self.offset.1,
+        )
+    }
+
+    /// Grid coordinates to image point.
+    pub fn to_image(&self, u: f64, v: f64) -> (f64, f64) {
+        let (a, b) = (u - self.offset.0, v - self.offset.1);
+        (
+            (a * self.cos + b * self.sin) * self.spacing,
+            (-a * self.sin + b * self.cos) * self.spacing,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minstd_matches_park_miller() {
+        // The classic check: from seed 1, the 10000th number is 1043618065.
+        let mut r = MinStd::new(1);
+        let mut v = 0;
+        for _ in 0..10_000 {
+            v = r.next_state();
+        }
+        assert_eq!(v, 1_043_618_065);
+        assert_eq!(MinStd::new(0).next_state(), 16807);
+    }
+
+    #[test]
+    fn straight_edge_points_sit_between_pixels() {
+        // An opaque square: outline points along its top run half a pixel above the first row,
+        // one per pixel gap (between centres), so the first row's centres are sqrt(0.5) from it.
+        let (w, h) = (20usize, 20usize);
+        let mut a = vec![0u8; w * h];
+        for y in 5..15 {
+            for x in 5..15 {
+                a[y * w + x] = 255;
+            }
+        }
+        let d = OutlineDistance::new(&a, w, h);
+        let near = d.within(9, 5, 5.0).unwrap();
+        assert!((near - 0.5f64.hypot(0.5)).abs() < 1e-9, "{near}");
+        let deeper = d.within(9, 8, 5.0).unwrap();
+        assert!((deeper - 3.5f64.hypot(0.5)).abs() < 1e-9, "{deeper}");
+        assert!(d.within(9, 9, 1.0).is_none());
+    }
+}
