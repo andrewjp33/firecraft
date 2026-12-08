@@ -607,8 +607,8 @@ impl MotionTrail {
         }
     }
 
-    /// The trail sampled back (bilinearly) into the image: behind the object with Smear,
-    /// otherwise over it.
+    /// The trail sampled back (bilinearly) into the image: behind the object with Smear or
+    /// Draw Only Outside Selection, otherwise over it.
     fn draw_back(&self, img: &mut RgbaImage, src: &RgbaImage, f: &TrailFrame, trail: &[[f64; 4]]) {
         let w = img.width() as i64;
         for (k, p) in img.pixels_mut().iter_mut().enumerate() {
@@ -616,13 +616,15 @@ impl MotionTrail {
             let t = f.read(trail, x as f64 + 0.5, y as f64 + 0.5);
             let ta = t[3];
             let own = src.get(x, y).unwrap_or_default();
-            if ta <= 0.0 || (self.outside_only && own.a > 0) {
+            if ta <= 0.0 {
                 continue;
             }
             let tcol = [0, 1, 2].map(|q| t[q] / ta * 255.0);
             let (oa, tal) = (own.a as f64 / 255.0, (ta / 255.0).min(1.0));
             let oc = [own.r, own.g, own.b].map(f64::from);
-            let (top, top_a, bot, bot_a) = if self.smear { (oc, oa, tcol, tal) } else { (tcol, tal, oc, oa) };
+            // Behind the object with Smear or Draw Only Outside Selection (which leaves the object as
+            // it was: SOLAR_planet.png 100%), otherwise over it.
+            let (top, top_a, bot, bot_a) = if self.smear || self.outside_only { (oc, oa, tcol, tal) } else { (tcol, tal, oc, oa) };
             let out_a = top_a + bot_a * (1.0 - top_a);
             if out_a <= 0.0 {
                 continue;

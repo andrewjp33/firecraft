@@ -302,6 +302,11 @@ keeping a running alpha and colour per column. The details below are fitted to t
 - Smear Color from Edges and Draw Only Outside Selection exclude each other: Eye Candy's dialog
   unchecks one when the other is checked (the user's observation in Fireworks MX). FireCraft's
   dialog does the same, and a file with both set draws as Smear alone.
+- Draw Only Outside Selection (Smear off) draws the trail behind the object instead of over it,
+  so the object stays as it was. Nothing is cut out at the object's soft edge: SOLAR_planet.png
+  96.8 → 100.0%. The trail's colour is the carried colour, as without Smear. Before, FireCraft
+  skipped the trail wherever the object had any alpha, which left a transparent gap along the
+  planet's faint rim.
 - SOLAR.png on Windows sometimes shows a green cast on first render; opening the effect and
   pressing Cancel re-renders it correctly (the user's observation). Check a reference for that
   before fitting colours to it.
