@@ -244,9 +244,18 @@ lost (about value/20), also when the effects are re-applied from a script.
   object.
 - Colour (Smear Color from Edges): the object's pixel the copy maps to, averaged across the
   direction (Gaussian, sigma 2; fitted on SOLAR, the probe is indifferent).
-- Smear Color from Edges off: not matched. Fireworks MX then draws the trail over the object
-  too, with colours dragged across from the object's far side (the halo disc's red sector runs
-  over yellow and green).
+- Smear Color from Edges off (2026-12-07; structure read from Eye Candy 4000's Motion Trail,
+  which walks the image along the direction keeping a running alpha and a running colour, and
+  fitted on trail_probe_win.png): the trail is drawn over the object, the object's own solid
+  pixels counting as the nearest copy (alpha = Opacity). The colour is carried: walking along
+  the direction through the object from the farthest pixel at least half opaque, it moves
+  1/Length of the way to each pixel's colour (in proportion to its alpha), and beyond the object
+  it stays. On the disc's centre line this matches to 0.7 levels on average (worst 1.9); with
+  Smear on, the same walk resets to each pixel's colour, which is why the trail then carries the
+  edge colour and the object is unchanged. Cells: plain disc 17.3 → 2.2 levels average error,
+  halo disc 20.1 → 5.3 (its soft rim's alpha still differs, e.g. 215 for 224); the probe 97.4 →
+  98.1%. Not read in full: the walk runs in a frame where Taper bends the rows, which FireCraft
+  approximates with straight lines from the copy's point.
 - Precise colour math: the trail stays in f64 through the softening and the compositing and is
   rounded once; the softening weights colour by alpha (Fireworks MX's own Gaussian, used in
   Classic, averages the colours of all pixels with any alpha alike). Same accuracy overall against

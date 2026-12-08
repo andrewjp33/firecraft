@@ -473,9 +473,10 @@ impl MotionTrail {
     /// wide objects (helloLinesBG.png): the fade is linear over exactly `length` whatever the
     /// taper; the narrowing is exponential and depends on the taper only, not on length or
     /// object size, so wide objects trail in curves converging on their centre line; a
-    /// soft-edged object trails from its half-opaque outline at full strength. Not matched yet:
-    /// "Smear Color from Edges" off (Fireworks MX then draws the trail over the object, colours
-    /// dragged from its far side).
+    /// soft-edged object trails from its half-opaque outline at full strength. Without "Smear
+    /// Color from Edges" the trail is drawn over the object (its own solid pixels at full
+    /// Opacity) and carries the colour accumulated through the object ([`carried_colour`],
+    /// read from Eye Candy 4000's code and measured on trail_probe_win.png).
     pub fn apply(&self, img: &mut RgbaImage) {
         self.apply_with(img, crate::ColorMath::Classic);
     }
@@ -596,6 +597,11 @@ impl MotionTrail {
                 // its widened sides no later copy can cover the pixel; while the copy's pixel
                 // is clear of the shape by more than it can move, steps are skipped.
                 let mut k = (along - along_hi).ceil().max(1.0) as i64;
+                // Without Smear Color from Edges the trail covers the object too: its own solid
+                // pixels are the nearest copy.
+                if !self.smear && src.get(x, y).is_some_and(|p| p.a >= 128) {
+                    k = steps + 1;
+                }
                 let mut squeeze = factor.powi(k.min(i32::MAX as i64) as i32);
                 let mut hit = None;
                 while k <= steps {
@@ -619,11 +625,18 @@ impl MotionTrail {
                         squeeze *= factor.powi(skip.min(i32::MAX as i64) as i32);
                     }
                 }
+                if !self.smear && src.get(x, y).is_some_and(|p| p.a >= 128) {
+                    hit = Some((0, px, py));
+                }
                 let Some((k, qx, qy)) = hit else { continue };
                 let i = (x - bx0) as usize;
                 if let (Some(a), Some(c)) = (alpha.get_mut(i), colour.get_mut(i)) {
                     *a = opacity * (1.0 - k as f64 / len) * 255.0;
-                    *c = smeared_colour(&sample, qx, qy, vx, vy);
+                    *c = if self.smear {
+                        smeared_colour(&sample, qx, qy, vx, vy)
+                    } else {
+                        carried_colour(&sample, qx, qy, ux, uy, len)
+                    };
                 }
             }
         };
@@ -651,16 +664,31 @@ impl MotionTrail {
                 *c = [p.r, p.g, p.b].map(f64::from);
             }
         }
+
         for y in by0..by1 {
             for x in bx0..bx1 {
                 let i = ((y - by0) * bw + (x - bx0)) as usize;
                 let own = src.get(x, y).unwrap_or_default();
                 let ta = alpha.get(i).copied().unwrap_or(0.0);
-                if own.a == 255 || ta <= 0.0 || (self.outside_only && own.a > 0) {
+                if (own.a == 255 && self.smear) || ta <= 0.0 || (self.outside_only && own.a > 0) {
                     continue;
                 }
                 let tc = colour.get(i).copied().unwrap_or_default();
                 let Some(p) = img.pixels_mut().get_mut((y * w + x) as usize) else { continue };
+                if !self.smear {
+                    // Without Smear Color from Edges, over the object.
+                    if math == crate::ColorMath::Precise {
+                        let (oa, ta) = (own.a as f64 / 255.0, ta / 255.0);
+                        let out_a = ta + oa * (1.0 - ta);
+                        let oc = [own.r, own.g, own.b].map(f64::from);
+                        let ch = |c: usize| ((tc[c] * ta + oc[c] * oa * (1.0 - ta)) / out_a).round().clamp(0.0, 255.0) as u8;
+                        *p = Rgba::new(ch(0), ch(1), ch(2), (out_a * 255.0).round() as u8);
+                    } else {
+                        let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+                        *p = own.over(Rgba::new(b(tc[0]), b(tc[1]), b(tc[2]), b(ta)), 255);
+                    }
+                    continue;
+                }
                 // Behind the object: the object's own (partial) pixel stays on top.
                 if math == crate::ColorMath::Precise {
                     let (oa, ta) = (own.a as f64 / 255.0, ta / 255.0);
@@ -761,6 +789,32 @@ fn blur_plane_f64(alpha: &mut [f64], colour: &mut [[f64; 3]], w: usize, h: usize
     for x in 0..w {
         pass(alpha, colour, x, w, h);
     }
+}
+
+/// Without Smear Color from Edges, the colour the trail carries from (x, y): walking back along
+/// the direction (−u) through the object, it starts at the farthest pixel at least half opaque
+/// and moves 1/Length of the way to each pixel it passes on the way to (x, y), in proportion to
+/// that pixel's alpha (measured on trail_probe_win.png's discs: mean error 0.7 along the
+/// centre line).
+fn carried_colour(sample: &impl Fn(f64, f64) -> Rgba, x: f64, y: f64, ux: f64, uy: f64, len: f64) -> [f64; 3] {
+    let mut path: Vec<Rgba> = Vec::new();
+    for j in 0..4096 {
+        let q = sample(x - ux * j as f64, y - uy * j as f64);
+        if q.a == 0 && j > 0 {
+            break;
+        }
+        path.push(q);
+    }
+    let start = path.iter().rposition(|q| q.a >= 128).unwrap_or(path.len().saturating_sub(1));
+    let Some(first) = path.get(start) else { return [0.0; 3] };
+    let mut c = [first.r, first.g, first.b].map(f64::from);
+    for q in path.iter().take(start).rev() {
+        let w = q.a as f64 / 255.0 / len.max(1.0);
+        for (v, k) in c.iter_mut().zip([q.r, q.g, q.b]) {
+            *v += (k as f64 - *v) * w;
+        }
+    }
+    c
 }
 
 /// The object's colour at (x, y), averaged across the trail direction (v) with a Gaussian of
@@ -1429,6 +1483,36 @@ mod tests {
         t.apply(&mut img);
         assert_eq!(img.get(10, 40).unwrap().a, 0);
         assert_eq!(img.get(40, 40).unwrap(), Rgba::new(60, 200, 60, 207));
+    }
+
+    #[test]
+    fn motion_trail_without_smear_carries_the_colour() {
+        // A bar, red at its back (left) and blue at its front, trailing right with Smear off: the
+        // colour walks from red towards blue by 1/40 a pixel over the blue half, and the trail
+        // beyond carries that mix.
+        let mut img = RgbaImage::new(90, 40, Rgba::TRANSPARENT);
+        for y in 5..35 {
+            for x in 10..30 {
+                let c = if x < 20 { Rgba::new(255, 0, 0, 255) } else { Rgba::new(0, 0, 255, 255) };
+                img.set(x, y, c);
+            }
+        }
+        let kv = params(&[
+            ("external_filter_key__Drct", "0"),
+            ("external_filter_key__Lngt", "34302e303020706978656c73 0"),
+            ("external_filter_key__TApe", "0"),
+            ("external_filter_key__Opct", "100"),
+            ("external_filter_key__0x45646720", "false"),
+        ]);
+        let m = MotionTrail::parse(&Params(&kv));
+        assert!(!m.smear);
+        m.apply_with(&mut img, crate::ColorMath::Precise);
+        let blue = 1.0 - (39.0f64 / 40.0).powi(10);
+        let p = img.get(40, 20).unwrap();
+        assert!((p.b as f64 - 255.0 * blue).abs() < 3.0, "{p:?}");
+        assert!((p.r as f64 - 255.0 * (1.0 - blue)).abs() < 3.0, "{p:?}");
+        // Over the object too: its front pixel shows the carried colour, not plain blue.
+        assert!(img.get(29, 20).unwrap().r > 150);
     }
 
     #[test]
