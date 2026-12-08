@@ -221,62 +221,60 @@ Edges speed: building the outline and finding each band pixel's nearest point do
 1191 × 1204 with a 72 px band: about 220 ms; a pixel distance transform skips pixels beyond the
 band, rows run on several threads natively).
 
-## Motion Trail (fitted, 2026-11-16)
+## Motion Trail (walk model, 2026-12-07)
 
 References: `crates/io/examples/trail_probe.rs` (a 60 px ringed disc and a disc with a 12 px soft
 halo, one setting per cell) rendered by Fireworks MX on Windows (`probes/trail_probe_win.png`
-next to the repo, made by the user), and SOLAR.png. Fireworks MX also runs Eye Candy under Wine
-once `mfc42.dll` is in the prefix's `syswow64`; shape and alpha come out right there but blue is
-lost (about value/20), also when the effects are re-applied from a script.
+next to the repo, made by the user), SOLAR.png, helloLinesBG.png / helloLines.png, and Wine
+renders made with `effect_variant` + `fw_inspect.sh`: bars at Taper 25–100 and all four axis
+directions, a soft-edged (halo) disc with Smear on and off, and an antialiased disc at every 15°.
+Fireworks MX also runs Eye Candy under Wine once `mfc42.dll` is in the prefix's `syswow64`;
+shape and alpha come out right there but blue is lost (about value/20).
 
-- The object's shape is its pixels at least half opaque. Copies of it are shifted k = 1..Length
-  pixels along the direction, copy k squeezed across the direction by (1 − Taper/5000)^k about
-  the object's centre line (the middle of its half-opaque pixels' extent across). Measured
-  2026-12-07 on Wine renders of a 400 × 20 px bar trailing 274 px down: the trail's width per
-  row follows the power within 0.002 for Taper 25, 50, 75 and 100, and doesn't depend on Length
-  (40, 100, 274) or the object's size. Wide objects therefore trail in curves converging on their
-  centre line, never quite to a point (helloLinesBG.png 90.3 → 97.7%, helloLines.png 91.0 →
-  98.0%). The 2026-11-16 fit (linear, 1 − Taper·k/57.3, from 60–231 px discs over at most 108 px)
-  stopped wide trails after 57 px.
-- A trail pixel takes the nearest copy covering it: alpha Opacity × (1 - k/Length), linear over
-  exactly Length whatever the Taper. A soft-edged object therefore trails at full strength from
-  its half-opaque outline. The trail is then softened (Gaussian, sigma 1) and drawn behind the
-  object.
-- Colour (Smear Color from Edges): the object's pixel the copy maps to, averaged across the
-  direction (Gaussian, sigma 2; fitted on SOLAR, the probe is indifferent).
-- Smear Color from Edges off (2026-12-07; structure read from Eye Candy 4000's Motion Trail,
-  which walks the image along the direction keeping a running alpha and a running colour, and
-  fitted on trail_probe_win.png): the trail is drawn over the object, the object's own solid
-  pixels counting as the nearest copy (alpha = Opacity). The colour is carried: walking along
-  the direction through the object from the farthest pixel at least half opaque, it moves
-  1/Length of the way to each pixel's colour (in proportion to its alpha), and beyond the object
-  it stays. On the disc's centre line this matches to 0.7 levels on average (worst 1.9); with
-  Smear on, the same walk resets to each pixel's colour, which is why the trail then carries the
-  edge colour and the object is unchanged. Cells: plain disc 17.3 → 2.2 levels average error,
-  halo disc 20.1 → 5.3 (its soft rim's alpha still differs, e.g. 215 for 224); the probe 97.4 →
-  98.1%. Not read in full: the walk runs in a frame where Taper bends the rows, which FireCraft
-  approximates with straight lines from the copy's point.
-- Precise colour math: the trail stays in f64 through the softening and the compositing and is
-  rounded once; the softening weights colour by alpha (Fireworks MX's own Gaussian, used in
-  Classic, averages the colours of all pixels with any alpha alike). Same accuracy overall against
-  the Windows render; at sharp colour borders on the trail's edge it is closer (411 of 575 pixels
-  that differ by more than 4 levels between the modes).
-- Softening, open: Fireworks MX's trail sides are perfectly sharp at Taper 0 (alpha 0 → 199 in
-  one pixel), and with taper they soften as the trail goes on: about 1.7 px across the edge 11 px
-  down the bar's trail, about 6 px at 100 px. FireCraft's sigma-1 Gaussian is too soft near the
-  object and too sharp far along. Resampling each copy from the previous one (bilinear, one step
-  along and one squeeze; whole-pixel shifts don't blur) reproduces the bar's edges closely but
-  thins the converging trails near helloLinesBG's centre line (alpha 112 where MX has 135), also
-  when the copies are painted far to near at their coverage; both lost 1–2 points on
-  helloLinesBG, helloLines and SOLAR, so the Gaussian stays. Storing each copy in 8 bits (rounded
-  down) eats the trail's inside, so MX keeps them more precisely.
-- Speed: each pixel looks for its nearest covering copy only within the box the trail can reach,
-  from the first copy that reaches back to the object's far side, stops once the copy's pixel is
-  past the object's front or sides, and skips copies while the pixel is further from the shape
-  (distance field) than it can move; rows run on several threads natively. helloLinesBG's trail
-  takes ~125 ms, was 1.5 s.
-- Accuracy: trail alpha on the probe within about 5 levels on average for the plain disc and 9-13
-  for the halo disc (the halo's outer sides trail a little further in Fireworks MX); SOLAR.png 99.1%.
+Structure read from Eye Candy 4000's Motion Trail: it walks the image along the direction,
+keeping a running alpha and colour per column. The details below are fitted to the renders.
+
+- The frame: the image turned to the direction (rows along it, columns across), frame cell
+  (i, j) centred on image point (i + ½)u + (j + ½)v (u along the direction, v across), read
+  bilinearly; at the end the walked trail is read back bilinearly into the image.
+- Each step along a row of columns:
+  1. The row is resampled (linearly) outward from the centre line by 1 + Taper/5000, so the
+     trail narrows exponentially, (1 + Taper/5000)^−k after k steps, and softens a little each
+     step. Its sides are sharp at Taper 0 and soften along the trail, as in Fireworks MX. The
+     narrowing doesn't depend on Length or the object's size, so wide objects trail in curves
+     converging on the centre line.
+  2. The alpha loses Opacity × 255 / Length (linear fade over exactly Length).
+  3. The object's pixel pulls the alpha towards Opacity × 255 by its alpha squared:
+     v ← v + (Opacity·255 − v)·(a/255)². This is exact, to rounding, on the halo disc. A
+     max-of-copies rule with any alpha curve is off by up to 30 levels on the halo's lower
+     soft sides, because there the trail builds up over several rows of similar alpha.
+- Colour: with Smear Color from Edges the colour is pulled in the same way (premultiplied lerp),
+  so the trail carries the edge colour and the object is unchanged; the trail is drawn behind the
+  object. Without Smear the colour follows the alpha the pixel adds, so inside an opaque object it
+  moves 1/Length of the way to each pixel's colour, and beyond the object it stays; the trail is
+  drawn over the object.
+- The centre line: the middle of the frame columns holding the object's shape (pixels at least
+  half opaque), moved by an offset that depends on the direction. Exact at the axis directions:
+  0° +½, 90° 0, 180° −½, 270° −1½ columns (bars at 0°, 180° and 270° then match to rounding).
+  Off the axes it follows −½ + 0.296 cos θ + 0.451 sin θ, fitted on the 15° sweep with a mean
+  residual of 0.11 columns, so the off-axis trails are within 0.5–2 levels on average.
+  - Open: the true rule. The plug-in builds its buffer from the floor/ceil of rotated corners,
+    so it is probably integer bounds arithmetic.
+  - Open: at 90° the bar's trail starts about 0.4 px left of the true centre and converges onto
+    it, which no single offset reproduces (1.16 levels).
+- Accuracy:
+  - trail_probe_win.png: 98.1 → 99.8%.
+  - SOLAR.png: 99.1 → 99.7%.
+  - helloLinesBG.png: 97.7 → 100.0%; helloLines.png: 98.0 → 100.0%.
+  - plugin_test_windows.png: 97.1 → 98.0%.
+  - Wine probes: alpha within 0.4 levels on average with no pixel off by more than 8, for bars
+    at Taper 0–100 and for the halo disc with Smear on and off.
+- Speed: one pass over the frame; helloLinesBG's trail takes about 0.1 s.
+- Colour math: Classic and Precise both compute in f64 and round once, because the plug-in's own
+  rounding isn't known.
 - SOLAR.png on Windows sometimes shows a green cast on first render; opening the effect and
   pressing Cancel re-renders it correctly (the user's observation). Check a reference for that
   before fitting colours to it.
+- Superseded: the 2026-11-16 copy model (shifted shape copies taking the nearest, sigma-1
+  softening). It had the narrowing and fade right but not the soft-pixel accumulation or the
+  edge softness.

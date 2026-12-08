@@ -427,10 +427,6 @@ fn eye_candy_blur(src: &[f64], w: usize, h: usize, r: f64) -> Vec<f64> {
 
 
 
-/// Motion Trail's narrowing: each pixel along squeezes the copy by another factor of
-/// 1 − taper·RATE (taper 0..=1), so copy k is (1 − taper·RATE)^k as wide as the object
-/// (measured in Fireworks MX on a 400 px bar, tapers 25–100%, lengths 40–274).
-const TAPER_RATE: f64 = 0.02;
 
 /// Eye Candy 4000 Motion Trail.
 #[derive(Clone, Debug, PartialEq)]
@@ -463,380 +459,278 @@ impl MotionTrail {
         self.length.max(0.0) + 2.0
     }
 
-    /// The trail: copies of the object's shape (its pixels at least half opaque) shifted
-    /// k = 1..=length pixels towards `direction`, each squeezed across the direction by
-    /// (1 − taper·0.02)^k about the object's centre line and faded to opacity·(1 − k/length).
-    /// Each trail pixel takes the strongest copy, coloured by the object's pixel it maps to (its
-    /// edge, for the nearest copy) smeared slightly along the edge; the trail is then softened by
-    /// a Gaussian of sigma 1 and drawn behind the object. Fitted to Fireworks MX on Windows
-    /// (crates/io/examples/trail_probe.rs, the user's render), SOLAR.png and Wine renders of
-    /// wide objects (helloLinesBG.png): the fade is linear over exactly `length` whatever the
-    /// taper; the narrowing is exponential and depends on the taper only, not on length or
-    /// object size, so wide objects trail in curves converging on their centre line; a
-    /// soft-edged object trails from its half-opaque outline at full strength. Without "Smear
-    /// Color from Edges" the trail is drawn over the object (its own solid pixels at full
-    /// Opacity) and carries the colour accumulated through the object ([`carried_colour`],
-    /// read from Eye Candy 4000's code and measured on trail_probe_win.png).
+    /// The trail, as Eye Candy 4000 draws it (structure read from the plug-in, details fitted to
+    /// Fireworks MX's renders; docs/behavior/plugins.md): see [`apply_walk`](Self::apply_walk).
     pub fn apply(&self, img: &mut RgbaImage) {
         self.apply_with(img, crate::ColorMath::Classic);
     }
 
-    /// [`apply`](Self::apply) with a choice of colour math: Precise keeps the trail in f64
-    /// through the softening and the compositing and rounds once (Classic stores it in bytes and
-    /// softens with Fireworks MX's blur, which rounds down after each pass).
+    /// [`apply`](Self::apply); both colour maths compute in f64 and round once (the plug-in's
+    /// own rounding isn't known).
     pub fn apply_with(&self, img: &mut RgbaImage, math: crate::ColorMath) {
-        let (w, h) = (img.width() as i64, img.height() as i64);
+        self.apply_walk(img, math);
+    }
+}
+
+impl MotionTrail {
+    /// The trail as Eye Candy 4000 draws it: in a frame turned to the direction (rows along it,
+    /// sampled bilinearly from the image), walking along the rows with a running alpha and
+    /// colour per column, then sampled back (bilinearly) into the image. Each step the row is
+    /// resampled (linearly) outward from the object's centre line by 1 + Taper/5000 (so the
+    /// trail narrows exponentially and softens a little each step), loses Opacity × 255 / Length
+    /// of alpha, and is pulled towards Opacity × 255 by the object's alpha squared
+    /// ([`take_object`](Self::take_object)). With Smear Color from Edges the trail goes behind
+    /// the object, without it over the object.
+    fn apply_walk(&self, img: &mut RgbaImage, _math: crate::ColorMath) {
+        let src = img.clone();
+        let Some(frame) = self.frame(&src) else { return };
+        let trail = self.walk(&src, &frame);
+        self.draw_back(img, &src, &frame, &trail);
+    }
+
+    /// The frame turned to the direction, covering the object and its trail, and the centre line
+    /// the trail narrows towards: the middle of the frame columns holding the object's shape
+    /// (pixels at least half opaque), moved by [`centre_offset`](Self::centre_offset).
+    fn frame(&self, src: &RgbaImage) -> Option<TrailFrame> {
+        let (w, h) = (src.width() as i64, src.height() as i64);
         let steps = self.length.round().clamp(0.0, 2000.0) as i64;
-        if steps < 1 {
-            return;
+        if steps < 1 || w == 0 || h == 0 {
+            return None;
         }
         let a = (self.direction as f64).to_radians();
-        // Along the trail (y down) and across it.
-        let (ux, uy) = (a.cos(), -a.sin());
-        let (vx, vy) = (-uy, ux);
-        let src = img.clone();
+        let mut f = TrailFrame {
+            u: (a.cos(), -a.sin()),
+            v: (a.sin(), a.cos()),
+            i0: 0,
+            j0: 0,
+            rows: 0,
+            cols: 0,
+            centre: 0.0,
+        };
+        let (mut i_lo, mut i_hi, mut j_lo, mut j_hi) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for (k, p) in src.pixels().iter().enumerate() {
+            if p.a > 0 {
+                let (fi, fj) = f.to_frame((k as i64 % w) as f64 + 0.5, (k as i64 / w) as f64 + 0.5);
+                (i_lo, i_hi, j_lo, j_hi) = (i_lo.min(fi), i_hi.max(fi), j_lo.min(fj), j_hi.max(fj));
+            }
+        }
+        if i_lo > i_hi {
+            return None;
+        }
+        f.i0 = i_lo.floor() as i64 - 2;
+        f.j0 = j_lo.floor() as i64 - 2;
+        f.rows = (i_hi.ceil() as i64 + steps + 2 - f.i0 + 1) as usize;
+        f.cols = (j_hi.ceil() as i64 + 2 - f.j0 + 1) as usize;
+        let (mut k_lo, mut k_hi) = (i64::MAX, i64::MIN);
+        for r in 0..f.rows as i64 {
+            for c in 0..f.cols as i64 {
+                let (x, y) = f.point(f.i0 + r, (f.j0 + c) as f64);
+                if premul_sample(src, x, y)[3] >= 127.5 {
+                    (k_lo, k_hi) = (k_lo.min(f.j0 + c), k_hi.max(f.j0 + c));
+                }
+            }
+        }
+        if k_lo > k_hi {
+            return None;
+        }
+        f.centre = (k_lo + k_hi) as f64 / 2.0 + self.centre_offset();
+        Some(f)
+    }
+
+    /// Where the centre line sits, in frame columns, from the middle of the object's shape: fitted
+    /// on Wine renders of a soft-edged disc at every 15° and bars at the axis directions (exact
+    /// there). Off the axes it follows −½ + 0.296 cos θ + 0.451 sin θ (mean residual 0.11
+    /// columns); the four axis directions, which the plug-in treats apart, sit off that curve.
+    fn centre_offset(&self) -> f64 {
+        let d = (self.direction as f64).rem_euclid(360.0);
+        let axes = [(0.0, 0.5), (90.0, 0.0), (180.0, -0.5), (270.0, -1.5)];
+        if let Some(&(_, c)) = axes.iter().find(|(a, _)| *a == d) {
+            return c;
+        }
+        let a = d.to_radians();
+        -0.5 + 0.296 * a.cos() + 0.451 * a.sin()
+    }
+
+    /// The walk along the frame's rows: per column a running alpha and (premultiplied) colour.
+    fn walk(&self, src: &RgbaImage, f: &TrailFrame) -> Vec<[f64; 4]> {
         let opacity = (self.opacity as f64 / 100.0).clamp(0.0, 1.0);
-        let taper = (self.taper as f64 / 100.0).clamp(0.0, 1.0);
-        // The object's shape (pixels at least half opaque): its box, its centre line across
-        // the direction and its extent along it.
-        let solid_px: Vec<bool> = src.pixels().iter().map(|p| p.a >= 128).collect();
-        let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-        let (mut along_lo, mut along_hi) = (f64::MAX, f64::MIN);
-        let (mut x0, mut y0, mut x1, mut y1) = (w, h, -1i64, -1i64);
-        for (i, _) in solid_px.iter().enumerate().filter(|(_, s)| **s) {
-            let (x, y) = (i as i64 % w, i as i64 / w);
-            let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
-            let pe = cx * vx + cy * vy;
-            lo = lo.min(pe - 0.5);
-            hi = hi.max(pe + 0.5);
-            let pa = cx * ux + cy * uy;
-            along_lo = along_lo.min(pa);
-            along_hi = along_hi.max(pa);
-            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        let grow = 1.0 + (self.taper as f64 / 100.0).clamp(0.0, 1.0) * 0.02;
+        let fade = opacity * 255.0 / self.length.max(1e-3) as f64;
+        let mut trail = vec![[0.0f64; 4]; f.rows * f.cols];
+        let mut state = vec![[0.0f64; 4]; f.cols];
+        for r in 0..f.rows {
+            if grow != 1.0 {
+                state = f.widen(&state, grow);
+            }
+            for (c, st) in state.iter_mut().enumerate() {
+                // Fade; the colour stays.
+                let before = st[3];
+                let k = if before > 0.0 { (before - fade).max(0.0) / before } else { 0.0 };
+                for v in st.iter_mut() {
+                    *v *= k;
+                }
+                let (x, y) = f.point(f.i0 + r as i64, (f.j0 + c as i64) as f64);
+                self.take_object(st, premul_sample(src, x, y), opacity);
+            }
+            if let Some(row) = trail.get_mut(r * f.cols..(r + 1) * f.cols) {
+                row.copy_from_slice(&state);
+            }
         }
-        if lo > hi {
+        trail
+    }
+
+    /// The object's pixel joins the running state: the alpha moves towards Opacity × 255 by
+    /// the pixel's alpha squared (exact on a soft-edged disc, the halo probes, to rounding).
+    /// With Smear the colour moves the same way (premultiplied); without it the colour follows
+    /// the alpha the pixel adds, so an opaque object passes 1/Length of its colour a step.
+    fn take_object(&self, st: &mut [f64; 4], obj: [f64; 4], opacity: f64) {
+        let rate = (obj[3] / 255.0).powi(2);
+        let cur = st[3];
+        let target = 255.0 * opacity;
+        if rate <= 0.0 || target <= cur {
             return;
         }
-        let mid = (lo + hi) / 2.0;
-        let len = steps as f64;
-        let sample = |x: f64, y: f64| crate::transform::sample(&src, x - 0.5, y - 0.5);
-        // Where the copies can hit: the object's extent along the trail and half its width
-        // across, grown by the bilinear sample's reach.
-        let (along_lo, along_hi) = (along_lo - 1.5, along_hi + 1.5);
-        let half = (hi - lo) / 2.0 + 1.5;
-        let plane: Vec<f32> = src.pixels().iter().map(|p| p.a as f32).collect();
-        // `sample(x, y).a >= 128` without the colour: bilinear alpha at least 127.5.
-        let solid = |x: f64, y: f64| -> bool {
-            let (x, y) = (x - 0.5, y - 0.5);
-            let (fx0, fy0) = (x.floor(), y.floor());
-            let (fx, fy) = ((x - fx0) as f32, (y - fy0) as f32);
-            let (xi, yi) = (fx0 as i64, fy0 as i64);
-            let at = |dx: i64, dy: i64| -> f32 {
-                let (xx, yy) = (xi + dx, yi + dy);
-                if xx < 0 || yy < 0 || xx >= w || yy >= h {
-                    return 0.0;
-                }
-                plane.get((yy * w + xx) as usize).copied().unwrap_or(0.0)
-            };
-            let top = at(0, 0) * (1.0 - fx) + at(1, 0) * fx;
-            let bottom = at(0, 1) * (1.0 - fx) + at(1, 1) * fx;
-            top * (1.0 - fy) + bottom * fy >= 127.5
-        };
-        // A lower bound on how far (x, y) is from any point the sample calls solid: the distance
-        // from its nearest pixel to the shape (measured within the shape's box, which holds every
-        // solid pixel; outside it, the distance to the box), less that pixel's offset (0.71) and
-        // the sample's reach (sqrt 2).
-        let (sw, sh) = (x1 - x0 + 1, y1 - y0 + 1);
-        let boxed: Vec<bool> = (y0..=y1)
-            .flat_map(|y| (x0..=x1).map(move |x| (x, y)))
-            .map(|(x, y)| solid_px.get((y * w + x) as usize).copied().unwrap_or(false))
-            .collect();
-        let dist = crate::effects::distance_to_pub(&boxed, sw as u32, sh as u32);
-        let clear_by = |x: f64, y: f64| -> f64 {
-            let (xi, yi) = (x.floor() as i64 - x0, y.floor() as i64 - y0);
-            let (cx, cy) = (xi.clamp(0, sw - 1), yi.clamp(0, sh - 1));
-            let d = if (cx, cy) == (xi, yi) {
-                dist.get((cy * sw + cx) as usize).copied().unwrap_or(0.0) as f64
-            } else {
-                ((xi - cx) as f64).hypot((yi - cy) as f64)
-            };
-            d - 0.71 - std::f64::consts::SQRT_2
-        };
-        let factor = 1.0 - taper * TAPER_RATE;
-        // How far the copy's pixel moves per step at most while it stays within `half` across:
-        // one along, and the unsqueezing across.
-        let speed = (1.0 + (half * (1.0 / factor - 1.0)).powi(2)).sqrt();
-        // The work box: the object swept `steps` along, grown by the sample's reach and twice
-        // the softening's (3 px), so cutting the blur's window at the box's sides only cuts
-        // zeros. Outside it there is no trail.
-        let (sx, sy) = (ux * len, uy * len);
-        let bx0 = ((x0 as f64 + sx.min(0.0)).floor() as i64 - 9).clamp(0, w);
-        let bx1 = ((x1 as f64 + 1.0 + sx.max(0.0)).ceil() as i64 + 9).clamp(0, w);
-        let by0 = ((y0 as f64 + sy.min(0.0)).floor() as i64 - 9).clamp(0, h);
-        let by1 = ((y1 as f64 + 1.0 + sy.max(0.0)).ceil() as i64 + 9).clamp(0, h);
-        let (bw, bh) = (bx1 - bx0, by1 - by0);
-        if bw <= 0 || bh <= 0 {
-            return;
-        }
-        // Drawn on its own first (under the object's opaque pixels too, so the softening sees
-        // the whole trail): alpha 0..=255 and colour, unrounded.
-        let (wu, hu) = (bw as usize, bh as usize);
-        let mut alpha = vec![0.0f64; wu * hu];
-        let mut colour = vec![[0.0f64; 3]; wu * hu];
-        // One row of the box: alpha and colour of each trail pixel.
-        let row = |y: i64, alpha: &mut [f64], colour: &mut [[f64; 3]]| {
-            for x in bx0..bx1 {
-                if self.outside_only && src.get(x, y).is_some_and(|p| p.a > 0) {
-                    continue;
-                }
-                let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-                let across = px * vx + py * vy - mid;
-                let along = px * ux + py * uy;
-                // The nearest copy covering this pixel is the strongest. Copies nearer than
-                // `first` lie wholly ahead of the object's back; past the object's front or
-                // its widened sides no later copy can cover the pixel; while the copy's pixel
-                // is clear of the shape by more than it can move, steps are skipped.
-                let mut k = (along - along_hi).ceil().max(1.0) as i64;
-                // Without Smear Color from Edges the trail covers the object too: its own solid
-                // pixels are the nearest copy.
-                if !self.smear && src.get(x, y).is_some_and(|p| p.a >= 128) {
-                    k = steps + 1;
-                }
-                let mut squeeze = factor.powi(k.min(i32::MAX as i64) as i32);
-                let mut hit = None;
-                while k <= steps {
-                    if along - (k as f64) < along_lo || across.abs() > half * squeeze || squeeze <= 0.0 {
-                        break;
-                    }
-                    // The copy's pixel here, in the object: back k along, unsqueezed across.
-                    let back = across / squeeze - across;
-                    let (qx, qy) = (px - ux * k as f64 + vx * back, py - uy * k as f64 + vy * back);
-                    let clear = clear_by(qx, qy);
-                    if clear <= 0.0 {
-                        if solid(qx, qy) {
-                            hit = Some((k, qx, qy));
-                            break;
-                        }
-                        k += 1;
-                        squeeze *= factor;
-                    } else {
-                        let skip = (clear / speed - 1e-6).floor().max(0.0) as i64 + 1;
-                        k += skip;
-                        squeeze *= factor.powi(skip.min(i32::MAX as i64) as i32);
-                    }
-                }
-                if !self.smear && src.get(x, y).is_some_and(|p| p.a >= 128) {
-                    hit = Some((0, px, py));
-                }
-                let Some((k, qx, qy)) = hit else { continue };
-                let i = (x - bx0) as usize;
-                if let (Some(a), Some(c)) = (alpha.get_mut(i), colour.get_mut(i)) {
-                    *a = opacity * (1.0 - k as f64 / len) * 255.0;
-                    *c = if self.smear {
-                        smeared_colour(&sample, qx, qy, vx, vy)
-                    } else {
-                        carried_colour(&sample, qx, qy, ux, uy, len)
-                    };
+        let new_a = cur + (target - cur) * rate;
+        let ocol = [0, 1, 2].map(|q| obj[q] / obj[3] * 255.0);
+        if self.smear {
+            for q in 0..3 {
+                if let (Some(v), Some(c)) = (st.get_mut(q), ocol.get(q)) {
+                    *v = *v * (1.0 - rate) + c * target / 255.0 * rate;
                 }
             }
-        };
-        let rows: Vec<Row<'_, [f64; 3]>> = alpha
-            .chunks_mut(wu)
-            .zip(colour.chunks_mut(wu))
-            .enumerate()
-            .map(|(r, (a, c))| (by0 + r as i64, a, c))
-            .collect();
-        for_rows(rows, &row);
-        if math == crate::ColorMath::Precise {
-            blur_plane_f64(&mut alpha, &mut colour, wu, hu, 1.0);
+            st[3] = new_a;
         } else {
-            // In bytes, softened with Fireworks MX's blur.
-            let mut trail = RgbaImage::new(bw as u32, bh as u32, Rgba::TRANSPARENT);
-            for (p, (a, c)) in trail.pixels_mut().iter_mut().zip(alpha.iter().zip(&colour)) {
-                let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
-                if b(*a) > 0 {
-                    *p = Rgba::new(b(c[0]), b(c[1]), b(c[2]), b(*a));
-                }
-            }
-            crate::effects::gaussian_blur(&mut trail, 1.0);
-            for (p, (a, c)) in trail.pixels().iter().zip(alpha.iter_mut().zip(colour.iter_mut())) {
-                *a = p.a as f64;
-                *c = [p.r, p.g, p.b].map(f64::from);
-            }
+            let gain = new_a - cur;
+            let col = [0, 1, 2].map(|q| if cur > 0.0 { (st[q] / cur * 255.0 * cur + ocol[q] * gain) / new_a } else { ocol[q] });
+            *st = [col[0] * new_a / 255.0, col[1] * new_a / 255.0, col[2] * new_a / 255.0, new_a];
         }
+    }
 
-        for y in by0..by1 {
-            for x in bx0..bx1 {
-                let i = ((y - by0) * bw + (x - bx0)) as usize;
-                let own = src.get(x, y).unwrap_or_default();
-                let ta = alpha.get(i).copied().unwrap_or(0.0);
-                if (own.a == 255 && self.smear) || ta <= 0.0 || (self.outside_only && own.a > 0) {
-                    continue;
-                }
-                let tc = colour.get(i).copied().unwrap_or_default();
-                let Some(p) = img.pixels_mut().get_mut((y * w + x) as usize) else { continue };
-                if !self.smear {
-                    // Without Smear Color from Edges, over the object.
-                    if math == crate::ColorMath::Precise {
-                        let (oa, ta) = (own.a as f64 / 255.0, ta / 255.0);
-                        let out_a = ta + oa * (1.0 - ta);
-                        let oc = [own.r, own.g, own.b].map(f64::from);
-                        let ch = |c: usize| ((tc[c] * ta + oc[c] * oa * (1.0 - ta)) / out_a).round().clamp(0.0, 255.0) as u8;
-                        *p = Rgba::new(ch(0), ch(1), ch(2), (out_a * 255.0).round() as u8);
-                    } else {
-                        let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
-                        *p = own.over(Rgba::new(b(tc[0]), b(tc[1]), b(tc[2]), b(ta)), 255);
-                    }
-                    continue;
-                }
-                // Behind the object: the object's own (partial) pixel stays on top.
-                if math == crate::ColorMath::Precise {
-                    let (oa, ta) = (own.a as f64 / 255.0, ta / 255.0);
-                    let out_a = oa + ta * (1.0 - oa);
-                    let oc = [own.r, own.g, own.b].map(f64::from);
-                    let ch = |c: usize| {
-                        ((oc[c] * oa + tc[c] * ta * (1.0 - oa)) / out_a).round().clamp(0.0, 255.0) as u8
-                    };
-                    *p = Rgba::new(ch(0), ch(1), ch(2), (out_a * 255.0).round() as u8);
-                } else {
-                    let b = |v: f64| v.round().clamp(0.0, 255.0) as u8;
-                    let t = Rgba::new(b(tc[0]), b(tc[1]), b(tc[2]), b(ta));
-                    *p = t.over(own, 255);
-                }
+    /// The trail sampled back (bilinearly) into the image: behind the object with Smear,
+    /// otherwise over it.
+    fn draw_back(&self, img: &mut RgbaImage, src: &RgbaImage, f: &TrailFrame, trail: &[[f64; 4]]) {
+        let w = img.width() as i64;
+        for (k, p) in img.pixels_mut().iter_mut().enumerate() {
+            let (x, y) = (k as i64 % w, k as i64 / w);
+            let t = f.read(trail, x as f64 + 0.5, y as f64 + 0.5);
+            let ta = t[3];
+            let own = src.get(x, y).unwrap_or_default();
+            if ta <= 0.0 || (self.outside_only && own.a > 0) {
+                continue;
             }
+            let tcol = [0, 1, 2].map(|q| t[q] / ta * 255.0);
+            let (oa, tal) = (own.a as f64 / 255.0, (ta / 255.0).min(1.0));
+            let oc = [own.r, own.g, own.b].map(f64::from);
+            let (top, top_a, bot, bot_a) = if self.smear { (oc, oa, tcol, tal) } else { (tcol, tal, oc, oa) };
+            let out_a = top_a + bot_a * (1.0 - top_a);
+            if out_a <= 0.0 {
+                continue;
+            }
+            let ch = |q: usize| ((top[q] * top_a + bot[q] * bot_a * (1.0 - top_a)) / out_a).round().clamp(0.0, 255.0) as u8;
+            *p = Rgba::new(ch(0), ch(1), ch(2), (out_a * 255.0).round().clamp(0.0, 255.0) as u8);
         }
     }
 }
 
-/// A row of the trail's box: its y, alpha and colour.
-type Row<'a, T> = (i64, &'a mut [f64], &'a mut [T]);
+/// Motion Trail's frame: point (i, j) is the image point O + i u + j v (O the first pixel's
+/// centre, u along the direction, v across it); rows i0.., columns j0...
+struct TrailFrame {
+    u: (f64, f64),
+    v: (f64, f64),
+    i0: i64,
+    j0: i64,
+    rows: usize,
+    cols: usize,
+    centre: f64,
+}
 
-/// Run `row` on every row, on several threads where the platform has them (rows interleaved,
-/// so each thread gets busy and empty rows alike).
-fn for_rows<T: Send>(rows: Vec<Row<'_, T>>, row: &(impl Fn(i64, &mut [f64], &mut [T]) + Sync)) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
-        if threads > 1 && rows.len() > 16 {
-            let mut parts: Vec<Vec<Row<'_, T>>> = (0..threads).map(|_| Vec::new()).collect();
-            for (i, r) in rows.into_iter().enumerate() {
-                if let Some(p) = parts.get_mut(i % threads) {
-                    p.push(r);
+impl TrailFrame {
+    /// Frame cell (i, j) is centred on image point (i + ½) u + (j + ½) v: the frame is the image
+    /// turned about its corner, both grids with their pixels' centres at halves (fitted on Wine
+    /// renders at 300°: 1.48 → 0.44 levels; the same as before for the axis directions).
+    fn origin(&self) -> (f64, f64) {
+        (0.5 * (self.u.0 + self.v.0), 0.5 * (self.u.1 + self.v.1))
+    }
+
+    fn to_frame(&self, x: f64, y: f64) -> (f64, f64) {
+        let (ox, oy) = self.origin();
+        let (dx, dy) = (x - ox, y - oy);
+        (dx * self.u.0 + dy * self.u.1, dx * self.v.0 + dy * self.v.1)
+    }
+
+    fn point(&self, i: i64, j: f64) -> (f64, f64) {
+        let (ox, oy) = self.origin();
+        (ox + i as f64 * self.u.0 + j * self.v.0, oy + i as f64 * self.u.1 + j * self.v.1)
+    }
+
+    /// A row read outward from the centre line by `grow` (linear between columns).
+    fn widen(&self, prev: &[[f64; 4]], grow: f64) -> Vec<[f64; 4]> {
+        let at = |k: f64| -> [f64; 4] {
+            if k < 0.0 || k >= self.cols as f64 { [0.0; 4] } else { prev.get(k as usize).copied().unwrap_or([0.0; 4]) }
+        };
+        (0..self.cols)
+            .map(|c| {
+                let j = (self.j0 + c as i64) as f64;
+                let s = self.centre + (j - self.centre) * grow - self.j0 as f64;
+                let (sf, t) = (s.floor(), s - s.floor());
+                let (lo, hi) = (at(sf), at(sf + 1.0));
+                [0, 1, 2, 3].map(|q| lo[q] * (1.0 - t) + hi[q] * t)
+            })
+            .collect()
+    }
+
+    /// The walked trail at image point (x, y), bilinear between frame cells.
+    fn read(&self, trail: &[[f64; 4]], x: f64, y: f64) -> [f64; 4] {
+        let (fi, fj) = self.to_frame(x, y);
+        let (ri, cj) = (fi - self.i0 as f64, fj - self.j0 as f64);
+        let (rf, cf) = (ri.floor(), cj.floor());
+        let (tr, tc) = (ri - rf, cj - cf);
+        let at = |r: f64, c: f64| -> [f64; 4] {
+            if r < 0.0 || c < 0.0 || r >= self.rows as f64 || c >= self.cols as f64 {
+                [0.0; 4]
+            } else {
+                trail.get(r as usize * self.cols + c as usize).copied().unwrap_or([0.0; 4])
+            }
+        };
+        let mut t = [0.0f64; 4];
+        for (dr, dc, wt) in [(0.0, 0.0, (1.0 - tr) * (1.0 - tc)), (1.0, 0.0, tr * (1.0 - tc)), (0.0, 1.0, (1.0 - tr) * tc), (1.0, 1.0, tr * tc)] {
+            if wt > 0.0 {
+                let v = at(rf + dr, cf + dc);
+                for (o, q) in t.iter_mut().zip(v) {
+                    *o += q * wt;
                 }
             }
-            std::thread::scope(|scope| {
-                for part in parts {
-                    scope.spawn(move || {
-                        for (y, a, c) in part {
-                            row(y, a, c);
-                        }
-                    });
-                }
-            });
-            return;
         }
-    }
-    for (y, a, c) in rows {
-        row(y, a, c);
+        t
     }
 }
 
-/// The Gaussian blur of `effects::gaussian_blur` (same kernel, window cut at the edges) in f64,
-/// without its rounding down after each pass, and with colour weighted by alpha (premultiplied):
-/// Fireworks MX averages the colours of every pixel with any alpha alike, so a nearly
-/// transparent pixel can swing an edge colour by tens of levels. `alpha` is 0..=255.
-fn blur_plane_f64(alpha: &mut [f64], colour: &mut [[f64; 3]], w: usize, h: usize, sigma: f64) {
-    let n = (sigma * 3.0).ceil() as usize;
-    let kernel: Vec<f64> = (0..=2 * n)
-        .map(|i| {
-            let x = i as f64 - n as f64;
-            (-(x * x) / (2.0 * sigma * sigma)).exp()
-        })
-        .collect();
-    // One pass along `len` samples at `start + j * stride`.
-    let pass = |alpha: &mut [f64], colour: &mut [[f64; 3]], start: usize, stride: usize, len: usize| {
-        let a: Vec<f64> = (0..len).map(|j| alpha.get(start + j * stride).copied().unwrap_or(0.0)).collect();
-        let c: Vec<[f64; 3]> = (0..len)
-            .map(|j| colour.get(start + j * stride).copied().unwrap_or_default())
-            .collect();
-        for t in 0..len {
-            let (lo, hi) = (t.saturating_sub(n), (len - 1).min(t + n));
-            let (mut sw, mut sa, mut swc) = (0.0, 0.0, 0.0);
-            let mut sc = [0.0f64; 3];
-            for j in lo..=hi {
-                let k = kernel.get(j + n - t).copied().unwrap_or(0.0);
-                let (aj, cj) = (a.get(j).copied().unwrap_or(0.0), c.get(j).copied().unwrap_or_default());
-                for (acc, v) in sc.iter_mut().zip(cj) {
-                    *acc += v * k * aj;
-                }
-                swc += k * aj;
-                sa += aj * k;
-                sw += k;
-            }
-            let i = start + t * stride;
-            if let (Some(ao), Some(co)) = (alpha.get_mut(i), colour.get_mut(i)) {
-                *ao = if sw > 0.0 { sa / sw } else { 0.0 };
-                *co = if swc > 0.0 { sc.map(|v| v / swc) } else { [0.0; 3] };
-            }
+/// The image at point (x, y) (pixel centres at half coordinates), bilinear, premultiplied colour,
+/// 0..=255.
+fn premul_sample(src: &RgbaImage, px: f64, py: f64) -> [f64; 4] {
+    let (x, y) = (px - 0.5, py - 0.5);
+    let (xf, yf) = (x.floor(), y.floor());
+    let (fx, fy) = (x - xf, y - yf);
+    let mut acc = [0.0f64; 4];
+    for (dx, dy, wt) in [(0, 0, (1.0 - fx) * (1.0 - fy)), (1, 0, fx * (1.0 - fy)), (0, 1, (1.0 - fx) * fy), (1, 1, fx * fy)] {
+        if wt <= 0.0 {
+            continue;
         }
-    };
-    if w == 0 || h == 0 {
-        return;
+        if let Some(q) = src.get(xf as i64 + dx, yf as i64 + dy) {
+            let a = q.a as f64;
+            acc[0] += q.r as f64 * a / 255.0 * wt;
+            acc[1] += q.g as f64 * a / 255.0 * wt;
+            acc[2] += q.b as f64 * a / 255.0 * wt;
+            acc[3] += a * wt;
+        }
     }
-    for y in 0..h {
-        pass(alpha, colour, y * w, 1, w);
-    }
-    for x in 0..w {
-        pass(alpha, colour, x, w, h);
-    }
+    acc
 }
 
-/// Without Smear Color from Edges, the colour the trail carries from (x, y): walking back along
-/// the direction (−u) through the object, it starts at the farthest pixel at least half opaque
-/// and moves 1/Length of the way to each pixel it passes on the way to (x, y), in proportion to
-/// that pixel's alpha (measured on trail_probe_win.png's discs: mean error 0.7 along the
-/// centre line).
-fn carried_colour(sample: &impl Fn(f64, f64) -> Rgba, x: f64, y: f64, ux: f64, uy: f64, len: f64) -> [f64; 3] {
-    let mut path: Vec<Rgba> = Vec::new();
-    for j in 0..4096 {
-        let q = sample(x - ux * j as f64, y - uy * j as f64);
-        if q.a == 0 && j > 0 {
-            break;
-        }
-        path.push(q);
-    }
-    let start = path.iter().rposition(|q| q.a >= 128).unwrap_or(path.len().saturating_sub(1));
-    let Some(first) = path.get(start) else { return [0.0; 3] };
-    let mut c = [first.r, first.g, first.b].map(f64::from);
-    for q in path.iter().take(start).rev() {
-        let w = q.a as f64 / 255.0 / len.max(1.0);
-        for (v, k) in c.iter_mut().zip([q.r, q.g, q.b]) {
-            *v += (k as f64 - *v) * w;
-        }
-    }
-    c
-}
 
-/// The object's colour at (x, y), averaged across the trail direction (v) with a Gaussian of
-/// sigma 2 px, alpha-weighted (fitted on SOLAR.png; the probe is indifferent).
-fn smeared_colour(sample: &impl Fn(f64, f64) -> Rgba, x: f64, y: f64, vx: f64, vy: f64) -> [f64; 3] {
-    const SIGMA: f64 = 2.0;
-    let (mut acc, mut total) = ([0.0f64; 3], 0.0f64);
-    for j in -6i32..=6 {
-        let g = (-(j * j) as f64 / (2.0 * SIGMA * SIGMA)).exp();
-        let q = sample(x + vx * j as f64, y + vy * j as f64);
-        let wq = g * q.a as f64;
-        acc[0] += wq * q.r as f64;
-        acc[1] += wq * q.g as f64;
-        acc[2] += wq * q.b as f64;
-        total += wq;
-    }
-    if total <= 0.0 {
-        let p = sample(x, y);
-        return [p.r, p.g, p.b].map(f64::from);
-    }
-    acc.map(|v| v / total)
-}
+
+
+
 
 /// Splat LE Edges.
 #[derive(Clone, Debug, PartialEq)]
@@ -1429,7 +1323,8 @@ mod tests {
 
     #[test]
     fn motion_trail_narrows_exponentially() {
-        // A 200 px bar trailing down at taper 100: copy k is 0.98^k as wide (Fireworks MX).
+        // A 200 px bar trailing down at taper 100: each step widens the read by 1.02, and the
+        // trail's summed width follows 0.98^k as measured in Fireworks MX.
         let mut img = RgbaImage::new(240, 140, Rgba::TRANSPARENT);
         for y in 10..20 {
             for x in 20..220 {
@@ -1449,6 +1344,25 @@ mod tests {
             let want = 200.0 * 0.98f64.powi(k as i32);
             assert!((width - want).abs() < 2.0, "k {k}: width {width} want {want}");
         }
+    }
+
+    #[test]
+    fn motion_trail_soft_pixels_pull_by_alpha_squared() {
+        // A half-opaque row trailing down at Opacity 100, Length 100, Taper 0: the row pulls the
+        // trail to 255 × (128/255)² = 64.25, which then fades by 2.55 a pixel.
+        let mut img = RgbaImage::new(40, 40, Rgba::TRANSPARENT);
+        for x in 10..30 {
+            img.set(x, 5, Rgba::new(0, 0, 0, 128));
+        }
+        let kv = params(&[
+            ("external_filter_key__Drct", "270"),
+            ("external_filter_key__Lngt", "3130302e303020706978656c73 0"),
+            ("external_filter_key__TApe", "0"),
+            ("external_filter_key__Opct", "100"),
+        ]);
+        MotionTrail::parse(&Params(&kv)).apply(&mut img);
+        assert_eq!(img.get(20, 6).unwrap().a, 62);
+        assert_eq!(img.get(20, 15).unwrap().a, 39);
     }
 
     #[test]
