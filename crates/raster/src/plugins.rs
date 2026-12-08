@@ -378,16 +378,21 @@ impl BevelBoss {
 static SMOOTH_CACHE: std::sync::Mutex<Option<(u64, std::sync::Arc<Vec<f64>>)>> = std::sync::Mutex::new(None);
 
 /// Eye Candy's smoothing: a Gaussian exp(−(2i / (r + 1))²) along rows, then columns, zero
-/// beyond the image.
+/// beyond the image. Up to r = 16 the plug-in convolves directly with taps i < max(2, ⌈r⌉),
+/// cut at the first tap below 0.1 (about ±0.76(r + 1)); beyond 16 it convolves by FFT with the
+/// whole Gaussian (read from EyeCandy4000.8bf: dispatcher 0x10031140, kernel 0x100312f0).
 fn eye_candy_blur(src: &[f64], w: usize, h: usize, r: f64) -> Vec<f64> {
     let c = 2.0 / (r + 1.0);
-    let reach = ((r + 1.0) * 2.0).ceil() as usize + 1;
-    let kernel: Vec<f64> = (0..=2 * reach)
-        .map(|i| {
-            let t = (i as f64 - reach as f64) * c;
-            (-t * t).exp()
-        })
-        .collect();
+    let tap = |i: usize| (-(i as f64 * c).powi(2)).exp();
+    // Up to a radius of 16 the plug-in convolves directly with taps 0..n (n = max(2, ⌈r⌉)),
+    // stopping at the first below 0.1; beyond, by FFT with the whole Gaussian.
+    let reach = if r <= 16.0 {
+        let n = r.ceil().max(2.0) as usize;
+        (1..n).find(|&i| tap(i) < 0.1).unwrap_or(n) - 1
+    } else {
+        ((r + 1.0) * 2.0).ceil() as usize + 1
+    };
+    let kernel: Vec<f64> = (0..=2 * reach).map(|i| tap(i.abs_diff(reach))).collect();
     let total: f64 = kernel.iter().sum();
     let kernel: Vec<f64> = kernel.iter().map(|k| k / total).collect();
     // Along every row of `data` (rows of `len`), on several threads.

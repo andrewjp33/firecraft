@@ -58,7 +58,15 @@ against the references; FireCraft's code is its own (`BevelBoss::apply_inside`,
   profile(1)) × k × W, beyond W the profile(0) level, pixels at most half opaque 0. (The profile
   is still FireCraft's measured polynomial pieces, below; Eye Candy's curve code wasn't read.)
 - Smoothness: a Gaussian exp(−(2i/(r + 1))²) with r = Smoothness/5 (sigma (r + 1)/2√2, 7.4 px at
-  100; the plug-in convolves by FFT over the image padded with zeros), rows then columns.
+  100), rows then columns, zero beyond the image. How the plug-in convolves depends on r (its
+  blur dispatcher, 0x10031140, for the height field's floating-point image):
+  - r ≤ 16 (Smoothness ≤ 80): directly, with the taps i < max(2, ⌈r⌉) cut at the first one
+    below 0.1 (kernel 0x100312f0), so the kernel reaches only about ±0.76(r + 1);
+  - r > 16: by FFT with the whole Gaussian.
+  Until 2026-12-08 FireCraft used the whole Gaussian everywhere. That was close on most bevels
+  but too soft at sharp profile corners: eye3_groove_smooth.png (Smoothness 74, a 1000 px
+  groove) 98.4 → 100.0%, eye2, bevel_probe_win and soft_bevel_probe_win now exact, and
+  plugin_test_windows.png 98.0 → 98.3%.
 - Slope: central differences, gx = (H[x+1] − H[x−1])/2, gy likewise; n = (−gx, −gy, 1)
   normalised. Light L = (cos Direction cos Inclination, −sin Direction cos Inclination,
   sin Inclination), y down.
