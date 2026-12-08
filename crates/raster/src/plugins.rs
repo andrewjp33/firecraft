@@ -451,7 +451,8 @@ impl MotionTrail {
             taper: p.num("TApe", 40.0),
             opacity: p.num("Opct", 95.0),
             smear: p.flag("Edg ", true),
-            outside_only: p.flag("Fl  ", false),
+            // Eye Candy doesn't allow both: with Smear the trail is drawn everywhere.
+            outside_only: p.flag("Fl  ", false) && !p.flag("Edg ", true),
         }
     }
 
@@ -1088,6 +1089,8 @@ pub struct Marble {
     pub thickness: f32,
     pub roughness: f32,
     pub seed: u32,
+    /// Seamless Tile: the pattern repeats across the object's image.
+    pub tile: bool,
 }
 
 impl Marble {
@@ -1100,60 +1103,58 @@ impl Marble {
             thickness: p.num("VEth", 30.0),
             roughness: p.num("VEro", 50.0),
             seed: p.num("RndS", 1.0) as u32,
+            tile: p.flag("TIle", false),
         }
     }
 
     pub fn apply(&self, img: &mut RgbaImage) {
-        let w = img.width();
-        let scale = self.vein_size.max(2.0);
-        let noise = |x: f32, y: f32| value_noise(x, y, self.seed);
-        for (i, p) in img.pixels_mut().iter_mut().enumerate() {
-            if p.a == 0 {
-                continue;
-            }
-            let (x, y) = ((i as u32 % w) as f32 / scale, (i as u32 / w) as f32 / scale);
-            // Turbulence: summed octaves of noise; roughness keeps more fine octaves.
-            let mut turb = 0.0;
-            let (mut amp, mut freq) = (1.0, 1.0);
-            let octaves = 2 + (self.roughness / 25.0) as i32;
-            for _ in 0..octaves {
-                turb += amp * noise(x * freq, y * freq);
-                amp *= 0.5;
-                freq *= 2.0;
-            }
-            let v = ((x + y) * 2.0 + turb * (2.0 + self.coverage / 20.0)).sin().abs();
-            let line = 1.0 - (v / (0.05 + self.thickness / 200.0)).min(1.0);
-            let k = (line * 255.0) as u8;
-            *p = Rgba {
-                a: p.a,
-                ..Rgba {
-                    a: 255,
-                    ..self.bedrock
-                }
-                .over(Rgba { a: 255, ..self.vein }, k)
-            };
-        }
+        let (w, h) = (img.width(), img.height());
+        self.apply_at(img, (0, 0), (w, h));
     }
-}
 
-/// Smooth value noise in -1..1.
-fn value_noise(x: f32, y: f32, seed: u32) -> f32 {
-    let hash = |a: i32, b: i32| -> f32 {
-        let mut z = (a as u32).wrapping_mul(0x27d4_eb2d)
-            ^ (b as u32).wrapping_mul(0x1656_67b1)
-            ^ seed.wrapping_mul(0x9e37_79b9);
-        z ^= z >> 15;
-        z = z.wrapping_mul(0x85eb_ca6b);
-        z ^= z >> 13;
-        (z & 0xFFFF) as f32 / 32767.5 - 1.0
-    };
-    let (x0, y0) = (x.floor(), y.floor());
-    let (fx, fy) = (x - x0, y - y0);
-    let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
-    let (xi, yi) = (x0 as i32, y0 as i32);
-    let a = hash(xi, yi) + (hash(xi + 1, yi) - hash(xi, yi)) * sx;
-    let b = hash(xi, yi + 1) + (hash(xi + 1, yi + 1) - hash(xi, yi + 1)) * sx;
-    a + (b - a) * sy
+    /// Marble over an object whose pixel rectangle starts at `origin` in `img` and is `size`
+    /// big: the pattern is anchored at the rectangle's top-left, and Seamless Tile repeats it
+    /// across the rectangle.
+    ///
+    /// As Eye Candy 4000 computes it (read from the plug-in; every probe matches Fireworks MX
+    /// exactly): two noise fields of Vein Size cells, the veins' [`GradientNoise::eye_candy`]
+    /// fractal (octave persistence 0.25 + Roughness/200) and, seeded 4 higher, a one-octave
+    /// field c that thins them. A pixel's bedrock amount is
+    /// v = 1 − (1 − clamp(|veins| + max(0, c + 0.7 − Coverage/100), 0, 1))^(10 − 0.09·Thickness),
+    /// its colour the vein colour moved towards the bedrock's by v (rounded), its alpha kept.
+    ///
+    /// [`GradientNoise::eye_candy`]: crate::splat::GradientNoise::eye_candy
+    pub fn apply_at(&self, img: &mut RgbaImage, origin: (i64, i64), size: (u32, u32)) {
+        let w = img.width() as usize;
+        if w == 0 || img.height() == 0 {
+            return;
+        }
+        let seed = self.seed as i64;
+        let cell = (self.vein_size as f64).max(1.0);
+        let tile = self.tile.then_some((size.0.max(1) as f64, size.1.max(1) as f64));
+        let persistence = 0.25 + (self.roughness as f64).clamp(0.0, 100.0) * 0.005;
+        let veins = crate::splat::GradientNoise::eye_candy(seed, cell, persistence, tile);
+        let thin = crate::splat::GradientNoise::eye_candy(seed + 4, cell, persistence, tile);
+        let shift = 0.7 - (self.coverage as f64).clamp(0.0, 100.0) * 0.01;
+        let power = 10.0 - (self.thickness as f64).clamp(0.0, 100.0) * 0.09;
+        let (bed, vein) = (self.bedrock, self.vein);
+        crate::splat::par_rows(img.pixels_mut(), w, |first, chunk| {
+            for (k, p) in chunk.iter_mut().enumerate() {
+                if p.a == 0 {
+                    continue;
+                }
+                let i = first + k;
+                let x = (i % w) as i64 - origin.0;
+                let y = (i / w) as i64 - origin.1;
+                let (x, y) = (x as f64, y as f64);
+                let c = thin.single(x, y);
+                let b = (veins.at(x, y).abs() + (c + shift).max(0.0)).clamp(0.0, 1.0);
+                let v = 1.0 - (1.0 - b).powf(power);
+                let ch = |vc: u8, bc: u8| (vc as f64 + (bc as f64 - vc as f64) * v + 0.5).floor().clamp(0.0, 255.0) as u8;
+                *p = Rgba::new(ch(vein.r, bed.r), ch(vein.g, bed.g), ch(vein.b, bed.b), p.a);
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -1363,6 +1364,33 @@ mod tests {
         MotionTrail::parse(&Params(&kv)).apply(&mut img);
         assert_eq!(img.get(20, 6).unwrap().a, 62);
         assert_eq!(img.get(20, 15).unwrap().a, 39);
+    }
+
+    #[test]
+    fn marble_matches_fireworks_mx() {
+        // Fireworks MX's defaults (size 50, coverage 50, thickness 30, roughness 50, seed 1) on
+        // an opaque 400 x 300 bitmap, black bedrock and yellow veins: pixels of its render, with
+        // and without Seamless Tile.
+        let marble = |tile| Marble {
+            bedrock: Rgba::new(0, 0, 0, 255),
+            vein: Rgba::new(255, 255, 0, 255),
+            vein_size: 50.0,
+            coverage: 50.0,
+            thickness: 30.0,
+            roughness: 50.0,
+            seed: 1,
+            tile,
+        };
+        for (tile, want) in [
+            (false, [((0, 0), 159), ((57, 33), 8), ((176, 150), 207), ((250, 120), 0), ((399, 299), 1)]),
+            (true, [((0, 0), 52), ((57, 33), 5), ((176, 150), 188), ((399, 299), 46), ((399, 299), 46)]),
+        ] {
+            let mut img = RgbaImage::new(400, 300, Rgba::new(128, 128, 128, 255));
+            marble(tile).apply(&mut img);
+            for ((x, y), v) in want {
+                assert_eq!(img.get(x, y).unwrap(), Rgba::new(v, v, 0, 255), "tile {tile} at {x},{y}");
+            }
+        }
     }
 
     #[test]

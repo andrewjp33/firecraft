@@ -642,11 +642,12 @@ const DEFS: &[EffectDef] = &[
         fields: &[
             field("BEco", "Bedrock color", Kind::PluginColor),
             field("VEcl", "Vein color", Kind::PluginColor),
-            field("FEsi", "Vein size", Kind::PluginPixels { min: 2.0, max: 500.0 }),
+            field("FEsi", "Vein size", Kind::PluginPixels { min: 3.0, max: 1000.0 }),
             num("VEcv", "Vein coverage", 0.0, 100.0, 0),
             num("VEth", "Vein thickness", 0.0, 100.0, 0),
             num("VEro", "Vein roughness", 0.0, 100.0, 0),
             num_log("RndS", "Random seed", 1.0, 99999.0, 0),
+            field("TIle", "Seamless tile", Kind::Bool),
         ],
         filter: true,
         plugin_category: Some(EC),
@@ -947,10 +948,28 @@ fn edit_field(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) 
     ui.end_row();
     match out {
         Some(v) => {
+            exclusive_partner(d, f, &v, e);
             e.set(&key, v);
             true
         }
         None => false,
+    }
+}
+
+/// Motion Trail's "Smear color from edges" and "Draw only outside selection" can't both be on:
+/// Eye Candy's dialog unchecks the other when one is checked (the user's observation in
+/// Fireworks MX).
+fn exclusive_partner(d: &EffectDef, f: &Field, v: &str, e: &mut EffectEntry) {
+    if d.name != "Motion Trail..." || v != "true" {
+        return;
+    }
+    let other = match f.key {
+        "Edg " => "Fl  ",
+        "Fl  " => "Edg ",
+        _ => return,
+    };
+    if let Some(of) = d.fields.iter().find(|g| g.key == other) {
+        e.set(&key_for(d, of), "false".to_owned());
     }
 }
 

@@ -38,11 +38,15 @@ pub struct GradientNoise {
     perm: Vec<u16>,
     grad_index: Vec<u16>,
     grads: Vec<f64>,
-    inv_cell: f64,
+    inv_cell: (f64, f64),
     limit: f64,
     octaves: Vec<(f64, f64, f64)>,
     /// Torn Paper's turbulence: octaves summed as magnitudes, shifted and stretched.
     turbulent: bool,
+    /// Lattice periods in cells (Eye Candy's Seamless Tile), doubling with each octave.
+    period: Option<(i64, i64)>,
+    /// Splat clamps the sum to ±limit; Eye Candy doesn't.
+    clamped: bool,
 }
 
 /// Rough's octaves: offsets in cells, before the frequency doubles.
@@ -51,6 +55,10 @@ const OCTAVE_OFFSETS: [(f64, f64); 5] = [(0.0, 0.0), (23.1, 32.3), (57.5, 69.2),
 impl GradientNoise {
     /// Lumpy's noise: one octave.
     pub fn new(seed: i64, cell: f64, limit: f64) -> GradientNoise {
+        GradientNoise::lattice_with(seed, cell, limit, 1.2)
+    }
+
+    fn lattice_with(seed: i64, cell: f64, limit: f64, grad_scale: f64) -> GradientNoise {
         let mut rng = MinStd::new(seed);
         let mut perm: Vec<u16> = (0..LATTICE as u16).collect();
         let mut grad_index: Vec<u16> = (0..LATTICE).map(|i| (i % GRADIENTS) as u16).collect();
@@ -61,7 +69,7 @@ impl GradientNoise {
         }
         let n = GRADIENTS + 2;
         let mut grads: Vec<f64> =
-            (0..n).map(|i| (-limit + 2.0 * limit * i as f64 / (n - 1) as f64) * 1.2).collect();
+            (0..n).map(|i| (-limit + 2.0 * limit * i as f64 / (n - 1) as f64) * grad_scale).collect();
         // The same seed again for the gradients.
         let mut rng = MinStd::new(seed);
         for i in 0..n {
@@ -72,11 +80,41 @@ impl GradientNoise {
             perm,
             grad_index,
             grads,
-            inv_cell: 1.0 / cell.max(1e-9),
+            inv_cell: (1.0 / cell.max(1e-9), 1.0 / cell.max(1e-9)),
             limit,
             octaves: vec![(1.0, 0.0, 0.0)],
             turbulent: false,
+            period: None,
+            clamped: true,
         }
+    }
+
+    /// Eye Candy 4000's fractal noise (its FBMField): the same lattice, octaves weighted
+    /// 1, p, p², p³, p⁴ normalised to sum 1 (any below 0.03 dropped and the rest renormalised)
+    /// and scaled by 1.2, not clamped. `tile` (the image's size) makes it repeat across the
+    /// image: the cell is stretched so a whole number of cells fits each way
+    /// (round(size / cell), at least 1) and lattice corners wrap.
+    pub fn eye_candy(seed: i64, cell: f64, persistence: f64, tile: Option<(f64, f64)>) -> GradientNoise {
+        let mut n = GradientNoise::lattice_with(seed, cell, 1.0, 1.0);
+        n.clamped = false;
+        let amps: Vec<f64> = (0..5).map(|k| persistence.powi(k)).collect();
+        let total: f64 = amps.iter().sum();
+        let kept: Vec<f64> = amps.iter().map(|a| a / total).take_while(|a| *a >= 0.03).collect();
+        let total: f64 = kept.iter().sum();
+        n.octaves = kept.iter().zip(OCTAVE_OFFSETS).map(|(a, (ox, oy))| (a / total * 1.2, ox, oy)).collect();
+        if let Some((w, h)) = tile {
+            let cell = cell.max(1e-9);
+            let nx = ((w / cell + 0.5) as i64).max(1);
+            let ny = ((h / cell + 0.5) as i64).max(1);
+            n.inv_cell = (nx as f64 / w.max(1.0), ny as f64 / h.max(1.0));
+            n.period = Some((nx, ny));
+        }
+        n
+    }
+
+    /// One octave of the lattice only (Eye Candy's plain field).
+    pub fn single(&self, x: f64, y: f64) -> f64 {
+        self.lattice(x * self.inv_cell.0, y * self.inv_cell.1, self.period)
     }
 
     /// Rough's noise: five octaves, amplitudes 1, 1/2, 1/4, 1/8, 1/16 normalised to sum 1 (any
@@ -106,15 +144,20 @@ impl GradientNoise {
         n
     }
 
-    fn lattice(&self, x: f64, y: f64) -> f64 {
+    fn lattice(&self, x: f64, y: f64, period: Option<(i64, i64)>) -> f64 {
         let (xf, yf) = (x.floor(), y.floor());
         let (fx, fy) = (x - xf, y - yf);
         let (sx, sy) = ((3.0 - 2.0 * fx) * fx * fx, (3.0 - 2.0 * fy) * fy * fy);
         let mask = LATTICE as i64 - 1;
         let (xi, yi) = (xf as i64, yf as i64);
-        let p = |i: i64| self.perm.get((i & mask) as usize).copied().unwrap_or(0) as usize;
+        let wrap = |i: i64, n: Option<i64>| match n {
+            Some(n) if n > 0 => i.rem_euclid(n),
+            _ => i,
+        };
+        let (px, py) = (period.map(|p| p.0), period.map(|p| p.1));
+        let p = |i: i64| self.perm.get((wrap(i, px) & mask) as usize).copied().unwrap_or(0) as usize;
         let (p0, p1) = (p(xi), p(xi + 1));
-        let (y0, y1) = ((yi & mask) as usize, ((yi + 1) & mask) as usize);
+        let (y0, y1) = ((wrap(yi, py) & mask) as usize, (wrap(yi + 1, py) & mask) as usize);
         let g = |k: usize| self.grads.get(k).copied().unwrap_or(0.0);
         let corner = |px: usize, yy: usize, dx: f64, dy: f64| {
             let k = self.grad_index.get(px ^ yy).copied().unwrap_or(0) as usize;
@@ -128,13 +171,18 @@ impl GradientNoise {
 
     /// The noise at pixel (x, y) of the object's image.
     pub fn at(&self, x: f64, y: f64) -> f64 {
-        let (mut u, mut v) = (x * self.inv_cell, y * self.inv_cell);
+        let (mut u, mut v) = (x * self.inv_cell.0, y * self.inv_cell.1);
         let mut sum = 0.0;
+        let mut period = self.period;
         for (a, ox, oy) in &self.octaves {
-            let n = self.lattice(u + ox, v + oy);
+            let n = self.lattice(u + ox, v + oy, period);
             sum += a * if self.turbulent { n.abs() } else { n };
             u *= 2.0;
             v *= 2.0;
+            period = period.map(|(px, py)| (px * 2, py * 2));
+        }
+        if !self.clamped {
+            return sum;
         }
         if self.turbulent {
             let v = (sum - 0.03 * self.limit).clamp(-self.limit, self.limit);

@@ -530,7 +530,9 @@ impl Effect {
             Effect::BevelBoss(b) => b.apply(img),
             Effect::MotionTrail(m) => m.apply_with(img, math),
             Effect::Edges(e) => e.apply_at(img, math, origin),
-            Effect::Marble(m) => m.apply(img),
+            // Marble anchors at the pixel rectangle Fireworks hands the plug-in (a bitmap's own,
+            // otherwise the visible pixels'): exact on bitmaps and rectangles.
+            Effect::Marble(m) => m.apply_at(img, (region.0 as i64, region.1 as i64), (region.2, region.3)),
             Effect::Glow {
                 color,
                 width,

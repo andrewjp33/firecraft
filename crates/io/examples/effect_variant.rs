@@ -6,6 +6,9 @@
 //! - `fx<N>.<key>=<value>`: set parameter `key` of Live Effect N (0-based), e.g.
 //!   `fx0.external_filter_key__TApe=50`;
 //! - `drop<N>`: remove Live Effect N;
+//! - `marble<N>`: turn Live Effect N into Eye Candy's Marble with its Fireworks MX defaults
+//!   (its plug-in keys replaced, or added when the object has exactly N effects; set others
+//!   with `fx<N>.`);
 //! - `bitmap=<file.png>`: replace the first bitmap element's image (placed at 0,0);
 //! - `at=<x>,<y>`: move the first bitmap element's image there;
 //! - `only=<n>`: keep only the n-th top-level element of the first layer (0-based);
@@ -66,6 +69,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         b.x = x;
                         b.y = y;
                         done = true;
+                    }
+                }
+            }
+        } else if let Some(n) = arg.strip_prefix("marble") {
+            let n: usize = n.parse()?;
+            for layer in &mut doc.layers {
+                for el in layer.elements_mut(0).into_iter().flatten() {
+                    if el.effects.len() == n {
+                        el.effects.push(firecraft_doc::EffectEntry::from_pairs(&[
+                            ("EffectIsVisible", "true"),
+                            ("category", " Eye Candy 4000 LE"),
+                            ("MB_filter_preview_tile_size", "-1 -1"),
+                            ("external_filter_have_scripting_data", "true"),
+                        ]));
+                    }
+                    if let Some(e) = el.effects.get_mut(n) {
+                        e.params.retain(|(k, _)| !k.starts_with("external_filter_key__"));
+                        let hex = |s: &str| s.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+                        for (k, v) in [
+                            ("EffectMoaID", "{d810e821-f86b-11d0-6563413465646d41}".to_owned()),
+                            ("category", " Eye Candy 4000 LE".to_owned()),
+                            ("name", "Marble...".to_owned()),
+                            ("mkbFile_WriteOnly_TemporaryEffectUiName", "Marble...".to_owned()),
+                            ("external_filter_key__BEco", format!("{} 0", hex("RGB: 80.0% 80.0% 80.0% (204 204 204)"))),
+                            ("external_filter_key__VEcl", format!("{} 0", hex("RGB: 20.0% 20.0% 20.0% (51 51 51)"))),
+                            ("external_filter_key__FEsi", format!("{} 0", hex("50.00 pixels"))),
+                            ("external_filter_key__VEcv", "50".to_owned()),
+                            ("external_filter_key__VEth", "30".to_owned()),
+                            ("external_filter_key__VEro", "50".to_owned()),
+                            ("external_filter_key__RndS", "1".to_owned()),
+                            ("external_filter_key__TIle", "false".to_owned()),
+                        ] {
+                            e.set(k, v);
+                        }
                     }
                 }
             }

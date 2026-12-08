@@ -126,7 +126,34 @@ Windows (`probes/soft_bevel_probe_win.png`), and the spectrum_wave{0,10,...,100}
 - A distance weighted by how far alpha is past 50% (ramping over 10 levels) helps slightly
   (bevel probe 140 -> 133 with plain smoothing); not adopted on its own.
 
-Marble is a first version from the test grid, not yet fitted.
+## Marble (2026-12-07: read from the plug-in, every probe matches)
+
+Sources:
+- To know what to measure: Eye Candy 4000's Marble (vtable at 0x10082c68 in EyeCandy4000.8bf,
+  render 0x1000e470, setup 0x1000e110) and its noise classes (`FBMField`, lattice 0x10032f80).
+- To check: Wine renders of probes made with `effect_variant ... marble0` on an opaque
+  400 × 300 bitmap (each setting varied, a moved bitmap, swapped and mixed colours, Seamless Tile
+  at sizes 50 and 70) and on tworect.png's rectangles, with and without Seamless Tile. All match
+  Fireworks MX exactly (no pixel differs); Wine's lost blue doesn't matter with these colours.
+
+- Noise: Splat's gradient noise (the same random numbers, lattice tables and corner formula; see
+  Edges) with gradients spaced over ±1 (Splat's are ±1.2 × its limit). The veins' field is a
+  fractal of Vein Size cells. Its octaves are weighted 1, p, p², p³, p⁴ with
+  p = 0.25 + Roughness/200; the weights are normalised, those below 0.03 dropped, the rest
+  renormalised and scaled by 1.2, and the sum isn't clamped. A second field, seeded 4 higher, is
+  a single octave of the same lattice at the same cell size.
+- A pixel at (x, y), whole pixels from the top-left of the rectangle the plug-in is given (a
+  bitmap's own rectangle, otherwise the object's visible pixels), is computed as:
+  - B = clamp(|veins| + max(0, c + 0.7 − Coverage/100), 0, 1), where c is the second field;
+  - v = 1 − (1 − B)^(10 − 0.09 × Thickness), with 0 in a vein's middle and 1 on bedrock;
+  - colour = vein + (bedrock − vein) × v per channel, + 0.5, rounded down; the object's alpha
+    is kept.
+- Seamless Tile: the cell is stretched so a whole number of cells fits the rectangle each way
+  (round(size / Vein Size), at least 1). Lattice corners wrap modulo that count, which doubles
+  with each octave, so the pattern repeats across the rectangle.
+- The plug-in's own defaults (coverage 76, thickness 4, roughness 79, white and black) aren't
+  used: Fireworks writes its own (50, 30, 50, 80% and 20% grey, size 50).
+- Colour math: one rounding of a direct computation, so Classic and Precise are the same.
 
 ## Edges (2026-12-07: every mode read from the plug-in and matched)
 
@@ -272,6 +299,9 @@ keeping a running alpha and colour per column. The details below are fitted to t
 - Speed: one pass over the frame; helloLinesBG's trail takes about 0.1 s.
 - Colour math: Classic and Precise both compute in f64 and round once, because the plug-in's own
   rounding isn't known.
+- Smear Color from Edges and Draw Only Outside Selection exclude each other: Eye Candy's dialog
+  unchecks one when the other is checked (the user's observation in Fireworks MX). FireCraft's
+  dialog does the same, and a file with both set draws as Smear alone.
 - SOLAR.png on Windows sometimes shows a green cast on first render; opening the effect and
   pressing Cancel re-renders it correctly (the user's observation). Check a reference for that
   before fitting colours to it.
