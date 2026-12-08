@@ -840,34 +840,42 @@ impl Edges {
     /// - band coverage t = clamp(1 − (d − T), 0, 1), d the distance from the pixel's centre to
     ///   the outline ([`crate::splat::OutlineDistance`]) and, for Lumpy and Rough,
     ///   T = Margin + (noise + ½)·Width with the seeded noise of cell 2 × Feature Size
-    ///   ([`crate::splat::GradientNoise`]; Rough's has five octaves);
+    ///   ([`crate::splat::GradientNoise`]; Rough's has five octaves; Torn Paper blends two
+    ///   turbulences, cells 2 × and 0.02 × Feature Size, 0.9 and 0.1); Halftone Dots and Lines
+    ///   and Pixels in [`halftone`](Self::halftone) and [`pixelate`](Self::pixelate);
     /// - the plug-in returns colour mixed towards the edge colour by t and alpha mixed towards
     ///   opaque by t (Transparent Fill: alpha × (1 − t), colour kept), and Fireworks MX multiplies
     ///   that alpha by the object's own: the band keeps the object's alpha, the untouched inside
     ///   ends with alpha²/255.
-    ///
-    /// The Halftone, Pixels and Torn Paper patterns are first versions, not yet the plug-in's.
     pub fn apply_at(&self, img: &mut RgbaImage, math: crate::ColorMath, origin: (i64, i64)) {
         let (w, h) = (img.width(), img.height());
         let alpha: Vec<u8> = img.pixels().iter().map(|p| p.a).collect();
         let outline = crate::splat::OutlineDistance::new(&alpha, w as usize, h as usize);
+        if matches!(self.mode, 3 | 5) {
+            self.halftone(img, math, origin, &outline);
+            return;
+        }
+        if self.mode == 4 {
+            self.pixelate(img, math, origin, &outline);
+            return;
+        }
         let margin = self.margin.max(0.0) as f64;
         let width = self.width.max(0.0) as f64;
         let reach = margin + width;
         // Splat keeps the seed in 16 bits.
         let seed = (self.seed & 0xffff) as i64;
         let cell = 2.0 * self.feature.max(0.0) as f64;
-        let noise = match self.mode {
-            0 => Some(crate::splat::GradientNoise::new(seed, cell, 0.5)),
-            1 => Some(crate::splat::GradientNoise::fractal(seed, cell, 0.5)),
-            _ => None,
+        // Torn Paper blends a coarse and a fine turbulence, 0.9 and 0.1; modes the plug-in
+        // doesn't have draw as Lumpy.
+        let (noise, fine) = match self.mode {
+            1 => (crate::splat::GradientNoise::fractal(seed, cell, 0.5), None),
+            6 => (
+                crate::splat::GradientNoise::turbulence(seed, cell, 0.5),
+                Some(crate::splat::GradientNoise::turbulence(seed, 0.01 * cell, 0.5)),
+            ),
+            _ => (crate::splat::GradientNoise::new(seed, cell, 0.5), None),
         };
-        if matches!(self.mode, 3 | 5) {
-            self.halftone(img, math, origin, &outline);
-            return;
-        }
-        let pattern_cell = (4.0 * self.feature.max(0.2)).max(2.0);
-        let (s, c) = self.direction.to_radians().sin_cos();
+        let dist = outline.all_within(&alpha, reach + 1.0);
         for (i, p) in img.pixels_mut().iter_mut().enumerate() {
             if p.a == 0 {
                 continue;
@@ -877,15 +885,17 @@ impl Edges {
             let band = if p.a <= 127 {
                 1.0
             } else {
-                match outline.within(xi, yi, reach + 1.0) {
+                match dist.get(i).copied().flatten() {
                     None => 0.0,
-                    Some(d) => match &noise {
-                        Some(n) => {
-                            let t = margin + (n.at((xi - origin.0) as f64, (yi - origin.1) as f64) + 0.5) * width;
-                            (1.0 - (d - t)).clamp(0.0, 1.0)
-                        }
-                        None => self.pattern_band(d, xi as f32, yi as f32, pattern_cell, (s, c)),
-                    },
+                    Some(d) => {
+                        let (ox, oy) = ((xi - origin.0) as f64, (yi - origin.1) as f64);
+                        let v = match &fine {
+                            Some(f) => 0.9 * noise.at(ox, oy) + 0.1 * f.at(ox, oy),
+                            None => noise.at(ox, oy),
+                        };
+                        let t = margin + (v + 0.5) * width;
+                        (1.0 - (d - t)).clamp(0.0, 1.0)
+                    }
                 }
             };
             *p = self.band_pixel(*p, band, math);
@@ -909,6 +919,8 @@ impl Edges {
         let margin = self.margin.max(0.0) as f64;
         let width = self.width.max(0.0) as f64;
         let reach = margin + width;
+        let alpha: Vec<u8> = img.pixels().iter().map(|p| p.a).collect();
+        let dist = outline.all_within(&alpha, reach + 1.0);
         let depth: Vec<f64> = img
             .pixels()
             .iter()
@@ -917,8 +929,7 @@ impl Edges {
                 if p.a <= 127 {
                     return 1.0;
                 }
-                let (x, y) = (i as i64 % w, i as i64 / w);
-                match outline.within(x, y, reach + 1.0) {
+                match dist.get(i).copied().flatten() {
                     Some(d) if d <= reach => {
                         if d <= margin || width <= 0.0 {
                             1.0
@@ -988,45 +999,112 @@ impl Edges {
         }
     }
 
-    /// First-version patterns for the modes not yet read from the plug-in: 1 in the band.
-    fn pattern_band(&self, d: f64, x: f32, y: f32, cell: f32, (s, c): (f32, f32)) -> f64 {
-        let d = d as f32 - self.margin;
-        let width = self.width.max(0.5);
-        if d <= 0.0 {
-            return 1.0;
-        }
-        if d >= width {
-            return 0.0;
-        }
-        let t = d / width; // 0 at the edge, 1 inside
-        let (u, v) = (x * c + y * s, -x * s + y * c);
-        let hash = |a: i64, b: i64| -> f32 {
-            let mut z = (a as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-                ^ (b as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
-                ^ self.seed as u64;
-            z ^= z >> 29;
-            z = z.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            z ^= z >> 32;
-            (z & 0xFFFF) as f32 / 65535.0
-        };
-        let shows = match self.mode {
-            // Halftone dots: dots on a rotated grid growing towards the inside.
-            3 => {
-                let (fu, fv) = ((u / cell).rem_euclid(1.0) - 0.5, (v / cell).rem_euclid(1.0) - 0.5);
-                (fu * fu + fv * fv).sqrt() < t * 0.72
+    /// Pixels (mode 4). A depth map runs the other way: 0 at the outline (within the Margin
+    /// and wherever the object is less than half opaque), (d − Margin) / Width beyond, 1 past
+    /// Margin + Width. Square cells of the halftone spacing, turned by the Direction (not
+    /// shifted), are band (1) or object (0): band if the depth at all four corners and the
+    /// middle (bilinear, 0 off the buffer) is 0, object if all are 1, otherwise band when the
+    /// depth at the pixel holding the cell's middle is below the seeded
+    /// [`ProbabilityField`](crate::splat::ProbabilityField) value there. A pixel takes the
+    /// cells under its footprint (one pixel square, measured in the turned grid) by area.
+    fn pixelate(&self, img: &mut RgbaImage, math: crate::ColorMath, origin: (i64, i64), outline: &crate::splat::OutlineDistance) {
+        let (w, h) = (img.width() as i64, img.height() as i64);
+        let margin = self.margin.max(0.0) as f64;
+        let width = self.width.max(0.0) as f64;
+        let reach = margin + width;
+        let alpha: Vec<u8> = img.pixels().iter().map(|p| p.a).collect();
+        let dist = outline.all_within(&alpha, reach + 1.0);
+        let depth: Vec<f64> = img
+            .pixels()
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                if p.a <= 127 {
+                    return 0.0;
+                }
+                match dist.get(i).copied().flatten() {
+                    Some(d) if d <= reach => {
+                        if d < margin || width <= 0.0 {
+                            0.0
+                        } else {
+                            ((d - margin) / width).clamp(0.0, 1.0)
+                        }
+                    }
+                    _ => 1.0,
+                }
+            })
+            .collect();
+        let pixel = |x: i64, y: i64| -> f64 {
+            let (x, y) = (x + origin.0, y + origin.1);
+            if x < 0 || y < 0 || x >= w || y >= h {
+                0.0
+            } else {
+                depth.get((y * w + x) as usize).copied().unwrap_or(0.0)
             }
-            // Halftone lines: lines thickening towards the inside.
-            5 => ((v / cell).rem_euclid(1.0) - 0.5).abs() < t * 0.5,
-            // Pixels: square cells kept more often towards the inside.
-            4 => hash((u / cell).floor() as i64, (v / cell).floor() as i64) < t,
-            // Torn Paper: a noisy threshold.
-            _ => {
-                let fine = hash(x as i64, y as i64);
-                let coarse = hash((x / cell).floor() as i64, (y / cell).floor() as i64);
-                t + (0.3 * coarse + 0.7 * fine - 0.5) * 0.8 > 0.5
-            }
         };
-        if shows { 0.0 } else { 1.0 }
+        let at = |x: f64, y: f64| -> f64 {
+            let (x0, y0) = (x.floor(), y.floor());
+            let (fx, fy) = (x - x0, y - y0);
+            let (xi, yi) = (x0 as i64, y0 as i64);
+            (pixel(xi, yi) * (1.0 - fx) + pixel(xi + 1, yi) * fx) * (1.0 - fy)
+                + (pixel(xi, yi + 1) * (1.0 - fx) + pixel(xi + 1, yi + 1) * fx) * fy
+        };
+        let seed = (self.seed & 0xffff) as i64;
+        let mut grid = crate::splat::HalftoneGrid::new(width, self.feature as f64, self.direction as f64, seed);
+        grid.offset = (0.0, 0.0);
+        let sp = grid.spacing.max(1e-9);
+        let field = crate::splat::ProbabilityField::new(seed);
+        let mut cells: std::collections::HashMap<(i64, i64), f64> = std::collections::HashMap::new();
+        let mut decide = |gx: i64, gy: i64| -> f64 {
+            *cells.entry((gx, gy)).or_insert_with(|| {
+                let (gu, gv) = (gx as f64, gy as f64);
+                let samples = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5)]
+                    .map(|(du, dv)| {
+                        let (x, y) = grid.to_image(gu + du, gv + dv);
+                        at(x, y)
+                    });
+                let hi = samples.iter().copied().fold(f64::MIN, f64::max);
+                let lo = samples.iter().copied().fold(f64::MAX, f64::min);
+                if hi <= 0.0 {
+                    1.0
+                } else if lo >= 1.0 {
+                    0.0
+                } else {
+                    let (cx, cy) = grid.to_image(gu + 0.5, gv + 0.5);
+                    let (px, py) = (cx.floor() as i64, cy.floor() as i64);
+                    if pixel(px, py) < field.at(px, py) { 1.0 } else { 0.0 }
+                }
+            })
+        };
+        let half = 0.5 / sp;
+        let area = (2.0 * half) * (2.0 * half);
+        for (i, p) in img.pixels_mut().iter_mut().enumerate() {
+            if p.a == 0 {
+                continue;
+            }
+            let band = if p.a <= 127 {
+                1.0
+            } else {
+                let (x, y) = ((i as i64 % w - origin.0) as f64, (i as i64 / w - origin.1) as f64);
+                let (u, v) = grid.to_grid(x, y);
+                let (u0, u1, v0, v1) = (u - half, u + half, v - half, v + half);
+                let mut sum = 0.0;
+                for gx in u0.floor() as i64..=u1.floor() as i64 {
+                    let ou = u1.min((gx + 1) as f64) - u0.max(gx as f64);
+                    if ou <= 0.0 {
+                        continue;
+                    }
+                    for gy in v0.floor() as i64..=v1.floor() as i64 {
+                        let ov = v1.min((gy + 1) as f64) - v0.max(gy as f64);
+                        if ov > 0.0 {
+                            sum += decide(gx, gy) * ou * ov;
+                        }
+                    }
+                }
+                (sum / area).clamp(0.0, 1.0)
+            };
+            *p = self.band_pixel(*p, band, math);
+        }
     }
 
     /// The pixel after the plug-in (band coverage `t`) and Fireworks MX's alpha multiply.

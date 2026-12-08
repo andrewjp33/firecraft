@@ -117,7 +117,7 @@ Windows (`probes/soft_bevel_probe_win.png`), and the spectrum_wave{0,10,...,100}
 
 Marble is a first version from the test grid, not yet fitted.
 
-## Edges (2026-12-07: Lumpy, Rough, Halftone Dots and Lines exact)
+## Edges (2026-12-07: every mode read from the plug-in and matched)
 
 Sources: Wine renders of probes made with `effect_variant` (an opaque rectangle, a soft-edged
 disc, alpha ramps; colour and Transparent Fill on and off; seeds, widths, margins, feature sizes,
@@ -133,7 +133,10 @@ Parameters as the plug-in holds them: Margin, Edge Width, Feature Size, Directio
 (Lumpy, Rough, Halftone Dots, Halftone Lines, Pixels, Torn Paper, in that order; the file's codes
 are `edM0`, `edM1`, `edM3`, `edM5`, `edM4`, `edM6`), colour, Transparent Fill, and the Random Seed
 kept in 16 bits. Patterns are anchored to the object's own image (its top-left pixel is (0, 0)),
-not the canvas.
+not the canvas: a bitmap's rectangle (measured exactly). For paths FireCraft anchors one pixel
+above and left of the visible pixels, the best of the offsets tried on plugin_test_windows.png
+(its square matches; its Feature Size 1 halftone circles, dots under a pixel, still differ along
+the edge).
 
 **The outline and the distance d.** A pixel is inside when its alpha is above 127. Every 2 × 2
 block of pixels whose corners differ gives one outline point: along each side of the block whose
@@ -187,10 +190,25 @@ changes sun.png in Fireworks MX.)
 Exact on the probes (Width 13.1 and 30, Feature Size 74 and 20, Directions 335 and 0, two seeds)
 and sun.png (79.7% before 2026-12-07, 100.0% now).
 
-**Not yet read:** Pixels (`VariableProbabilityField`: the same shuffled tables with values
-i/4095, one random value per rotated grid cell, kept or dropped against the cell's depth, with
-anti-aliasing against neighbouring cells) and Torn Paper (its own noise field). FireCraft still
-draws first versions of these two (Pixels probe 90.7%, Torn Paper probe 96.1%).
+**Torn Paper.** As Lumpy, with the noise 0.9 × A + 0.1 × B: two turbulences from the same seed,
+A with cells of 2 × Feature Size and B of 0.02 × Feature Size. A turbulence takes Rough's five
+octaves with the amplitudes multiplied by a further 1.13, sums each octave's magnitude, subtracts
+0.015 (0.03 × the ½ limit), clamps to ±½ and maps v to 2v − ½. Exact on the probe.
+
+**Pixels.** The depth runs the other way: 0 at the outline, within the Margin and for pixels less
+than half opaque, (d − Margin) / Width beyond, 1 past Margin + Width. Square cells of the halftone
+spacing turned by the Direction (no seed shift) are band or object: band if the depth (bilinear,
+0 off the image) is 0 at the cell's four corners and middle, object if it is 1 at all of them,
+otherwise band when the depth at the pixel holding the cell's middle (rounded down) is below the
+seeded value there: the lattice tables of the noise, both 0..4095 and shuffled together, give
+entry Q[P[x mod 4096] XOR (y mod 4096)] / 4095 for pixel (x, y). A pixel takes the cells under
+its footprint, a square one pixel wide measured in the turned grid, weighted by area (the plug-in
+spells this out case by case for the eight neighbours; the area weighting matches it to within 8
+levels on all but 261 of 116,000 probe pixels). Probe 99.9%.
+
+Edges speed: building the outline and finding each band pixel's nearest point dominate (sun.png,
+1191 × 1204 with a 72 px band: about 220 ms; a pixel distance transform skips pixels beyond the
+band, rows run on several threads natively).
 
 ## Motion Trail (fitted, 2026-11-16)
 

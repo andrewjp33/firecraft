@@ -41,6 +41,8 @@ pub struct GradientNoise {
     inv_cell: f64,
     limit: f64,
     octaves: Vec<(f64, f64, f64)>,
+    /// Torn Paper's turbulence: octaves summed as magnitudes, shifted and stretched.
+    turbulent: bool,
 }
 
 /// Rough's octaves: offsets in cells, before the frequency doubles.
@@ -73,6 +75,7 @@ impl GradientNoise {
             inv_cell: 1.0 / cell.max(1e-9),
             limit,
             octaves: vec![(1.0, 0.0, 0.0)],
+            turbulent: false,
         }
     }
 
@@ -89,6 +92,17 @@ impl GradientNoise {
             .zip(OCTAVE_OFFSETS)
             .map(|(a, (ox, oy))| (a / total * 1.33, ox, oy))
             .collect();
+        n
+    }
+
+    /// Torn Paper's noise: Rough's octaves with amplitudes × 1.13, each octave's magnitude
+    /// summed, less 0.03 × limit, clamped to ±limit and mapped by v ↦ 2v − limit.
+    pub fn turbulence(seed: i64, cell: f64, limit: f64) -> GradientNoise {
+        let mut n = GradientNoise::fractal(seed, cell, limit);
+        for o in &mut n.octaves {
+            o.0 *= 1.13;
+        }
+        n.turbulent = true;
         n
     }
 
@@ -117,19 +131,32 @@ impl GradientNoise {
         let (mut u, mut v) = (x * self.inv_cell, y * self.inv_cell);
         let mut sum = 0.0;
         for (a, ox, oy) in &self.octaves {
-            sum += a * self.lattice(u + ox, v + oy);
+            let n = self.lattice(u + ox, v + oy);
+            sum += a * if self.turbulent { n.abs() } else { n };
             u *= 2.0;
             v *= 2.0;
+        }
+        if self.turbulent {
+            let v = (sum - 0.03 * self.limit).clamp(-self.limit, self.limit);
+            return 2.0 * v - self.limit;
         }
         sum.clamp(-self.limit, self.limit)
     }
 }
+
+/// A row of distances being filled: its y and its values.
+type DistanceRow<'a> = (usize, &'a mut [Option<f64>]);
 
 /// Distances from the object's half-opaque outline. The outline is a set of points, one per
 /// 2 × 2 block of pixels whose corners straddle half opacity (alpha above 127 or not): the mean
 /// of the places along the block's sides where alpha, interpolated linearly, crosses 127.5.
 /// Pixel centres sit at whole coordinates; outside the image counts as transparent.
 pub struct OutlineDistance {
+    w: i64,
+    h: i64,
+    /// Per pixel, the distance to the nearest pixel at most half opaque (or the image edge):
+    /// outline points lie within 1.5 px of one, so this bounds the search from below.
+    near_outside: Vec<f32>,
     bucket: i64,
     cols: i64,
     rows: i64,
@@ -151,27 +178,37 @@ impl OutlineDistance {
         let (cols, rows) = ((w + 2) / bucket + 1, (h + 2) / bucket + 1);
         let mut buckets = vec![Vec::new(); (cols * rows) as usize];
         let cross = |a0: f64, a1: f64| (127.5 - a0) / (a1 - a0);
+        // Inside flags with a clear border of one pixel, so whole blocks can be skipped fast.
+        let (pw, ph) = (w + 2, h + 2);
+        let inside_flags: Vec<bool> = (0..ph)
+            .flat_map(|y| (0..pw).map(move |x| (x - 1, y - 1)))
+            .map(|(x, y)| a(x, y) > 127.0)
+            .collect();
+        let flag = |x: i64, y: i64| inside_flags.get(((y + 1) * pw + x + 1) as usize).copied().unwrap_or(false);
         for y in -1..h {
             for x in -1..w {
+                let (i00, i10, i01, i11) = (flag(x, y), flag(x + 1, y), flag(x, y + 1), flag(x + 1, y + 1));
+                if i00 == i10 && i00 == i01 && i00 == i11 {
+                    continue;
+                }
                 let (a00, a10, a01, a11) = (a(x, y), a(x + 1, y), a(x, y + 1), a(x + 1, y + 1));
-                let inside = |v: f64| v > 127.0;
                 let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
-                if inside(a00) != inside(a10) {
+                if i00 != i10 {
                     sx += x as f64 + cross(a00, a10);
                     sy += y as f64;
                     n += 1.0;
                 }
-                if inside(a01) != inside(a11) {
+                if i01 != i11 {
                     sx += x as f64 + cross(a01, a11);
                     sy += (y + 1) as f64;
                     n += 1.0;
                 }
-                if inside(a00) != inside(a01) {
+                if i00 != i01 {
                     sx += x as f64;
                     sy += y as f64 + cross(a00, a01);
                     n += 1.0;
                 }
-                if inside(a10) != inside(a11) {
+                if i10 != i11 {
                     sx += (x + 1) as f64;
                     sy += y as f64 + cross(a10, a11);
                     n += 1.0;
@@ -185,7 +222,16 @@ impl OutlineDistance {
                 }
             }
         }
+        let outside: Vec<bool> = inside_flags.iter().map(|f| !f).collect();
+        let padded = crate::effects::distance_to_pub(&outside, pw as u32, ph as u32);
+        let near_outside: Vec<f32> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| padded.get(((y + 1) * pw + x + 1) as usize).copied().unwrap_or(0.0))
+            .collect();
         OutlineDistance {
+            w,
+            h,
+            near_outside,
             bucket,
             cols,
             rows,
@@ -193,9 +239,57 @@ impl OutlineDistance {
         }
     }
 
+    /// [`within`](Self::within) for every pixel more than half opaque (`None` for the rest),
+    /// on several threads where the platform has them.
+    pub fn all_within(&self, alpha: &[u8], limit: f64) -> Vec<Option<f64>> {
+        let w = self.w.max(1) as usize;
+        let mut out = vec![None; alpha.len()];
+        let row = |y: usize, dst: &mut [Option<f64>]| {
+            for (x, d) in dst.iter_mut().enumerate() {
+                if alpha.get(y * w + x).is_some_and(|a| *a > 127) {
+                    *d = self.within(x as i64, y as i64, limit);
+                }
+            }
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
+            if threads > 1 && alpha.len() > 1 << 16 {
+                let rows: Vec<DistanceRow<'_>> = out.chunks_mut(w).enumerate().collect();
+                let mut parts: Vec<Vec<DistanceRow<'_>>> = (0..threads).map(|_| Vec::new()).collect();
+                for (i, r) in rows.into_iter().enumerate() {
+                    if let Some(p) = parts.get_mut(i % threads) {
+                        p.push(r);
+                    }
+                }
+                std::thread::scope(|scope| {
+                    for part in parts {
+                        let row = &row;
+                        scope.spawn(move || {
+                            for (y, dst) in part {
+                                row(y, dst);
+                            }
+                        });
+                    }
+                });
+                return out;
+            }
+        }
+        for (y, dst) in out.chunks_mut(w).enumerate() {
+            row(y, dst);
+        }
+        out
+    }
+
     /// Distance from pixel (x, y)'s centre to the nearest outline point, if one is within
     /// `limit`.
     pub fn within(&self, x: i64, y: i64, limit: f64) -> Option<f64> {
+        if x >= 0 && y >= 0 && x < self.w && y < self.h {
+            let far = self.near_outside.get((y * self.w + x) as usize).copied().unwrap_or(0.0) as f64;
+            if far - 1.5 > limit {
+                return None;
+            }
+        }
         let (bx, by) = ((x + 1) / self.bucket, (y + 1) / self.bucket);
         let mut best = f64::MAX;
         let mut ring = 0i64;
@@ -234,7 +328,7 @@ pub struct HalftoneGrid {
     pub spacing: f64,
     cos: f64,
     sin: f64,
-    offset: (f64, f64),
+    pub offset: (f64, f64),
 }
 
 impl HalftoneGrid {
@@ -270,6 +364,33 @@ impl HalftoneGrid {
             (a * self.cos + b * self.sin) * self.spacing,
             (-a * self.sin + b * self.cos) * self.spacing,
         )
+    }
+}
+
+/// Pixels' random values: the lattice hash of [`GradientNoise`] (both tables 0..4096, shuffled
+/// together from the seed) giving each pixel position a value in 0..=1 (entry / 4095).
+pub struct ProbabilityField {
+    perm: Vec<u16>,
+    index: Vec<u16>,
+}
+
+impl ProbabilityField {
+    pub fn new(seed: i64) -> ProbabilityField {
+        let mut rng = MinStd::new(seed);
+        let mut perm: Vec<u16> = (0..LATTICE as u16).collect();
+        let mut index: Vec<u16> = (0..LATTICE as u16).collect();
+        for i in 0..LATTICE {
+            let j = rng.below(LATTICE);
+            perm.swap(i, j);
+            index.swap(i, j);
+        }
+        ProbabilityField { perm, index }
+    }
+
+    pub fn at(&self, x: i64, y: i64) -> f64 {
+        let mask = LATTICE as i64 - 1;
+        let p = self.perm.get((x & mask) as usize).copied().unwrap_or(0) as usize;
+        self.index.get(p ^ (y & mask) as usize).copied().unwrap_or(0) as f64 / (LATTICE - 1) as f64
     }
 }
 

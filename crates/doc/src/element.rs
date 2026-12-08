@@ -1824,6 +1824,13 @@ impl Element {
             buf.draw(&img, dx, dy, 255);
             None
         };
+        // Where plug-ins anchor their patterns: a bitmap's own rectangle, otherwise one pixel
+        // above and left of the object's visible pixels (Splat's Edges on paths: best fit on
+        // plugin_test_windows.png, not exact).
+        let origin = match region {
+            Some(_) => (dx, dy),
+            None => firecraft_raster::filters::alpha_bounds(&buf).map_or((dx, dy), |b| (b.0 as i64 - 1, b.1 as i64 - 1)),
+        };
         for e in &active {
             let visible = firecraft_raster::filters::alpha_bounds(&buf);
             let r = match (region, visible) {
@@ -1831,7 +1838,7 @@ impl Element {
                 (a, b) => a.or(b).unwrap_or((0, 0, 0, 0)),
             };
             region = Some(r);
-            e.apply_at(&mut buf, ctx.math, r, (dx, dy));
+            e.apply_at(&mut buf, ctx.math, r, origin);
         }
         Some((buf, bx - m, by - m))
     }
