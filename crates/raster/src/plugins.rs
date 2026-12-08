@@ -203,22 +203,21 @@ impl BevelBoss {
             .clamp(0.0, 1.0)
     }
 
-    /// Fitted to Fireworks MX renders of the bundled plug-in (docs/behavior/plugins.md,
-    /// crates/io/examples/bevel_probe.rs rendered on Windows):
-    /// - the object is its pixels at least half opaque; height = profile(x) x width x Height
-    ///   Scale/100 x 1.5, with x = 1 at the object's edge and 0 at `width` inside (flat beyond),
-    ///   smoothed by a Gaussian of 5.25 x Smoothness/100 px (not scaled by the width);
-    /// - inside, every visible pixel is shaded (fainter ones beyond the half-opaque edge too) and
-    ///   keeps its alpha; a semi-transparent pixel's colour is first scaled by a / (a + 0.2 (1 - a));
-    /// - outside, the rim is the Shadow Color at alpha 1 - lit and the Highlight Color at alpha
-    ///   k painted over the (usually transparent) pixels;
-    /// - colour = mix(Shadow Color, object, n.L) everywhere when Shade Interior (flat areas get
-    ///   sin(inclination)), relative to a flat surface otherwise;
-    /// - highlight = Highlight Color over it by (1 - angle(n, H) / (Highlight Size% of 85.5
-    ///   degrees))^2.2 x Brightness, H halfway between the light and the viewer.
+    /// Bevel Placement inside: as Eye Candy computes it ([`apply_inside`](Self::apply_inside)).
+    /// Outside: fitted to Fireworks MX renders (docs/behavior/plugins.md,
+    /// crates/io/examples/bevel_probe.rs on Windows): the object is its pixels at least half
+    /// opaque; height = profile(x) × width × (0.3 + Height Scale/100), x = 0 at the edge and 1 at
+    /// `width` out, smoothed by a Gaussian of 5.25 × Smoothness/100 px; the rim is the Shadow
+    /// Color at alpha 1 − lit with the Highlight Color at alpha k over it, painted over the
+    /// (usually transparent) pixels; highlight = cos(angle(n, H))^e × Brightness, H halfway
+    /// between the light and the viewer, e = 13 + 78 (1 − Size)^0.56.
     pub fn apply(&self, img: &mut RgbaImage) {
         let (w, h) = (img.width() as usize, img.height() as usize);
         if w == 0 || h == 0 || self.width <= 0.0 {
+            return;
+        }
+        if !self.outside {
+            self.apply_inside(img);
             return;
         }
         let inside: Vec<bool> = img.pixels().iter().map(|p| p.a >= 128).collect();
@@ -372,6 +371,147 @@ impl BevelBoss {
             }
         }
     }
+}
+
+impl BevelBoss {
+    /// Bevel Placement inside the marquee with Shade Interior, as Eye Candy 4000 computes it
+    /// (read from the plug-in, docs/behavior/plugins.md):
+    /// - heights: pixels more than half opaque at distance d from the outline
+    ///   ([`crate::splat::propagated_distance`]) get (profile(1 − d/W) − profile(1)) × k × W, k = 0.3 +
+    ///   Height Scale / 100, W the width (flat at profile(0) beyond W); the rest 0;
+    /// - smoothed by a Gaussian exp(−(2i / (r + 1))²), r = Smoothness / 5;
+    /// - the slope is the central difference; n = (−gx, −gy, 1) normalised; light L =
+    ///   (cos Direction cos Inclination, −sin Direction cos Inclination, sin Inclination);
+    /// - the Shadow Color is laid over the pixel at Darken/100 × (1 − profile) and at 1 − n·L
+    ///   (fully where n·L ≤ 0), then the Highlight Color at Brightness/100 × r_z^e, r_z the
+    ///   reflected light's height (2 (n·L) n_z − L_z) and e = 3 + 2 √(100 − Highlight Size);
+    ///   "over" with the pixel's alpha, which is then restored.
+    fn apply_inside(&self, img: &mut RgbaImage) {
+        let (w, h) = (img.width() as usize, img.height() as usize);
+        let alpha: Vec<u8> = img.pixels().iter().map(|p| p.a).collect();
+        let bw = self.width as f64;
+        let dist = crate::splat::propagated_distance(&alpha, w, h, bw + 1.0);
+        let scale = (0.3 + self.height as f64 / 100.0) * bw;
+        let edge = self.profile_at(1.0) as f64;
+        let flat = self.profile_at(0.0) as f64;
+        // The profile value per pixel (for Darken), the height and how much of the lighting
+        // shows (everything with Shade Interior; otherwise the band, fading over its first and
+        // last pixel).
+        let mut prof = vec![edge; w * h];
+        let mut height = vec![0.0f64; w * h];
+        let mut shown = vec![if self.shade_interior { 1.0 } else { 0.0 }; w * h];
+        for i in 0..w * h {
+            let object = alpha.get(i).copied().unwrap_or(0) > 127;
+            if !object {
+                continue;
+            }
+            let d = dist.get(i).copied().unwrap_or(f64::INFINITY);
+            if !self.shade_interior
+                && d <= bw
+                && let Some(m) = shown.get_mut(i)
+            {
+                *m = d.min(1.0).min((bw - d).min(1.0)).max(0.0);
+            }
+            let v = if d <= bw { self.profile_at((1.0 - d / bw) as f32) as f64 } else { flat };
+            if let (Some(p), Some(hh)) = (prof.get_mut(i), height.get_mut(i)) {
+                *p = v;
+                *hh = (v - edge) * scale;
+            }
+        }
+        if self.smoothness > 0.0 {
+            let r = 0.2 * self.smoothness as f64;
+            height = eye_candy_blur(&height, w, h, r);
+        }
+        let (az, el) = ((self.direction as f64).to_radians(), (self.inclination as f64).to_radians());
+        let light = (az.cos() * el.cos(), -az.sin() * el.cos(), el.sin());
+        let shine = 3.0 + 2.0 * (100.0 - self.highlight_size as f64).max(0.0).sqrt();
+        let bright = self.brightness as f64 / 100.0;
+        let darken = self.darken as f64 / 100.0;
+        let at = |x: i64, y: i64| -> f64 {
+            if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+                0.0
+            } else {
+                height.get(y as usize * w + x as usize).copied().unwrap_or(0.0)
+            }
+        };
+        let (sh, hl) = (self.shadow, self.highlight);
+        for (i, p) in img.pixels_mut().iter_mut().enumerate() {
+            if p.a == 0 {
+                continue;
+            }
+            let m = shown.get(i).copied().unwrap_or(0.0);
+            if m <= 0.0 {
+                continue;
+            }
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            let gx = (at(x + 1, y) - at(x - 1, y)) * 0.5;
+            let gy = (at(x, y + 1) - at(x, y - 1)) * 0.5;
+            let mut c = [p.r as f64, p.g as f64, p.b as f64];
+            let mut a = p.a as f64;
+            let mut over = |col: Rgba, alpha: f64| {
+                let rest = a * (255.0 - alpha) / 255.0;
+                let na = alpha + rest;
+                if na > 0.0 {
+                    for (v, k) in c.iter_mut().zip([col.r, col.g, col.b]) {
+                        *v = (k as f64 * alpha + *v * rest) / na;
+                    }
+                }
+                a = na;
+            };
+            let num = -gx * light.0 - gy * light.1 + light.2;
+            if num <= 0.0 {
+                over(sh, 255.0 * m);
+            } else {
+                let deep = darken * (1.0 - prof.get(i).copied().unwrap_or(edge));
+                if deep != 0.0 {
+                    over(sh, deep * 255.0 * m);
+                }
+                let q = 1.0 + gx * gx + gy * gy;
+                over(sh, (1.0 - num / q.sqrt()) * 255.0 * m);
+                let rz = 2.0 * num / q - light.2;
+                if rz > 0.0 {
+                    over(hl, rz.powf(shine) * bright * 255.0 * m);
+                }
+            }
+            let b = |v: f64| (v + 0.5).floor().clamp(0.0, 255.0) as u8;
+            *p = Rgba::new(b(c[0]), b(c[1]), b(c[2]), p.a);
+        }
+    }
+}
+
+/// Eye Candy's smoothing: a Gaussian exp(−(2i / (r + 1))²) along rows, then columns, zero
+/// beyond the image.
+fn eye_candy_blur(src: &[f64], w: usize, h: usize, r: f64) -> Vec<f64> {
+    let c = 2.0 / (r + 1.0);
+    let reach = ((r + 1.0) * 2.0).ceil() as usize + 1;
+    let kernel: Vec<f64> = (0..=2 * reach)
+        .map(|i| {
+            let t = (i as f64 - reach as f64) * c;
+            (-t * t).exp()
+        })
+        .collect();
+    let total: f64 = kernel.iter().sum();
+    let kernel: Vec<f64> = kernel.iter().map(|k| k / total).collect();
+    let pass = |data: &[f64], len: usize, count: usize, stride: usize, step: usize| -> Vec<f64> {
+        let mut out = vec![0.0; data.len()];
+        for line in 0..count {
+            for t in 0..len {
+                let mut acc = 0.0;
+                for (j, k) in kernel.iter().enumerate() {
+                    let s = t as i64 + j as i64 - reach as i64;
+                    if s >= 0 && (s as usize) < len {
+                        acc += k * data.get(line * stride + s as usize * step).copied().unwrap_or(0.0);
+                    }
+                }
+                if let Some(o) = out.get_mut(line * stride + t * step) {
+                    *o = acc;
+                }
+            }
+        }
+        out
+    };
+    let rows = pass(src, w, h, w, 1);
+    pass(&rows, h, w, 1, w)
 }
 
 /// Distance from a pixel to the anti-aliased edge through its nearest outside pixel `(sx, sy)`,
@@ -1342,6 +1482,36 @@ mod tests {
             assert!(a.a.abs_diff(b.a) <= 2, "{a:?} vs {b:?}");
         }
         assert!(q.get(50, 20).unwrap().a > 0);
+    }
+
+    #[test]
+    fn bevel_boss_flat_inside_is_lit_by_the_inclination() {
+        // Shade Interior, inside: a flat area takes the Shadow Color at 1 − sin(inclination)
+        // (196 -> 139 at 45 degrees, measured), the highlight is too low there to show.
+        let mut img = RgbaImage::new(80, 80, Rgba::TRANSPARENT);
+        for y in 0..80 {
+            for x in 0..80 {
+                img.set(x, y, Rgba::new(196, 196, 196, 255));
+            }
+        }
+        let b = BevelBoss {
+            width: 10.0,
+            height: 50.0,
+            smoothness: 0.0,
+            outside: false,
+            shade_interior: true,
+            direction: 135.0,
+            inclination: 45.0,
+            brightness: 100.0,
+            highlight_size: 25.0,
+            highlight: Rgba::WHITE,
+            shadow: Rgba::BLACK,
+            profile: vec![(0.0, 0.0), (1.0, 1.0)],
+            profile_sharp: vec![false, false],
+            darken: 0.0,
+        };
+        b.apply(&mut img);
+        assert_eq!(img.get(40, 40).unwrap(), Rgba::new(139, 139, 139, 255));
     }
 
     #[test]

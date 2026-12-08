@@ -42,7 +42,50 @@ variants of a reference: swap the bitmap for a test picture, change an effect's 
 (`fx0.external_filter_key__TApe=50`), drop effects, clear the canvas (`transparent`, so the
 render keeps the effect's alpha), and write FireCraft's render beside it.
 
-## Bevel Boss (fitted, 2026-11-16)
+## Bevel Boss (inside: read from the plug-in, 2026-12-07; outside: fitted)
+
+Since 2026-12-07 the inside placement follows Eye Candy 4000's own computation, read from
+`Plug-Ins/EyeCandy4000.8bf` with REA/Hopper and objdump (RTTI: `InnerBevel`,
+`InnerBevel_Precision_Bevel` on the `Precision_Bevel` base that Splat's Edges shares) and checked
+against the references; FireCraft's code is its own (`BevelBoss::apply_inside`,
+`crates/raster/src/splat.rs`):
+
+- Distance d: from each pixel more than half opaque to the outline of Splat's Edges (one point
+  per 2 × 2 block straddling half opacity), found by passing each pixel's nearest point to its
+  neighbours, nearest first (`propagated_distance`); smooth at any width, so the radial streaks of
+  the old edge-line distance on 1000 px cones (eye3.png) are gone.
+- Height: k = 0.3 + Height Scale/100; a pixel at d ≤ Width W gets (profile(1 − d/W) −
+  profile(1)) × k × W, beyond W the profile(0) level, pixels at most half opaque 0. (The profile
+  is still FireCraft's measured polynomial pieces, below; Eye Candy's curve code wasn't read.)
+- Smoothness: a Gaussian exp(−(2i/(r + 1))²) with r = Smoothness/5 (sigma (r + 1)/2√2, 7.4 px at
+  100; the plug-in convolves by FFT over the image padded with zeros), rows then columns.
+- Slope: central differences, gx = (H[x+1] − H[x−1])/2, gy likewise; n = (−gx, −gy, 1)
+  normalised. Light L = (cos Direction cos Inclination, −sin Direction cos Inclination,
+  sin Inclination), y down.
+- Shading, each step "over" the pixel's colour with its alpha (alpha' = α + A(1 − α/255), colour
+  weighted accordingly), then the original alpha restored (this is where the old fit's
+  a / (a + 0.2(1 − a)) dimming of semi-transparent pixels came from):
+  1. Shadow Color at Darken/100 × (1 − profile value), 255 × that;
+  2. Shadow Color at 1 − n·L (all of it where n·L ≤ 0, and nothing else then);
+  3. Highlight Color at Brightness/100 × r_z^e, r_z = 2 (n·L) n_z − L_z (Phong, viewer straight
+     above), e = 3 + 2√(100 − Highlight Size). (The old fit, Blinn with 13..85, was this in
+     disguise.)
+  Colours are written as ⌊v + ½⌋. With Shade Interior off only the band is lit, fading over its
+  first and last pixel (min(d, 1, W − d)); the flat inside is left as it is.
+- Results: eye3.png 92.2 → 100.0% (mean difference 2.59 → 0.01), eye2.png 98.6 → 100.0%,
+  eye3_groove.png 98.6 → 100.0%, soft_bevel_probe_win.png 97.4 → 100.0%, spectrum_wave*.png
+  96.4-97.7 → 99.9-100.0%, bevel_probe_win.png 96.6 → 99.0%, plugin_test_windows.png 93.7 →
+  96.5% (Shade Interior off cell 1798 → 271 pixels more than 8 levels off).
+
+Open: the outside placement. Read from the same code, it measures distance over the clear
+pixels, reads the profile with x = d/W, fades the mask over the last pixel and keeps the
+composited alpha, but implementing that literally scored worse than the fit (bevel_probe_win
+89.9-94.8% against 99.0%): the far field and the profile direction don't match yet, probably
+because Fireworks hands the plug-in a larger image for an outside bevel. The fit below stays for
+the outside placement.
+
+### Fitted model (2026-11-16, now the outside placement only)
+
 
 References: the grid's circle cells, then `crates/io/examples/bevel_probe.rs` rendered by
 Fireworks MX on Windows (`probes/bevel_probe_win.png`, made by the user): a hard disc, a disc

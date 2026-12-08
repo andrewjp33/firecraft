@@ -394,6 +394,108 @@ impl ProbabilityField {
     }
 }
 
+/// The outline points of [`OutlineDistance`] with the 2 × 2 block each came from (its top-left
+/// pixel).
+pub fn outline_points(alpha: &[u8], w: usize, h: usize) -> Vec<(i64, i64, f64, f64)> {
+    let (w, h) = (w as i64, h as i64);
+    let a = |x: i64, y: i64| -> f64 {
+        if x < 0 || y < 0 || x >= w || y >= h {
+            0.0
+        } else {
+            alpha.get((y * w + x) as usize).copied().unwrap_or(0) as f64
+        }
+    };
+    let cross = |a0: f64, a1: f64| (127.5 - a0) / (a1 - a0);
+    let mut out = Vec::new();
+    for y in -1..h {
+        for x in -1..w {
+            let (a00, a10, a01, a11) = (a(x, y), a(x + 1, y), a(x, y + 1), a(x + 1, y + 1));
+            let (i00, i10, i01, i11) = (a00 > 127.0, a10 > 127.0, a01 > 127.0, a11 > 127.0);
+            if i00 == i10 && i00 == i01 && i00 == i11 {
+                continue;
+            }
+            let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
+            if i00 != i10 {
+                sx += x as f64 + cross(a00, a10);
+                sy += y as f64;
+                n += 1.0;
+            }
+            if i01 != i11 {
+                sx += x as f64 + cross(a01, a11);
+                sy += (y + 1) as f64;
+                n += 1.0;
+            }
+            if i00 != i01 {
+                sx += x as f64;
+                sy += y as f64 + cross(a00, a01);
+                n += 1.0;
+            }
+            if i10 != i11 {
+                sx += (x + 1) as f64;
+                sy += y as f64 + cross(a10, a11);
+                n += 1.0;
+            }
+            out.push((x, y, sx / n, sy / n));
+        }
+    }
+    out
+}
+
+/// Distance from each pixel more than half opaque to the outline (infinite past `limit`, and
+/// for the other pixels), found the way Alien Skin's bevels find it: each outline point is
+/// offered to the four pixels of its block, and every pixel passes its nearest point on to its
+/// neighbours, nearest first. Practically the exact nearest point, at any bevel width.
+pub fn propagated_distance(alpha: &[u8], w: usize, h: usize, limit: f64) -> Vec<f64> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let n = w * h;
+    let points = outline_points(alpha, w, h);
+    let mut best: Vec<(f64, u32)> = vec![(f64::INFINITY, u32::MAX); n];
+    let mut heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    let limit2 = limit * limit;
+    let inside = |x: i64, y: i64| -> Option<usize> {
+        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+            return None;
+        }
+        let i = y as usize * w + x as usize;
+        alpha.get(i).is_some_and(|a| *a > 127).then_some(i)
+    };
+    let offer = |best: &mut Vec<(f64, u32)>, heap: &mut BinaryHeap<Reverse<(u64, usize)>>, i: usize, k: u32| {
+        let Some(&(_, _, px, py)) = points.get(k as usize) else { return };
+        let (x, y) = ((i % w) as f64, (i / w) as f64);
+        let d2 = (px - x).powi(2) + (py - y).powi(2);
+        if d2 > limit2 {
+            return;
+        }
+        if let Some(b) = best.get_mut(i)
+            && d2 < b.0
+        {
+            *b = (d2, k);
+            heap.push(Reverse((d2.to_bits(), i)));
+        }
+    };
+    for (k, &(bx, by, _, _)) in points.iter().enumerate() {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            if let Some(i) = inside(bx + dx, by + dy) {
+                offer(&mut best, &mut heap, i, k as u32);
+            }
+        }
+    }
+    while let Some(Reverse((bits, i))) = heap.pop() {
+        let Some(&(d2, k)) = best.get(i) else { continue };
+        if d2.to_bits() != bits {
+            continue;
+        }
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+            if let Some(j) = inside(x + dx, y + dy) {
+                offer(&mut best, &mut heap, j, k);
+            }
+        }
+    }
+    best.iter().map(|b| b.0.sqrt()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,6 +510,22 @@ mod tests {
         }
         assert_eq!(v, 1_043_618_065);
         assert_eq!(MinStd::new(0).next_state(), 16807);
+    }
+
+    #[test]
+    fn propagation_finds_the_nearest_outline_point() {
+        // A 41 px opaque square: its centre is 20.5 px from the outline points beside it.
+        let (w, h) = (61usize, 61usize);
+        let mut a = vec![0u8; w * h];
+        for y in 10..51 {
+            for x in 10..51 {
+                a[y * w + x] = 255;
+            }
+        }
+        let d = propagated_distance(&a, w, h, 1000.0);
+        assert!((d[30 * w + 30] - 20.5f64.hypot(0.5)).abs() < 1e-9, "{}", d[30 * w + 30]);
+        assert!((d[30 * w + 12] - 2.5f64.hypot(0.5)).abs() < 1e-9);
+        assert!(d[5 * w + 5].is_infinite());
     }
 
     #[test]
