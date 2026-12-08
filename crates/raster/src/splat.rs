@@ -144,6 +144,29 @@ impl GradientNoise {
     }
 }
 
+/// Run `f(first index, chunk)` over `data` split into contiguous chunks of whole rows (`row`
+/// items each), on several threads where the platform has them.
+pub fn par_rows<T: Send>(data: &mut [T], row: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let row = row.max(1);
+    let rows = data.len() / row;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
+        if threads > 1 && data.len() > 1 << 15 {
+            let per = rows.div_ceil(threads).max(1) * row;
+            let f = &f;
+            std::thread::scope(|scope| {
+                for (k, chunk) in data.chunks_mut(per).enumerate() {
+                    scope.spawn(move || f(k * per, chunk));
+                }
+            });
+            return;
+        }
+    }
+    let _ = rows;
+    f(0, data);
+}
+
 /// A row of distances being filled: its y and its values.
 type DistanceRow<'a> = (usize, &'a mut [Option<f64>]);
 
@@ -406,14 +429,21 @@ pub fn outline_points(alpha: &[u8], w: usize, h: usize) -> Vec<(i64, i64, f64, f
         }
     };
     let cross = |a0: f64, a1: f64| (127.5 - a0) / (a1 - a0);
+    // Inside flags with a clear border, so whole blocks are skipped quickly.
+    let pw = w + 2;
+    let flags: Vec<bool> = (-1..=h)
+        .flat_map(|y| (-1..=w).map(move |x| (x, y)))
+        .map(|(x, y)| x >= 0 && y >= 0 && x < w && y < h && alpha.get((y * w + x) as usize).is_some_and(|v| *v > 127))
+        .collect();
+    let flag = |x: i64, y: i64| flags.get(((y + 1) * pw + x + 1) as usize).copied().unwrap_or(false);
     let mut out = Vec::new();
     for y in -1..h {
         for x in -1..w {
-            let (a00, a10, a01, a11) = (a(x, y), a(x + 1, y), a(x, y + 1), a(x + 1, y + 1));
-            let (i00, i10, i01, i11) = (a00 > 127.0, a10 > 127.0, a01 > 127.0, a11 > 127.0);
+            let (i00, i10, i01, i11) = (flag(x, y), flag(x + 1, y), flag(x, y + 1), flag(x + 1, y + 1));
             if i00 == i10 && i00 == i01 && i00 == i11 {
                 continue;
             }
+            let (a00, a10, a01, a11) = (a(x, y), a(x + 1, y), a(x, y + 1), a(x + 1, y + 1));
             let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
             if i00 != i10 {
                 sx += x as f64 + cross(a00, a10);
@@ -446,50 +476,107 @@ pub fn outline_points(alpha: &[u8], w: usize, h: usize) -> Vec<(i64, i64, f64, f
 /// offered to the four pixels of its block, and every pixel passes its nearest point on to its
 /// neighbours, nearest first. Practically the exact nearest point, at any bevel width.
 pub fn propagated_distance(alpha: &[u8], w: usize, h: usize, limit: f64) -> Vec<f64> {
-    use std::cmp::Reverse;
-    use std::collections::BinaryHeap;
+    let d = propagated_distance_side(alpha, w, h, limit, false);
+    d.iter().map(|&v| if v <= limit { v } else { f64::INFINITY }).collect()
+}
+
+/// [`propagated_distance`] over the pixels at most half opaque instead (`outside`): from each
+/// to the outline (Eye Candy's outside bevels). Shared, and possibly measured further than
+/// `limit` (a pixel beyond it may show a finite distance above `limit`): reused while the
+/// object's alpha and the side stay the same and the limit doesn't grow, so dragging a bevel's
+/// sliders (Width only when it shrinks) doesn't measure again.
+pub fn propagated_distance_side(alpha: &[u8], w: usize, h: usize, limit: f64, outside: bool) -> std::sync::Arc<Vec<f64>> {
+    let key = cache_key(alpha, w, h, outside);
+    if let Ok(cache) = DISTANCE_CACHE.lock()
+        && let Some((k, lim, d)) = cache.as_ref()
+        && *k == key
+        && *lim >= limit
+    {
+        return d.clone();
+    }
+    let d = std::sync::Arc::new(measure_distance(alpha, w, h, limit, outside));
+    if let Ok(mut cache) = DISTANCE_CACHE.lock() {
+        *cache = Some((key, limit, d.clone()));
+    }
+    d
+}
+
+/// The last measured distances: their key, how far they reach and the values.
+type CachedDistances = Option<(u64, f64, std::sync::Arc<Vec<f64>>)>;
+
+static DISTANCE_CACHE: std::sync::Mutex<CachedDistances> = std::sync::Mutex::new(None);
+
+/// A hash of the alpha plane and its shape (FNV-1a over 8-byte words).
+pub fn cache_key(alpha: &[u8], w: usize, h: usize, outside: bool) -> u64 {
+    let mut z: u64 = 0xcbf2_9ce4_8422_2325 ^ (w as u64) ^ ((h as u64) << 32) ^ u64::from(outside);
+    for c in alpha.chunks(8) {
+        let mut v = 0u64;
+        for (i, b) in c.iter().enumerate() {
+            v |= (*b as u64) << (8 * i);
+        }
+        z = (z ^ v).wrapping_mul(0x0100_0000_01b3);
+    }
+    z
+}
+
+fn measure_distance(alpha: &[u8], w: usize, h: usize, limit: f64, outside: bool) -> Vec<f64> {
     let n = w * h;
     let points = outline_points(alpha, w, h);
     let mut best: Vec<(f64, u32)> = vec![(f64::INFINITY, u32::MAX); n];
-    let mut heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    // Nearest first, a bucket per half pixel of distance; a pixel improved later is simply
+    // queued again, so the order only matters for speed.
+    let buckets_n = (limit.max(0.0) * 2.0) as usize + 2;
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); buckets_n];
     let limit2 = limit * limit;
     let inside = |x: i64, y: i64| -> Option<usize> {
         if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
             return None;
         }
         let i = y as usize * w + x as usize;
-        alpha.get(i).is_some_and(|a| *a > 127).then_some(i)
+        alpha.get(i).is_some_and(|a| (*a > 127) != outside).then_some(i)
     };
-    let offer = |best: &mut Vec<(f64, u32)>, heap: &mut BinaryHeap<Reverse<(u64, usize)>>, i: usize, k: u32| {
-        let Some(&(_, _, px, py)) = points.get(k as usize) else { return };
+    // Offer point k to pixel i; the bucket it was queued in, if it improved.
+    let offer = |best: &mut Vec<(f64, u32)>, buckets: &mut Vec<Vec<usize>>, i: usize, k: u32| -> Option<usize> {
+        let &(_, _, px, py) = points.get(k as usize)?;
         let (x, y) = ((i % w) as f64, (i / w) as f64);
         let d2 = (px - x).powi(2) + (py - y).powi(2);
         if d2 > limit2 {
-            return;
+            return None;
         }
-        if let Some(b) = best.get_mut(i)
-            && d2 < b.0
-        {
-            *b = (d2, k);
-            heap.push(Reverse((d2.to_bits(), i)));
+        let b = best.get_mut(i)?;
+        if d2 >= b.0 {
+            return None;
         }
+        *b = (d2, k);
+        let q = (d2.sqrt() * 2.0) as usize;
+        buckets.get_mut(q)?.push(i);
+        Some(q)
     };
     for (k, &(bx, by, _, _)) in points.iter().enumerate() {
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             if let Some(i) = inside(bx + dx, by + dy) {
-                offer(&mut best, &mut heap, i, k as u32);
+                let _ = offer(&mut best, &mut buckets, i, k as u32);
             }
         }
     }
-    while let Some(Reverse((bits, i))) = heap.pop() {
+    let mut b = 0;
+    while b < buckets.len() {
+        let Some(i) = buckets.get_mut(b).and_then(Vec::pop) else {
+            b += 1;
+            continue;
+        };
         let Some(&(d2, k)) = best.get(i) else { continue };
-        if d2.to_bits() != bits {
+        // Stale: improved since it was queued here.
+        if (d2.sqrt() * 2.0) as usize != b {
             continue;
         }
         let (x, y) = ((i % w) as i64, (i / w) as i64);
         for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
-            if let Some(j) = inside(x + dx, y + dy) {
-                offer(&mut best, &mut heap, j, k);
+            if let Some(j) = inside(x + dx, y + dy)
+                && let Some(q) = offer(&mut best, &mut buckets, j, k)
+            {
+                // Rarely a neighbour lands nearer than the bucket being worked through.
+                b = b.min(q);
             }
         }
     }

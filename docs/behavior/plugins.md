@@ -42,7 +42,7 @@ variants of a reference: swap the bitmap for a test picture, change an effect's 
 (`fx0.external_filter_key__TApe=50`), drop effects, clear the canvas (`transparent`, so the
 render keeps the effect's alpha), and write FireCraft's render beside it.
 
-## Bevel Boss (inside: read from the plug-in, 2026-12-07; outside: fitted)
+## Bevel Boss (read from the plug-in, 2026-12-07)
 
 Since 2026-12-07 the inside placement follows Eye Candy 4000's own computation, read from
 `Plug-Ins/EyeCandy4000.8bf` with REA/Hopper and objdump (RTTI: `InnerBevel`,
@@ -65,7 +65,8 @@ against the references; FireCraft's code is its own (`BevelBoss::apply_inside`,
 - Shading, each step "over" the pixel's colour with its alpha (alpha' = α + A(1 − α/255), colour
   weighted accordingly), then the original alpha restored (this is where the old fit's
   a / (a + 0.2(1 − a)) dimming of semi-transparent pixels came from):
-  1. Shadow Color at Darken/100 × (1 − profile value), 255 × that;
+  1. Shadow Color at Darken/100 × (1 − level), level the profile value read back from the
+     smoothed height (height / (k × W) + profile(1));
   2. Shadow Color at 1 − n·L (all of it where n·L ≤ 0, and nothing else then);
   3. Highlight Color at Brightness/100 × r_z^e, r_z = 2 (n·L) n_z − L_z (Phong, viewer straight
      above), e = 3 + 2√(100 − Highlight Size). (The old fit, Blinn with 13..85, was this in
@@ -77,68 +78,35 @@ against the references; FireCraft's code is its own (`BevelBoss::apply_inside`,
   96.4-97.7 → 99.9-100.0%, bevel_probe_win.png 96.6 → 99.0%, plugin_test_windows.png 93.7 →
   96.5% (Shade Interior off cell 1798 → 271 pixels more than 8 levels off).
 
-Open: the outside placement. Read from the same code, it measures distance over the clear
-pixels, reads the profile with x = d/W, fades the mask over the last pixel and keeps the
-composited alpha, but implementing that literally scored worse than the fit (bevel_probe_win
-89.9-94.8% against 99.0%): the far field and the profile direction don't match yet, probably
-because Fireworks hands the plug-in a larger image for an outside bevel. The fit below stays for
-the outside placement.
+**Outside placement** (same code, measured on Wine renders of discs and rectangles with
+welcomeBevel.png's settings and the probe's, red and green only since Wine's Eye Candy loses
+blue): distances over the pixels at most half opaque; the profile runs from the object's edge
+(x = 0) out to W (x = 1), height (profile(d/W) − profile(1)) × k × W, the lighting fading over
+the last pixel (W − d); the object itself continues the edge's level and is lit with Shade
+Interior, beyond W nothing is drawn; the rim keeps the composite's alpha (shadow and highlight
+over the clear pixels). The plug-in's "beyond the width" heights go by the pixel's side of the
+half-opaque cut, not by which side is measured: inside an object profile(0) and Shade Interior's
+lighting, outside it 0 and no lighting. bevel_probe_win.png 99.0 → 100.0%, probes with
+welcomeBevel's settings within 0.1 alpha on average; welcomeBevel.png redrawn by FireCraft
+(`crates/engine/examples/text_rerender.rs`; the parity report shows the image Fireworks stored
+with the text) 41,000 → 8,100 pixels more than 8 levels off, the rest along the glyphs, which
+Fireworks MX draws slightly bolder than FireCraft.
 
-### Fitted model (2026-11-16, now the outside placement only)
+**Speed.** The outline distances are kept for the next call while the object's alpha and the
+side stay the same and the width doesn't grow, and the smoothed profile field (smoothing is
+linear, so it is done before scaling by the height) while only the height, the light and the
+colours change; rows run on several threads natively. eye3's 1000 px cone
+(`crates/io/examples/bevel_drag_timing.rs`): first draw about 200-250 ms, then 13-22 ms a step
+while dragging Height, Width (down), the light or the colours, 65-160 ms dragging Smoothness
+(the blur, single-threaded speed on this VM).
 
+### History
 
-References: the grid's circle cells, then `crates/io/examples/bevel_probe.rs` rendered by
-Fireworks MX on Windows (`probes/bevel_probe_win.png`, made by the user): a hard disc, a disc
-with a soft halo, a soft alpha ramp with a soft hole, rings whose transparent pixels store white
-or black, a square with a hole; × base, Smoothness 0/100, Width 5/30, outside.
+Until 2026-12-07 FireCraft drew Bevel Boss from a model fitted to renders (profile as
+polynomial pieces through the curve's points, which stays: measured on rect_bevel_probe and
+eye3_groove; the rest replaced by the plug-in's own computation above).
 
-- The object is its pixels at least half opaque. The profile's x runs from 0 at `width` inside
-  it to 1 at its edge. Profile (`BEvl`, `Bevel: n/x y f/...`): f is Eye Candy's per-point corner
-  flag, 1 sharp, 0 smooth. The curve is split at sharp points and each piece is the polynomial
-  through its points (two: a straight line; three: the parabola), clamped to 0..1. Measured
-  2026-11-16 on `crates/io/examples/rect_bevel_probe.rs` under Wine (tilt from the top edge's
-  shading: within 0.5-1.2 degrees for 3-, 4- and 5-point smooth profiles, where Catmull-Rom and
-  natural splines were 2-21 degrees off; a sharp middle point gives two straight pieces),
-  eye2.png (the parabola) and the user's eye3_groove.png (7 points with sharp corners; its
-  centre stays flat where the parabola would dip below 0).
-- Height: the profile's drop over the bevel is width x (0.3 + Height Scale/100) (rect probe,
-  straight profile: slopes 0.40, 0.55, 0.80 at Height 10, 25, 50; also the cones at Height 28,
-  eye3 at 50, eye2 at 76), so Height 0 still bevels. Smoothness blurs it with sigma 5.25 x
-  Smoothness/100 px, the same at every width.
-- Distance to the edge (inside): measured to the anti-aliased edge line at the nearest outside
-  pixel (normal from the Sobel gradient of alpha, offset from its coverage by Gustavson's EDTAA
-  formula, perpendicular distance), where alpha has a real edge (gradient at least 1); soft ramps
-  keep the plain distance. Distances to pixel centres stepped by up to 0.32 px around a 400 px
-  circle and drew radial streaks on large domes (eye2.png); now within 0.07
-  (`crates/io/examples/smooth_probe.rs`, eye2's bevel at Smoothness 0-100, under Wine: Fireworks
-  MX shows faint streaks at Smoothness 0 and none from about 20).
-- Flat areas are lit too: colour x sin(inclination) (196 -> 139 at 45 degrees); colour =
-  mix(Shadow Color, object, n.L). Inclination is the light's elevation.
-- Highlight: cos(angle(n, H))^e x Brightness, e = 13 + 78 (1 - Size)^0.56, H halfway between
-  the light and the viewer. Fitted on `crates/io/examples/bevel_probe2.rs` (cones of constant
-  slope, so every angle shows around them; colour without green, so green is the highlight) under
-  Wine: exponents 85, 79, 66, 49, 13 at Highlight Size 10, 25, 50, 75, 100 (Size barely matters
-  up to 50, then widens fast; eye3.png at Size 100 showed the earlier cone, Size% of 85.5 degrees,
-  washing the whole dome out).
-- **Inside**, every visible pixel is shaded, also the faint ones beyond the half-opaque edge,
-  and keeps its alpha. A semi-transparent pixel's colour is scaled by a / (a + 0.2 (1 - a))
-  before shading (measured along the light's perpendicular on `soft_bevel_probe`: 0.42 at alpha
-  33, 0.80 at 112, 0.90 at 160, 0.97 at 224; the earlier alpha^0.4 was too dark in the middle).
-  spectrum_wave.png (black, alpha 17..205 after Convert to Alpha) bevels along its alpha-128
-  contour this way.
-- **Outside**, the rim isn't the object's colour: the Shadow Color at alpha 1 - lit with the
-  Highlight Color at alpha k over it, painted over the transparent pixels (black and white
-  overlays). Transparent pixels' stored colour never matters (the white and black rings render
-  identically).
-- Colour math is f64 throughout, rounded once, in both colour-math modes (this is a fit, not a
-  bit-exact port).
-- Results (2026-11-16, after the profile, height and highlight measurements): eye.png 99.2%,
-  eye2.png 98.5%, eye3.png 92.3%, eye3_groove.png 98.5%, ball.png 100%, plugin_test_windows.png
-  91.4%, spectrum_wave.png 97.6%. Still off: eye3's very wide cone streaks a little more than
-  Fireworks MX's, and spectrum_wave's highlight arc is broken where Fireworks MX's is smooth
-  (alpha noise against the half-opaque edge; see below).
-
-### Soft alpha and noise (open, 2026-11-16)
+### Soft alpha and noise (2026-11-16, solved by the port)
 
 `crates/io/examples/soft_bevel_probe.rs` (radial alpha ramps of slope 2/6/20 per pixel, noise
 ±5/±20, a flat noisy disc, a black ramp; spectrum_wave's settings and variants), rendered on

@@ -8,6 +8,9 @@
 //! - `drop<N>`: remove Live Effect N;
 //! - `bitmap=<file.png>`: replace the first bitmap element's image (placed at 0,0);
 //! - `at=<x>,<y>`: move the first bitmap element's image there;
+//! - `only=<n>`: keep only the n-th top-level element of the first layer (0-based);
+//! - `edit_text`: mark text as edited, so FireCraft draws it (and its effects) itself instead
+//!   of showing the image Fireworks stored;
 //! - `render=<file.png>`: also write FireCraft's render (Classic colour math) of the variant.
 //!
 //! Re-save `out.png` through tools/fwmx-oracle/fw_inspect.sh for Fireworks MX's render.
@@ -23,6 +26,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for arg in rest {
         if arg == "transparent" {
             doc.canvas = None;
+        } else if let Some(n) = arg.strip_prefix("only=") {
+            let n: usize = n.parse()?;
+            if let Some(els) = doc.layers.first_mut().and_then(|l| l.elements_mut(0)) {
+                let keep = els.get(n).cloned().ok_or("only=: no such element")?;
+                els.clear();
+                els.push(keep);
+            }
+        } else if arg == "edit_text" {
+            for layer in &mut doc.layers {
+                for el in layer.elements_mut(0).into_iter().flatten() {
+                    if let ElementKind::Text(t) = &mut el.kind {
+                        t.edited = true;
+                    }
+                }
+            }
         } else if let Some(f) = arg.strip_prefix("render=") {
             render = Some(f.to_owned());
         } else if let Some(f) = arg.strip_prefix("bitmap=") {
