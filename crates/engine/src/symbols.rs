@@ -665,6 +665,7 @@ impl DocState {
         if let Some(g) = editor_nine {
             sym.nine = g;
         }
+        let edited = (sym.layers.clone(), sym.frames, sym.nine);
         // Tiles the edited objects refer to (pasted textures...).
         for (k, t) in editor.raw_tiles.iter() {
             if !self.doc.raw_tiles.contains_key(k) {
@@ -672,6 +673,33 @@ impl DocState {
             }
         }
         refresh_instances(&mut self.doc, id);
+        // The Symbol Editor undoes its own editing: this document's undo and redo steps keep
+        // the symbol as edited (undoing a Break Apart after editing the symbol brought back an
+        // instance of the symbol as it was before the edit).
+        let tiles = self.doc.raw_tiles.clone();
+        let mut done: Vec<(*const Vec<Symbol>, Arc<Vec<Symbol>>)> = Vec::new();
+        let live = self.live_edit.as_mut().map(|e| &mut e.before);
+        for d in self.history.docs_mut().chain(live) {
+            if !d.symbols.iter().any(|s| s.id == id) {
+                continue;
+            }
+            // Steps sharing one symbol list share the edited one too.
+            let key = Arc::as_ptr(&d.symbols);
+            if let Some((_, patched)) = done.iter().find(|(k, _)| *k == key) {
+                d.symbols = patched.clone();
+            } else {
+                if let Some(s) = Arc::make_mut(&mut d.symbols).iter_mut().find(|s| s.id == id) {
+                    (s.layers, s.frames, s.nine) = edited.clone();
+                }
+                done.push((key, d.symbols.clone()));
+            }
+            for (k, t) in tiles.iter() {
+                if !d.raw_tiles.contains_key(k) {
+                    Arc::make_mut(&mut d.raw_tiles).insert(*k, t.clone());
+                }
+            }
+            refresh_instances(d, id);
+        }
         self.mark_changed();
     }
 }
@@ -970,6 +998,42 @@ mod tests {
         s.sync_symbols();
         assert_eq!(s.docs.len(), 1);
     }
+    /// Edits made in a Symbol Editor are undone there, not by the document's own undo: an
+    /// instance broken apart, the symbol then edited, and the Break Apart undone shows the
+    /// symbol as edited (it showed the symbol from before the edit until the next edit).
+    #[test]
+    fn document_undo_keeps_symbol_editor_edits() {
+        let mut s = Session::default();
+        s.push(doc().doc);
+        let d = s.active_doc_mut().expect("doc");
+        d.selection = vec![ElementRef::new(0, 0)];
+        let id = d.convert_to_symbol("box", SymbolKind::Graphic).expect("converted");
+        let before = d.doc.render(0);
+        d.break_apart();
+        s.edit_symbol(0, id);
+        let ed = s.active_doc_mut().expect("editor");
+        ed.select_all();
+        ed.move_selection(5.0, 0.0, "Move");
+        s.sync_symbols();
+        s.active = 0;
+        let d = s.active_doc_mut().expect("doc");
+        // The broken-apart objects didn't move; undo brings the instance back, moved.
+        assert_eq!(d.doc.render(0), before);
+        d.undo();
+        assert!(d.instance_symbol(ElementRef::new(0, 0)).is_some());
+        let x = d.element(ElementRef::new(0, 0)).and_then(|e| e.bounds()).map(|b| b.0);
+        assert_eq!(x.map(f64::round), Some(15.0));
+        assert_ne!(d.doc.render(0), before);
+        // Redo and undo again keep it too.
+        d.redo();
+        d.undo();
+        let x = d.element(ElementRef::new(0, 0)).and_then(|e| e.bounds()).map(|b| b.0);
+        assert_eq!(x.map(f64::round), Some(15.0));
+        // Undoing the Convert to Symbol itself still undoes it (the objects, unmoved).
+        d.undo();
+        assert!(d.instance_symbol(ElementRef::new(0, 0)).is_none());
+    }
+
     /// In a symbol's editor, an instance of a symbol containing it can't be pasted or dropped
     /// (it would contain itself); others can.
     #[test]

@@ -113,6 +113,11 @@ sub-pixel offset:
   not only when it closes.
 * It has a **Done** button (from Fireworks CS) that closes it and returns to the document, or
   to the Symbol Editor it was opened from.
+* **Undo** (FireCraft): editing in a Symbol Editor is undone in that window. The document's own
+  undo and redo steps keep the symbol as edited (`set_symbol_content_with` writes the edited
+  layers, frames and guides into them), so undoing a Break Apart made before the edit brings back
+  an instance showing the edited symbol. Changes the document itself made to the symbol (its
+  name in the Library, say) still undo with the document. Not compared with Fireworks MX.
 * **Nested symbols**: a symbol opened from inside another Symbol Editor (Symbol 2 from Symbol 3
   in mechscene2.png) still belongs to the document: its edits go straight to the document, and
   every open Symbol Editor of that document picks up the changed symbols. (Before 2026-11-05 they

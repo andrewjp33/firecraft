@@ -114,6 +114,11 @@ impl History {
         Some((doc, sel))
     }
 
+    /// Every document the steps keep (undo and redo), to change them all alike.
+    pub(crate) fn docs_mut(&mut self) -> impl Iterator<Item = &mut Document> {
+        self.undo.iter_mut().chain(self.redo.iter_mut()).map(|(_, d, _)| d)
+    }
+
     /// Changes whenever the steps change (see the field).
     pub fn serial(&self) -> u64 {
         self.serial
