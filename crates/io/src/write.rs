@@ -34,6 +34,9 @@ struct Writer<'a> {
     interpolation: firecraft_raster::transform::Resample,
     /// The document's symbols (mask caches are drawn with them).
     symbols: &'a [firecraft_doc::Symbol],
+    /// While a path-outline mask is written: its depth. Its hidden members are written as
+    /// [`hidden_outline_member`]s.
+    outline_mask: Option<usize>,
 }
 
 impl Writer<'_> {
@@ -75,6 +78,7 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
         math: doc.color_math,
         interpolation: doc.interpolation,
         symbols: &doc.symbols,
+        outline_mask: None,
     };
 
     put(&mut root, Node::int("FRC", doc.frames.len().max(1) as i64));
@@ -485,7 +489,49 @@ fn mask_cache_node(mask: &Element, cache: Option<&Element>, cache_key: u64, w: &
     firecraft_doc::mask_cache(mask, &ctx).map(|c| write_element(&c, w, depth + 1))
 }
 
+/// A hidden member of a path-outline mask as Fireworks gets it: an empty hidden group, with the
+/// member itself in FireCraft's own `FHMv`. FireCraft leaves hidden members out of a path-outline
+/// mask; Fireworks MX and CS6 would still mask with them (a hidden path's outline counts there),
+/// so the document looks the same in all three. Fireworks ignores `FHMv` and drops it when it
+/// re-saves (the member is then gone). Read back by `read::read_element`.
+fn hidden_outline_member(el: &Element, w: &mut Writer, depth: usize) -> Node {
+    let outer = w.outline_mask.take();
+    let real = write_element(el, w, depth);
+    w.outline_mask = outer;
+    Node::vector(
+        "GRP",
+        vec![
+            Node::bool("VIS", false),
+            Node::int("GRT", 0),
+            Node::vector("ELM", vec![]),
+            Node::vector("FHM", vec![real]),
+        ],
+    )
+}
+
+/// A mask stored inline (the top `ELMv` child): grayscale bitmap masks inverted, a path-outline
+/// mask's hidden members as [`hidden_outline_member`]s.
+fn write_inline_mask(mask: &Element, mode: MaskMode, w: &mut Writer, depth: usize) -> Node {
+    let mut stored = mask.clone();
+    if let ElementKind::Bitmap(b) = &mut stored.kind {
+        // Grayscale bitmap masks are saved inverted; alpha-channel ones as they are.
+        if mode == MaskMode::Grayscale {
+            crate::read::invert_mask_bitmap(&mut b.image);
+        }
+    }
+    let outer = w.outline_mask;
+    if mode == MaskMode::PathOutline {
+        w.outline_mask = Some(depth);
+    }
+    let n = write_element(&stored, w, depth);
+    w.outline_mask = outer;
+    n
+}
+
 fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
+    if !el.visible && w.outline_mask.is_some_and(|d| depth > d) {
+        return hidden_outline_member(el, w, depth);
+    }
     let mut n = match &el.kind {
         ElementKind::Bitmap(b) => write_bitmap(b, el.raw.as_ref().filter(|r| r.is("IMG")), w),
         ElementKind::Path(p) => write_path(p, el.raw.as_ref().filter(|r| r.is("PTH")), w),
@@ -547,14 +593,7 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             let inline = *mode != MaskMode::Grayscale
                 || (cache.is_none() && matches!(mask.kind, ElementKind::Bitmap(_)));
             if inline {
-                let mut stored = (**mask).clone();
-                if let ElementKind::Bitmap(b) = &mut stored.kind {
-                    // Grayscale bitmap masks are saved inverted; alpha-channel ones as they are.
-                    if *mode == MaskMode::Grayscale {
-                        crate::read::invert_mask_bitmap(&mut b.image);
-                    }
-                }
-                elm.push(write_element(&stored, w, depth + 1));
+                elm.push(write_inline_mask(mask, *mode, w, depth + 1));
             } else if let Some(c) = mask_cache_node(mask, cache.as_deref(), *cache_key, w, depth) {
                 elm.push(c);
             }
@@ -1791,6 +1830,58 @@ mod tests {
         assert_eq!(check(MaskMode::PathOutline, off), (MaskMode::PathOutline, off));
         let on = firecraft_doc::MaskFlags::default();
         assert_eq!(check(MaskMode::Grayscale, on), (MaskMode::Grayscale, on));
+    }
+
+    /// A hidden member of a path-outline group mask is saved for Fireworks as an empty hidden
+    /// group (so MX and CS6, which would still mask with it, look the same as FireCraft), the
+    /// member itself in `FHMv`; FireCraft reads the member back. A shown member and grayscale
+    /// masks are saved as before.
+    #[test]
+    fn hidden_members_of_a_path_outline_mask_hide_from_fireworks() {
+        let mut doc = masked_sample();
+        let ElementKind::Masked { mask, mode, .. } = &mut doc.layers[0].cells[0][1].kind else {
+            panic!("masked object expected")
+        };
+        let mut hidden = (**mask).clone();
+        hidden.translate(80.0, 40.0);
+        hidden.visible = false;
+        hidden.name = Some("hidden".into());
+        **mask = Element::new(ElementKind::Group(vec![(**mask).clone(), hidden]));
+        *mode = MaskMode::PathOutline;
+        let bytes = crate::save_fireworks_png(&doc).unwrap();
+        // What Fireworks reads: the mask group's top member (written first) is an empty hidden
+        // group carrying the path.
+        let tree = firecraft_fwpng::FwPng::read(&bytes).unwrap().tree().unwrap().unwrap();
+        let find = |n: &Node, f: &dyn Fn(&Node) -> bool| -> bool {
+            fn walk(n: &Node, f: &dyn Fn(&Node) -> bool) -> bool {
+                f(n) || n.children.iter().any(|c| walk(c, f))
+            }
+            walk(n, f)
+        };
+        let placeholder = |n: &Node| {
+            n.is("GRP")
+                && n.child("VIS").is_some()
+                && n.child("ELM").is_some_and(|e| e.children.is_empty())
+                && n.child("FHM").is_some_and(|f| f.children.first().is_some_and(|p| p.is("PTH")))
+        };
+        assert!(find(&tree, &placeholder));
+        let back = crate::open(&bytes, None).unwrap();
+        let ElementKind::Masked { mask, .. } = &back.layers[0].elements(0)[1].kind else {
+            panic!("masked object expected")
+        };
+        let ElementKind::Group(members) = &mask.kind else { panic!("group mask expected") };
+        assert_eq!(members.len(), 2);
+        assert!(matches!(members[1].kind, ElementKind::Path(_)));
+        assert_eq!((members[1].visible, members[1].name.as_deref()), (false, Some("hidden")));
+        assert_eq!(back.render(0), doc.render(0));
+        // Shown, it is written as itself.
+        if let ElementKind::Masked { mask, .. } = &mut doc.layers[0].cells[0][1].kind
+            && let ElementKind::Group(m) = &mut mask.kind
+        {
+            m[1].visible = true;
+        }
+        let tree = firecraft_fwpng::FwPng::read(&crate::save_fireworks_png(&doc).unwrap()).unwrap().tree().unwrap().unwrap();
+        assert!(!find(&tree, &|n: &Node| n.is("FHM")));
     }
 
     #[test]

@@ -172,6 +172,13 @@ fn read_elements(elm: &Node, ctx: &Ctx, depth: usize) -> Vec<Element> {
 }
 
 fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
+    // A hidden member of a path-outline mask, saved by FireCraft as an empty group for Fireworks
+    // with the member itself in `FHMv` (write::hidden_outline_member).
+    if n.is("GRP")
+        && let Some(real) = n.child("FHM").and_then(|f| f.children.first())
+    {
+        return read_element(real, ctx, depth);
+    }
     let kind = match n.tag_str() {
         "IMG" => ElementKind::Bitmap(read_bitmap(n, ctx)?),
         "PTH" => ElementKind::Path(read_path(n, ctx)),

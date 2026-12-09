@@ -151,9 +151,16 @@ Measured 2026-11-18 in Fireworks MX through Edit > Paste as Mask (menu clicks; t
   `~/Documents/work/probes/mask_commands_mx/`.
   **FireCraft differs on purpose** (the user's decision, 2026-12-09): its Layers panel hides and
   shows a mask's members at any time, so a hidden member is left out of a path-outline mask too.
-  A shown member counts at any opacity, 0% included, as in Fireworks. Such a file still masks
-  with the hidden member when opened in Fireworks MX or CS6; files like that are rare (MX's UI
-  shows an object when it is selected to be grouped; only a script, or FireCraft, makes them).
+  A shown member counts at any opacity, 0% included, as in Fireworks.
+  **Saved so Fireworks looks the same:** FireCraft writes such a hidden member as an empty hidden
+  group (`GRPv { VISb 0, GRTi 0, ELMv {} }`) carrying the member itself in its own `FHMv`, which
+  Fireworks ignores; FireCraft reads the member back from it (`write::hidden_outline_member`,
+  `read::read_element`). Checked 2026-12-09: MX and CS6 both open such a file (made from MX's own
+  `H_path.png`) and redraw it exactly as FireCraft does (0 pixels differ), the hidden member no
+  longer masking. If Fireworks re-saves the file it drops `FHMv`: the member then reopens in
+  FireCraft as an empty hidden group (the look unchanged, the hidden shape gone). Files like that
+  are rare anyway (MX's UI shows an object when it is selected to be grouped; only a script, or
+  FireCraft, makes them).
 
 FireCraft takes what Edit > Paste would (Fireworks objects or a picture on the system clipboard,
 copied picture files, or its own clipboard); a picture from another application lands centred,
