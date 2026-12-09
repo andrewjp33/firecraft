@@ -145,8 +145,27 @@ about 700 pixels in the cases with the ellipse), and by up to 10 at the shadow's
 (alpha under 20): the rounding of effects and blending still open for the canvas too
 ([effects.md](effects.md)), not something of flattening's own (the probe's canvas, drawn by
 both, differs in the same place: 181 pixels by up to 2 levels over white). Not measured: groups, masks, symbols and text (drawn
-as the canvas draws them), slices and hotspots (FireCraft leaves Web Layer objects out), objects
-selected inside groups (FireCraft: disabled).
+as the canvas draws them), slices and hotspots (FireCraft leaves Web Layer objects out).
+
+**Inside a group or mask** (measured in Fireworks MX on 2026-12-09: `fw.selection` set to a
+masked object's `mask.element`, or to a member of a group or group mask, then
+`dom.flattenSelection()`; files in `~/Documents/work/probes/flatten_mask_mx/`):
+
+* **A mask** becomes a bitmap mask the **size of the canvas** at (0, 0), keeping its name.
+  A grayscale vector mask's pixels are stored gray (Fireworks' luma, the blend modes' 109/366/37
+  weights: a fill of (32, 80, 192) became 77, a yellow stroke 236; transparent pixels white), and
+  the mode stays. A path-outline mask keeps its colours and becomes an **alpha-channel** mask, so
+  its stroke now masks too (the look can change; it is what MX does).
+* **A member of a group mask** becomes a canvas-sized bitmap in its own colours (also in a
+  grayscale mask), named as it was; the group and the mode stay.
+* **A member of an ordinary group** becomes a bitmap trimmed to what it draws, as at the top
+  level (a 70 x 90 rounded rectangle with a 5 px stroke: 75 x 95), named as it was.
+
+FireCraft (`DocState::flatten_nested`) does the same; the four mask cases come out byte for byte
+as MX saved them (same mode, place, size, name and pixels). Objects from different lists can't be
+flattened together (the command is disabled). Not measured: several objects of one list at once
+(FireCraft: one bitmap at the bottom one's place, unnamed), members of a masked object's content
+(FireCraft: trimmed, as in a group).
 
 ## Merge Down
 

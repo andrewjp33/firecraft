@@ -13,12 +13,16 @@ impl DocState {
     /// Whether Flatten Selection has something to do: top-level objects selected, outside the
     /// Web Layer, and no pixel selection.
     pub fn can_flatten_selection(&self) -> bool {
-        self.pixels.is_none()
-            && !self.selection_nested()
-            && self
-                .stacking_selection()
-                .iter()
-                .any(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
+        if self.pixels.is_some() {
+            return false;
+        }
+        let refs = self.stacking_selection();
+        if self.selection_nested() {
+            // A mask, or objects sharing one list inside a group or mask (FireCraft follows
+            // Fireworks MX there; docs/behavior/objects.md#flatten-selection).
+            return matches!(refs.as_slice(), [m] if m.is_mask()) || self.one_list(&refs);
+        }
+        refs.iter().any(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
     }
 
     /// Modify > Flatten Selection: the selected objects become one bitmap of what they draw
@@ -28,10 +32,92 @@ impl DocState {
     /// non-transparent pixels and not cut to the canvas; hidden objects among visible ones are
     /// dropped; the current layer stays.
     pub fn flatten_selection(&mut self) {
-        if self.can_flatten_selection() {
-            let refs = self.flattenable_selection();
-            self.flatten_refs(&refs, "Flatten Selection");
+        if !self.can_flatten_selection() {
+            return;
         }
+        if self.selection_nested() {
+            self.flatten_nested();
+            return;
+        }
+        let refs = self.flattenable_selection();
+        self.flatten_refs(&refs, "Flatten Selection");
+    }
+
+    /// Flatten Selection inside a group or mask, as Fireworks MX does it (measured 2026-12-09
+    /// with `fw.selection` set to a mask or a group's member, then `dom.flattenSelection()`):
+    /// * a mask becomes a canvas-sized bitmap of what it draws, named as it was. A grayscale
+    ///   mask's pixels turn gray (Fireworks' luma; transparent pixels white); a path-outline
+    ///   mask keeps its colours and masks by their alpha from then on (its stroke now counts);
+    /// * objects inside a mask (a group mask's members) become a canvas-sized bitmap in their
+    ///   own colours, the mode unchanged;
+    /// * objects inside a group or a masked object's content become a bitmap trimmed to what
+    ///   they draw, as at the top level.
+    ///
+    /// The bitmap takes the bottom object's place and is selected; one object keeps its name.
+    fn flatten_nested(&mut self) {
+        let refs = self.stacking_selection();
+        let Some(&bottom) = refs.first() else { return };
+        let ctx = self.render_ctx();
+        let canvas = |els: &[&Element]| {
+            let mut image = RgbaImage::new(self.doc.width, self.doc.height, Rgba::TRANSPARENT);
+            for e in els {
+                let mut shown = (*e).clone();
+                shown.visible = true;
+                shown.render_onto(&mut image, 0, 0, &ctx);
+            }
+            Bitmap { x: 0, y: 0, image }
+        };
+        if let [m] = refs.as_slice()
+            && m.is_mask()
+        {
+            let (m, Some(owner)) = (*m, m.parent()) else { return };
+            let Some(el) = self.element(m) else { return };
+            let Some((mode, _, _)) = self.mask_settings(owner) else { return };
+            let mut bitmap = canvas(&[el]);
+            if mode == firecraft_doc::MaskMode::Grayscale {
+                for p in bitmap.image.pixels_mut() {
+                    let l = ((p.r as u32 * 109 + p.g as u32 * 366 + p.b as u32 * 37) >> 9) as u8;
+                    *p = if p.a == 0 { Rgba::new(255, 255, 255, 0) } else { Rgba::new(l, l, l, p.a) };
+                }
+            }
+            let name = el.name.clone();
+            self.edit("Flatten Selection", |s| {
+                if let Some(e) = s.element_mut(m) {
+                    let mut flat = Element::new(ElementKind::Bitmap(bitmap));
+                    flat.name = name;
+                    *e = flat;
+                }
+                if let Some(Element { kind: ElementKind::Masked { mode: md, .. }, .. }) = s.element_mut(owner)
+                    && *md == firecraft_doc::MaskMode::PathOutline
+                {
+                    *md = firecraft_doc::MaskMode::Alpha;
+                }
+                s.selection = vec![m];
+            });
+            return;
+        }
+        let bitmap = if bottom.in_mask() {
+            let els: Vec<&Element> = refs.iter().filter_map(|r| self.element(*r)).filter(|e| e.visible).collect();
+            Some(canvas(&els))
+        } else {
+            self.flattened(&refs)
+        };
+        let Some(bitmap) = bitmap else { return };
+        let name = match refs.as_slice() {
+            [one] => self.element(*one).and_then(|e| e.name.clone()),
+            _ => None,
+        };
+        self.edit("Flatten Selection", |s| {
+            if s.take_list(&refs).is_none() {
+                return;
+            }
+            let mut flat = Element::new(ElementKind::Bitmap(bitmap));
+            flat.name = name;
+            let at = bottom.sibling(bottom.position());
+            if s.insert_in_list(at, flat) {
+                s.selection = vec![at];
+            }
+        });
     }
 
     /// The selected objects outside the Web Layer, in stacking order.
@@ -292,16 +378,34 @@ mod tests {
         assert!(alone.element(alone.selection[0]).is_some_and(|e| e.visible));
     }
 
+    /// Inside a group: a member becomes a trimmed bitmap in its place, keeping its name
+    /// (Fireworks MX: a 70 x 90 rounded rectangle with a 5 px stroke became 75 x 95, "p1").
+    /// Members of different lists can't be flattened together.
     #[test]
-    fn flatten_selection_needs_top_level_objects() {
+    fn flatten_selection_inside_a_group() {
         let mut d = DocState::new(Document::new(100, 100, 72.0, None));
         assert!(!d.can_flatten_selection());
-        d.add_element(bitmap(0, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
-        d.add_element(bitmap(20, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        // 30 x 30 with only its middle 20 x 20 drawn.
+        let mut image = RgbaImage::new(30, 30, Rgba::TRANSPARENT);
+        image.copy_from(&RgbaImage::new(20, 20, Rgba::new(9, 9, 9, 255)), 5, 5);
+        let mut a = Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image }));
+        a.name = Some("a".into());
+        d.add_element(a, "Add");
+        d.add_element(bitmap(40, 0, 10, 10, Rgba::new(200, 9, 9, 255)), "Add");
         d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
         d.group();
+        let g = ElementRef::new(0, 0);
+        d.selection = vec![g.child(0).expect("nested")];
         assert!(d.can_flatten_selection());
-        d.selection = vec![ElementRef::new(0, 0).child(0).expect("nested")];
+        d.flatten_selection();
+        let e = d.element(g.child(0).unwrap()).unwrap();
+        assert_eq!(e.name.as_deref(), Some("a"));
+        let ElementKind::Bitmap(b) = &e.kind else { panic!("a bitmap") };
+        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (5, 5, 20, 20));
+        assert_eq!(d.selection, vec![g.child(0).unwrap()]);
+        assert_eq!(d.history.labels().last(), Some("Flatten Selection"));
+        d.add_element(bitmap(60, 0, 10, 10, Rgba::new(9, 9, 9, 255)), "Add");
+        d.selection = vec![g.child(0).unwrap(), ElementRef::new(0, 1)];
         assert!(!d.can_flatten_selection());
     }
 
