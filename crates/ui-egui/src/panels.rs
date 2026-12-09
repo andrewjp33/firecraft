@@ -646,12 +646,15 @@ fn mask_row(
             name_edit(ui, st, &mut out.rename);
             return;
         }
-        // A masked object's mask is named for its kind ("Vector mask") unless given a name; the
+        // A masked object's mask is named for its kind ("Vector mask", "Vector mask (Logo)" for
+        // an instance of the symbol Logo) unless given a name; the
         // mask of a mask (cone3's two circles) for what it is ("Group: 2 objects").
-        let label = match &mask.name {
-            Some(n) => n.clone(),
-            None if named => row_label(mask),
-            None => mask_kind(mask, mode).to_owned(),
+        // A symbol instance (Convert to Symbol on the mask) adds its symbol's name.
+        let label = match (&mask.name, &mask.kind) {
+            (Some(n), _) => n.clone(),
+            (None, _) if named => row_label(mask),
+            (None, ElementKind::Instance { name, .. }) => format!("{} ({name})", mask_kind(mask, mode)),
+            (None, _) => mask_kind(mask, mode).to_owned(),
         };
         let text = RichText::new(label).italics();
         let group = matches!(mask.kind, ElementKind::Group(_));

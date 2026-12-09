@@ -955,6 +955,15 @@ mod tests {
         assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Instance { .. })));
         assert_eq!(d.selection, vec![o.mask().unwrap()]);
         assert_eq!(d.doc.render(0), before);
+        // Break Apart puts the bitmap back as the mask, still selected, still the same picture.
+        assert!(d.can_break_apart());
+        d.break_apart();
+        assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
+        assert_eq!(d.selection, vec![o.mask().unwrap()]);
+        assert_eq!(d.doc.render(0), before);
+        assert_eq!(d.history.labels().last(), Some("Break Apart"));
+        d.undo();
+        assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Instance { .. })));
         d.undo();
         assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
 
@@ -988,6 +997,10 @@ mod tests {
         d.selection = vec![o.mask().unwrap()];
         assert!(d.convert_to_symbol("M", SymbolKind::Graphic).is_some());
         assert_eq!(d.mask_settings(o).map(|s| s.0), Some(MaskMode::PathOutline));
+        assert_eq!(d.doc.render(0), before);
+        // Broken apart: the path is the mask again, no longer tied to the symbol.
+        d.break_apart();
+        assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Path(_))));
         assert_eq!(d.doc.render(0), before);
     }
 

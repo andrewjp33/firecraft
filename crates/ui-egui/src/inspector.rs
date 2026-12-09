@@ -782,8 +782,9 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 let i = app.session.active;
                 app.session.edit_symbol(i, id);
             }
+            let can = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_break_apart);
             if ui
-                .button("Break Apart")
+                .add_enabled(can, egui::Button::new("Break Apart"))
                 .on_hover_text("Replace the instance with the symbol's objects")
                 .clicked()
                 && let Some(d) = app.session.active_doc_mut()

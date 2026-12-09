@@ -328,7 +328,12 @@ impl DocState {
     /// Whether Break Apart has something to do.
     pub fn can_break_apart(&self) -> bool {
         let refs = self.break_apart_refs();
-        !refs.is_empty() && (refs.iter().all(|r| !r.is_nested()) || self.one_list(&refs))
+        match refs.as_slice() {
+            [] => false,
+            // A mask that is an instance (Convert to Symbol on the mask).
+            [m] if m.is_mask() => true,
+            _ => refs.iter().all(|r| !r.is_nested()) || self.one_list(&refs),
+        }
     }
 
     /// The instances Break Apart works on: the selected ones, a masked instance counting as its
@@ -353,6 +358,35 @@ impl DocState {
             return;
         }
         let instances = self.break_apart_refs();
+        // A mask: its symbol's objects become the mask (several as a group, as Paste as Mask
+        // makes them), still selected.
+        if let [m] = instances.as_slice()
+            && m.is_mask()
+        {
+            let m = *m;
+            let ctx = firecraft_doc::RenderCtx {
+                mx_perspective: self.doc.mx_perspective,
+                symbols: &self.doc.symbols,
+                frame: self.doc.current_frame,
+                interpolation: self.doc.interpolation,
+                ..firecraft_doc::RenderCtx::EMPTY
+            };
+            let Some(mut objects) = self.element(m).map(|e| e.pass_through_children(&ctx)) else {
+                return;
+            };
+            let replacement = match objects.len() {
+                0 => return,
+                1 => objects.remove(0),
+                _ => Element::new(ElementKind::Group(objects)),
+            };
+            self.edit("Break Apart", |s| {
+                if let Some(e) = s.element_mut(m) {
+                    *e = replacement;
+                    s.selection = vec![m];
+                }
+            });
+            return;
+        }
         // Inside a mask or group: in place in that list.
         if instances.iter().any(ElementRef::is_nested) {
             let ctx = firecraft_doc::RenderCtx {
