@@ -223,9 +223,12 @@ thumbnail in the Layers panel) but greys out Convert to Symbol then.
   included: Fireworks MX draws a FireCraft file with such a mask exactly so (an alpha-channel
   mask's look), so after F8 a stroked path-outline mask changes its look, as flattening it does.
   Fireworks MX opens instance masks, and redraws them after the symbol is edited (the user
-  checked), but can't make one: **Paste as Mask with a copied symbol** pastes it as an ordinary
-  object on top and masks nothing (measured twice through its menu; the user has also seen it do
-  nothing). FireCraft's Paste as Mask does make an instance mask then.
+  checked), but can't make one, consistently (the user, 2026-12-09, and measured twice through
+  its menu): **Paste as Mask with a copied symbol** pastes it as an ordinary object on top and
+  masks nothing; **Paste Inside** does nothing with a symbol copied, and nothing with a path
+  copied and a symbol selected. FireCraft makes a mask in all three (Paste as Mask: an instance
+  mask; Paste Inside: the instance inside the selected object, or the selected instance as the
+  mask).
 * **Break Apart** on it puts the symbol's objects back as the mask (several as a group), still
   selected, no longer tied to the symbol.
 * **Group** (Ctrl+G) makes the mask a group of one, still the mask and selected ("Vector mask
