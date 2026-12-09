@@ -940,6 +940,8 @@ fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
             paste_attributes(app);
         } else if pressed(cmd | Modifiers::SHIFT, Key::V) {
             paste_inside(app);
+        } else if pressed(cmd | Modifiers::ALT, Key::V) {
+            paste_as_mask_key(app);
         } else if pressed(cmd, Key::V) {
             paste(app);
         }
@@ -1520,10 +1522,11 @@ fn clipboard_events(app: &mut FireCraftApp, ctx: &egui::Context) {
         match e {
             egui::Event::Copy => copy(app, ctx, false),
             egui::Event::Cut => copy(app, ctx, true),
-            // Ctrl+Alt+Shift+V and Ctrl+Shift+V come as pastes too: Paste Attributes and
-            // Paste Inside.
+            // Ctrl+Alt+Shift+V, Ctrl+Shift+V and Ctrl+Alt+V come as pastes too: Paste
+            // Attributes, Paste Inside and Paste as Mask.
             egui::Event::Paste(_) if ctx.input(|i| i.modifiers.shift && i.modifiers.alt) => paste_attributes(app),
             egui::Event::Paste(_) if ctx.input(|i| i.modifiers.shift) => paste_inside(app),
+            egui::Event::Paste(_) if ctx.input(|i| i.modifiers.alt) => paste_as_mask_key(app),
             egui::Event::Paste(text) => {
                 if app.clipboard.as_ref().is_some_and(|(_, note)| *note == text) {
                     paste(app);
@@ -1579,7 +1582,7 @@ fn mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         with_doc(app, |d| d.add_mask(false));
     }
     let can_paste = can_paste(app);
-    if item(ui, "Paste as Mask", "", can_paste && app.session.active_doc().is_some_and(|d| d.paste_as_mask_target().is_some())) {
+    if item(ui, "Paste as Mask", PASTE_MASK_KEY, can_paste && app.session.active_doc().is_some_and(|d| d.paste_as_mask_target().is_some())) {
         menu_paste(app, PasteKind::Mask);
     }
     if item(ui, "Group as Mask", "", can_group) {
@@ -1620,7 +1623,7 @@ fn mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// for exactly one selected object.
 fn paste_mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool) {
     let target = app.session.active_doc().and_then(|d| d.paste_as_mask_target());
-    if item(ui, "Paste as Mask", "", can_paste && target.is_some()) {
+    if item(ui, "Paste as Mask", PASTE_MASK_KEY, can_paste && target.is_some()) {
         menu_paste(app, PasteKind::Mask);
     }
     if item(ui, "Paste Inside", "Ctrl+Shift+V", can_paste && target.is_some()) {
@@ -1668,6 +1671,16 @@ fn no_attributes(app: &mut FireCraftApp) {
         "The clipboard holds a picture, not objects: there are no attributes to paste.".into(),
         false,
     ));
+}
+
+/// Paste as Mask's shortcut: Fireworks CS's (Fireworks MX has none).
+const PASTE_MASK_KEY: &str = "Ctrl+Alt+V";
+
+/// Ctrl+Alt+V: Paste as Mask, when there is one object to mask.
+fn paste_as_mask_key(app: &mut FireCraftApp) {
+    if app.session.active_doc().and_then(|d| d.paste_as_mask_target()).is_some() {
+        paste_as_mask(app);
+    }
 }
 
 /// Edit > Paste Inside: the clipboard's objects inside the selected object, which becomes
