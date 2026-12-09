@@ -228,7 +228,9 @@ thumbnail in the Layers panel) but greys out Convert to Symbol then.
   masks nothing; **Paste Inside** does nothing with a symbol copied, and nothing with a path
   copied and a symbol selected. FireCraft makes a mask in all three (Paste as Mask: an instance
   mask; Paste Inside: the instance inside the selected object, or the selected instance as the
-  mask).
+  mask), on purpose: the user wants masks possible in more cases than MX allows (2026-12-09).
+  The user also prefers MX's alpha drawing of such instance masks: paths inside need no
+  white-fill-and-grayscale workaround.
 * **Break Apart** on it puts the symbol's objects back as the mask (several as a group), still
   selected, no longer tied to the symbol.
 * **Group** (Ctrl+G) makes the mask a group of one, still the mask and selected ("Vector mask
