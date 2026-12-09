@@ -128,6 +128,7 @@ Measured 2026-11-18 in Fireworks MX through Edit > Paste as Mask (menu clicks; t
 `paste_as_mask_group_mx.png`, `paste_as_mask_add.png`.
 
 * Enabled for exactly one selected object; with two objects (or none) it is greyed out.
+  Fireworks MX has no shortcut for it; FireCraft uses Fireworks CS6's, **Ctrl+Alt+V**.
 * The clipboard's objects keep their own places and become the mask. One vector: path outline
   ("mask to path"); a bitmap: grayscale ("mask to image"); several objects: a group mask, path
   outline, also when one of them is a bitmap (measured 2026-12-09: a bitmap and a path, either
@@ -144,10 +145,15 @@ Measured 2026-11-18 in Fireworks MX through Edit > Paste as Mask (menu clicks; t
 * **Hidden members of a group mask** (measured 2026-12-09: a member hidden before grouping by
   script, as MX's UI shows a hidden object when it is selected; MX keeps it hidden in the mask):
   in **path-outline** mode a hidden member still masks by its outline; in **grayscale** mode it
-  masks nothing. Checked after MX reopened and re-saved the file (a fresh redraw). FireCraft draws
-  both as MX does (files `H_path.png`, `H_gray.png`, `H_path_resaved.png` in
-  `~/Documents/work/probes/mask_commands_mx/`). In FireCraft a mask member's eye can be toggled
-  in the Layers panel at any time, so the difference is easy to meet there.
+  masks nothing. Checked after MX reopened and re-saved the file (a fresh redraw); Fireworks CS6
+  does the same (the user checked, 2026-12-09: like a member at 0% opacity, whose outline still
+  masks). Files `H_path.png`, `H_gray.png`, `H_path_resaved.png` in
+  `~/Documents/work/probes/mask_commands_mx/`.
+  **FireCraft differs on purpose** (the user's decision, 2026-12-09): its Layers panel hides and
+  shows a mask's members at any time, so a hidden member is left out of a path-outline mask too.
+  A shown member counts at any opacity, 0% included, as in Fireworks. Such a file still masks
+  with the hidden member when opened in Fireworks MX or CS6; files like that are rare (MX's UI
+  shows an object when it is selected to be grouped; only a script, or FireCraft, makes them).
 
 FireCraft takes what Edit > Paste would (Fireworks objects or a picture on the system clipboard,
 copied picture files, or its own clipboard); a picture from another application lands centred,

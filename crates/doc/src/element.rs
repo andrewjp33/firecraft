@@ -2232,13 +2232,22 @@ fn strip_paint(e: &mut Element, keep_stroke: bool) -> bool {
 /// A path-outline mask's shape: its paths filled opaque white, without strokes, at full
 /// opacity (a group's members too).
 fn outline_only(shape: &mut Element) {
+    // The mask itself always counts (a mask can be stored hidden).
+    shape.visible = true;
+    outline_member(shape);
+}
+
+/// [`outline_only`] for a mask and its members. A hidden member doesn't count (FireCraft's
+/// choice, 2026-12-09: Fireworks MX and CS6 still mask with it, but FireCraft's Layers panel
+/// hides and shows a mask's members at any time); any shown one counts at full strength, also
+/// at 0% opacity (as in Fireworks).
+fn outline_member(shape: &mut Element) {
     shape.opacity = 100.0;
     shape.blend = BlendMode::Normal;
-    shape.visible = true;
     // A symbol instance stays as it draws (Fireworks MX, measured 2026-12-09: an instance in a
     // "mask to path" mask masks by its pixels' alpha, its paths' strokes included).
     match &mut shape.kind {
-        ElementKind::Group(children) => children.iter_mut().for_each(outline_only),
+        ElementKind::Group(children) => children.iter_mut().for_each(outline_member),
         ElementKind::Path(p) => {
             p.fill = Some(Fill {
                     color: Rgba::WHITE,

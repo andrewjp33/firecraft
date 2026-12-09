@@ -1112,4 +1112,36 @@ mod tests {
             }
         }
     }
+
+    /// A path-outline group mask leaves out a hidden member (FireCraft's choice; Fireworks MX
+    /// and CS6 still mask with it) but counts a shown one at any opacity, 0% too (as Fireworks).
+    #[test]
+    fn hidden_members_of_a_path_outline_mask_dont_mask() {
+        let opts = crate::ToolOptions::default();
+        for mode in [MaskMode::PathOutline, MaskMode::Grayscale] {
+            let mut d = doc();
+            let o = ElementRef::new(0, 0);
+            // Two white paths over the red content: x 2..8 and x 22..28.
+            d.add_shape((2.0, 1.0, 8.0, 9.0), false, &crate::ToolOptions { fill: Some(Rgba::WHITE), stroke: None, ..opts.clone() });
+            d.add_shape((22.0, 1.0, 28.0, 9.0), false, &crate::ToolOptions { fill: Some(Rgba::WHITE), stroke: None, ..opts.clone() });
+            let members: Vec<Element> = [1, 2].iter().map(|i| d.element(ElementRef::new(0, *i)).cloned().unwrap()).collect();
+            d.selection = vec![ElementRef::new(0, 1), ElementRef::new(0, 2)];
+            d.delete();
+            if let Some(Element { kind: ElementKind::Masked { mask, mode: m, .. }, .. }) = d.element_mut(o) {
+                **mask = Element::new(ElementKind::Group(members));
+                *m = mode;
+            }
+            let shows = |d: &DocState, x: i64| d.doc.render(0).get(x, 5).is_some_and(|p| p.a > 0 && p.r == 255 && p.g == 0);
+            let second = o.mask().and_then(|m| m.child(1)).unwrap();
+            assert!(shows(&d, 5) && shows(&d, 25), "{mode:?}: both members mask");
+            d.element_mut(second).unwrap().visible = false;
+            assert!(shows(&d, 5) && !shows(&d, 25), "{mode:?}: a hidden member doesn't");
+            if mode == MaskMode::PathOutline {
+                let e = d.element_mut(second).unwrap();
+                e.visible = true;
+                e.opacity = 0.0;
+                assert!(shows(&d, 25), "a shown member at 0% still masks by its outline");
+            }
+        }
+    }
 }
