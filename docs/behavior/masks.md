@@ -141,6 +141,13 @@ Measured 2026-11-18 in Fireworks MX through Edit > Paste as Mask (menu clicks; t
   pasted objects on top, the mode unchanged, and the pasted objects are selected inside it.
 * A path-outline mask that is a group takes the outline of every path in it (FireCraft
   whitens each member path; MX's file renders identically).
+* **Hidden members of a group mask** (measured 2026-12-09: a member hidden before grouping by
+  script, as MX's UI shows a hidden object when it is selected; MX keeps it hidden in the mask):
+  in **path-outline** mode a hidden member still masks by its outline; in **grayscale** mode it
+  masks nothing. Checked after MX reopened and re-saved the file (a fresh redraw). FireCraft draws
+  both as MX does (files `H_path.png`, `H_gray.png`, `H_path_resaved.png` in
+  `~/Documents/work/probes/mask_commands_mx/`). In FireCraft a mask member's eye can be toggled
+  in the Layers panel at any time, so the difference is easy to meet there.
 
 FireCraft takes what Edit > Paste would (Fireworks objects or a picture on the system clipboard,
 copied picture files, or its own clipboard); a picture from another application lands centred,
