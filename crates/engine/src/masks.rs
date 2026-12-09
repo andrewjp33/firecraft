@@ -938,4 +938,65 @@ mod tests {
         d.undo();
         assert_eq!(top(&d), ["Masked Group"]);
     }
+
+    /// F8 on a selected mask: the mask becomes an instance of a new symbol holding it, still
+    /// the mask (and selected); the picture doesn't change. A path-outline mask keeps masking by
+    /// its path's outline through the instance.
+    #[test]
+    fn a_selected_mask_converts_to_a_symbol() {
+        use firecraft_doc::SymbolKind;
+        // A bitmap mask (grayscale).
+        let mut d = doc();
+        let o = ElementRef::new(0, 0);
+        let before = d.doc.render(0);
+        d.selection = vec![o.mask().unwrap()];
+        assert!(d.can_convert_to_symbol());
+        assert!(d.convert_to_symbol("M", SymbolKind::Graphic).is_some());
+        assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Instance { .. })));
+        assert_eq!(d.selection, vec![o.mask().unwrap()]);
+        assert_eq!(d.doc.render(0), before);
+        d.undo();
+        assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
+
+        // A vector mask by its path outline, its path filled in a colour that would show
+        // differently as grayscale, and stroked.
+        let mut d = doc();
+        let opts = crate::ToolOptions {
+            fill: Some(Rgba::new(40, 90, 200, 255)),
+            stroke: Some(Rgba::new(255, 255, 0, 255)),
+            ..crate::ToolOptions::default()
+        };
+        d.add_shape((3.0, 2.0, 17.0, 8.0), false, &opts);
+        let path = d.selection[0];
+        let content = d.element(o).cloned().unwrap();
+        let ElementKind::Masked { content, .. } = content.kind else { panic!("masked") };
+        let shape = d.element(path).cloned().unwrap();
+        d.selection = vec![path];
+        d.delete();
+        let masked = Element::new(ElementKind::Masked {
+            content,
+            mask: Box::new(shape),
+            mode: MaskMode::PathOutline,
+            cache: None,
+            cache_key: 0,
+            flags: MaskFlags::default(),
+        });
+        d.selection = vec![o];
+        d.delete();
+        d.add_element(masked, "Add");
+        let before = d.doc.render(0);
+        d.selection = vec![o.mask().unwrap()];
+        assert!(d.convert_to_symbol("M", SymbolKind::Graphic).is_some());
+        assert_eq!(d.mask_settings(o).map(|s| s.0), Some(MaskMode::PathOutline));
+        assert_eq!(d.doc.render(0), before);
+    }
+
+    #[test]
+    fn convert_to_symbol_is_refused_for_masks_with_other_objects() {
+        let mut d = doc();
+        let o = ElementRef::new(0, 0);
+        d.selection = vec![o.mask().unwrap(), o.child(0).unwrap()];
+        assert!(!d.can_convert_to_symbol());
+        assert!(d.convert_to_symbol("M", firecraft_doc::SymbolKind::Graphic).is_none());
+    }
 }

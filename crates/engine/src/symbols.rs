@@ -192,13 +192,17 @@ impl DocState {
     /// Convert to Symbol, optionally with 9-slice scaling guides (Fireworks CS; placed at the
     /// content's thirds, as Fireworks does).
     pub fn convert_to_symbol_with(&mut self, name: &str, kind: SymbolKind, nine: bool) -> Option<u32> {
-        let refs = self.stacking_selection();
-        let top = *refs.last()?;
-        // Objects inside a mask or group become a symbol where they are, if they share a list.
-        let nested = self.selection_nested();
-        if self.pixels.is_some() || (nested && !self.one_list(&refs)) {
+        if !self.can_convert_to_symbol() {
             return None;
         }
+        let refs = self.stacking_selection();
+        let top = *refs.last()?;
+        let nested = self.selection_nested();
+        // A selected mask becomes an instance of itself, still the mask.
+        let mask = match refs.as_slice() {
+            [m] if m.is_mask() => Some(*m),
+            _ => None,
+        };
         let (x, y, w, h) = self.selection_bounds()?;
         // The content's centre becomes the symbol's origin (whole pixels keep bitmaps sharp).
         let (cx, cy) = ((x + w / 2.0).round(), (y + h / 2.0).round());
@@ -209,7 +213,12 @@ impl DocState {
             name.trim().to_owned()
         };
         self.edit("Convert to Symbol", |s| {
-            let (mut content, nested_at) = if nested {
+            let (mut content, nested_at) = if let Some(m) = mask {
+                match s.element(m).cloned() {
+                    Some(e) => (vec![e], None),
+                    None => return,
+                }
+            } else if nested {
                 match s.take_list(&refs) {
                     Some((c, at)) => (c, Some(at)),
                     None => return,
@@ -242,6 +251,13 @@ impl DocState {
                 anim: firecraft_doc::Animation::default(),
                 interpolation: None,
             });
+            if let Some(m) = mask {
+                if let Some(e) = s.element_mut(m) {
+                    *e = instance;
+                    s.selection = vec![m];
+                }
+                return;
+            }
             if let Some(at) = nested_at {
                 if s.insert_in_list(at, instance) {
                     s.selection = vec![at];
@@ -261,6 +277,20 @@ impl DocState {
             s.doc.current_layer = top.layer;
         });
         Some(id)
+    }
+
+    /// Whether Convert to Symbol (F8) can convert the selection: objects in one layer's list, or
+    /// sharing a list inside a group or mask, or one selected mask (which becomes an instance of
+    /// itself, still the mask). Not with pixels selected.
+    pub fn can_convert_to_symbol(&self) -> bool {
+        let refs = self.stacking_selection();
+        if refs.is_empty() || self.pixels.is_some() || self.selection_bounds().is_none() {
+            return false;
+        }
+        match refs.as_slice() {
+            [m] if m.is_mask() => true,
+            _ => !self.selection_nested() || self.one_list(&refs),
+        }
     }
 
     /// An instance's outline: its symbol's content rectangle under the instance's matrix (a

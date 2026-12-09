@@ -361,7 +361,8 @@ fn canvas_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 /// Modify > Symbol (also in the canvas context menu).
 fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
-    if item(ui, "Convert to Symbol...", "F8", has_objects) {
+    let can_convert = has_objects && app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol);
+    if item(ui, "Convert to Symbol...", "F8", can_convert) {
         app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
     }
     let instance = app
@@ -629,7 +630,8 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             with_doc(app, |d| d.ungroup());
         }
         ui.separator();
-        if item(ui, "Convert to Symbol", "F8", true) {
+        let can_convert = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol);
+        if item(ui, "Convert to Symbol", "F8", can_convert) {
             app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
         }
         ui.menu_button("Animation", |ui| animation_items(app, ui));
@@ -1098,7 +1100,7 @@ fn select_frame_view_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
             .filter(|d| d.can_animate_selection())
             .and_then(crate::dialogs::AnimateDialog::for_doc);
     }
-    if pressed(Modifiers::NONE, Key::F8) && app.session.active_doc().is_some_and(|d| !d.selection.is_empty())
+    if pressed(Modifiers::NONE, Key::F8) && app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol)
     {
         app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
     }

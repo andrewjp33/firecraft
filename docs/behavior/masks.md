@@ -208,6 +208,17 @@ symbol instances sharing a list break apart in place (a masked instance counts a
 different lists aren't grouped. In the engine a mask is the reference's child slot `MASK_SLOT`
 (`ElementRef::mask`, `is_mask`).
 
+**Convert to Symbol on a selected mask** (FireCraft; 2026-12-08). Fireworks MX lets you select a
+mask (its thumbnail in the Layers panel) but greys out Convert to Symbol then. In FireCraft, F8 on
+a selected mask makes a symbol of it, and an instance of that symbol becomes the mask (selected),
+in the same mode, so the masked object looks the same; one undo step, "Convert to Symbol". A
+mask together with other objects is refused (the menu item and F8 are disabled, rather than
+opening the dialog to no effect). A path-outline mask that is an instance masks by the outlines
+of the paths its symbol shows (`outline_only` goes into instances). Checked in Fireworks MX: a
+FireCraft file whose grayscale ("mask to image") vector mask was converted opens with the mask
+as a symbol instance, and MX's own redraw of it matches FireCraft's pixel for pixel. Not checked:
+how Fireworks MX draws an instance as a "mask to path" mask.
+
 **Thumbnails** (Fireworks CS, as FirePixel measured it, its RE spec 73; `crates/ui-egui/src/thumbs.rs`):
 34 x 23 frames, the page fitted inside, the object drawn at its place on it (checkered where
 transparent; a hidden object still shows). A masked object's thumbnail is its content alone,
