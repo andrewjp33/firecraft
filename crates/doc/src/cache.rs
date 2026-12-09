@@ -852,14 +852,12 @@ mod tests {
         assert_eq!(kept_hit(&el, 0, 0, 0, &ctx, || false), Some(false));
     }
 
-    /// A symbol instance taken from 100% (drawn through to its children) to 50% opacity: the
-    /// cached render follows (it reused the children at their own 100% and showed the instance
-    /// opaque at any opacity but 0).
-    #[test]
-    fn instance_opacity_changes_redraw() {
+    /// A document with a red 20 x 20 bitmap symbol placed at (10, 10) on a blue-grey canvas
+    /// (so Multiply shows), the instance at 100% and Normal: drawn through to its children.
+    fn instance_doc() -> Document {
         use crate::{Animation, Layer, Symbol, SymbolKind};
         use firecraft_raster::transform::Affine;
-        let mut doc = Document::new(40, 40, 72.0, Some(Rgba::WHITE));
+        let mut doc = Document::new(40, 40, 72.0, Some(Rgba::new(100, 150, 200, 255)));
         let mut l = Layer::new("Layer 1");
         if let Some(c) = l.elements_mut(0) {
             c.push(Element::new(ElementKind::Bitmap(Bitmap {
@@ -887,13 +885,58 @@ mod tests {
                 interpolation: None,
             }));
         }
+        doc
+    }
+
+    /// Change the instance in `steps` one after another, checking the cached render against an
+    /// uncached one after each.
+    fn check_instance_steps(steps: &[(&str, &dyn Fn(&mut Element))]) {
+        let mut doc = instance_doc();
         let mut cache = RenderCache::new();
-        for opacity in [100.0, 50.0, 1.0, 100.0, 50.0] {
+        assert_eq!(doc.render_cached(0, &mut cache), doc.render(0), "at first");
+        for (what, step) in steps {
             if let Some(v) = doc.layers[0].elements_mut(0) {
-                v[0].opacity = opacity;
+                step(&mut v[0]);
             }
-            assert_eq!(doc.render_cached(0, &mut cache), doc.render(0), "at {opacity}%");
+            assert_eq!(doc.render_cached(0, &mut cache), doc.render(0), "after {what}");
         }
+    }
+
+    /// A symbol instance taken out of drawing through to its children (100%, Normal, no
+    /// effects) and back: the cached render follows. Taken from 100% to 50%, it reused the
+    /// children drawn at their own 100% and showed opaque at any opacity but 0.
+    #[test]
+    fn instance_opacity_changes_redraw() {
+        let set = |o: f32| move |e: &mut Element| e.opacity = o;
+        let (o50, o1, o100, o40) = (set(50.0), set(1.0), set(100.0), set(40.0));
+        check_instance_steps(&[("50%", &o50), ("1%", &o1), ("100%", &o100), ("50% again", &o50), ("40%", &o40)]);
+    }
+
+    /// The same for a blend mode at 100% (the children drawn as Normal on their own would hide
+    /// the instance's Multiply).
+    #[test]
+    fn instance_blend_changes_redraw() {
+        let set = |b: BlendMode| move |e: &mut Element| e.blend = b;
+        let (mul, normal, screen) = (set(BlendMode::Multiply), set(BlendMode::Normal), set(BlendMode::Screen));
+        check_instance_steps(&[("Multiply", &mul), ("Normal", &normal), ("Screen", &screen), ("Multiply", &mul)]);
+    }
+
+    /// The same for a Live Effect on the instance at 100%, then switched off and removed.
+    #[test]
+    fn instance_effect_changes_redraw() {
+        let blur = |visible: &'static str| {
+            move |e: &mut Element| {
+                e.effects = vec![crate::EffectEntry::from_pairs(&[
+                    ("EffectIsVisible", visible),
+                    ("EffectMoaID", "{d04ef8c0-71b3-11d1-8c8200a024cdc039}"),
+                    ("gaussian_blur_radius", "3"),
+                ])];
+            }
+        };
+        let (on, off) = (blur("true"), blur("false"));
+        let none = |e: &mut Element| e.effects.clear();
+        let half = |e: &mut Element| e.opacity = 50.0;
+        check_instance_steps(&[("a blur", &on), ("the blur off", &off), ("no effects", &none), ("a blur", &on), ("50%", &half)]);
     }
 
     #[test]
