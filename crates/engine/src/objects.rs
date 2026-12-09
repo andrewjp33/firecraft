@@ -540,6 +540,20 @@ impl DocState {
         if self.pixels.is_some() {
             return;
         }
+        // A selected mask (FireCraft): it becomes a group of one, still the mask, selected.
+        if let [m] = refs.as_slice()
+            && m.is_mask()
+        {
+            let m = *m;
+            self.edit("Group", |s| {
+                if let Some(e) = s.element_mut(m) {
+                    let mask = std::mem::replace(e, Element::new(ElementKind::Group(Vec::new())));
+                    *e = Element::new(ElementKind::Group(vec![mask]));
+                    s.selection = vec![m];
+                }
+            });
+            return;
+        }
         // Objects inside a mask or group (chosen in the Layers panel or with the Subselection
         // tool): grouped where they are, if they share one list.
         if self.selection_nested() {
@@ -580,8 +594,15 @@ impl DocState {
         let ungroupable =
             |r: &ElementRef| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Group(_) | ElementKind::Masked { .. }));
         if self.selection_nested() {
-            // One inside a mask or another group.
-            return matches!(self.selection.as_slice(), [r] if !r.is_mask() && ungroupable(r));
+            return match self.selection.as_slice() {
+                // A mask that is a group of one (a mask holds one object).
+                [m] if m.is_mask() => {
+                    matches!(self.element(*m).map(|e| &e.kind), Some(ElementKind::Group(c)) if c.len() == 1)
+                }
+                // One inside a mask or another group.
+                [r] => ungroupable(r),
+                _ => false,
+            };
         }
         self.selection.iter().any(ungroupable)
     }
@@ -589,6 +610,21 @@ impl DocState {
     /// Modify > Ungroup: selected groups are replaced by their objects (selected) in place.
     pub fn ungroup(&mut self) {
         if !self.can_ungroup() {
+            return;
+        }
+        if let [m] = self.selection.as_slice()
+            && m.is_mask()
+        {
+            let m = *m;
+            self.edit("Ungroup", |s| {
+                if let Some(e) = s.element_mut(m)
+                    && let ElementKind::Group(c) = &mut e.kind
+                    && let Some(only) = c.pop()
+                {
+                    *e = only;
+                    s.selection = vec![m];
+                }
+            });
             return;
         }
         if let [r] = self.selection.as_slice()

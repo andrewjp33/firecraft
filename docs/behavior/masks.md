@@ -213,7 +213,10 @@ mask (its thumbnail in the Layers panel) but greys out Convert to Symbol then. I
 a selected mask makes a symbol of it, and an instance of that symbol becomes the mask (selected),
 in the same mode, so the masked object looks the same; one undo step, "Convert to Symbol". Its
 Layers row reads "Vector mask (symbol name)" until renamed. Break Apart on it puts the symbol's
-objects back as the mask (several as a group), still selected, no longer tied to the symbol. A
+objects back as the mask (several as a group), still selected, no longer tied to the symbol.
+**Group** (Ctrl+G) on a selected mask likewise makes it a group of one, still the mask and
+selected ("Vector mask (Group: 1 object)" in the Layers panel); **Ungroup** puts the object back.
+A group mask of several objects can't be ungrouped in place (a mask holds one object). A
 mask together with other objects is refused (the menu item and F8 are disabled, rather than
 opening the dialog to no effect). A path-outline mask that is an instance masks by the outlines
 of the paths its symbol shows (`outline_only` goes into instances). Checked in Fireworks MX: a

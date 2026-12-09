@@ -283,7 +283,7 @@ fn expandable(el: &Element) -> bool {
 /// (the mask thumbnail beside it shows it is masked), and an unnamed group, or a mask over
 /// several objects, by its number of objects.
 fn row_label(el: &Element) -> String {
-    let group = |n: usize| format!("Group: {n} objects");
+    let group = |n: usize| format!("Group: {n} object{}", if n == 1 { "" } else { "s" });
     match (&el.name, &el.kind) {
         (None, ElementKind::Masked { content, .. }) => match content.as_slice() {
             [one] => row_label(one),
@@ -647,13 +647,16 @@ fn mask_row(
             return;
         }
         // A masked object's mask is named for its kind ("Vector mask", "Vector mask (Logo)" for
-        // an instance of the symbol Logo) unless given a name; the
+        // an instance of the symbol Logo, "Vector mask (Group: 1 object)") unless given a
+        // name; the
         // mask of a mask (cone3's two circles) for what it is ("Group: 2 objects").
         // A symbol instance (Convert to Symbol on the mask) adds its symbol's name.
         let label = match (&mask.name, &mask.kind) {
             (Some(n), _) => n.clone(),
             (None, _) if named => row_label(mask),
             (None, ElementKind::Instance { name, .. }) => format!("{} ({name})", mask_kind(mask, mode)),
+            // A group (Group on the mask): "Vector mask (Group: 1 object)".
+            (None, ElementKind::Group(_)) => format!("{} ({})", mask_kind(mask, mode), row_label(mask)),
             (None, _) => mask_kind(mask, mode).to_owned(),
         };
         let text = RichText::new(label).italics();
@@ -1258,6 +1261,8 @@ mod tests {
         assert_eq!(row_label(&masked(3)), "Group: 3 objects");
         let group = Element::new(ElementKind::Group(vec![plain(), plain()]));
         assert_eq!(row_label(&group), "Group: 2 objects");
+        let single = Element::new(ElementKind::Group(vec![plain()]));
+        assert_eq!(row_label(&single), "Group: 1 object");
         let mut named = masked(3);
         named.name = Some("Banner".into());
         assert_eq!(row_label(&named), "Banner");

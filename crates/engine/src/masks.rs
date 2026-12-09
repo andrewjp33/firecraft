@@ -939,6 +939,83 @@ mod tests {
         assert_eq!(top(&d), ["Masked Group"]);
     }
 
+    /// `doc()` with the mask replaced by a path masking by its outline, filled in a colour that
+    /// would show differently as grayscale, and stroked.
+    fn vector_masked() -> DocState {
+        let mut d = doc();
+        let o = ElementRef::new(0, 0);
+        let opts = crate::ToolOptions {
+            fill: Some(Rgba::new(40, 90, 200, 255)),
+            stroke: Some(Rgba::new(255, 255, 0, 255)),
+            ..crate::ToolOptions::default()
+        };
+        d.add_shape((3.0, 2.0, 17.0, 8.0), false, &opts);
+        let path = d.selection[0];
+        let Some(ElementKind::Masked { content, .. }) = d.element(o).map(|e| e.kind.clone()) else {
+            panic!("masked")
+        };
+        let shape = d.element(path).cloned().unwrap();
+        d.selection = vec![path];
+        d.delete();
+        let masked = Element::new(ElementKind::Masked {
+            content,
+            mask: Box::new(shape),
+            mode: MaskMode::PathOutline,
+            cache: None,
+            cache_key: 0,
+            flags: MaskFlags::default(),
+        });
+        d.selection = vec![o];
+        d.delete();
+        d.add_element(masked, "Add");
+        d
+    }
+
+    /// Group on a selected mask (FireCraft): a group of one, still the mask and selected, the
+    /// picture unchanged; Ungroup puts the object back.
+    #[test]
+    fn a_selected_mask_groups_and_ungroups() {
+        for mut d in [doc(), vector_masked()] {
+            let o = ElementRef::new(0, 0);
+            let m = o.mask().unwrap();
+            let (before, mode) = (d.doc.render(0), d.mask_settings(o).map(|s| s.0));
+            let kind = |d: &DocState| std::mem::discriminant(&d.element(m).unwrap().kind);
+            let original = kind(&d);
+            d.selection = vec![m];
+            assert!(!d.can_ungroup());
+            d.group();
+            assert!(matches!(d.element(m).map(|e| &e.kind), Some(ElementKind::Group(c)) if c.len() == 1));
+            assert_eq!(d.selection, vec![m]);
+            assert_eq!(d.history.labels().last(), Some("Group"));
+            assert_eq!(d.mask_settings(o).map(|s| s.0), mode);
+            assert_eq!(d.doc.render(0), before);
+            assert!(d.can_ungroup());
+            d.ungroup();
+            assert_eq!(kind(&d), original);
+            assert_eq!(d.selection, vec![m]);
+            assert_eq!(d.doc.render(0), before);
+            d.undo();
+            d.undo();
+            assert_eq!(kind(&d), original);
+        }
+    }
+
+    /// A group mask of several objects can't be ungrouped in place: a mask holds one object.
+    #[test]
+    fn a_group_mask_of_several_stays_grouped() {
+        let mut d = doc();
+        let o = ElementRef::new(0, 0);
+        let m = o.mask().unwrap();
+        if let Some(e) = d.element_mut(m) {
+            let b = e.clone();
+            *e = Element::new(ElementKind::Group(vec![b.clone(), b]));
+        }
+        d.selection = vec![m];
+        assert!(!d.can_ungroup());
+        d.ungroup();
+        assert!(matches!(d.element(m).map(|e| &e.kind), Some(ElementKind::Group(c)) if c.len() == 2));
+    }
+
     /// F8 on a selected mask: the mask becomes an instance of a new symbol holding it, still
     /// the mask (and selected); the picture doesn't change. A path-outline mask keeps masking by
     /// its path's outline through the instance.
@@ -967,32 +1044,8 @@ mod tests {
         d.undo();
         assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
 
-        // A vector mask by its path outline, its path filled in a colour that would show
-        // differently as grayscale, and stroked.
-        let mut d = doc();
-        let opts = crate::ToolOptions {
-            fill: Some(Rgba::new(40, 90, 200, 255)),
-            stroke: Some(Rgba::new(255, 255, 0, 255)),
-            ..crate::ToolOptions::default()
-        };
-        d.add_shape((3.0, 2.0, 17.0, 8.0), false, &opts);
-        let path = d.selection[0];
-        let content = d.element(o).cloned().unwrap();
-        let ElementKind::Masked { content, .. } = content.kind else { panic!("masked") };
-        let shape = d.element(path).cloned().unwrap();
-        d.selection = vec![path];
-        d.delete();
-        let masked = Element::new(ElementKind::Masked {
-            content,
-            mask: Box::new(shape),
-            mode: MaskMode::PathOutline,
-            cache: None,
-            cache_key: 0,
-            flags: MaskFlags::default(),
-        });
-        d.selection = vec![o];
-        d.delete();
-        d.add_element(masked, "Add");
+        // A vector mask by its path outline.
+        let mut d = vector_masked();
         let before = d.doc.render(0);
         d.selection = vec![o.mask().unwrap()];
         assert!(d.convert_to_symbol("M", SymbolKind::Graphic).is_some());
