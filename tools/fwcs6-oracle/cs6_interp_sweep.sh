@@ -22,7 +22,7 @@ trap 'cp "$OUT/prefs_backup.txt" "$PREFS"' EXIT
 FILES=("$@")
 for f in "${FILES[@]}"; do cp "$f" "$OUT/"; done
 for mode in 1 2 3 4; do
-  D="$OUT/mode$mode"; mkdir -p "$D"; rm -f "$D"/cs6_*.png "$D/done.txt"
+  D="$OUT/mode$mode"; mkdir -p "$D"; for f in "$D"/cs6_*.png "$D/done.txt"; do [ -e "$f" ] && rm "$f"; done
   python3 - "$PREFS" "$mode" <<'EOF'
 import re, sys
 p, v = sys.argv[1], sys.argv[2]

@@ -13,7 +13,7 @@ set -u
 : "${WINEPREFIX:?set WINEPREFIX to a prefix with Fireworks MX registered}"
 export WINEPREFIX WINEDEBUG=-all
 FWMX_DIR=${FWMX_DIR:-"$HOME/Documents/work/Fireworks MX"}
-O=$(cd "$1" && pwd); U="file:///Z|$O/"; rm -f "$O/log.txt"
+O=$(cd "$1" && pwd); U="file:///Z|$O/"; [ -e "$O/log.txt" ] && rm "$O/log.txt"
 { echo "var U = \"$U\"; var log = \"\"; function L(s) { log += s + \"\\n\"; }"
   echo "try {"; cat "$2"; echo "} catch (e) { L('TOP ERR ' + e); }"
   echo "Files.createFile(U + 'log.txt', '.txt', 'FWMX'); var f = Files.open(U + 'log.txt', true); f.write(log); f.close(); fw.quitApplication();"

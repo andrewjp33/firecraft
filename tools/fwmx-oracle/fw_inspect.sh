@@ -10,7 +10,7 @@ set -u
 : "${FWMX_DIR:?set FWMX_DIR to the Fireworks MX install folder}"
 : "${WINEPREFIX:?set WINEPREFIX to a scratch copy of a prefix with Fireworks MX registered}"
 export WINEDEBUG=-all
-O=$(cd "$1" && pwd); shift; U="file:///Z|$O/"; rm -f "$O/log.txt"
+O=$(cd "$1" && pwd); shift; U="file:///Z|$O/"; [ -e "$O/log.txt" ] && rm "$O/log.txt"
 LIST=$(printf '"%s",' "$@"); LIST="[${LIST%,}]"
 cat > "$O/inspect.jsf" <<EOF
 var log = "";
