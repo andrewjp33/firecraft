@@ -161,11 +161,16 @@ masked object's `mask.element`, or to a member of a group or group mask, then
 * **A member of an ordinary group** becomes a bitmap trimmed to what it draws, as at the top
   level (a 70 x 90 rounded rectangle with a 5 px stroke: 75 x 95), named as it was.
 
-FireCraft (`DocState::flatten_nested`) does the same; the four mask cases come out byte for byte
-as MX saved them (same mode, place, size, name and pixels). Objects from different lists can't be
-flattened together (the command is disabled). Not measured: several objects of one list at once
-(FireCraft: one bitmap at the bottom one's place, unnamed), members of a masked object's content
-(FireCraft: trimmed, as in a group).
+* **Several members of one group** (the bottom and top of three, the middle one unselected)
+  become one unnamed bitmap trimmed to what they draw, at the bottom one's place; the unselected
+  member stays above it.
+* **A member of a masked object's content** becomes a trimmed bitmap, named as it was, in its
+  place in the content (in a grayscale-masked object too).
+
+FireCraft (`DocState::flatten_nested`) does the same: all six cases come out byte for byte as MX
+saved them (same structure, mode, place, size, name and pixels; files in
+`~/Documents/work/probes/flatten_mask_mx/` and `mask_commands_mx/`). Objects from different
+lists can't be flattened together (the command is disabled).
 
 ## Merge Down
 

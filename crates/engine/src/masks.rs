@@ -1020,8 +1020,8 @@ mod tests {
     }
 
     /// F8 on a selected mask: the mask becomes an instance of a new symbol holding it, still
-    /// the mask (and selected); the picture doesn't change. A path-outline mask keeps masking by
-    /// its path's outline through the instance.
+    /// the mask (and selected). A grayscale mask looks the same; a path-outline one masks by what
+    /// the instance draws from then on, as Fireworks MX draws an instance mask.
     #[test]
     fn a_selected_mask_converts_to_a_symbol() {
         use firecraft_doc::SymbolKind;
@@ -1047,14 +1047,21 @@ mod tests {
         d.undo();
         assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
 
-        // A vector mask by its path outline.
+        // A vector mask by its path outline: the instance stays "mask to path", and masks by
+        // what it draws, its stroke included, as Fireworks MX draws such a file (an Alpha mask's
+        // look).
         let mut d = vector_masked();
         let before = d.doc.render(0);
+        let mut as_alpha = d.doc.clone();
+        if let Some(ElementKind::Masked { mode, .. }) = as_alpha.layers[0].elements_mut(0).and_then(|v| v.first_mut()).map(|e| &mut e.kind) {
+            *mode = MaskMode::Alpha;
+        }
         d.selection = vec![o.mask().unwrap()];
         assert!(d.convert_to_symbol("M", SymbolKind::Graphic).is_some());
         assert_eq!(d.mask_settings(o).map(|s| s.0), Some(MaskMode::PathOutline));
-        assert_eq!(d.doc.render(0), before);
-        // Broken apart: the path is the mask again, no longer tied to the symbol.
+        assert_eq!(d.doc.render(0), as_alpha.render(0));
+        assert_ne!(d.doc.render(0), before, "the stroke now masks");
+        // Broken apart: the path is the mask again, by its outline, no longer tied to the symbol.
         d.break_apart();
         assert!(matches!(d.element(o.mask().unwrap()).map(|e| &e.kind), Some(ElementKind::Path(_))));
         assert_eq!(d.doc.render(0), before);

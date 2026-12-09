@@ -211,23 +211,35 @@ symbol instances sharing a list break apart in place (a masked instance counts a
 different lists aren't grouped. In the engine a mask is the reference's child slot `MASK_SLOT`
 (`ElementRef::mask`, `is_mask`).
 
-**Convert to Symbol on a selected mask** (FireCraft; 2026-12-08). Fireworks MX lets you select a
-mask (its thumbnail in the Layers panel) but greys out Convert to Symbol then. In FireCraft, F8 on
-a selected mask makes a symbol of it, and an instance of that symbol becomes the mask (selected),
-in the same mode, so the masked object looks the same; one undo step, "Convert to Symbol". Its
-Layers row reads "Vector mask (symbol name)" until renamed. Break Apart on it puts the symbol's
-objects back as the mask (several as a group), still selected, no longer tied to the symbol.
-**Group** (Ctrl+G) on a selected mask likewise makes it a group of one, still the mask and
-selected ("Vector mask (Group: 1 object)" in the Layers panel); **Ungroup** puts the object back.
-A group mask of several objects can't be ungrouped in place (a mask holds one object).
-Fireworks MX opens such group masks fine (the user checked). **Flatten Selection** on a mask
-or a group mask's member works as in Fireworks MX ([objects.md](objects.md#flatten-selection)). A
-mask together with other objects is refused (the menu item and F8 are disabled, rather than
-opening the dialog to no effect). A path-outline mask that is an instance masks by the outlines
-of the paths its symbol shows (`outline_only` goes into instances). Checked in Fireworks MX: a
-FireCraft file whose grayscale ("mask to image") vector mask was converted opens with the mask
-as a symbol instance, and MX's own redraw of it matches FireCraft's pixel for pixel. Not checked:
-how Fireworks MX draws an instance as a "mask to path" mask.
+**Commands on a selected mask** (FireCraft's additions, 2026-12-08; Fireworks MX measured
+2026-12-09 through its script API, `fw.selection` set to a masked object's `mask.element`;
+files in `~/Documents/work/probes/mask_commands_mx/`). Fireworks MX lets you select a mask (its
+thumbnail in the Layers panel) but greys out Convert to Symbol then.
+
+* **Convert to Symbol** (F8): a symbol is made of the mask and an instance of it becomes the
+  mask (selected), in the same mode; one undo step, "Convert to Symbol". Its Layers row reads
+  "Vector mask (symbol name)" until renamed. A grayscale mask looks the same. A path-outline
+  ("mask to path") mask that is an instance masks by **what the instance draws**, its strokes
+  included: Fireworks MX draws a FireCraft file with such a mask exactly so (an alpha-channel
+  mask's look), so after F8 a stroked path-outline mask changes its look, as flattening it does.
+  Fireworks MX opens instance masks, and redraws them after the symbol is edited (the user
+  checked), but can't make one: **Paste as Mask with a copied symbol** pastes it as an ordinary
+  object on top and masks nothing (measured twice through its menu; the user has also seen it do
+  nothing). FireCraft's Paste as Mask does make an instance mask then.
+* **Break Apart** on it puts the symbol's objects back as the mask (several as a group), still
+  selected, no longer tied to the symbol.
+* **Group** (Ctrl+G) makes the mask a group of one, still the mask and selected ("Vector mask
+  (Group: 1 object)" in the Layers panel); **Ungroup** puts the object back. A group mask of
+  several objects can't be ungrouped in place (a mask holds one object). Fireworks MX opens such
+  group masks fine (the user checked). Its script API does otherwise: `dom.group()` with the mask
+  selected took the path out of the mask and grouped it on its own (the object lost its mask),
+  and `dom.ungroup()` with a group mask selected split the masked object into its content and
+  the mask's group (as Ungroup on the masked object does). Whether its menus allow either with
+  a mask selected isn't checked.
+* **Flatten Selection** on a mask or a group mask's member works as in Fireworks MX
+  ([objects.md](objects.md#flatten-selection)).
+* A mask together with other objects is refused (the menu items and F8 are disabled, rather
+  than opening a dialog to no effect).
 
 **Thumbnails** (Fireworks CS, as FirePixel measured it, its RE spec 73; `crates/ui-egui/src/thumbs.rs`):
 34 x 23 frames, the page fitted inside, the object drawn at its place on it (checkered where

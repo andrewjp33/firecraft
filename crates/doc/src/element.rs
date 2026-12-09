@@ -2175,7 +2175,7 @@ fn mask_coverage(
             // The outline alone: render the shape as an opaque fill (every path of a group
             // mask, as Paste as Mask makes from several objects).
             let mut shape = mask.clone();
-            outline_only(&mut shape, ctx, 0);
+            outline_only(&mut shape);
             shape.render_onto(&mut m, ox, oy, ctx);
         }
         MaskMode::Grayscale | MaskMode::Alpha => {
@@ -2230,22 +2230,15 @@ fn strip_paint(e: &mut Element, keep_stroke: bool) -> bool {
 }
 
 /// A path-outline mask's shape: its paths filled opaque white, without strokes, at full
-/// opacity (a group's members too, and the paths a symbol instance shows).
-fn outline_only(shape: &mut Element, ctx: &RenderCtx, depth: u32) {
+/// opacity (a group's members too).
+fn outline_only(shape: &mut Element) {
     shape.opacity = 100.0;
     shape.blend = BlendMode::Normal;
     shape.visible = true;
-    // A symbol instance (a mask path made a symbol with F8): the outlines of the paths it
-    // shows, as a group of its placed members.
-    if matches!(shape.kind, ElementKind::Instance { .. })
-        && depth < MAX_SYMBOL_DEPTH
-        && let Some(members) = shape.instance_elements(ctx)
-    {
-        // Its effects stay, as a path's do.
-        shape.kind = ElementKind::Group(members);
-    }
+    // A symbol instance stays as it draws (Fireworks MX, measured 2026-12-09: an instance in a
+    // "mask to path" mask masks by its pixels' alpha, its paths' strokes included).
     match &mut shape.kind {
-        ElementKind::Group(children) => children.iter_mut().for_each(|c| outline_only(c, ctx, depth + 1)),
+        ElementKind::Group(children) => children.iter_mut().for_each(outline_only),
         ElementKind::Path(p) => {
             p.fill = Some(Fill {
                     color: Rgba::WHITE,
