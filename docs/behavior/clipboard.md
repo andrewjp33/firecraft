@@ -225,3 +225,56 @@ Under Wine, MX only took the `PNG` format: offered `image/bmp` alone, Wine never
 
 D-Bus plays no part: the Linux clipboard is the X11 selection (or Wayland's data-device
 protocol), which Wine bridges to the Windows clipboard.
+
+## Paste Attributes
+
+Edit > Paste Attributes (Ctrl+Alt+Shift+V) gives the selected objects the look of the object on
+the clipboard. Measured 2026-12-08 in Fireworks MX through its script API (`dom.clipCopy`, then
+`dom.clipPasteAttributes` with `fw.selection` set; MX names the command `clipPasteAttributes`):
+
+* The **top object** of the copy lends its attributes (two rectangles copied together: the
+  upper one's, whichever order they were selected in).
+* Every selected object takes its **opacity, blend mode and Live Effects** (the whole list,
+  replacing the target's; no effects removes the target's).
+* Paths and text objects take its **fill and stroke**, all of them: colour, category, edge and
+  feather, textures, brush, stroke placement. No stroke on the copied object removes the
+  target's stroke. The target keeps its shape and size (a 50 x 40 source onto a 60 x 40 target:
+  still 60 x 40) and its name.
+* A **gradient's handles** keep their place relative to the object's box, scaled to the
+  target's box on each axis: handles at (15, 33), (65, 33), (15, 83) on a 50 x 40 rectangle at
+  (10, 10) land at (208, 146), (288, 146), (208, 246) on an 80 x 80 one at (200, 100). A path's
+  box is its bounds; a text object's is its block grown by 4 pixels on every side (the script
+  API's `left`/`top`/`width`/`height`).
+* A **path onto text**: the path's fill colour becomes every character's colour (runs with
+  their own colours lose them; their own fonts and sizes stay), and the path's stroke strokes
+  the characters. The text's formatting stays.
+* **Text onto a path**: the text's colour as a solid fill, its stroke (or none).
+* **Text onto text**: also the formatting of the copied text's first run, in every run of the
+  target: size, bold, italic, underline, horizontal scale, range kerning, leading and its mode,
+  alignment, anti-aliasing mode and auto-kern. Not copied: the **font** (in every run, even runs
+  set apart in the target), baseline shift, paragraph indent and spacing, orientation.
+* A **bitmap** gives and takes only opacity, blend mode and effects (a path it's pasted onto
+  keeps its own fill and stroke).
+* A **group** takes opacity, blend mode and effects itself; its member paths take the fill and
+  stroke (their own opacity and effects stay).
+
+FireCraft does the same (`DocState::paste_attributes`, crates/engine/src/attributes.rs; one undo
+step, "Paste Attributes"; the selection stays). It pastes from the same place as Edit > Paste:
+Fireworks objects on the system clipboard, else FireCraft's own copy. A picture from another
+application has no attributes; FireCraft says so in the status bar and changes nothing.
+
+Not matched or not measured:
+
+* A **bitmap onto a path or text** in Fireworks MX also sets the target's stroke placement to
+  centre (its fill and stroke otherwise stay). It looks like a side effect of MX's default path
+  attributes; FireCraft leaves the placement alone.
+* After pasting onto a **group**, MX's script API reports the group's members as the selection;
+  FireCraft keeps the group selected. Not checked in MX's window.
+* Unmeasured: masked objects (FireCraft treats one as a group: its own opacity, blend mode and
+  effects, its content's paint; a masked object holding one object passes it the paint, as the
+  Property inspector does), nested groups (FireCraft goes down through them), symbol instances
+  (opacity, blend mode and effects only), "Fill over stroke" (copied, as part of MX's path
+  attributes), a path without a fill onto text (the text keeps its colour), a gradient onto
+  rotated text (FireCraft uses its drawn bounds), a picture from another application on the
+  clipboard, and Fireworks MX's History label.
+

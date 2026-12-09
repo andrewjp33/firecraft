@@ -88,6 +88,7 @@ Only a script can select a hidden object in Fireworks MX (`fw.selection = [...]`
 | Command | Shortcut | Notes |
 |---|---|---|
 | Cut / Copy / Paste | Ctrl+X / C / V | shared with Fireworks through the system clipboard ([clipboard.md](clipboard.md)) |
+| Paste Attributes | Ctrl+Alt+Shift+V | the copied object's opacity, blend mode, effects, fill, stroke and text formatting on the selected objects ([clipboard.md](clipboard.md#paste-attributes)) |
 | Clear | Backspace / Delete | with path points selected (Subselection, Pen) removes the points instead |
 | Duplicate / Clone | Ctrl+Alt+D / Ctrl+Shift+D | Duplicate offsets the copy by 10 px; Clone keeps it in place |
 | Alt+drag | (Pointer) | copies the selection and drags the copies (see below) |

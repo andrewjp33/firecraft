@@ -933,7 +933,12 @@ fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         if pressed(cmd, Key::C) {
             copy(app, ctx, false);
         }
-        if pressed(cmd, Key::V) {
+        // Longest first: a shortcut also matches with more modifiers held.
+        if pressed(cmd | Modifiers::ALT | Modifiers::SHIFT, Key::V) {
+            paste_attributes(app);
+        } else if pressed(cmd | Modifiers::SHIFT, Key::V) {
+            paste_inside(app);
+        } else if pressed(cmd, Key::V) {
             paste(app);
         }
     }
@@ -1513,7 +1518,9 @@ fn clipboard_events(app: &mut FireCraftApp, ctx: &egui::Context) {
         match e {
             egui::Event::Copy => copy(app, ctx, false),
             egui::Event::Cut => copy(app, ctx, true),
-            // Ctrl+Shift+V comes as a paste too: Paste Inside.
+            // Ctrl+Alt+Shift+V and Ctrl+Shift+V come as pastes too: Paste Attributes and
+            // Paste Inside.
+            egui::Event::Paste(_) if ctx.input(|i| i.modifiers.shift && i.modifiers.alt) => paste_attributes(app),
             egui::Event::Paste(_) if ctx.input(|i| i.modifiers.shift) => paste_inside(app),
             egui::Event::Paste(text) => {
                 if app.clipboard.as_ref().is_some_and(|(_, note)| *note == text) {
@@ -1607,7 +1614,7 @@ fn mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Edit > Paste as Mask and Paste Inside. Fireworks MX enables Paste as Mask
+/// Edit > Paste as Mask, Paste Inside and Paste Attributes. Fireworks MX enables Paste as Mask
 /// for exactly one selected object.
 fn paste_mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool) {
     let target = app.session.active_doc().and_then(|d| d.paste_as_mask_target());
@@ -1617,6 +1624,48 @@ fn paste_mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool) 
     if item(ui, "Paste Inside", "Ctrl+Shift+V", can_paste && target.is_some()) {
         menu_paste(app, PasteKind::Inside);
     }
+    let can_attrs = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_paste_attributes);
+    if item(ui, "Paste Attributes", "Ctrl+Alt+Shift+V", can_paste && can_attrs) {
+        menu_paste(app, PasteKind::Attributes);
+    }
+}
+
+/// Edit > Paste Attributes: the copied top object's opacity, blend mode, effects, fill, stroke
+/// and text formatting on the selected objects. Only Fireworks objects have attributes: a
+/// picture from another application pastes none.
+fn paste_attributes(app: &mut FireCraftApp) {
+    if !app.session.active_doc().is_some_and(firecraft_engine::DocState::can_paste_attributes) {
+        return;
+    }
+    if firecraft_sysclip::available()
+        && !firecraft_sysclip::owns()
+        && let Some(data) = system_picture()
+    {
+        match firecraft_io::read_clipboard(&data) {
+            Ok(firecraft_io::Pasted::Objects(elements, symbols, tiles)) => {
+                let clip = firecraft_engine::Clipboard {
+                    elements,
+                    symbols,
+                    tiles,
+                    picture: None,
+                };
+                with_doc(app, |d| d.paste_attributes(&clip));
+            }
+            Ok(firecraft_io::Pasted::Image(_)) => no_attributes(app),
+            Err(e) => app.status = Some((format!("Can't paste the clipboard's attributes: {e}"), true)),
+        }
+        return;
+    }
+    if let Some((clip, _)) = app.clipboard.clone() {
+        with_doc(app, |d| d.paste_attributes(&clip));
+    }
+}
+
+fn no_attributes(app: &mut FireCraftApp) {
+    app.status = Some((
+        "The clipboard holds a picture, not objects: there are no attributes to paste.".into(),
+        false,
+    ));
 }
 
 /// Edit > Paste Inside: the clipboard's objects inside the selected object, which becomes
@@ -1708,6 +1757,7 @@ pub(crate) enum PasteKind {
     Paste,
     Inside,
     Mask,
+    Attributes,
 }
 
 /// Whether there's anything to paste: FireCraft's own copy, or a system clipboard to look in.
@@ -1732,6 +1782,7 @@ fn own_or_system_paste(app: &mut FireCraftApp, kind: PasteKind) {
         PasteKind::Paste => paste(app),
         PasteKind::Inside => paste_inside(app),
         PasteKind::Mask => paste_as_mask(app),
+        PasteKind::Attributes => paste_attributes(app),
     }
 }
 
@@ -1777,12 +1828,14 @@ fn paste_picture(app: &mut FireCraftApp, kind: PasteKind, bytes: &[u8]) {
         // FireCraft's own copy, as the browser handed it back: paste the objects.
         Ok(firecraft_io::Pasted::Image(image)) if is_own_copy(app, &image) => own_or_system_paste(app, kind),
         Ok(firecraft_io::Pasted::Image(image)) if kind == PasteKind::Paste => paste_image(app, image),
+        Ok(firecraft_io::Pasted::Image(_)) if kind == PasteKind::Attributes => no_attributes(app),
         Ok(pasted) => {
             let Some(clip) = pasted_clip(app, pasted, firecraft_io::clipboard_picture(bytes)) else { return };
             match kind {
                 PasteKind::Paste => with_doc(app, |d| d.paste(&clip)),
                 PasteKind::Inside => paste_inside_clip(app, &clip),
                 PasteKind::Mask => paste_as_mask_clip(app, clip),
+                PasteKind::Attributes => with_doc(app, |d| d.paste_attributes(&clip)),
             }
         }
     }
