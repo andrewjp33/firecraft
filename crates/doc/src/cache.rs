@@ -314,7 +314,18 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
     // The object moved to its anchor: the same content anywhere has the same key.
     let mut local = el.clone();
     local.translate(-ax as f64, -ay as f64);
-    let key = fingerprint(&local, ctx);
+    // A pass-through instance is kept as its children, each with its own opacity and blend
+    // mode; otherwise as one picture drawn with the instance's. The fingerprint leaves opacity
+    // and blend mode out, so without the flag an instance turned from 100% to 50% reused its
+    // children drawn at their own 100% (it showed fully opaque at any opacity but 0). A
+    // whole picture keeps the plain fingerprint: the Pointer's hit test looks it up by that.
+    let key = if pass_through {
+        let mut h = DefaultHasher::new();
+        (fingerprint(&local, ctx), "pass-through").hash(&mut h);
+        h.finish()
+    } else {
+        fingerprint(&local, ctx)
+    };
     let clock = cache.clock;
     units.push(Unit::Cached {
         key,
@@ -839,6 +850,50 @@ mod tests {
         // Not near and not kept yet: not drawn.
         el.translate(0.0, 7.5);
         assert_eq!(kept_hit(&el, 0, 0, 0, &ctx, || false), Some(false));
+    }
+
+    /// A symbol instance taken from 100% (drawn through to its children) to 50% opacity: the
+    /// cached render follows (it reused the children at their own 100% and showed the instance
+    /// opaque at any opacity but 0).
+    #[test]
+    fn instance_opacity_changes_redraw() {
+        use crate::{Animation, Layer, Symbol, SymbolKind};
+        use firecraft_raster::transform::Affine;
+        let mut doc = Document::new(40, 40, 72.0, Some(Rgba::WHITE));
+        let mut l = Layer::new("Layer 1");
+        if let Some(c) = l.elements_mut(0) {
+            c.push(Element::new(ElementKind::Bitmap(Bitmap {
+                x: 0,
+                y: 0,
+                image: RgbaImage::new(20, 20, Rgba::new(255, 0, 0, 255)),
+            })));
+        }
+        std::sync::Arc::make_mut(&mut doc.symbols).push(Symbol {
+            id: 1,
+            name: "S".into(),
+            kind: SymbolKind::Graphic,
+            layers: vec![l],
+            frames: 1,
+            nine: None,
+            raw: None,
+        });
+        if let Some(v) = doc.layers[0].elements_mut(0) {
+            v.push(Element::new(ElementKind::Instance {
+                symbol: 1,
+                name: "S".into(),
+                matrix: Affine::translate(10.0, 10.0),
+                bounds: Some((10.0, 10.0, 20.0, 20.0)),
+                anim: Animation::default(),
+                interpolation: None,
+            }));
+        }
+        let mut cache = RenderCache::new();
+        for opacity in [100.0, 50.0, 1.0, 100.0, 50.0] {
+            if let Some(v) = doc.layers[0].elements_mut(0) {
+                v[0].opacity = opacity;
+            }
+            assert_eq!(doc.render_cached(0, &mut cache), doc.render(0), "at {opacity}%");
+        }
     }
 
     #[test]
