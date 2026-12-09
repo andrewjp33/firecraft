@@ -130,7 +130,10 @@ Measured 2026-11-18 in Fireworks MX through Edit > Paste as Mask (menu clicks; t
 * Enabled for exactly one selected object; with two objects (or none) it is greyed out.
 * The clipboard's objects keep their own places and become the mask. One vector: path outline
   ("mask to path"); a bitmap: grayscale ("mask to image"); several objects: a group mask, path
-  outline. Flags: linked, enabled, fill and stroke hidden.
+  outline, also when one of them is a bitmap (measured 2026-12-09: a bitmap and a path, either
+  on top, copied as two objects; the user found the same for a copied group of them, onto a
+  bitmap or a path; files in `~/Documents/work/probes/paste_as_mask_bitmap_path_mx/`). FireCraft
+  had made that grayscale until then. Flags: linked, enabled, fill and stroke hidden.
 * Afterwards the mask is selected (MX's title shows "(Mask)"); the history step is "Paste".
 * On an object that already has a mask MX asks: "A mask already exists. Do you want to replace
   the mask or add to the existing mask?" (Replace, Add, Cancel). Replace: the pasted objects
@@ -216,7 +219,9 @@ Layers row reads "Vector mask (symbol name)" until renamed. Break Apart on it pu
 objects back as the mask (several as a group), still selected, no longer tied to the symbol.
 **Group** (Ctrl+G) on a selected mask likewise makes it a group of one, still the mask and
 selected ("Vector mask (Group: 1 object)" in the Layers panel); **Ungroup** puts the object back.
-A group mask of several objects can't be ungrouped in place (a mask holds one object). A
+A group mask of several objects can't be ungrouped in place (a mask holds one object).
+Fireworks MX opens such group masks fine (the user checked). **Flatten Selection** on a mask
+or a group mask's member works as in Fireworks MX ([objects.md](objects.md#flatten-selection)). A
 mask together with other objects is refused (the menu item and F8 are disabled, rather than
 opening the dialog to no effect). A path-outline mask that is an instance masks by the outlines
 of the paths its symbol shows (`outline_only` goes into instances). Checked in Fireworks MX: a

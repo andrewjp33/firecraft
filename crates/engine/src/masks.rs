@@ -52,7 +52,10 @@ impl DocState {
             return;
         }
         let clip = self.prepared(clip);
-        let bitmap = clip.elements.iter().any(|e| matches!(e.kind, ElementKind::Bitmap(_)));
+        // One bitmap masks by its grayscale; anything else by path outline, several objects too
+        // when one of them is a bitmap (measured 2026-12-09: a bitmap and a path, either on
+        // top, as a group or as two objects).
+        let bitmap = matches!(clip.elements.as_slice(), [e] if matches!(e.kind, ElementKind::Bitmap(_)));
         let new_mode = if bitmap { MaskMode::Grayscale } else { MaskMode::PathOutline };
         let pasted: Vec<Element> = clip
             .elements
@@ -1064,5 +1067,42 @@ mod tests {
         d.selection = vec![o.mask().unwrap(), o.child(0).unwrap()];
         assert!(!d.can_convert_to_symbol());
         assert!(d.convert_to_symbol("M", firecraft_doc::SymbolKind::Graphic).is_none());
+    }
+
+    /// Paste as Mask with a bitmap and a path, copied as a group (the user's Fireworks MX test,
+    /// 2026-12-09) or as two objects (measured through MX's menu): a path-outline mask, whichever
+    /// is on top and whether the target is a bitmap or a path.
+    #[test]
+    fn a_pasted_bitmap_and_path_mask_by_path_outline() {
+        let opts = crate::ToolOptions::default();
+        for bitmap_on_top in [false, true] {
+            for target_is_bitmap in [false, true] {
+                let mut d = DocState::new(firecraft_doc::Document::new(40, 10, 72.0, None));
+                if target_is_bitmap {
+                    d.add_element(bitmap(0, 30, Rgba::new(255, 0, 0, 255), "t"), "Add");
+                } else {
+                    d.add_shape((0.0, 0.0, 30.0, 10.0), false, &opts);
+                }
+                d.add_shape((2.0, 2.0, 8.0, 8.0), false, &opts);
+                let path = d.element(ElementRef::new(0, 1)).cloned().unwrap();
+                let bm = bitmap(10, 10, Rgba::WHITE, "b");
+                let members = if bitmap_on_top { vec![path, bm] } else { vec![bm, path] };
+                d.selection = vec![ElementRef::new(0, 1)];
+                d.delete();
+                let o = ElementRef::new(0, 0);
+                for elements in [vec![Element::new(ElementKind::Group(members.clone()))], members.clone()] {
+                    let clip = crate::Clipboard { elements, ..Default::default() };
+                    d.selection = vec![o];
+                    d.paste_as_mask(&clip, MaskPaste::Replace);
+                    assert_eq!(d.mask_settings(o).map(|s| s.0), Some(MaskMode::PathOutline));
+                    d.undo();
+                }
+                // One bitmap alone: grayscale.
+                let clip = crate::Clipboard { elements: vec![bitmap(10, 10, Rgba::WHITE, "b")], ..Default::default() };
+                d.selection = vec![o];
+                d.paste_as_mask(&clip, MaskPaste::Replace);
+                assert_eq!(d.mask_settings(o).map(|s| s.0), Some(MaskMode::Grayscale));
+            }
+        }
     }
 }
