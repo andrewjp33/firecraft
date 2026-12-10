@@ -1018,8 +1018,16 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label("Effects:");
         egui::containers::menu::MenuButton::new("+").config(theme::menu_config()).ui(ui, |ui| {
+            // Fireworks' own categories, then (after the menu's one divider) PS Live Effects and
+            // the bundled plug-ins.
             let mut categories: Vec<&str> = Vec::new();
-            for d in DEFS {
+            for d in DEFS.iter().filter(|d| d.plugin_category.is_none() && d.name != PS_LIVE) {
+                if !categories.contains(&d.category) {
+                    categories.push(d.category);
+                }
+            }
+            categories.push(PS_LIVE);
+            for d in DEFS.iter().filter(|d| d.plugin_category.is_some()) {
                 if !categories.contains(&d.category) {
                     categories.push(d.category);
                 }
@@ -1034,9 +1042,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     }
                     new_list = Some((l, "Add Effect"));
                 };
-                // A category that is a single effect of its name (PS Live Effects, after a
-                // separator as in Fireworks CS6) is an item of its own.
-                if let Some(d) = DEFS.iter().find(|d| d.category == cat && d.name == cat) {
+                // PS Live Effects is an item of its own, after the divider.
+                if cat == PS_LIVE
+                    && let Some(d) = DEFS.iter().find(|d| d.name == PS_LIVE)
+                {
                     ui.separator();
                     if ui.button(d.name).clicked() {
                         add(d);
