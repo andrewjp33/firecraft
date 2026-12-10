@@ -102,8 +102,13 @@ satin are as strong on a 50%-alpha pixel as on an opaque one.
   (one sharper, one shifted about a pixel), which no "contour per shifted mask" model reproduces.
   Linear contours are exact. On the disc the default satin is within 5 levels.
 - **Pattern overlay**: the layer-style patterns are Adobe's and aren't shipped. FireCraft draws
-  a stand-in tile from the pattern's name (FirePixel's). Opening the record keeps the pattern's
-  name and ID.
+  a stand-in tile from the pattern's name (FirePixel's: soft circles for "Bubbles", otherwise
+  checks, stripes or grain picked by a hash of the name). The record keeps the pattern's name
+  and ID. The file has no pattern pixels: CS6 looks the ID up in its `Required/Default
+  Patterns.pat` (Photoshop's 12 old defaults). CS6's dialog has no pattern choice at all (its
+  Pattern Overlay page has only blend mode, opacity and scale), and it omits contours, gloss,
+  altitude and textures too. The feature exists mainly for imported PSD files. Reading `.pat`
+  files is on the roadmap (item 14).
 - **Noise and jitter**: noise lowers the matte per pixel by a fixed hash (unmeasured; CS6's
   noise is random). Jitter isn't drawn.
 - Glows with a gradient instead of a colour draw the colour. Gradient and pattern strokes draw

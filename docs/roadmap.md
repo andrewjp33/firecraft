@@ -204,6 +204,11 @@ Other items keep their numbers.
        opacity and blend modes; layer groups; text layers as editable text where possible
        (otherwise their pixels); masks. Measure what Fireworks MX makes of a PSD with the oracle
        first.
+       Later, with layer styles (low priority): read Photoshop `.pat` pattern files from a folder
+       set in Preferences, so PS Live Effects' Pattern Overlay draws the real pattern by its ID
+       and can offer a picker. Files store only the pattern's name and ID, and CS6 reads the
+       pixels from its own `Required/Default Patterns.pat`
+       ([behavior/ps-live-effects.md](behavior/ps-live-effects.md#not-matched-yet)).
     2. **Illustrator (AI)**: paths, fills and strokes from PDF-based `.ai` files (and the older
        PostScript ones), as Fireworks' vector import does.
     3. **FreeHand (FH)**: FreeHand documents' paths, text and layers (FreeHand 8-11; Fireworks MX
