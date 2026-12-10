@@ -74,7 +74,10 @@ through the selection's soft edge), otherwise to each selected object. Objects t
 first turned into bitmaps of how they look (Live Effects drawn in), after Fireworks' question "Applying
 filters will convert the selection to a bitmap. Continue?". Filters that grow the image (Gaussian Blur)
 grow the bitmap. Popups preview on the canvas; Repeat Filter (Ctrl+Alt+Shift+X) reapplies the last one
-with its settings, which its popup also starts from next time.
+with its settings, which its popup also starts from next time. FireCraft's Filters menu lists every effect of the Property
+inspector's "+" menu, in the same categories and order: Fireworks MX's leaves out Bevel and Emboss,
+Shadow and Glow and Color Fill, and FireCraft adds those and PS Live Effects (end of Other). Shadows,
+glows and outer bevels grow the bitmap to hold what they draw outside it.
 
 ## Last settings and Defaults
 

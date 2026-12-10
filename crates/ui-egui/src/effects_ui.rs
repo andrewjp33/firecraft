@@ -1230,13 +1230,20 @@ pub fn filters_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         repeat_filter(app);
     }
     ui.separator();
+    // Every effect the Property inspector's "+" menu offers, in the same categories and order
+    // (FireCraft's choice: Fireworks MX's Filters menu leaves out bevels, shadows, glows and
+    // Color Fill). Fireworks' own, then the plug-ins.
     let mut categories: Vec<&str> = Vec::new();
-    for d in DEFS.iter().filter(|d| d.filter) {
+    for d in DEFS.iter().filter(|d| d.plugin_category.is_none()) {
         if !categories.contains(&d.category) {
             categories.push(d.category);
         }
     }
-    // Fireworks' own filters, then the plug-ins.
+    for d in DEFS.iter().filter(|d| d.plugin_category.is_some()) {
+        if !categories.contains(&d.category) {
+            categories.push(d.category);
+        }
+    }
     let mut plugins_started = false;
     for cat in categories {
         let plugin = DEFS
@@ -1248,7 +1255,7 @@ pub fn filters_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
         ui.add_enabled_ui(can, |ui| {
             ui.menu_button(cat, |ui| {
-                for d in DEFS.iter().filter(|d| d.filter && d.category == cat) {
+                for d in DEFS.iter().filter(|d| d.category == cat) {
                     if crate::menus::item(ui, d.name, "", true) {
                         start_filter(app, d);
                     }
@@ -1377,6 +1384,10 @@ pub fn filter_dialog(app: &mut FireCraftApp, ctx: &egui::Context) {
             match def.name {
                 LEVELS => changed |= crate::tables_ui::levels(ui, &mut fd.entry, &mut app.effects_ui.tables),
                 CURVES => changed |= crate::tables_ui::curves(ui, &mut fd.entry, &mut app.effects_ui.tables),
+                PS_LIVE => {
+                    ui.spacing_mut().slider_width = 160.0;
+                    changed |= crate::psfx_ui::editor(ui, &mut fd.entry);
+                }
                 _ => {
                     egui::Grid::new("filter_fields")
                         .num_columns(2)
