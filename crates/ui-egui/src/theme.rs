@@ -620,8 +620,14 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind, accent: Option<Color32>) {
                 egui::Visuals::light().window_shadow
             };
         }
-        for font in s.text_styles.values_mut() {
-            font.size = (font.size - 2.0).max(10.0);
+        // 2 points under egui's sizes, from egui's own (not the current ones, which an earlier
+        // application already made smaller: every theme, accent or dark-mode change shrank
+        // the text by another 2 points).
+        let base = egui::Style::default().text_styles;
+        for (style, font) in &mut s.text_styles {
+            if let Some(b) = base.get(style) {
+                font.size = (b.size - 2.0).max(10.0);
+            }
         }
     });
 }
@@ -1065,6 +1071,18 @@ pub fn group_menu_rect(header: egui::Rect) -> egui::Rect {
 
 #[cfg(test)]
 mod tests {
+    /// Applying a theme again (another theme, accent, or the system switching dark mode) keeps
+    /// the text sizes: they were 2 points smaller after every application.
+    #[test]
+    fn reapplying_keeps_text_sizes() {
+        let ctx = egui::Context::default();
+        super::apply(&ctx, super::ThemeKind::Modern, None);
+        let first = ctx.style_of(egui::Theme::Light).text_styles.clone();
+        super::apply(&ctx, super::ThemeKind::ModernDark, None);
+        super::apply(&ctx, super::ThemeKind::Modern, None);
+        assert_eq!(ctx.style_of(egui::Theme::Light).text_styles, first);
+    }
+
     use super::*;
 
     #[test]
