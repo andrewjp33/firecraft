@@ -339,12 +339,14 @@ macro_rules! levels_defaults {
     };
 }
 
-/// Effects edited in a popup of their own (`tables_ui`), not a list of fields.
+/// Effects edited in a popup of their own (`tables_ui`, `psfx_ui`), not a list of fields.
 const LEVELS: &str = "Levels...";
 const CURVES: &str = "Curves...";
+/// Fireworks CS's layer styles; shown under FireCraft's own name.
+const PS_LIVE: &str = "PS Live Effects";
 
 fn has_editor(d: &EffectDef) -> bool {
-    !d.fields.is_empty() || d.name == LEVELS || d.name == CURVES
+    !d.fields.is_empty() || d.name == LEVELS || d.name == CURVES || d.name == PS_LIVE
 }
 
 const DEFS: &[EffectDef] = &[
@@ -714,6 +716,17 @@ const DEFS: &[EffectDef] = &[
         filter: true,
         plugin_category: Some("Alien Skin Splat LE"),
     },
+    // Fireworks CS6's "Photoshop Live Effects": all ten sub-effects stored, off, with the
+    // defaults of CS6's dialog (CS6 itself writes them only once the dialog is used).
+    EffectDef {
+        category: PS_LIVE,
+        name: PS_LIVE,
+        moa: firecraft_raster::psfx::MOA,
+        defaults: &firecraft_raster::psfx::DEFAULTS,
+        fields: &[],
+        filter: false,
+        plugin_category: None,
+    },
 ];
 
 /// The definition matching an entry (by MoaID, and BevelType for the bevel/glow family).
@@ -749,6 +762,18 @@ pub fn new_effect(name: &str) -> Option<EffectEntry> {
 
 /// A new effect with Fireworks' default parameters.
 fn create(d: &EffectDef) -> EffectEntry {
+    if d.name == PS_LIVE {
+        // As Fireworks CS6 writes it: its own UI name (shown by Fireworks versions without the
+        // effect), no `name` key. FireCraft shows "PS Live Effects" (`EffectEntry::name`).
+        let mut pairs: Vec<(&str, &str)> = vec![
+            ("mkbFile_WriteOnly_TemporaryEffectUiName", "Photoshop Live Effects"),
+            ("EffectIsVisible", "true"),
+            ("EffectMoaID", d.moa),
+        ];
+        pairs.push(("Dict", "10"));
+        pairs.extend_from_slice(d.defaults);
+        return EffectEntry::from_pairs(&pairs);
+    }
     let mut pairs: Vec<(&str, &str)> = vec![("EffectIsVisible", "true"), ("EffectMoaID", d.moa)];
     if let Some(cat) = d.plugin_category {
         pairs.push(("category", cat));
@@ -999,16 +1024,29 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             for cat in categories {
+                let mut add = |d: &'static EffectDef| {
+                    let mut l = list.clone();
+                    l.push(state.new_entry(d));
+                    if has_editor(d) {
+                        open_editor = Some(l.len() - 1);
+                        adding = true;
+                    }
+                    new_list = Some((l, "Add Effect"));
+                };
+                // A category that is a single effect of its name (PS Live Effects, after a
+                // separator as in Fireworks CS6) is an item of its own.
+                if let Some(d) = DEFS.iter().find(|d| d.category == cat && d.name == cat) {
+                    ui.separator();
+                    if ui.button(d.name).clicked() {
+                        add(d);
+                        ui.close();
+                    }
+                    continue;
+                }
                 ui.menu_button(cat, |ui| {
                     for d in DEFS.iter().filter(|d| d.category == cat) {
                         if ui.button(d.name).clicked() {
-                            let mut l = list.clone();
-                            l.push(state.new_entry(d));
-                            if has_editor(d) {
-                                open_editor = Some(l.len() - 1);
-                                adding = true;
-                            }
-                            new_list = Some((l, "Add Effect"));
+                            add(d);
                             ui.close();
                         }
                     }
@@ -1411,6 +1449,10 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
             match def.name {
                 LEVELS => changed |= crate::tables_ui::levels(ui, &mut e, &mut app.effects_ui.tables),
                 CURVES => changed |= crate::tables_ui::curves(ui, &mut e, &mut app.effects_ui.tables),
+                PS_LIVE => {
+                    ui.spacing_mut().slider_width = 160.0;
+                    changed |= crate::psfx_ui::editor(ui, &mut e);
+                }
                 _ => {
                     egui::Grid::new("fx_fields")
                         .num_columns(2)

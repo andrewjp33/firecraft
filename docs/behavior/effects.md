@@ -22,6 +22,7 @@ the object's raw node, so saving never loses an effect.
 | Motion Blur, Radial Blur | approximations |
 | Inner/Outer Bevel, Raised/Inset Emboss (`BevelType` 0-3) | **Fireworks MX's formulas + measured**, see bevel.md: within 2-8 levels without softness; mitred corners with softness still differ |
 | Eye Candy 4000 LE / Splat LE (Bevel Boss, Motion Trail, Marble, Edges) | built-in versions, see plugins.md: Bevel Boss fitted to Fireworks renders, the others first versions |
+| PS Live Effects (Fireworks CS's "Photoshop Live Effects") | all ten layer styles, measured against Fireworks CS6: see [ps-live-effects.md](ps-live-effects.md) |
 
 Effects see the whole object, including parts outside the canvas or the visible area (a blur
 at the canvas edge fades to half, not less), so FireCraft rasterizes the object over the output

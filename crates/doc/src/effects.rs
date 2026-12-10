@@ -119,6 +119,10 @@ impl EffectEntry {
 
     /// The name shown in the list ("Gaussian Blur...", "Drop Shadow").
     pub fn name(&self) -> String {
+        // Fireworks CS stores "Photoshop Live Effects"; FireCraft shows its own name.
+        if self.moa_id() == firecraft_raster::psfx::MOA {
+            return "PS Live Effects".to_owned();
+        }
         self.get("name")
             .or_else(|| self.get("mkbFile_WriteOnly_TemporaryEffectUiName"))
             .map(str::to_owned)

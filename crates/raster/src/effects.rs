@@ -98,6 +98,8 @@ pub enum Effect {
     MotionTrail(crate::plugins::MotionTrail),
     Edges(crate::plugins::Edges),
     Marble(crate::plugins::Marble),
+    /// Fireworks CS's layer-style effects ("PS Live Effects").
+    PsLive(crate::psfx::PsLive),
 }
 
 const HUE_SAT: &str = "{3439b08d-1922-11d3-9bde00e02910d580}";
@@ -303,6 +305,7 @@ impl Effect {
             crate::plugins::MARBLE => {
                 Effect::Marble(crate::plugins::Marble::parse(&crate::plugins::Params(p)))
             }
+            crate::psfx::MOA => Effect::PsLive(crate::psfx::PsLive::parse(p)),
             INNER_SHADOW => Effect::Shadow {
                 color: color("ShadowColor", Rgba::new(0, 0, 0, 165)),
                 distance: num("ShadowDistance", 7.0),
@@ -533,6 +536,7 @@ impl Effect {
             // Marble anchors at the pixel rectangle Fireworks hands the plug-in (a bitmap's own,
             // otherwise the visible pixels'): exact on bitmaps and rectangles.
             Effect::Marble(m) => m.apply_at(img, (region.0 as i64, region.1 as i64), (region.2, region.3)),
+            Effect::PsLive(p) => p.apply(img, math, region),
             Effect::Glow {
                 color,
                 width,
@@ -673,6 +677,7 @@ impl Effect {
             Effect::BevelBoss(b) => b.margin(),
             Effect::MotionTrail(m) => m.margin(),
             Effect::Edges(_) | Effect::Marble(_) => 0.0,
+            Effect::PsLive(p) => p.reach(),
             _ => 0.0,
         }
     }

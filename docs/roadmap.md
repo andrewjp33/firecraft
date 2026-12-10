@@ -44,6 +44,9 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Superselect/Subselect, live dragging, Modify > Flatten Selection, Merge Down and Flatten Layers
   ([behavior/objects.md](behavior/objects.md#flatten-selection))
 - Live Effects editor in the Property inspector
+- Fireworks CS6's layer styles as "PS Live Effects": all ten sub-effects drawn and edited in a
+  dialog, measured against CS6 (shadows, glows, strokes, overlays, gradients and smooth bevels within a
+  few levels; satin contours, patterns and noise approximate) ([behavior/ps-live-effects.md](behavior/ps-live-effects.md))
 - Window > Align: Fireworks MX's Align panel (Align, Distribute, Match Size, Space, To Canvas,
   and Anchors mode for path points), plus Fireworks CS6's Space by a gap in pixels
   ([behavior/align.md](behavior/align.md))

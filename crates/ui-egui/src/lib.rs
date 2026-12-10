@@ -38,6 +38,7 @@ mod optimize;
 mod panels;
 mod path_tool;
 mod pixels;
+mod psfx_ui;
 mod recent;
 mod stroke_dialog;
 mod stroke_panel;
