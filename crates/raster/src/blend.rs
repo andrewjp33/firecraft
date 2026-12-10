@@ -47,6 +47,16 @@ impl BlendMode {
         BlendMode::Erase,
     ];
 
+    /// Whether a divider comes before this mode in the blend-mode list: Fireworks MX's groups
+    /// are Normal | Multiply, Screen | Darken, Lighten, Difference | Hue, Saturation, Color,
+    /// Luminosity | Invert, Tint | Erase (its Property inspector, measured 2026-12-09).
+    pub fn starts_group(self) -> bool {
+        matches!(
+            self,
+            BlendMode::Multiply | BlendMode::Darken | BlendMode::Hue | BlendMode::Invert | BlendMode::Erase
+        )
+    }
+
     /// The `BLDi` value Fireworks stores (Normal is stored as an absent tag).
     pub fn fw_code(self) -> i64 {
         match self {

@@ -197,9 +197,14 @@ fn paint_mix(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
             ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
             crate::theme::combo("paint_blend")
                 .width(90.0)
+                // All 13 modes and their dividers at once, as in Fireworks MX (no scrolling).
+                .height(400.0)
                 .selected_text(o.blend.label())
                 .show_ui(ui, |ui| {
                     for m in firecraft_raster::BlendMode::ALL {
+                        if m.starts_group() {
+                            ui.separator();
+                        }
                         ui.selectable_value(&mut o.blend, m, m.label());
                     }
                 });
@@ -950,9 +955,14 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let mut chosen = None;
             crate::theme::combo("blend")
                 .width(90.0)
+                // All 13 modes and their dividers at once, as in Fireworks MX (no scrolling).
+                .height(400.0)
                 .selected_text(current.label())
                 .show_ui(ui, |ui| {
                     for m in firecraft_raster::BlendMode::ALL {
+                        if m.starts_group() {
+                            ui.separator();
+                        }
                         if ui.selectable_label(m == current, m.label()).clicked() && m != current {
                             chosen = Some(m);
                         }
