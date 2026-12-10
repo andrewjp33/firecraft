@@ -37,6 +37,13 @@ off, with the dialog's (Photoshop's) defaults (`psfx::DEFAULTS`). Editing rewrit
 that changed, so unknown values (gradient strokes, pattern IDs) survive. CS6 renders
 FireCraft-written records (all probe sheets are FireCraft files).
 
+New effects store "PS Live Effects" as `mkbFile_WriteOnly_TemporaryEffectUiName`. CS6 doesn't
+read that key (tested 2026-12-09, probes in `psfx_cs6/names/`): with "PS Live Effects" or an
+empty name it finds the effect by its MoaID, renders the records, and writes "Photoshop Live
+Effects" back when it saves. Fireworks MX, which lacks the effect, shows the stored name with an
+asterisk in the effects list and warns about the missing effect when the document opens (the
+user's observation). Effects read from a file keep the name stored there.
+
 ## Order
 
 From the bottom up: drop shadow, outer glow and the outside part of an outer bevel/emboss sit

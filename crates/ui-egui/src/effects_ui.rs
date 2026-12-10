@@ -763,10 +763,11 @@ pub fn new_effect(name: &str) -> Option<EffectEntry> {
 /// A new effect with Fireworks' default parameters.
 fn create(d: &EffectDef) -> EffectEntry {
     if d.name == PS_LIVE {
-        // As Fireworks CS6 writes it: its own UI name (shown by Fireworks versions without the
-        // effect), no `name` key. FireCraft shows "PS Live Effects" (`EffectEntry::name`).
+        // As Fireworks CS6 writes it, no `name` key, but with FireCraft's name as the UI name:
+        // CS6 finds the effect by its MoaID and ignores this (it writes its own name back on
+        // save); Fireworks versions without the effect show it, starred, as missing.
         let mut pairs: Vec<(&str, &str)> = vec![
-            ("mkbFile_WriteOnly_TemporaryEffectUiName", "Photoshop Live Effects"),
+            ("mkbFile_WriteOnly_TemporaryEffectUiName", PS_LIVE),
             ("EffectIsVisible", "true"),
             ("EffectMoaID", d.moa),
         ];
