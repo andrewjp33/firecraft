@@ -983,18 +983,6 @@ pub fn combo<'a>(id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
     egui::ComboBox::from_id_salt(id_salt).popup_style(popup_style())
 }
 
-/// A dropdown list whose scroll bar stays drawn while the list is longer than the popup (egui's
-/// floating bar fades out, hiding that more choices follow): the blend modes, which scroll.
-pub fn scrolling_combo<'a>(id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
-    let modern = pal().modern;
-    egui::ComboBox::from_id_salt(id_salt).popup_style(egui::style::StyleModifier::new(move |s| {
-        if modern {
-            popup_colors(s);
-        }
-        s.spacing.scroll = egui::style::ScrollStyle::solid();
-    }))
-}
-
 /// A panel-group title bar like Fireworks' ("> Layers") that toggles `open`.
 pub fn group_header(ui: &mut egui::Ui, title: &str, open: &mut bool) -> egui::Response {
     let p = pal();

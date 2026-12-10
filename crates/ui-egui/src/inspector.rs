@@ -195,7 +195,7 @@ fn paint_mix(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
-            crate::theme::scrolling_combo("paint_blend")
+            crate::theme::combo("paint_blend")
                 .width(90.0)
                 .selected_text(o.blend.label())
                 .show_ui(ui, |ui| {
@@ -951,7 +951,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             let current = first.as_ref().map(|e| e.blend).unwrap_or_default();
             let mut chosen = None;
-            crate::theme::scrolling_combo("blend")
+            crate::theme::combo("blend")
                 .width(90.0)
                 .selected_text(current.label())
                 .show_ui(ui, |ui| {
