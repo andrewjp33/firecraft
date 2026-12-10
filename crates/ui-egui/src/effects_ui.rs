@@ -717,9 +717,10 @@ const DEFS: &[EffectDef] = &[
         plugin_category: Some("Alien Skin Splat LE"),
     },
     // Fireworks CS6's "Photoshop Live Effects": all ten sub-effects stored, off, with the
-    // defaults of CS6's dialog (CS6 itself writes them only once the dialog is used).
+    // defaults of CS6's dialog (CS6 itself writes them only once the dialog is used). Last in
+    // Other: kept for CS6 files, not the effects to reach for (CS6 too prefers its own).
     EffectDef {
-        category: PS_LIVE,
+        category: "Other",
         name: PS_LIVE,
         moa: firecraft_raster::psfx::MOA,
         defaults: &firecraft_raster::psfx::DEFAULTS,
@@ -1018,15 +1019,13 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label("Effects:");
         egui::containers::menu::MenuButton::new("+").config(theme::menu_config()).ui(ui, |ui| {
-            // Fireworks' own categories, then (after the menu's one divider) PS Live Effects and
-            // the bundled plug-ins.
+            // Fireworks' own categories, then the bundled plug-ins.
             let mut categories: Vec<&str> = Vec::new();
-            for d in DEFS.iter().filter(|d| d.plugin_category.is_none() && d.name != PS_LIVE) {
+            for d in DEFS.iter().filter(|d| d.plugin_category.is_none()) {
                 if !categories.contains(&d.category) {
                     categories.push(d.category);
                 }
             }
-            categories.push(PS_LIVE);
             for d in DEFS.iter().filter(|d| d.plugin_category.is_some()) {
                 if !categories.contains(&d.category) {
                     categories.push(d.category);
@@ -1042,17 +1041,6 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     }
                     new_list = Some((l, "Add Effect"));
                 };
-                // PS Live Effects is an item of its own, after the divider.
-                if cat == PS_LIVE
-                    && let Some(d) = DEFS.iter().find(|d| d.name == PS_LIVE)
-                {
-                    ui.separator();
-                    if ui.button(d.name).clicked() {
-                        add(d);
-                        ui.close();
-                    }
-                    continue;
-                }
                 ui.menu_button(cat, |ui| {
                     for d in DEFS.iter().filter(|d| d.category == cat) {
                         if ui.button(d.name).clicked() {
