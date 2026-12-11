@@ -56,13 +56,13 @@ Highlights of recent work (the full list is in the release notes):
 
 - **Parameters panel**: Shift+click an effect setting's name to keep it at hand in the Parameters
   panel, named as you like, with a button back to its effect; saved in the file.
-- **PS Live Effects**: Fireworks CS6's ten layer styles, drawn and edited.
-- **Eye Candy and Splat effects** (Bevel Boss, Motion Trail, Marble, Splat Edges) that match the
-  original plug-ins closely.
+- **PS Live Effects**: CS6's ten PS-compatible effects, in the effects menu's Other section.
+- **Eye Candy and Splat effects** (Bevel Boss, Motion Trail, Marble, Edges) that match the
+  original LE plug-ins closely.
 - **Lasso and Polygon Lasso**, selecting exactly the pixels Fireworks MX selects.
-- **More of Fireworks MX's commands**: Flatten Selection, Merge Down, Flatten Layers, Paste
-  Attributes, and Ctrl's temporary Pointer.
-- **Text**: real bold and italic faces, and Fireworks MX's resize handles.
+- **More commands**: Flatten Selection, Merge Down, Flatten Layers, Paste Attributes, and Ctrl's
+  temporary Pointer.
+- **Text**: real bold and italic faces, and better resize handles.
 
 ### Only in FireCraft
 
@@ -89,8 +89,7 @@ Things no version of Fireworks has:
   Group, Ungroup, Convert to Symbol or Break Apart right there
   ([docs/behavior/masks.md](docs/behavior/masks.md)).
 - **Parameters**: pick out the effect settings that matter (Shift+click a setting's name) and
-  change them from one panel, named in your own words, symbols' included; saved in the file, and
-  kept if Fireworks MX re-saves it
+  change them from one panel, named in your own words, symbols' included; saved in the file
   ([docs/behavior/effects.md](docs/behavior/effects.md#parameters-firecraft)).
 - **Sub-pixel editing when you want it**: hold **Ctrl** while drawing a shape or using the
   transform tools, or type a decimal (50.5) in the Property inspector
