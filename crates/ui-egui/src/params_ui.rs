@@ -163,13 +163,18 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .unwrap_or(rows.len())
         });
         if let Some(to) = to {
-            let y = match rows.get(to) {
-                Some(r) => r.top() - 1.0,
-                None => rows.last().map_or(0.0, |r| r.bottom() + 1.0),
+            // In the gap between two rows (above the first, below the last), in the selection
+            // colour, as the Layers panel shows where a drag lands.
+            let above = to.checked_sub(1).and_then(|i| rows.get(i));
+            let y = match (above, rows.get(to)) {
+                (Some(a), Some(b)) => (a.bottom() + b.top()) / 2.0,
+                (None, Some(b)) => b.top() - 1.0,
+                (Some(a), None) => a.bottom() + 1.0,
+                (None, None) => 0.0,
             };
-            let x = ui.max_rect().x_range();
-            ui.painter()
-                .hline(x, y, egui::Stroke::new(2.0, pal.highlight));
+            let x = rows.first().map_or(ui.min_rect().x_range(), |r| r.x_range());
+            ui.painter().hline(x, y, egui::Stroke::new(2.0, theme::select()));
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if ui.input(|i| !i.pointer.any_down()) {
             st.dragging = None;
