@@ -181,6 +181,12 @@ fn dragged(tool: Tool, drag: &Drag, p: Pt, shift: bool, alt: bool) -> [Pt; 4] {
     let q = drag.start_quad;
     let delta = sub(p, drag.start);
     match drag.handle {
+        // Shift: one of eight directions, as with the Pointer (a FireCraft extension: Fireworks
+        // MX's transform tools move freely with Shift, measured 2026-12-11).
+        Handle::Move if shift => {
+            let d = crate::canvas::constrain_move(delta.0, delta.1);
+            q.map(|c| add(c, d))
+        }
         Handle::Move => q.map(|c| add(c, delta)),
         Handle::Pivot => q,
         Handle::Rotate => {
@@ -812,6 +818,18 @@ mod tests {
         let turned = [(10.0, 5.0), (40.0, 9.5), (36.0, 30.0), (6.0, 25.5)];
         let s = dragged(Tool::Scale, &drag(Handle::Edge(1), turned, (38.0, 19.7)), (45.3, 20.1), false, false);
         assert_eq!(snap_to_pixels(Tool::Scale, Handle::Edge(1), &turned, s), s);
+    }
+
+    /// Shift keeps a move inside the box to eight directions (FireCraft; as the Pointer).
+    #[test]
+    fn shift_move_keeps_to_eight_directions() {
+        let q = corners((0.0, 0.0, 100.0, 50.0));
+        let m = dragged(Tool::Scale, &drag(Handle::Move, q, (50.0, 25.0)), (100.0, 65.0), true, false);
+        assert_eq!(m[0], (50.0, 50.0));
+        let m = dragged(Tool::Skew, &drag(Handle::Move, q, (50.0, 25.0)), (110.0, 45.0), true, false);
+        assert_eq!(m[0], (60.0, 0.0));
+        let m = dragged(Tool::Scale, &drag(Handle::Move, q, (50.0, 25.0)), (110.0, 45.0), false, false);
+        assert_eq!(m[0], (60.0, 20.0));
     }
 
     #[test]

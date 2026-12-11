@@ -43,7 +43,9 @@ scripting API; `path_tool.rs`'s tests replay them with the same values.
   points, filled squares when selected; handles as lines with round ends, for the selected
   points and the neighbouring points' near handles (draggable too).
 * Click a point to select it (Shift: add or remove); drag to move the selected points (Shift:
-  horizontally or vertically only). Arrow keys nudge them (Shift: 10 px); Delete removes them
+  one of eight directions, as moving objects: measured in Fireworks MX 2026-12-11, a point
+  dragged (50, 40) moved (50, 50), (100, 38) moved (100, 0), the switch where objects' is;
+  [objects.md](objects.md#moving)). Arrow keys nudge them (Shift: 10 px); Delete removes them
   (a path left without points is deleted).
 * Drag a handle to bend the curve: a smooth point keeps its other handle in line (each keeps its
   length); Alt moves just the one handle, leaving the other where it is when Alt goes down, also

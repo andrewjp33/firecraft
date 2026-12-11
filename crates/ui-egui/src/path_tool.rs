@@ -398,12 +398,9 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
         Some(Drag::Points { start, orig, moved }) => {
             let (mut dx, mut dy) = (cur.0 - start.0, cur.1 - start.1);
             if mods.shift {
-                // Shift: horizontal or vertical only.
-                if dx.abs() > dy.abs() {
-                    dy = 0.0;
-                } else {
-                    dx = 0.0;
-                }
+                // Shift: one of eight directions, as moving objects (measured in Fireworks MX
+                // 2026-12-11: a point dragged (50, 40) moved (50, 50), (100, 38) moved (100, 0)).
+                (dx, dy) = crate::canvas::constrain_move(dx, dy);
             }
             if dx != 0.0 || dy != 0.0 || *moved {
                 *moved = true;
@@ -499,7 +496,10 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
             }
         }
         Some(Drag::Object { start, applied, .. }) => {
-            let target = ((cur.0 - start.0).round(), (cur.1 - start.1).round());
+            let (dx, dy) = (cur.0 - start.0, cur.1 - start.1);
+            // Shift: one of eight directions, as with the Pointer.
+            let (dx, dy) = if mods.shift { crate::canvas::constrain_move(dx, dy) } else { (dx, dy) };
+            let target = (dx.round(), dy.round());
             if target != *applied {
                 d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
                 *applied = target;

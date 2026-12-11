@@ -280,7 +280,10 @@ slope with a sine, so it turns diagonal at about 21 degrees (151/394 diagonal, 1
 every length tried and in every quadrant). A diagonal move takes the longer side's length on
 both ((50, 40) moves (50, 50)); otherwise only the longer side moves ((60, 20) moves (60, 0)).
 What Shift says at each moment counts, live and at the release, with Alt (copies) and Ctrl
-(sub-pixel) too.
+(sub-pixel) too. The Subselection tool moves objects (and path points) the same way. Inside the
+Scale, Skew and Distort tools' box FireCraft does too, at the user's request: Fireworks MX's
+transform tools move freely with Shift ((50, 40) moved (50, 40), Shift pressed before or after
+the button; measured the same day).
 
 **Sub-pixel moves** (FireCraft's own, the user's design, 2026-11-28 and 2026-12-06; not in
 Fireworks MX):
