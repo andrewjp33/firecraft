@@ -272,6 +272,16 @@ Objects follow the pointer while dragged ("Show objects while moving them" in Pr
 shows only an outline, for slower PCs). The Scale, Skew and Distort tools and rotating preview
 live under the same preference.
 
+**Shift while dragging** keeps the move to one of eight directions (measured in Fireworks MX
+2026-12-11: Shift+drags of a circle, positions read back by script; Shift pressed after the mouse
+button, as Shift at the press adds or removes the object from the selection). Diagonal when the
+shorter side of the drag over the longer exceeds sin 22.5 degrees, 0.38268: Fireworks compares the
+slope with a sine, so it turns diagonal at about 21 degrees (151/394 diagonal, 153/400 not, at
+every length tried and in every quadrant). A diagonal move takes the longer side's length on
+both ((50, 40) moves (50, 50)); otherwise only the longer side moves ((60, 20) moves (60, 0)).
+What Shift says at each moment counts, live and at the release, with Alt (copies) and Ctrl
+(sub-pixel) too.
+
 **Sub-pixel moves** (FireCraft's own, the user's design, 2026-11-28 and 2026-12-06; not in
 Fireworks MX):
 

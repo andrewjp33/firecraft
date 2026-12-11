@@ -1534,8 +1534,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // and at the release, as with Alt.
     let exact = pointer_chosen && (mods.ctrl || mods.command);
     let fraction = |(x, y): (f64, f64)| x.fract() != 0.0 || y.fract() != 0.0;
+    // Moving objects with Shift held: along one of eight directions (Fireworks MX).
+    let constrain = mods.shift;
     let offset = |a: (f64, f64), b: (f64, f64)| {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let (dx, dy) = if constrain { constrain_move(dx, dy) } else { (dx, dy) };
         if exact { (dx, dy) } else { (dx.round(), dy.round()) }
     };
     if let Some(kind) = paint_tool(tool) {
@@ -2371,9 +2374,52 @@ pub(crate) fn file_size(bytes: usize) -> String {
     }
 }
 
+/// Shift while dragging objects (measured in Fireworks MX 2026-12-11 with Shift+drags of a
+/// circle, read back by script): the move keeps to one of eight directions. Diagonal when the
+/// shorter side over the longer exceeds sin 22.5 degrees (0.38268: Fireworks compares the slope
+/// with a sine, so the switch is at about 21 degrees, not 22.5; 151/394 = 0.38325 went diagonal,
+/// 153/400 = 0.3825 didn't, the same at 100, 200 and 400 pixels and in every quadrant), and
+/// then both sides take the longer one's length ((50, 40) moved (50, 50)); otherwise only the
+/// longer side moves ((60, 20) moved (60, 0)).
+pub(crate) fn constrain_move(dx: f64, dy: f64) -> (f64, f64) {
+    let (ax, ay) = (dx.abs(), dy.abs());
+    let (long, short) = (ax.max(ay), ax.min(ay));
+    if long == 0.0 {
+        (0.0, 0.0)
+    } else if short / long > std::f64::consts::FRAC_PI_8.sin() {
+        (long.copysign(dx), long.copysign(dy))
+    } else if ax >= ay {
+        (dx, 0.0)
+    } else {
+        (0.0, dy)
+    }
+}
+
 #[cfg(test)]
 mod shape_tests {
     use super::*;
+
+    /// The Shift+drags measured in Fireworks MX.
+    #[test]
+    fn shift_moves_keep_to_eight_directions_as_fireworks_mx() {
+        for ((dx, dy), want) in [
+            ((60.0, 20.0), (60.0, 0.0)),
+            ((50.0, 40.0), (50.0, 50.0)),
+            ((-30.0, 50.0), (-50.0, 50.0)),
+            ((20.0, -70.0), (0.0, -70.0)),
+            ((-45.0, -20.0), (-45.0, -45.0)),
+            ((33.0, -40.0), (40.0, -40.0)),
+            ((100.0, 38.0), (100.0, 0.0)),
+            ((100.0, 39.0), (100.0, 100.0)),
+            ((38.0, 100.0), (0.0, 100.0)),
+            ((400.0, 153.0), (400.0, 0.0)),
+            ((394.0, 151.0), (394.0, 394.0)),
+            ((-154.0, -400.0), (-400.0, -400.0)),
+            ((0.0, 0.0), (0.0, 0.0)),
+        ] {
+            assert_eq!(constrain_move(dx, dy), want, "({dx}, {dy})");
+        }
+    }
 
     /// Ctrl's temporary tool, as Fireworks MX gives it (measured 2026-12-06).
     #[test]
