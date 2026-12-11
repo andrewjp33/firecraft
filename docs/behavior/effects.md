@@ -115,7 +115,11 @@ parameters; Levels, Curves and PS Live Effects' gradient and pattern aren't offe
   (rank) covers them all.
 - In the panel: drag a row by its grip to move it; double-click the name (or right-click >
   Rename) to rename; the pencil button selects the object (opening its symbol in the Symbol Editor
-  when it's in one) and opens the effect's settings popup; the trash button removes the
-  parameter (the setting keeps its value).
+  when it's in one) and opens the effect's settings popup, PS Live Effects on the parameter's
+  sub-effect page, the setting's name glowing for a moment (200 ms, fading) so it stands out among
+  other bold names; the trash button removes the parameter (the setting keeps its value).
 - A change in the panel is one undo step, recorded when the mouse button is released ("Edit
-  Parameter"); marking inside the popup is part of its "Edit Effect" step (Cancel undoes it).
+  Parameter"). Marking in the popup of an effect that was already there is a step of its own ("Add
+  Parameter" / "Remove Parameter", before the popup's "Edit Effect"), so Cancel keeps it (the
+  user's model: marking and editing are separate); in the popup of an effect just added, it goes
+  with the effect when the popup is cancelled.

@@ -291,8 +291,13 @@ impl DocState {
     /// The effect editor's Shift+click on a setting's label: setting `setting` of effect
     /// `effect` becomes a parameter of every selected object that has that effect there (each
     /// its own, named `name`, ranked from `rank` up), or stops being one if it is one for the
-    /// first selected object. In the live edit under way (the editor's), else one undo step.
-    pub fn toggle_param(&mut self, effect: usize, setting: &str, name: &str, rank: f64) {
+    /// first selected object.
+    ///
+    /// During a live edit (the effect's popup) with `separate` (an effect that was there
+    /// before the popup opened), it is an undo step of its own, before the popup's: cancelling
+    /// the popup keeps it. Without `separate` (an effect just added) it is part of the live
+    /// edit. With no live edit, one undo step.
+    pub fn toggle_param(&mut self, effect: usize, setting: &str, name: &str, rank: f64, separate: bool) {
         let refs = self.effect_refs();
         let Some(first) = self
             .selection
@@ -303,36 +308,71 @@ impl DocState {
             return;
         };
         let (moa, on) = (first.moa_id().to_owned(), first.mark(setting).is_none());
+        // Each object's new mark (`None`: removed), the same in the popup's document and the
+        // one from before it.
+        let mut plan: Vec<(ElementRef, Option<Mark>)> = Vec::new();
+        let mut rank = rank;
+        for r in &refs {
+            let Some(fx) = self
+                .element(*r)
+                .and_then(|e| e.effects.get(effect))
+                .filter(|fx| fx.moa_id() == moa)
+            else {
+                continue;
+            };
+            match (on, fx.mark(setting).is_some()) {
+                (true, false) => {
+                    plan.push((
+                        *r,
+                        Some(Mark {
+                            id: new_param_id(),
+                            rank,
+                            name: name.to_owned(),
+                        }),
+                    ));
+                    rank += 1.0;
+                }
+                (false, true) => plan.push((*r, None)),
+                _ => {}
+            }
+        }
         let apply = |s: &mut DocState| {
-            let mut rank = rank;
-            for r in &refs {
-                let Some(e) = s.element_mut(*r) else { continue };
-                let Some(fx) = e.effects.get_mut(effect).filter(|fx| fx.moa_id() == moa) else {
-                    continue;
-                };
-                match (on, fx.mark(setting).is_some()) {
-                    (true, false) => {
-                        fx.set_mark(
-                            setting,
-                            Some(Mark {
-                                id: new_param_id(),
-                                rank,
-                                name: name.to_owned(),
-                            }),
-                        );
-                        rank += 1.0;
-                    }
-                    (false, true) => fx.set_mark(setting, None),
-                    _ => {}
+            for (r, m) in &plan {
+                if let Some(fx) = s.element_mut(*r).and_then(|e| e.effects.get_mut(effect)) {
+                    fx.set_mark(setting, m.clone());
                 }
             }
         };
-        if self.in_live_edit() {
-            apply(self);
-            self.touch();
-        } else {
-            self.edit(if on { "Add Parameter" } else { "Remove Parameter" }, apply);
+        let label = if on { "Add Parameter" } else { "Remove Parameter" };
+        match self.live_edit.take() {
+            None => self.edit(label, apply),
+            Some(mut live) => {
+                if separate {
+                    // Its own step, from the document as the popup found it; the popup's
+                    // step then starts from the document with the change.
+                    self.history.push(label, &live.before, live.selected.clone());
+                    std::mem::swap(&mut self.doc, &mut live.before);
+                    apply(self);
+                    std::mem::swap(&mut self.doc, &mut live.before);
+                    live.dirty = true;
+                }
+                self.live_edit = Some(live);
+                apply(self);
+                self.touch();
+            }
         }
+    }
+
+    /// The first selected object's effects as they were when the live edit under way began
+    /// (what its popup compares with to tell whether anything changed).
+    pub fn effects_before_live_edit(&self) -> Option<Vec<EffectEntry>> {
+        let live = self.live_edit.as_ref()?;
+        let r = self.effect_ref(*self.selection.first()?);
+        let mut e = live.before.layers.get(r.layer)?.elements(self.frame()).get(r.index)?;
+        for &i in r.sub.as_slice() {
+            e = step(e, i)?;
+        }
+        Some(e.effects.clone())
     }
 
     /// Show parameter `at` (of this document's own objects): its frame, its object selected.
@@ -472,13 +512,13 @@ mod tests {
     fn shift_click_marks_each_selected_object() {
         let mut d = doc(2);
         sel(&mut d, &[0, 1]);
-        d.toggle_param(0, RADIUS, "Radius", 1.0);
+        d.toggle_param(0, RADIUS, "Radius", 1.0, false);
         let ps = d.parameters();
         assert_eq!(ps.len(), 2);
         assert_ne!(ps[0].mark.id, ps[1].mark.id);
         assert_eq!(d.history.next_undo(), Some("Add Parameter"));
         // Again: off for all.
-        d.toggle_param(0, RADIUS, "Radius", 3.0);
+        d.toggle_param(0, RADIUS, "Radius", 3.0, false);
         assert!(d.parameters().is_empty());
         d.undo();
         assert_eq!(d.parameters().len(), 2);
@@ -488,7 +528,7 @@ mod tests {
     fn copies_do_not_share_parameters() {
         let mut d = doc(1);
         sel(&mut d, &[0]);
-        d.toggle_param(0, RADIUS, "Radius", 1.0);
+        d.toggle_param(0, RADIUS, "Radius", 1.0, false);
         d.duplicate(true);
         assert_eq!(d.parameters().len(), 1);
         // Copy and paste: the copy has none; Cut and paste: the object keeps its own.
@@ -514,7 +554,7 @@ mod tests {
     fn one_list_for_several_objects_keeps_each_ones_marks() {
         let mut d = doc(2);
         sel(&mut d, &[1]);
-        d.toggle_param(0, RADIUS, "Second", 1.0);
+        d.toggle_param(0, RADIUS, "Second", 1.0, false);
         // The inspector edits the first object's list and gives it to both.
         sel(&mut d, &[0, 1]);
         let mut list = d.selected_effects().expect("effects");
@@ -535,9 +575,9 @@ mod tests {
     fn symbols_parameters_show_in_the_document() {
         let mut d = doc(2);
         sel(&mut d, &[1]);
-        d.toggle_param(0, RADIUS, "Inner", 2.0);
+        d.toggle_param(0, RADIUS, "Inner", 2.0, false);
         sel(&mut d, &[0]);
-        d.toggle_param(0, RADIUS, "Outer", 1.0);
+        d.toggle_param(0, RADIUS, "Outer", 1.0, false);
         sel(&mut d, &[1]);
         let id = d.convert_to_symbol("Sym", SymbolKind::Graphic).expect("symbol");
         let ps = d.parameters();
@@ -563,7 +603,7 @@ mod tests {
         let mut d = doc(3);
         for (i, r) in [1.0, 2.0, 3.0].into_iter().enumerate() {
             sel(&mut d, &[i]);
-            d.toggle_param(0, RADIUS, &format!("p{i}"), r);
+            d.toggle_param(0, RADIUS, &format!("p{i}"), r, false);
         }
         let ps = d.parameters();
         let moves = reorder_ranks(&ps, 2, 0);
@@ -588,7 +628,7 @@ mod tests {
     fn equal_ranks_are_renumbered() {
         let mut d = doc(3);
         sel(&mut d, &[0, 1, 2]);
-        d.toggle_param(0, RADIUS, "p", 1.0);
+        d.toggle_param(0, RADIUS, "p", 1.0, false);
         let mut ps = d.parameters();
         for p in &mut ps {
             p.mark.rank = 5.0;
@@ -603,10 +643,51 @@ mod tests {
     fn reveal_selects_the_object() {
         let mut d = doc(2);
         sel(&mut d, &[1]);
-        d.toggle_param(0, RADIUS, "p", 1.0);
+        d.toggle_param(0, RADIUS, "p", 1.0, false);
         d.selection.clear();
         let at = d.parameters()[0].at.clone();
         assert!(d.reveal_param(&at));
         assert_eq!(d.selection, [ElementRef::new(0, 1)]);
+    }
+
+    /// Marking in an existing effect's popup is a step of its own: Cancel keeps it, and undo
+    /// takes the popup's changes and the parameter back one at a time.
+    #[test]
+    fn marking_in_a_popup_survives_cancel() {
+        let mut d = doc(1);
+        sel(&mut d, &[0]);
+        d.begin_live_edit("Edit Effect");
+        let mut list = d.selected_effects().expect("effects");
+        list[0].set(RADIUS, "9");
+        d.set_effects_live(list);
+        d.toggle_param(0, RADIUS, "Radius", 1.0, true);
+        assert_eq!(d.effects_before_live_edit().map(|l| l[0].has_marks()), Some(true));
+        d.cancel_live_edit();
+        let ps = d.parameters();
+        assert_eq!(ps.len(), 1);
+        assert_eq!(ps[0].entry.get(RADIUS), Some("4"));
+        assert_eq!(d.history.next_undo(), Some("Add Parameter"));
+        // Removed in a popup closed with OK: two steps, the removal first.
+        d.begin_live_edit("Edit Effect");
+        let mut list = d.selected_effects().expect("effects");
+        list[0].set(RADIUS, "9");
+        d.set_effects_live(list);
+        d.toggle_param(0, RADIUS, "Radius", 2.0, true);
+        d.commit_live_edit();
+        assert!(d.parameters().is_empty());
+        let radius = |d: &DocState| d.selected_effects().and_then(|l| l[0].get(RADIUS).map(str::to_owned));
+        assert_eq!(radius(&d).as_deref(), Some("9"));
+        d.undo();
+        assert!(d.parameters().is_empty());
+        assert_eq!(radius(&d).as_deref(), Some("4"));
+        d.undo();
+        assert_eq!(d.parameters().len(), 1);
+        d.undo();
+        assert!(d.parameters().is_empty());
+        // A new effect's popup: part of it (Cancel takes it away with the effect).
+        d.begin_live_edit("Add Effect");
+        d.toggle_param(0, RADIUS, "Radius", 1.0, false);
+        d.cancel_live_edit();
+        assert!(d.parameters().is_empty());
     }
 }

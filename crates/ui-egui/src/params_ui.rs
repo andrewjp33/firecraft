@@ -24,9 +24,78 @@ const BOLD_OFFSET: f32 = 0.6;
 /// The undo step a panel change is recorded as.
 const EDIT_LABEL: &str = "Edit Parameter";
 
+/// How long the setting a parameter's Edit Effect button went to glows in its popup, fading out.
+const FLASH_SECONDS: f64 = 0.2;
+
+fn flash_id() -> egui::Id {
+    egui::Id::unique("param_flash")
+}
+
+/// Make setting `setting`'s name glow in the popup about to open (the Edit Effect button), so
+/// it stands out among the other parameters' bold names. The glow starts when the name is first
+/// drawn.
+pub fn flash(ctx: &egui::Context, setting: &str) {
+    ctx.data_mut(|d| d.insert_temp(flash_id(), (setting.to_owned(), None::<f64>)));
+}
+
+/// How strongly setting `setting`'s name glows now (0: not at all).
+pub fn glow(ui: &egui::Ui, setting: &str) -> f32 {
+    let Some((target, start)) = ui.data(|d| d.get_temp::<(String, Option<f64>)>(flash_id())) else {
+        return 0.0;
+    };
+    if target != setting {
+        return 0.0;
+    }
+    let now = ui.input(|i| i.time);
+    let Some(start) = start else {
+        ui.data_mut(|d| d.insert_temp(flash_id(), (target, Some(now))));
+        ui.ctx().request_repaint();
+        return 1.0;
+    };
+    let t = (now - start) / FLASH_SECONDS;
+    if t >= 1.0 {
+        ui.data_mut(|d| d.remove::<(String, Option<f64>)>(flash_id()));
+        return 0.0;
+    }
+    ui.ctx().request_repaint();
+    // Eased out: bright at first, fading quickly, then gently away.
+    (1.0 - t).powi(2) as f32
+}
+
+/// A soft glow in the selection colour behind text laid out as `galley` at `pos`.
+fn paint_glow(ui: &egui::Ui, pos: egui::Pos2, galley: &std::sync::Arc<egui::Galley>, strength: f32) {
+    if strength <= 0.0 {
+        return;
+    }
+    let c = theme::select();
+    for (radius, alpha) in [(3.0_f32, 0.25_f32), (2.0, 0.45), (1.0, 0.7)] {
+        let col = c.gamma_multiply(alpha * strength);
+        for k in 0..12 {
+            let a = k as f32 * std::f32::consts::TAU / 12.0;
+            ui.painter().galley(pos + vec2(a.cos(), a.sin()) * radius, galley.clone(), col);
+        }
+    }
+}
+
+/// [`paint_glow`] for a label another widget drew at `rect` (a list's current row).
+pub fn glow_behind(ui: &egui::Ui, rect: Rect, text: &str, strength: f32) {
+    if strength <= 0.0 {
+        return;
+    }
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    // Drawn over the label (its own text is already there): keep it faint enough to read.
+    paint_glow(ui, rect.min, &galley, strength * 0.6);
+}
+
 /// A setting's name in an effect's settings popup: bold when it is a parameter; with `markable`
-/// it takes clicks (see [`shift_clicked`]) and says so in its tooltip.
-pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool) -> egui::Response {
+/// it takes clicks (see [`shift_clicked`]) and says so in its tooltip; `glow` (0..1) lights it up
+/// ([`flash`]).
+pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool, glow: f32) -> egui::Response {
     let galley = egui::WidgetText::from(text).into_galley(
         ui,
         Some(egui::TextWrapMode::Extend),
@@ -36,6 +105,7 @@ pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool) -> egui:
     let extra = if bold { BOLD_OFFSET } else { 0.0 };
     let sense = if markable { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(extra, 0.0), sense);
+    paint_glow(ui, rect.min, &galley, glow);
     let color = ui.visuals().text_color();
     if bold {
         ui.painter().galley(rect.min + vec2(BOLD_OFFSET, 0.0), galley.clone(), color);
@@ -186,7 +256,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         st.dragging = None;
     }
     if let Some(a) = action {
-        apply(app, &params, a);
+        apply(app, ui.ctx(), &params, a);
     }
 }
 
@@ -286,7 +356,7 @@ fn name(ui: &mut egui::Ui, st: &mut ParamsUi, p: &Param, i: usize, where_: &str,
 
 /// Carry out what the user did, on the document holding the parameter (a symbol's, when it is
 /// open in the Symbol Editor; otherwise the real document).
-fn apply(app: &mut FireCraftApp, params: &[Param], action: Action) {
+fn apply(app: &mut FireCraftApp, ctx: &egui::Context, params: &[Param], action: Action) {
     let active = app.session.active;
     let home = |app: &FireCraftApp, i: usize| params.get(i).and_then(|p| app.session.param_home(active, &p.at));
     match action {
@@ -331,13 +401,14 @@ fn apply(app: &mut FireCraftApp, params: &[Param], action: Action) {
                 }
             }
         }
-        Action::Reveal(i) => reveal(app, params, i),
+        Action::Reveal(i) => reveal(app, ctx, params, i),
     }
 }
 
 /// The Edit Effect button: show the parameter's object (opening its symbol in the Symbol
-/// Editor if it is in one), selected, and its effect's settings popup.
-fn reveal(app: &mut FireCraftApp, params: &[Param], i: usize) {
+/// Editor if it is in one), selected, and its effect's settings popup, the setting glowing for
+/// a moment (PS Live Effects: on its sub-effect's page).
+fn reveal(app: &mut FireCraftApp, ctx: &egui::Context, params: &[Param], i: usize) {
     let active = app.session.active;
     let Some((h, mut at)) = params.get(i).and_then(|p| app.session.param_home(active, &p.at)) else {
         return;
@@ -358,7 +429,13 @@ fn reveal(app: &mut FireCraftApp, params: &[Param], i: usize) {
         app.effects_ui.editing = None;
     }
     let shown = app.session.docs.get_mut(doc).is_some_and(|d| d.reveal_param(&at));
-    if shown && !crate::effects_ui::open_editor(app, at.effect) {
+    if !shown {
+        return;
+    }
+    if crate::effects_ui::open_editor(app, at.effect) {
+        crate::psfx_ui::show_page(ctx, &at.setting);
+        flash(ctx, &at.setting);
+    } else {
         app.info("This effect has no settings FireCraft can edit yet.");
     }
 }

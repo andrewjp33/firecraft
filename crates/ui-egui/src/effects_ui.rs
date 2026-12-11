@@ -825,7 +825,8 @@ fn edit_field(
 ) -> bool {
     let key = key_for(d, f);
     let marked = clicked.is_some() && e.mark(&key).is_some();
-    let resp = crate::params_ui::label(ui, f.label, marked, clicked.is_some());
+    let glow = if clicked.is_some() { crate::params_ui::glow(ui, &key) } else { 0.0 };
+    let resp = crate::params_ui::label(ui, f.label, marked, clicked.is_some(), glow);
     if let Some(c) = clicked
         && crate::params_ui::shift_clicked(ui, &resp)
     {
@@ -1556,7 +1557,16 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     if let Some((setting, label)) = clicked {
         let adding = e.mark(&setting).is_none();
-        d.toggle_param(ed.index, &setting, &crate::params_ui::default_name(&label), rank);
+        // On an effect that was there before the popup opened, marking is a step of its own
+        // that Cancel keeps; on one just added, part of adding it.
+        let separate = !ed.added;
+        d.toggle_param(ed.index, &setting, &crate::params_ui::default_name(&label), rank, separate);
+        if separate
+            && let (Some(before), Some(editing)) = (d.effects_before_live_edit(), app.effects_ui.editing.as_mut())
+        {
+            // What OK compares with to tell whether the popup changed anything.
+            editing.original = before;
+        }
         if adding {
             crate::panels::show_parameters(ctx);
         }

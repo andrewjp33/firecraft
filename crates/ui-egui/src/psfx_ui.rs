@@ -87,7 +87,8 @@ impl Page {
             (None, _) => {
                 let setting = field.map(|f| self.setting(f));
                 let marked = setting.as_ref().is_some_and(|s| self.marked.contains(s));
-                let resp = crate::params_ui::label(ui, label, marked, self.markable && setting.is_some());
+                let glow = setting.as_ref().map_or(0.0, |s| crate::params_ui::glow(ui, s));
+                let resp = crate::params_ui::label(ui, label, marked, self.markable && setting.is_some(), glow);
                 if let Some(s) = setting
                     && self.markable
                     && crate::params_ui::shift_clicked(ui, &resp)
@@ -103,6 +104,17 @@ impl Page {
         if self.only.is_none() {
             ui.end_row();
         }
+    }
+}
+
+/// Open the popup on the page of setting `setting` (`psfx/<sub-effect>/<field>`), whatever
+/// page it showed last (the Parameters panel's Edit Effect button).
+pub fn show_page(ctx: &egui::Context, setting: &str) {
+    let Some(name) = setting.strip_prefix("psfx/").and_then(|s| s.split('/').next()) else {
+        return;
+    };
+    if let Some(i) = NAMES.iter().position(|n| *n == name) {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("psfx_page"), i));
     }
 }
 
@@ -166,8 +178,10 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry, clicked: Option<&mut Optio
                     }
                     let setting = format!("psfx/{name}/enabled");
                     let bold = marked.contains(&setting);
+                    let glow = crate::params_ui::glow(ui, &setting);
                     let label = if sel == i {
                         let l = theme::current_label(ui, text, egui::Sense::click());
+                        crate::params_ui::glow_behind(ui, l.rect, text, glow);
                         if bold {
                             crate::params_ui::overstrike(ui, l.rect, text, theme::pal().highlight_text);
                         }
@@ -177,7 +191,7 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry, clicked: Option<&mut Optio
                             l
                         }
                     } else {
-                        crate::params_ui::label(ui, text, bold, markable)
+                        crate::params_ui::label(ui, text, bold, markable, glow)
                     };
                     if markable && crate::params_ui::shift_clicked(ui, &label) {
                         was_clicked = Some((setting, text.to_owned()));
