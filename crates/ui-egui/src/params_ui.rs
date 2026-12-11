@@ -24,21 +24,22 @@ const BOLD_OFFSET: f32 = 0.6;
 /// The undo step a panel change is recorded as.
 const EDIT_LABEL: &str = "Edit Parameter";
 
-/// How long the setting a parameter's Edit Effect button went to glows in its popup, fading out.
-const FLASH_SECONDS: f64 = 0.2;
+/// How long the setting a parameter's Edit Effect button went to is drawn heavier in its popup,
+/// easing back to bold: long enough to outlast the popup's opening animation and be seen.
+const FLASH_SECONDS: f64 = 1.0;
 
 fn flash_id() -> egui::Id {
     egui::Id::unique("param_flash")
 }
 
-/// Make setting `setting`'s name glow in the popup about to open (the Edit Effect button), so
-/// it stands out among the other parameters' bold names. The glow starts when the name is first
-/// drawn.
+/// Make setting `setting`'s name heavier for a moment in the popup about to open (the Edit Effect
+/// button), so it stands out among the other parameters' bold names. It starts when the name is
+/// first drawn.
 pub fn flash(ctx: &egui::Context, setting: &str) {
     ctx.data_mut(|d| d.insert_temp(flash_id(), (setting.to_owned(), None::<f64>)));
 }
 
-/// How strongly setting `setting`'s name glows now (0: not at all).
+/// How much heavier setting `setting`'s name is drawn now (0: not at all, plain bold).
 pub fn glow(ui: &egui::Ui, setting: &str) -> f32 {
     let Some((target, start)) = ui.data(|d| d.get_temp::<(String, Option<f64>)>(flash_id())) else {
         return 0.0;
@@ -58,27 +59,27 @@ pub fn glow(ui: &egui::Ui, setting: &str) -> f32 {
         return 0.0;
     }
     ui.ctx().request_repaint();
-    // Eased out: bright at first, fading quickly, then gently away.
-    (1.0 - t).powi(2) as f32
+    // Held at first, then eased away (smoothstep, falling).
+    (1.0 - t * t * (3.0 - 2.0 * t)) as f32
 }
 
-/// A soft glow in the selection colour behind text laid out as `galley` at `pos`.
-fn paint_glow(ui: &egui::Ui, pos: egui::Pos2, galley: &std::sync::Arc<egui::Galley>, strength: f32) {
+/// Extra weight for text laid out as `galley` at `pos`: copies a fraction of a pixel around it in
+/// `color` (the text's own), `strength` (0..1) of the way to their full darkness.
+fn paint_heavier(ui: &egui::Ui, pos: egui::Pos2, galley: &std::sync::Arc<egui::Galley>, color: egui::Color32, strength: f32) {
     if strength <= 0.0 {
         return;
     }
-    let c = theme::select();
-    for (radius, alpha) in [(3.0_f32, 0.25_f32), (2.0, 0.45), (1.0, 0.7)] {
-        let col = c.gamma_multiply(alpha * strength);
-        for k in 0..12 {
-            let a = k as f32 * std::f32::consts::TAU / 12.0;
-            ui.painter().galley(pos + vec2(a.cos(), a.sin()) * radius, galley.clone(), col);
-        }
+    let col = color.gamma_multiply(strength);
+    for k in 0..8 {
+        let a = k as f32 * std::f32::consts::TAU / 8.0;
+        ui.painter().galley(pos + vec2(BOLD_OFFSET + 0.5 * a.cos(), 0.5 * a.sin()), galley.clone(), col);
     }
+    ui.painter().galley(pos + vec2(BOLD_OFFSET * 2.0, 0.0), galley.clone(), col);
 }
 
-/// [`paint_glow`] for a label another widget drew at `rect` (a list's current row).
-pub fn glow_behind(ui: &egui::Ui, rect: Rect, text: &str, strength: f32) {
+/// [`paint_heavier`] for a label another widget drew at `rect` in `color` (a list's current
+/// row).
+pub fn heavier_over(ui: &egui::Ui, rect: Rect, text: &str, color: egui::Color32, strength: f32) {
     if strength <= 0.0 {
         return;
     }
@@ -88,13 +89,12 @@ pub fn glow_behind(ui: &egui::Ui, rect: Rect, text: &str, strength: f32) {
         f32::INFINITY,
         egui::TextStyle::Body,
     );
-    // Drawn over the label (its own text is already there): keep it faint enough to read.
-    paint_glow(ui, rect.min, &galley, strength * 0.6);
+    paint_heavier(ui, rect.min, &galley, color, strength);
 }
 
 /// A setting's name in an effect's settings popup: bold when it is a parameter; with `markable`
-/// it takes clicks (see [`shift_clicked`]) and says so in its tooltip; `glow` (0..1) lights it up
-/// ([`flash`]).
+/// it takes clicks (see [`shift_clicked`]) and says so in its tooltip; `glow` (0..1) draws it
+/// heavier ([`flash`]).
 pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool, glow: f32) -> egui::Response {
     let galley = egui::WidgetText::from(text).into_galley(
         ui,
@@ -105,8 +105,8 @@ pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool, glow: f3
     let extra = if bold { BOLD_OFFSET } else { 0.0 };
     let sense = if markable { Sense::click() } else { Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(extra, 0.0), sense);
-    paint_glow(ui, rect.min, &galley, glow);
     let color = ui.visuals().text_color();
+    paint_heavier(ui, rect.min, &galley, color, glow);
     if bold {
         ui.painter().galley(rect.min + vec2(BOLD_OFFSET, 0.0), galley.clone(), color);
     }

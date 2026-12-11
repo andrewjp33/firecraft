@@ -181,7 +181,7 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry, clicked: Option<&mut Optio
                     let glow = crate::params_ui::glow(ui, &setting);
                     let label = if sel == i {
                         let l = theme::current_label(ui, text, egui::Sense::click());
-                        crate::params_ui::glow_behind(ui, l.rect, text, glow);
+                        crate::params_ui::heavier_over(ui, l.rect, text, theme::pal().highlight_text, glow);
                         if bold {
                             crate::params_ui::overstrike(ui, l.rect, text, theme::pal().highlight_text);
                         }
