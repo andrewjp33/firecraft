@@ -69,6 +69,13 @@ round trip and save checks. A FireCraft save re-saved in Fireworks (`*_fc*_cs5`,
 Fireworks opens it right) has Fireworks' render again and counts. Since 2026-11-24, so earlier
 runs' averages include FireCraft's own saves (95.9% then, 95.2% without them).
 
+As of 2026-12-11 (v0.5.0): 115 Fireworks-saved reference files average 96.6%: 72 match 100%, 16
+more are above 99%, 15 are between 90% and 99% and 12 are below 90%; all 150 files round-trip
+losslessly and re-open to the same render after a FireCraft save. The 99 files of v0.4.1 went
+from 95.4% to 96.2% (24 better, mostly the Eye Candy and Splat effects); three animated-symbol
+scenes lost about 0.3 points (mechscene2_loop2, mechscene2_loop_resave, mechscene3), most likely
+from instances now resampling as the Interpolation preference says.
+
 As of 2026-12-04 (v0.4.1): 99 Fireworks-saved reference files average 95.4%: 47 match 100%, 9
 more are above 99%, 33 are between 90% and 99% and 10 are below 90%; every file round-trips
 losslessly and re-opens to the same render after a FireCraft save. The 97 files of v0.4.0 score

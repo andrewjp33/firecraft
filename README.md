@@ -45,25 +45,24 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 99 Fireworks reference files, scored against Fireworks' own render of each
-file (4 December 2026): 47 match 100%, 9 more are above 99%, 33 are between 90% and 99%, and 10 are
-below 90%. The average is 95.4%. Every file survives the lossless round trip and a FireCraft save
-that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
+**Rendering parity** on 115 Fireworks reference files, scored against Fireworks' own render of each
+file (11 December 2026): 72 match 100%, 16 more are above 99%, 15 are between 90% and 99%, and 12
+are below 90%. The average is 96.6%. Every file survives the lossless round trip and a FireCraft
+save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
-- **Themes**: Classic (Fireworks MX's look), Classic Dark, Modern (the new default) and Modern
-  Dark, following the system's dark mode.
-- **Copy and paste in the web version**: other programs get the picture, and FireCraft (another
-  tab or the desktop app) gets editable objects back.
-- **Paste lands where Fireworks MX puts it**: in view, and at (0, 0) in a new document of the
-  copy's size; copies include their glows and shadows.
-- **Faster painting**: Brush, Pencil and Eraser redraw only what they touch, so big canvases and
-  big tips stay smooth.
-- **Whole-pixel editing**, sub-pixel with Ctrl.
+- **Parameters panel**: Shift+click an effect setting's name to keep it at hand in the Parameters
+  panel, named as you like, with a button back to its effect; saved in the file.
+- **PS Live Effects**: Fireworks CS6's ten layer styles, drawn and edited.
+- **Eye Candy and Splat effects** (Bevel Boss, Motion Trail, Marble, Splat Edges) that match the
+  original plug-ins closely.
 - **Lasso and Polygon Lasso**, selecting exactly the pixels Fireworks MX selects.
+- **More of Fireworks MX's commands**: Flatten Selection, Merge Down, Flatten Layers, Paste
+  Attributes, and Ctrl's temporary Pointer.
+- **Text**: real bold and italic faces, and Fireworks MX's resize handles.
 
 ### Only in FireCraft
 
@@ -89,6 +88,10 @@ Things no version of Fireworks has:
   objects it masks; select, rename and reorder them, drag objects into or out of a mask, and
   Group, Ungroup, Convert to Symbol or Break Apart right there
   ([docs/behavior/masks.md](docs/behavior/masks.md)).
+- **Parameters**: pick out the effect settings that matter (Shift+click a setting's name) and
+  change them from one panel, named in your own words, symbols' included; saved in the file, and
+  kept if Fireworks MX re-saves it
+  ([docs/behavior/effects.md](docs/behavior/effects.md#parameters-firecraft)).
 - **Sub-pixel editing when you want it**: hold **Ctrl** while drawing a shape or using the
   transform tools, or type a decimal (50.5) in the Property inspector
   ([docs/behavior/objects.md](docs/behavior/objects.md)).
@@ -139,9 +142,12 @@ Things no version of Fireworks has:
   - Live Effects: Gaussian/Motion/Radial Blur, Drop Shadow, Glow, Inner Glow, Bevels and
     Embosses, Hue/Saturation, Brightness/Contrast, Levels, Curves, Convert to Alpha and more,
     measured against Fireworks MX (Gaussian Blur computed as Fireworks computes it, its
-    triangle-filter softness for shadows and glows); plus FireCraft's Grayscale.
+    triangle-filter softness for shadows and glows); plus FireCraft's Grayscale, and Fireworks
+    CS6's **PS Live Effects** (layer styles)
+    ([docs/behavior/ps-live-effects.md](docs/behavior/ps-live-effects.md)).
   - The **Filters menu** with Fireworks MX's classic filters, and built-in versions of the bundled
-    Eye Candy 4000 LE / Splat LE filters.
+    Eye Candy 4000 LE / Splat LE filters that match the plug-ins closely
+    ([docs/behavior/plugins.md](docs/behavior/plugins.md)).
 - **Text** ([docs/behavior/text.md](docs/behavior/text.md)): the Text tool and the whole Text
   menu except spelling.
   - Fonts, size, bold/italic/underline, alignment, kerning, leading, the Text Editor.
@@ -173,8 +179,8 @@ Things no version of Fireworks has:
     double-click opens a symbol).
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
-  - Bitmap: Marquee, Oval Marquee, Magic Wand, Brush, Pencil, Eraser, Paint Bucket, Gradient,
-    with Fireworks' brush tips and sensitivities
+  - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
+    Paint Bucket, Gradient, with Fireworks' brush tips and sensitivities
     ([docs/behavior/painting.md](docs/behavior/painting.md)).
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
     rectangle primitives with roundness), Ellipse, **Text**; Fireworks' Shift and Alt handle
@@ -189,7 +195,7 @@ Things no version of Fireworks has:
   - Cut/Copy/Paste, including **between FireCraft and Fireworks** (Windows, and Linux through
     Wine); pastes land in view as in Fireworks MX, and a copy's picture includes its effects.
   - Duplicate/Clone, Group/Ungroup, Arrange, Align (and the Align panel), Rotate/Flip, Numeric
-    Transform.
+    Transform, Paste Attributes, Flatten Selection.
   - Moves, shapes and transforms on whole pixels (Ctrl: sub-pixel); W/H/X/Y in the Property
     inspector.
   - Names, per-object show/hide and **lock** (from Fireworks CS).
@@ -209,7 +215,7 @@ Things no version of Fireworks has:
 - **Edit and document**:
   - Select All, Deselect, Canvas Size (anchors, units), Image Size, Canvas Color, Crop Document
     and Crop Selected Bitmap.
-  - Layers: new, delete, show/hide, lock.
+  - Layers: new, delete, show/hide, lock, Share Across Frames, Merge Down, Flatten Layers.
   - Undo/redo (100 steps by default, up to 999 in Preferences) with a History panel; every drag
     is one undo step, recorded on mouse up, as in Fireworks MX.
   - Animation playback with first/previous/next/last frame and a frame number to type into;
@@ -261,7 +267,7 @@ were saved. A FireCraft file keeps its modes in data Fireworks ignores, so Firew
 with its own rules, which can differ slightly from FireCraft's improved modes. If Fireworks MX
 re-saves the file, it drops that data (and FireCraft's WebP/JPEG XL export settings): the file then
 opens in FireCraft in the Fireworks MX modes. Effects are kept whole, including FireCraft's
-Grayscale, which Fireworks MX shows as its own desaturation
+Grayscale, which Fireworks MX shows as its own desaturation, and the Parameters panel's settings
 ([docs/fireworks-png.md](docs/fireworks-png.md#data-that-survives-a-fireworks-mx-re-save-tested-2026-11-10)).
 
 Some pieces are adapted from [FirePixel](https://github.com/Zignixx/firepixel) (Apache-2.0); see
