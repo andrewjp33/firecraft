@@ -1161,6 +1161,32 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let Some(d) = app.session.active_doc_mut() else {
         return;
     };
+    // Both tabs: a list of one fixed height that scrolls, and a footer of one fixed height, so
+    // new history steps (or switching tabs) never move the panels below (the Parameters panel's
+    // controls stay where the hand expects them).
+    let list = |ui: &mut egui::Ui, salt: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+        egui::ScrollArea::vertical()
+            .id_salt(salt)
+            .max_height(LIST_HEIGHT)
+            // Inside the dock's own scroll area egui would otherwise settle at its 64-point
+            // minimum once the list is longer.
+            .min_scrolled_height(LIST_HEIGHT)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_min_height(LIST_HEIGHT);
+                body(ui)
+            });
+    };
+    let footer = |ui: &mut egui::Ui, body: &mut dyn FnMut(&mut egui::Ui)| {
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), FOOTER_HEIGHT),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_min_height(FOOTER_HEIGHT);
+                body(ui);
+            },
+        );
+    };
     if history {
         // Every step, oldest first; steps after the current one are greyed (undone). Clicking a
         // step moves the document to the state just after it, backwards or forwards.
@@ -1168,9 +1194,18 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let undone: Vec<String> = d.history.redo_labels().map(str::to_owned).collect();
         let current = done.len();
         let mut target: Option<usize> = None;
+        // Scrolled to the current step when it changes (a new step, undo, another document).
+        let seen_id = egui::Id::unique("history_seen");
+        let now = (d.id, current, done.len() + undone.len());
+        let moved = ui.ctx().data(|m| m.get_temp::<(u64, usize, usize)>(seen_id)) != Some(now);
+        ui.ctx().data_mut(|m| m.insert_temp(seen_id, now));
         let row = |ui: &mut egui::Ui, text: String, active: bool, here: bool| {
             if here {
-                return theme::current_label(ui, text, Sense::click()).clicked();
+                let r = theme::current_label(ui, text, Sense::click());
+                if moved {
+                    r.scroll_to_me(Some(egui::Align::Center));
+                }
+                return r.clicked();
             }
             let rt = if active {
                 RichText::new(text)
@@ -1179,14 +1214,16 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             };
             ui.add(egui::Label::new(rt).sense(Sense::click())).clicked()
         };
-        if row(ui, "(Original)".into(), true, current == 0) {
-            target = Some(0);
-        }
-        for (i, l) in done.iter().chain(undone.iter()).enumerate() {
-            if row(ui, format!("{}. {l}", i + 1), i < current, i + 1 == current) {
-                target = Some(i + 1);
+        list(ui, "history_list", &mut |ui| {
+            if row(ui, "(Original)".into(), true, current == 0) {
+                target = Some(0);
             }
-        }
+            for (i, l) in done.iter().chain(undone.iter()).enumerate() {
+                if row(ui, format!("{}. {l}", i + 1), i < current, i + 1 == current) {
+                    target = Some(i + 1);
+                }
+            }
+        });
         if let Some(t) = target {
             for _ in t..current {
                 d.undo();
@@ -1195,47 +1232,56 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 d.redo();
             }
         }
-        ui.horizontal(|ui| {
-            ui.add_enabled(false, egui::Button::new("Replay"))
-                .on_disabled_hover_text("Replaying steps is on the roadmap");
-            ui.weak(format!("{} of {} steps", current, d.history.limit));
+        let limit = d.history.limit;
+        footer(ui, &mut |ui| {
+            ui.horizontal(|ui| {
+                ui.add_enabled(false, egui::Button::new("Replay"))
+                    .on_disabled_hover_text("Replaying steps is on the roadmap");
+                ui.weak(format!("{} of {} steps", current, limit));
+            });
         });
     } else {
         let mut pick = None;
-        egui::ScrollArea::vertical()
-            .max_height(220.0)
-            .id_salt("frames_list")
-            .show(ui, |ui| {
-                for (i, f) in d.doc.frames.iter().enumerate() {
-                    let cur = i == d.doc.current_frame;
-                    ui.horizontal(|ui| {
-                        let text = format!("{}  {}", i + 1, f.name);
-                        if theme::pal().modern {
-                            // Room for the current row's pill, in line with the buttons above.
-                            ui.add_space(5.0);
-                        }
-                        let r = if cur {
-                            theme::current_label(ui, text, Sense::click())
-                        } else {
-                            ui.add(egui::Label::new(RichText::new(text)).sense(Sense::click()))
-                        };
-                        if r.clicked() {
-                            pick = Some(i);
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(f.delay.to_string())
-                        })
-                        .response
-                        .on_hover_text("Frame delay (1/100 s)");
-                    });
-                }
-            });
+        let (frames, current) = (&d.doc.frames, d.doc.current_frame);
+        list(ui, "frames_list", &mut |ui| {
+            for (i, f) in frames.iter().enumerate() {
+                let cur = i == current;
+                ui.horizontal(|ui| {
+                    let text = format!("{}  {}", i + 1, f.name);
+                    if theme::pal().modern {
+                        // Room for the current row's pill, in line with the buttons above.
+                        ui.add_space(5.0);
+                    }
+                    let r = if cur {
+                        theme::current_label(ui, text, Sense::click())
+                    } else {
+                        ui.add(egui::Label::new(RichText::new(text)).sense(Sense::click()))
+                    };
+                    if r.clicked() {
+                        pick = Some(i);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(f.delay.to_string())
+                    })
+                    .response
+                    .on_hover_text("Frame delay (1/100 s)");
+                });
+            }
+        });
         if let Some(i) = pick {
             d.doc.current_frame = i;
         }
-        ui.weak("Adding, removing and timing frames is on the roadmap.");
+        footer(ui, &mut |ui| {
+            ui.weak("Adding, removing and timing frames is on the roadmap.");
+        });
     }
 }
+
+/// Height of the Frames and History lists (about eight rows); longer lists scroll.
+const LIST_HEIGHT: f32 = 150.0;
+
+/// Height of the line under them (the History's Replay button, the Frames' note).
+const FOOTER_HEIGHT: f32 = 32.0;
 
 #[cfg(test)]
 mod tests {
