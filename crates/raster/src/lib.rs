@@ -16,6 +16,7 @@ pub mod pattern;
 pub mod plugins;
 pub mod psfx;
 pub mod splat;
+pub mod trace;
 pub mod transform;
 pub mod wand;
 

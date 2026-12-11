@@ -53,7 +53,7 @@ impl DocState {
 
     /// A bitmap under the lasso for a new selection: under the middle of its part on the canvas,
     /// else under its first point or one of its corners.
-    fn lasso_target(&self, points: &[(f64, f64)]) -> Option<crate::ElementRef> {
+    pub(crate) fn lasso_target(&self, points: &[(f64, f64)]) -> Option<crate::ElementRef> {
         let (cw, ch) = (f64::from(self.doc.width), f64::from(self.doc.height));
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for &(x, y) in points {

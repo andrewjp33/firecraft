@@ -163,6 +163,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("marquee_live", o.marquee_live.to_string()),
         ("lasso_edge", edge_text(o.lasso_edge)),
         ("lasso_live", o.lasso_live.to_string()),
+        ("path_marquee_edge", edge_text(o.path_marquee_edge)),
         ("paint_opacity", p.opacity.to_string()),
         ("paint_blend", p.blend.fw_code().to_string()),
         ("paint_preserve_transparency", p.preserve_transparency.to_string()),
@@ -287,6 +288,7 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "marquee_live" => set(&mut o.marquee_live, v),
             "lasso_edge" => o.lasso_edge = parse_edge(v).unwrap_or(o.lasso_edge),
             "lasso_live" => set(&mut o.lasso_live, v),
+            "path_marquee_edge" => o.path_marquee_edge = parse_edge(v).unwrap_or(o.path_marquee_edge),
             "marquee_style" => {
                 if let Some(st) = v.parse().ok().and_then(MarqueeStyle::from_code) {
                     o.marquee_style = st;
@@ -519,6 +521,7 @@ mod tests {
             marquee_live: false,
             lasso_edge: Edge::Feather(12),
             lasso_live: false,
+            path_marquee_edge: Edge::Feather(6),
             wand_live: false,
             text_anti_alias: 2,
             text_auto_kern: false,

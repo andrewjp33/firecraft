@@ -39,6 +39,8 @@ pub struct Dialogs {
     pub ui_scale_edit: Option<f64>,
     pub about: bool,
     pub feather: Option<u32>,
+    /// Modify > Convert Path to Marquee: the Edge being chosen.
+    pub path_marquee: Option<firecraft_raster::Edge>,
     /// Modify > Transform > Numeric Transform.
     pub numeric: Option<Numeric>,
     /// Modify > Symbol > Convert to Symbol: name and type being chosen.
@@ -107,6 +109,7 @@ impl Dialogs {
             || self.prefs
             || self.about
             || self.feather.is_some()
+            || self.path_marquee.is_some()
             || self.numeric.is_some()
             || self.convert_symbol.is_some()
             || self.animate.is_some()
@@ -443,6 +446,7 @@ impl Default for Dialogs {
             ui_scale_edit: None,
             about: false,
             feather: None,
+            path_marquee: None,
             numeric: None,
             convert_symbol: None,
             animate: None,
@@ -909,6 +913,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             dl.feather = None;
         }
     }
+    path_to_marquee(app, ctx);
     if app.dialogs.prefs {
         preferences(app, ctx);
     }
@@ -1202,4 +1207,29 @@ fn ui_scale_row(
     }
     let v = edit.unwrap_or(in_use as f64).round().clamp(lo, hi) as u32;
     (commit && (v != in_use || overridden.is_some() && v != saved)).then_some(v)
+}
+
+/// Modify > Convert Path to Marquee... (Fireworks CS6): the Edge of the new marquee, kept for
+/// next time.
+fn path_to_marquee(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(mut edge) = app.dialogs.path_marquee else { return };
+    let mut ok = false;
+    let mut cancel = false;
+    dialog("Convert Path to Marquee").show(ctx, |ui| {
+        ui.horizontal(|ui| crate::inspector::edge_combo(ui, "path_marquee_edge", &mut edge));
+        ui.horizontal(|ui| {
+            ok = ui.button("OK").clicked();
+            cancel = ui.button("Cancel").clicked();
+        });
+    });
+    app.dialogs.path_marquee = Some(edge);
+    if ok {
+        app.dialogs.path_marquee = None;
+        app.session.options.path_marquee_edge = edge;
+        if let Some(d) = app.session.active_doc_mut() {
+            d.convert_path_to_marquee(edge);
+        }
+    } else if cancel {
+        app.dialogs.path_marquee = None;
+    }
 }

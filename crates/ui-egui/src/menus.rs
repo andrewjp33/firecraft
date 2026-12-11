@@ -5,7 +5,7 @@
 //! intentionally out of scope (see docs/roadmap.md).
 
 use egui::{Button, Key, KeyboardShortcut, Modifiers};
-use firecraft_engine::{Align, Arrange, Tool, Turn};
+use firecraft_engine::{Align, Arrange, DocState, Tool, Turn};
 
 use crate::FireCraftApp;
 use crate::SaveTarget;
@@ -228,6 +228,13 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, "Contract Marquee...", "");
             todo(ui, "Border Marquee...", "");
             todo(ui, "Smooth Marquee...", "");
+            // Fireworks CS (not in MX).
+            ui.separator();
+            let can = app.session.active_doc().is_some_and(DocState::can_convert_marquee_to_path);
+            if item(ui, "Convert Marquee to Path", "", can) {
+                let opts = app.session.options.clone();
+                with_doc(app, |d| d.convert_marquee_to_path(&opts));
+            }
         });
         crate::theme::bar_menu(ui, "Modify", |ui| {
             ui.menu_button("Canvas", |ui| canvas_items(app, ui));
@@ -264,6 +271,11 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             });
             ui.separator();
+            // Fireworks CS (not in MX).
+            let can = app.session.active_doc().is_some_and(DocState::can_convert_path_to_marquee);
+            if item(ui, "Convert Path to Marquee...", "", can) {
+                app.dialogs.path_marquee = Some(app.session.options.path_marquee_edge);
+            }
             todo(ui, "Combine Paths", "");
             todo(ui, "Alter Path", "");
             ui.separator();

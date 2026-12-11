@@ -252,6 +252,9 @@ pub struct ToolOptions {
     /// Fireworks MX starts with Hard) and Live marquee (Fireworks CS6's `LassoToolLiveRedo`).
     pub lasso_edge: Edge,
     pub lasso_live: bool,
+    /// Modify > Convert Path to Marquee's Edge (Fireworks CS6's `ConvertMarqueeMode` and
+    /// `ConvertMarqueeAmount`; Anti-alias by default).
+    pub path_marquee_edge: Edge,
     /// Stroke colour (`None` = no stroke), as the Tools panel's colour boxes.
     pub stroke: Option<Rgba>,
     pub fill: Option<Rgba>,
@@ -328,6 +331,7 @@ impl Default for ToolOptions {
             marquee_live: true,
             lasso_edge: Edge::AntiAlias,
             lasso_live: true,
+            path_marquee_edge: Edge::AntiAlias,
             stroke: Some(Rgba::BLACK),
             fill: Some(Rgba::new(0x99, 0x99, 0x99, 255)),
             stroke_size: 1,

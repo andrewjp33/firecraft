@@ -363,6 +363,12 @@ impl LiveDraw {
     }
 }
 
+/// The polygons [`fill_coverage`] fills: the path's contours offset by `off`, flattened as
+/// Fireworks flattens them (or its stored polyline).
+pub fn fill_polygons(path: &Path, off: (f64, f64)) -> Vec<Vec<Vec2>> {
+    contours(path, off).into_iter().map(|c| c.points).collect()
+}
+
 /// How much of each pixel of a `w` x `h` layer (whose pixel (0, 0) is canvas point -`off`) the
 /// path's fill covers, row by row, as Fireworks MX rasterizes fills: the same polygons as its
 /// stroke (the file's flattened `PCLv` when it still matches, else Fireworks' own flattening)

@@ -18,6 +18,7 @@ mod history;
 mod lasso;
 mod live_marquee;
 pub use live_marquee::LiveTool;
+mod marquee_path;
 mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
 mod objects;
@@ -1343,28 +1344,33 @@ impl DocState {
         if self.selection.iter().all(ElementRef::is_mask) {
             return;
         }
-        // Last first, so earlier references stay valid.
-        let mut refs = self.selection.clone();
-        refs.sort_by(|a, b| b.cmp(a));
+        let refs = self.selection.clone();
         self.edit(label, |s| {
-            for r in refs {
-                let mut r = Some(r);
-                while let Some(cur) = r.take() {
-                    let Some(list) = s.list_mut(cur) else { break };
-                    if cur.position() < list.len() {
-                        list.remove(cur.position());
-                    }
-                    // A group left empty goes too (as in Fireworks).
-                    if list.is_empty()
-                        && let Some(p) = cur.parent()
-                        && matches!(s.element(p).map(|e| &e.kind), Some(ElementKind::Group(_)))
-                    {
-                        r = Some(p);
-                    }
-                }
-            }
+            s.remove_objects(refs);
             s.selection.clear();
         });
+    }
+
+    /// Remove the objects `refs` (in a step being recorded); a group they leave empty goes too.
+    pub(crate) fn remove_objects(&mut self, mut refs: Vec<ElementRef>) {
+        // Last first, so earlier references stay valid.
+        refs.sort_by(|a, b| b.cmp(a));
+        for r in refs {
+            let mut r = Some(r);
+            while let Some(cur) = r.take() {
+                let Some(list) = self.list_mut(cur) else { break };
+                if cur.position() < list.len() {
+                    list.remove(cur.position());
+                }
+                // A group left empty goes too (as in Fireworks).
+                if list.is_empty()
+                    && let Some(p) = cur.parent()
+                    && matches!(self.element(p).map(|e| &e.kind), Some(ElementKind::Group(_)))
+                {
+                    r = Some(p);
+                }
+            }
+        }
     }
 
     /// Edit > Insert > Bitmap Via Cut (`cut` = true) or Bitmap Via Copy, and the canvas context

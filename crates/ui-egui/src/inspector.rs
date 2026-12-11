@@ -77,7 +77,7 @@ fn identity(ui: &mut egui::Ui, title: &str, tool: Option<Tool>, extra: impl FnOn
     ui.separator();
 }
 
-fn edge_combo(ui: &mut egui::Ui, id: &str, edge: &mut Edge) {
+pub(crate) fn edge_combo(ui: &mut egui::Ui, id: &str, edge: &mut Edge) {
     let label = match edge {
         Edge::Hard => "Hard Edge",
         Edge::AntiAlias => "Anti-alias",
