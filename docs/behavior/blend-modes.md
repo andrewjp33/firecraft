@@ -53,8 +53,16 @@ onto an opaque pixel `round((s*a + d*(255-a))/255)`.
 **Normal onto opaque pixels rounds** (2026-11-05): semi-transparent texture-fill pixels over
 white match Fireworks MX only with `round((s*a + d*(255-a))/255)` (21,600 pixels); FireCraft
 truncated before. It raised parity on gym.png and spectrum_wave.png by ~7 points each (pixels
-within 2 levels) but lowered ball.png, sun.png and tm.png by 0.3-1.3: effect-heavy files, so
-Fireworks probably truncates when compositing effect results. Open question.
+within 2 levels) but lowered ball.png, sun.png and tm.png by 0.3-1.3: effect-heavy files, which
+suggested that Fireworks truncates when compositing effect results.
+
+Resolved since (parity run of 2026-12-11, e5bb653): the effects themselves were measured
+([effects.md](effects.md): Glow's byte opacity and truncated product, the truncating softness
+filter of shadows and glows, Bevel Boss), and with compositing still rounding, ball, sun and gym
+match 100% and spectrum_wave 99.99%. The truncation was inside the effects, not in compositing
+their result. tm.png (93.0%, unchanged since at least 2026-12-07) differs in its elevator's blur
+and along the arrows' edges, not in rounding. No oracle probe has tested effect compositing
+directly; the parity results make truncation there very unlikely.
 
 ## Fireworks CS6 differs (measured 2026-11-14)
 
