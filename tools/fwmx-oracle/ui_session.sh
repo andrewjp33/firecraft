@@ -5,7 +5,8 @@
 #
 #   tools/fwmx-oracle/ui_session.sh OUTDIR FILE 'uimap.py click "Layers"; xin.py key Return'
 #
-# In COMMANDS, uimap.py and xin.py are on PATH-like shorthands ($UIMAP, $XIN).
+# In COMMANDS, uimap.py and xin.py are on PATH-like shorthands ($UIMAP, $XIN). FIRECRAFT_PREFS
+# (optional) gives the preferences to start with, one key=value per line (e.g. theme=classic).
 set -u
 OUT=$1; FILE=$2; CMDS=${3:-}
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../.." && pwd)
@@ -23,6 +24,11 @@ exec dbus-run-session -- bash -c '
   gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
     --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>" >/dev/null
   export XDG_DATA_HOME=$(mktemp -d) FIRECRAFT_NO_SPLASH=1 FIRECRAFT_RENDERER=glow LIBGL_ALWAYS_SOFTWARE=1
+  # FIRECRAFT_PREFS (optional): preference lines to start with, e.g. "theme=classic".
+  if [ -n "${FIRECRAFT_PREFS:-}" ]; then
+    mkdir -p "$XDG_DATA_HOME/firecraft"
+    python3 -I -c "import json,sys; print(\"{\" + json.dumps(\"firecraft.prefs\") + \":\" + json.dumps(sys.argv[1]) + \"}\")" "$FIRECRAFT_PREFS" > "$XDG_DATA_HOME/firecraft/app.ron"
+  fi
   export XCURSOR_THEME=${XCURSOR_THEME:-Yaru} XCURSOR_SIZE=${XCURSOR_SIZE:-24}
   "$ROOT/target/debug/firecraft" $FILE >"$OUT/app.log" 2>&1 & AP=$!
   sleep 7

@@ -846,15 +846,21 @@ pub fn current_label(ui: &mut egui::Ui, text: impl Into<String>, sense: egui::Se
     let text = text.into();
     if !p.modern {
         let rt = egui::RichText::new(text).color(p.highlight_text).background_color(p.highlight);
-        return ui.add(egui::Label::new(rt).sense(sense));
+        return ui.add(egui::Label::new(rt).sense(sense).truncate());
     }
+    // A long name ends in an ellipsis within the row (the whole name in a tooltip), room left
+    // for the pill's sides, rather than widening its panel.
     let galley = egui::WidgetText::from(text.as_str()).into_galley(
         ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
+        Some(egui::TextWrapMode::Truncate),
+        (ui.available_width() - 5.0).max(16.0),
         egui::TextStyle::Body,
     );
-    let (rect, resp) = ui.allocate_exact_size(galley.size(), sense);
+    let elided = galley.elided;
+    let (rect, mut resp) = ui.allocate_exact_size(galley.size(), sense);
+    if elided {
+        resp = resp.on_hover_text(&text);
+    }
     let pill = rect.expand2(egui::vec2(5.0, 2.0));
     ui.painter().rect_filled(pill, row_radius(pill), p.highlight);
     ui.painter().galley(rect.min, galley, p.highlight_text);

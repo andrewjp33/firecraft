@@ -48,9 +48,15 @@ fn group(
     let mut open = group_open(ui, g, default);
     let p = theme::pal();
     let mut menu_button = None;
-    // Modern: each group is a rounded card, the title on it.
-    let w = ui.available_width();
+    // Modern: each group is a rounded card, the title on it. The dock's own width, whatever a
+    // group above did (one too wide for the dock, a long name, made the cards below it wider
+    // and cut off at the dock's edge).
+    let w = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(egui::Id::unique("dock_width")))
+        .unwrap_or_else(|| ui.available_width());
     ui.allocate_ui(vec2(w, 0.0), |ui| {
+        ui.set_max_width(w);
         theme::card(ui, p.panel, p.panel_bottom, 6, |ui| {
             let header = theme::group_header(ui, title, &mut open);
             if menu {
@@ -98,6 +104,8 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
+            let w = ui.available_width();
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("dock_width"), w));
             if theme::pal().modern {
                 // The cards' shadows reach into the dock's 6 px margins.
                 let clip = ui.clip_rect().expand2(vec2(6.0, 0.0));
@@ -462,7 +470,8 @@ fn object_rows(
             Some((_, c)) => RichText::new(label).color(c),
             None => RichText::new(label),
         };
-        ui.add(egui::Label::new(text).selectable(false));
+        // Long names end in an ellipsis (the whole name in a tooltip) rather than widen the dock.
+        ui.add(egui::Label::new(text).selectable(false).truncate());
         ui.add_space(ui.available_width());
     });
     let rect = row.response.rect;
@@ -680,7 +689,8 @@ fn mask_row(
             Some((_, c)) => text.color(c),
             None => text,
         };
-        ui.add(egui::Label::new(text).selectable(false));
+        // Long names end in an ellipsis (the whole name in a tooltip) rather than widen the dock.
+        ui.add(egui::Label::new(text).selectable(false).truncate());
         ui.add_space(ui.available_width());
     });
     let rect = row.response.rect;
@@ -812,7 +822,8 @@ fn content_row(
             Some((_, c)) => RichText::new(label).color(c),
             None => RichText::new(label),
         };
-        ui.add(egui::Label::new(text).selectable(false));
+        // Long names end in an ellipsis (the whole name in a tooltip) rather than widen the dock.
+        ui.add(egui::Label::new(text).selectable(false).truncate());
         ui.add_space(ui.available_width());
     });
     let rect = row.response.rect;
@@ -951,7 +962,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let r = if current {
                 theme::current_label(ui, name, Sense::click_and_drag())
             } else {
-                ui.add(egui::Label::new(RichText::new(name)).sense(Sense::click_and_drag()))
+                ui.add(egui::Label::new(RichText::new(name)).sense(Sense::click_and_drag()).truncate())
             };
             let r = if layer.web {
                 r
@@ -1221,7 +1232,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             } else {
                 RichText::new(text).color(theme::pal().text_weak)
             };
-            ui.add(egui::Label::new(rt).sense(Sense::click())).clicked()
+            ui.add(egui::Label::new(rt).sense(Sense::click()).truncate()).clicked()
         };
         list(ui, "history_list", &mut |ui| {
             if row(ui, "(Original)".into(), true, current == 0) {
@@ -1264,7 +1275,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     let r = if cur {
                         theme::current_label(ui, text, Sense::click())
                     } else {
-                        ui.add(egui::Label::new(RichText::new(text)).sense(Sense::click()))
+                        ui.add(egui::Label::new(RichText::new(text)).sense(Sense::click()).truncate())
                     };
                     if r.clicked() {
                         pick = Some(i);
