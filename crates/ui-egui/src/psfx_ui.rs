@@ -57,8 +57,92 @@ fn record(e: &EffectEntry, name: &str) -> Record {
     Record::parse(name, e.get(name).unwrap_or(psfx::default_record(name)))
 }
 
-/// The popup's contents; true when anything changed (the entry is updated).
-pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry) -> bool {
+/// How a sub-effect's fields are drawn: all of them with their labels (the popup), or one alone
+/// (the Parameters panel). Settings are named `psfx/<sub-effect>/<field>` as parameters.
+struct Page {
+    /// The sub-effect (`dropShadow`...).
+    record: String,
+    /// Only this field, without its label (the Parameters panel).
+    only: Option<String>,
+    /// Settings marked as parameters (their labels are bold).
+    marked: Vec<String>,
+    /// Labels take Shift+clicks (a Live Effect's popup, not a filter's).
+    markable: bool,
+    /// The setting whose label was Shift+clicked, and its label.
+    clicked: Option<(String, String)>,
+}
+
+impl Page {
+    fn setting(&self, field: &str) -> String {
+        format!("psfx/{}/{}", self.record, field)
+    }
+
+    /// Start the row of a field (`None`: one that can't be a parameter): its label in the popup
+    /// (bold when it is a parameter; Shift+click to make it one or stop). False when the field
+    /// isn't drawn (the Parameters panel draws one).
+    fn row(&mut self, ui: &mut egui::Ui, label: &str, field: Option<&str>) -> bool {
+        match (&self.only, field) {
+            (Some(only), Some(f)) => only == f,
+            (Some(_), None) => false,
+            (None, _) => {
+                let setting = field.map(|f| self.setting(f));
+                let marked = setting.as_ref().is_some_and(|s| self.marked.contains(s));
+                let resp = crate::params_ui::label(ui, label, marked, self.markable && setting.is_some());
+                if let Some(s) = setting
+                    && self.markable
+                    && crate::params_ui::shift_clicked(ui, &resp)
+                {
+                    self.clicked = Some((s, label.to_owned()));
+                }
+                true
+            }
+        }
+    }
+
+    fn end(&self, ui: &mut egui::Ui) {
+        if self.only.is_none() {
+            ui.end_row();
+        }
+    }
+}
+
+/// The Parameters panel's widget for setting `setting` (`psfx/<sub-effect>/<field>`) of `e`;
+/// true when it changed (the entry is updated).
+pub fn param_widget(ui: &mut egui::Ui, e: &mut EffectEntry, setting: &str) -> bool {
+    let Some((name, field)) = setting.strip_prefix("psfx/").and_then(|s| s.split_once('/')) else {
+        return false;
+    };
+    let mut r = record(e, name);
+    if field == "enabled" {
+        let mut on = r.enabled();
+        if ui.checkbox(&mut on, "").changed() {
+            r.set("enabled", if on { "1" } else { "0" });
+            return store(e, &r);
+        }
+        return false;
+    }
+    let mut p = Page {
+        record: name.to_owned(),
+        only: Some(field.to_owned()),
+        marked: Vec::new(),
+        markable: false,
+        clicked: None,
+    };
+    if page(ui, &mut p, name, &mut r) {
+        // Editing a sub-effect turns it on, as in the popup.
+        r.set("enabled", "1");
+        return store(e, &r);
+    }
+    false
+}
+
+/// The popup's contents; true when anything changed (the entry is updated). A Shift+click on
+/// a setting's label (a sub-effect's name: its on/off box) puts (setting, label) in `clicked`.
+/// Without `clicked` (a filter's popup), labels are plain.
+pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry, clicked: Option<&mut Option<(String, String)>>) -> bool {
+    let markable = clicked.is_some();
+    let marked: Vec<String> = if markable { e.marks().into_iter().map(|(s, _)| s).collect() } else { Vec::new() };
+    let mut was_clicked: Option<(String, String)> = None;
     let sel_id = egui::Id::unique("psfx_page");
     let mut sel: usize = ui.data(|d| d.get_temp(sel_id)).unwrap_or_else(|| {
         // Open on the first sub-effect that is on.
@@ -80,12 +164,24 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry) -> bool {
                             sel = i;
                         }
                     }
+                    let setting = format!("psfx/{name}/enabled");
+                    let bold = marked.contains(&setting);
                     let label = if sel == i {
-                        theme::current_label(ui, text, egui::Sense::click())
+                        let l = theme::current_label(ui, text, egui::Sense::click());
+                        if bold {
+                            crate::params_ui::overstrike(ui, l.rect, text, theme::pal().highlight_text);
+                        }
+                        if markable {
+                            l.on_hover_text(if bold { crate::params_ui::HINT_MARKED } else { crate::params_ui::HINT })
+                        } else {
+                            l
+                        }
                     } else {
-                        ui.add(egui::Label::new(text).sense(egui::Sense::click()))
+                        crate::params_ui::label(ui, text, bold, markable)
                     };
-                    if label.clicked() {
+                    if markable && crate::params_ui::shift_clicked(ui, &label) {
+                        was_clicked = Some((setting, text.to_owned()));
+                    } else if label.clicked() {
                         sel = i;
                     }
                 });
@@ -106,7 +202,19 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry) -> bool {
             egui::Grid::new(("psfx_fields", name))
                 .num_columns(2)
                 .spacing(vec2(8.0, 4.0))
-                .show(ui, |ui| ch = page(ui, name, &mut r));
+                .show(ui, |ui| {
+                    let mut p = Page {
+                        record: name.to_owned(),
+                        only: None,
+                        marked: marked.clone(),
+                        markable,
+                        clicked: None,
+                    };
+                    ch = page(ui, &mut p, name, &mut r);
+                    if p.clicked.is_some() {
+                        was_clicked = p.clicked;
+                    }
+                });
             if ch {
                 // Editing a sub-effect turns it on.
                 r.set("enabled", "1");
@@ -115,6 +223,9 @@ pub fn editor(ui: &mut egui::Ui, e: &mut EffectEntry) -> bool {
         });
     });
     ui.data_mut(|d| d.insert_temp(sel_id, sel));
+    if let (Some(c), Some(w)) = (clicked, was_clicked) {
+        *c = Some(w);
+    }
     changed
 }
 
@@ -132,112 +243,112 @@ fn store(e: &mut EffectEntry, r: &Record) -> bool {
 }
 
 /// The fields of one sub-effect; true when one changed.
-fn page(ui: &mut egui::Ui, name: &str, r: &mut Record) -> bool {
+fn page(ui: &mut egui::Ui, p: &mut Page, name: &str, r: &mut Record) -> bool {
     let mut c = false;
     match name {
         "dropShadow" | "innerShadow" => {
-            c |= blend(ui, r, "mode");
-            c |= color(ui, r, "Color", "color");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
-            c |= angle(ui, r);
-            c |= number(ui, r, "Distance", "distance", 0.0, 1000.0, " px");
+            c |= blend(ui, p, r, "mode");
+            c |= color(ui, p, r, "Color", "color");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            c |= angle(ui, p, r);
+            c |= number(ui, p, r, "Distance", "distance", 0.0, 1000.0, " px");
             let spread = if name == "dropShadow" { "Spread" } else { "Choke" };
-            c |= number(ui, r, spread, "chokeMatte", 0.0, 100.0, "%");
-            c |= number(ui, r, "Size", "blur", 0.0, 250.0, " px");
-            c |= contour(ui, r, "Contour", "transferSpec");
-            c |= flag(ui, r, "Anti-aliased", "antiAlias");
-            c |= number(ui, r, "Noise", "noise", 0.0, 100.0, "%");
+            c |= number(ui, p, r, spread, "chokeMatte", 0.0, 100.0, "%");
+            c |= number(ui, p, r, "Size", "blur", 0.0, 250.0, " px");
+            c |= contour(ui, p, r, "Contour", "transferSpec");
+            c |= flag(ui, p, r, "Anti-aliased", "antiAlias");
+            c |= number(ui, p, r, "Noise", "noise", 0.0, 100.0, "%");
             if name == "dropShadow" {
-                c |= flag(ui, r, "Layer knocks out drop shadow", "layerConceals");
+                c |= flag(ui, p, r, "Layer knocks out drop shadow", "layerConceals");
             }
         }
         "outerGlow" | "innerGlow" => {
-            c |= blend(ui, r, "mode");
-            c |= glow(ui, r, "Opacity", 0, 0.0, 100.0, "%");
-            c |= glow(ui, r, "Noise", 3, 0.0, 100.0, "%");
-            c |= color(ui, r, "Color", "color");
-            c |= choice(ui, r, "Technique", "glowTechnique", GLOW_TECHNIQUES);
+            c |= blend(ui, p, r, "mode");
+            c |= glow(ui, p, r, "Opacity", 0, 0.0, 100.0, "%");
+            c |= glow(ui, p, r, "Noise", 3, 0.0, 100.0, "%");
+            c |= color(ui, p, r, "Color", "color");
+            c |= choice(ui, p, r, "Technique", "glowTechnique", GLOW_TECHNIQUES);
             if name == "innerGlow" {
-                c |= choice(ui, r, "Source", "innerGlowSource", SOURCES);
+                c |= choice(ui, p, r, "Source", "innerGlowSource", SOURCES);
             }
             let spread = if name == "outerGlow" { "Spread" } else { "Choke" };
-            c |= glow(ui, r, spread, 1, 0.0, 100.0, "%");
-            c |= glow(ui, r, "Size", 2, 0.0, 250.0, " px");
-            c |= contour(ui, r, "Contour", "transferSpec");
-            c |= flag(ui, r, "Anti-aliased", "antiAlias");
-            c |= glow(ui, r, "Range", 5, 1.0, 100.0, "%");
-            c |= glow(ui, r, "Jitter", 4, 0.0, 100.0, "%");
+            c |= glow(ui, p, r, spread, 1, 0.0, 100.0, "%");
+            c |= glow(ui, p, r, "Size", 2, 0.0, 250.0, " px");
+            c |= contour(ui, p, r, "Contour", "transferSpec");
+            c |= flag(ui, p, r, "Anti-aliased", "antiAlias");
+            c |= glow(ui, p, r, "Range", 5, 1.0, 100.0, "%");
+            c |= glow(ui, p, r, "Jitter", 4, 0.0, 100.0, "%");
         }
         "bevelEmboss" => {
-            c |= choice(ui, r, "Style", "bevelStyle", STYLES);
-            c |= choice(ui, r, "Technique", "bevelTechnique", TECHNIQUES);
-            c |= number(ui, r, "Depth", "strengthRatio", 1.0, 1000.0, "%");
-            c |= choice(ui, r, "Direction", "bevelDirection", DIRECTIONS);
-            c |= number(ui, r, "Size", "blur", 0.0, 250.0, " px");
-            c |= number(ui, r, "Soften", "softness", 0.0, 16.0, " px");
-            c |= angle(ui, r);
-            c |= number(ui, r, "Altitude", "localLightingAltitude", 0.0, 90.0, "°");
-            c |= contour(ui, r, "Gloss contour", "transparencyShape");
-            c |= flag(ui, r, "Anti-aliased", "antialiasGloss");
-            c |= blend(ui, r, "highlightMode");
-            c |= color(ui, r, "Highlight color", "highlightColor");
-            c |= number(ui, r, "Highlight opacity", "highlightOpacity", 0.0, 100.0, "%");
-            c |= blend_labelled(ui, r, "Shadow mode", "shadowMode");
-            c |= color(ui, r, "Shadow color", "shadowColor");
-            c |= number(ui, r, "Shadow opacity", "shadowOpacity", 0.0, 100.0, "%");
+            c |= choice(ui, p, r, "Style", "bevelStyle", STYLES);
+            c |= choice(ui, p, r, "Technique", "bevelTechnique", TECHNIQUES);
+            c |= number(ui, p, r, "Depth", "strengthRatio", 1.0, 1000.0, "%");
+            c |= choice(ui, p, r, "Direction", "bevelDirection", DIRECTIONS);
+            c |= number(ui, p, r, "Size", "blur", 0.0, 250.0, " px");
+            c |= number(ui, p, r, "Soften", "softness", 0.0, 16.0, " px");
+            c |= angle(ui, p, r);
+            c |= number(ui, p, r, "Altitude", "localLightingAltitude", 0.0, 90.0, "°");
+            c |= contour(ui, p, r, "Gloss contour", "transparencyShape");
+            c |= flag(ui, p, r, "Anti-aliased", "antialiasGloss");
+            c |= blend(ui, p, r, "highlightMode");
+            c |= color(ui, p, r, "Highlight color", "highlightColor");
+            c |= number(ui, p, r, "Highlight opacity", "highlightOpacity", 0.0, 100.0, "%");
+            c |= blend_labelled(ui, p, r, "Shadow mode", "shadowMode");
+            c |= color(ui, p, r, "Shadow color", "shadowColor");
+            c |= number(ui, p, r, "Shadow opacity", "shadowOpacity", 0.0, 100.0, "%");
         }
         "satin" => {
-            c |= blend(ui, r, "mode");
-            c |= color(ui, r, "Color", "color");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
-            c |= number(ui, r, "Angle", "localLightingAngle", -180.0, 180.0, "°");
-            c |= number(ui, r, "Distance", "distance", 1.0, 250.0, " px");
-            c |= number(ui, r, "Size", "blur", 0.0, 250.0, " px");
-            c |= contour(ui, r, "Contour", "mappingShape");
-            c |= flag(ui, r, "Anti-aliased", "antiAlias");
-            c |= flag(ui, r, "Invert", "invert");
+            c |= blend(ui, p, r, "mode");
+            c |= color(ui, p, r, "Color", "color");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            c |= number(ui, p, r, "Angle", "localLightingAngle", -180.0, 180.0, "°");
+            c |= number(ui, p, r, "Distance", "distance", 1.0, 250.0, " px");
+            c |= number(ui, p, r, "Size", "blur", 0.0, 250.0, " px");
+            c |= contour(ui, p, r, "Contour", "mappingShape");
+            c |= flag(ui, p, r, "Anti-aliased", "antiAlias");
+            c |= flag(ui, p, r, "Invert", "invert");
         }
         "solidFill" => {
-            c |= blend(ui, r, "mode");
-            c |= color(ui, r, "Color", "color");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            c |= blend(ui, p, r, "mode");
+            c |= color(ui, p, r, "Color", "color");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
         }
         "gradientFill" => {
-            c |= blend(ui, r, "mode");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
-            c |= gradient(ui, r);
-            c |= flag(ui, r, "Reverse", "reverse");
-            c |= choice(ui, r, "Style", "type", GRADIENT_STYLES);
-            c |= flag(ui, r, "Align with layer", "align");
-            c |= number(ui, r, "Angle", "angle", -180.0, 180.0, "°");
-            c |= number(ui, r, "Scale", "scale", 10.0, 150.0, "%");
-            c |= number(ui, r, "Offset X", "horizontal", -100.0, 100.0, "%");
-            c |= number(ui, r, "Offset Y", "vertical", -100.0, 100.0, "%");
+            c |= blend(ui, p, r, "mode");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            c |= gradient(ui, p, r);
+            c |= flag(ui, p, r, "Reverse", "reverse");
+            c |= choice(ui, p, r, "Style", "type", GRADIENT_STYLES);
+            c |= flag(ui, p, r, "Align with layer", "align");
+            c |= number(ui, p, r, "Angle", "angle", -180.0, 180.0, "°");
+            c |= number(ui, p, r, "Scale", "scale", 10.0, 150.0, "%");
+            c |= number(ui, p, r, "Offset X", "horizontal", -100.0, 100.0, "%");
+            c |= number(ui, p, r, "Offset Y", "vertical", -100.0, 100.0, "%");
         }
         "patternFill" => {
-            c |= blend(ui, r, "mode");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
-            ui.label("Pattern");
-            ui.label(r.str("patternName", "")).on_hover_text(
-                "The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped",
-            );
-            ui.end_row();
-            c |= number(ui, r, "Scale", "scale", 1.0, 1000.0, "%");
-            c |= flag(ui, r, "Link with layer", "align");
-            c |= number(ui, r, "Offset X", "horizontal", -1000.0, 1000.0, " px");
-            c |= number(ui, r, "Offset Y", "vertical", -1000.0, 1000.0, " px");
+            c |= blend(ui, p, r, "mode");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            if p.row(ui, "Pattern", None) {
+                ui.label(r.str("patternName", "")).on_hover_text(
+                    "The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped",
+                );
+                p.end(ui);
+            }
+            c |= number(ui, p, r, "Scale", "scale", 1.0, 1000.0, "%");
+            c |= flag(ui, p, r, "Link with layer", "align");
+            c |= number(ui, p, r, "Offset X", "horizontal", -1000.0, 1000.0, " px");
+            c |= number(ui, p, r, "Offset Y", "vertical", -1000.0, 1000.0, " px");
         }
         "stroke" => {
-            c |= number(ui, r, "Size", "size", 1.0, 250.0, " px");
-            c |= choice(ui, r, "Position", "style", POSITIONS);
-            c |= blend(ui, r, "mode");
-            c |= number(ui, r, "Opacity", "opacity", 0.0, 100.0, "%");
+            c |= number(ui, p, r, "Size", "size", 1.0, 250.0, " px");
+            c |= choice(ui, p, r, "Position", "style", POSITIONS);
+            c |= blend(ui, p, r, "mode");
+            c |= number(ui, p, r, "Opacity", "opacity", 0.0, 100.0, "%");
             if r.str("paintType", "solidColor") == "solidColor" {
-                c |= color(ui, r, "Color", "color");
-            } else {
-                ui.label("Fill");
+                c |= color(ui, p, r, "Color", "color");
+            } else if p.row(ui, "Fill", None) {
                 ui.weak("Gradient or pattern (kept; drawn as a color)");
-                ui.end_row();
+                p.end(ui);
             }
         }
         _ => {}
@@ -246,11 +357,14 @@ fn page(ui: &mut egui::Ui, name: &str, r: &mut Record) -> bool {
 }
 
 /// A number field with a slider, stored with six decimals like Fireworks CS6.
-fn number(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str, min: f64, max: f64, suffix: &str) -> bool {
-    ui.label(label);
+#[allow(clippy::too_many_arguments)]
+fn number(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str, min: f64, max: f64, suffix: &str) -> bool {
+    if !p.row(ui, label, Some(field)) {
+        return false;
+    }
     let mut v = r.num(field, min.max(0.0)).clamp(min, max);
     let changed = theme::slider(ui, egui::Slider::new(&mut v, min..=max).max_decimals(0).suffix(suffix)).changed();
-    ui.end_row();
+    p.end(ui);
     if changed {
         r.set(field, &format!("{:.6}", v.round()));
     }
@@ -258,26 +372,29 @@ fn number(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str, min: f64,
 }
 
 /// The light angle and the "Use global light" box (CS6's global light is 120 degrees).
-fn angle(ui: &mut egui::Ui, r: &mut Record) -> bool {
-    let mut c = number(ui, r, "Angle", "localLightingAngle", -180.0, 180.0, "°");
+fn angle(ui: &mut egui::Ui, p: &mut Page, r: &mut Record) -> bool {
+    let mut c = number(ui, p, r, "Angle", "localLightingAngle", -180.0, 180.0, "°");
     if c {
         r.set("useGlobalAngle", "0");
     }
-    c |= flag(ui, r, "Use global light (120°)", "useGlobalAngle");
+    c |= flag(ui, p, r, "Use global light (120°)", "useGlobalAngle");
     c
 }
 
 /// One of a glow's `:`-separated numbers (opacity, choke, size, noise, jitter, range).
-fn glow(ui: &mut egui::Ui, r: &mut Record, label: &str, i: usize, min: f64, max: f64, suffix: &str) -> bool {
-    ui.label(label);
+#[allow(clippy::too_many_arguments)]
+fn glow(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, i: usize, min: f64, max: f64, suffix: &str) -> bool {
+    if !p.row(ui, label, Some(&format!("glow:{i}"))) {
+        return false;
+    }
     let mut g = r.glow();
     let Some(slot) = g.get_mut(i) else {
-        ui.end_row();
+        p.end(ui);
         return false;
     };
     let mut v = slot.clamp(min, max);
     let changed = theme::slider(ui, egui::Slider::new(&mut v, min..=max).max_decimals(0).suffix(suffix)).changed();
-    ui.end_row();
+    p.end(ui);
     if changed {
         *slot = v.round();
         r.set_glow(g);
@@ -285,19 +402,23 @@ fn glow(ui: &mut egui::Ui, r: &mut Record, label: &str, i: usize, min: f64, max:
     changed
 }
 
-fn flag(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
-    ui.label(label);
+fn flag(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str) -> bool {
+    if !p.row(ui, label, Some(field)) {
+        return false;
+    }
     let mut v = r.flag(field);
     let changed = ui.checkbox(&mut v, "").changed();
-    ui.end_row();
+    p.end(ui);
     if changed {
         r.set(field, if v { "1" } else { "0" });
     }
     changed
 }
 
-fn choice(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str, options: &[(&str, &str)]) -> bool {
-    ui.label(label);
+fn choice(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str, options: &[(&str, &str)]) -> bool {
+    if !p.row(ui, label, Some(field)) {
+        return false;
+    }
     let cur = r.get(field).unwrap_or_default();
     let shown = options.iter().find(|(v, _)| *v == cur).map_or(cur.as_str(), |(_, l)| l).to_owned();
     let mut out = None;
@@ -308,7 +429,7 @@ fn choice(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str, options: 
             }
         }
     });
-    ui.end_row();
+    p.end(ui);
     match out {
         Some(v) if v != cur => {
             r.set(field, v);
@@ -318,19 +439,21 @@ fn choice(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str, options: 
     }
 }
 
-fn blend(ui: &mut egui::Ui, r: &mut Record, field: &str) -> bool {
+fn blend(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, field: &str) -> bool {
     let label = if field == "highlightMode" { "Highlight mode" } else { "Blend mode" };
-    blend_labelled(ui, r, label, field)
+    blend_labelled(ui, p, r, label, field)
 }
 
-fn blend_labelled(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
-    choice(ui, r, label, field, BLEND_MODES)
+fn blend_labelled(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str) -> bool {
+    choice(ui, p, r, label, field, BLEND_MODES)
 }
 
 /// A colour box (Fireworks CS's colour pop-up), stored as `RGBColor;r;g;b`.
-fn color(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
+fn color(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str) -> bool {
     use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
-    ui.label(label);
+    if !p.row(ui, label, Some(field)) {
+        return false;
+    }
     let c = r.color(field, [0.0; 3]).map(|v| v.round() as u8);
     let choice = cp::color_box(
         ui,
@@ -339,7 +462,7 @@ fn color(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
         Some(Rgba::new(c[0], c[1], c[2], 255)),
         Footer::Plain,
     );
-    ui.end_row();
+    p.end(ui);
     if let Some(ColorChoice::Color(n)) = choice {
         let n = cp::to_rgba(n);
         r.set(field, &psfx::format_color([n.r, n.g, n.b]));
@@ -349,8 +472,10 @@ fn color(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
 }
 
 /// A contour: the named curves, or "Custom" for one from a file (kept unless another is picked).
-fn contour(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool {
-    ui.label(label);
+fn contour(ui: &mut egui::Ui, p: &mut Page, r: &mut Record, label: &str, field: &str) -> bool {
+    if !p.row(ui, label, Some(field)) {
+        return false;
+    }
     let cur = r.get(field).unwrap_or_default();
     let pts = psfx::contour_points(&cur);
     let named = CONTOURS.iter().find(|(_, t)| psfx::contour_points(t) == pts).map(|(n, _)| *n);
@@ -362,7 +487,7 @@ fn contour(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool 
             }
         }
     });
-    ui.end_row();
+    p.end(ui);
     match out {
         Some(t) if t != cur => {
             r.set(field, t);
@@ -374,9 +499,11 @@ fn contour(ui: &mut egui::Ui, r: &mut Record, label: &str, field: &str) -> bool 
 
 /// The gradient's first and last colours (a gradient with more stops becomes two-colour when one
 /// is changed).
-fn gradient(ui: &mut egui::Ui, r: &mut Record) -> bool {
+fn gradient(ui: &mut egui::Ui, p: &mut Page, r: &mut Record) -> bool {
     use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
-    ui.label("Gradient");
+    if !p.row(ui, "Gradient", None) {
+        return false;
+    }
     let text = r.str("gradient", "");
     let (colors, alphas) = psfx::gradient_stops(&text);
     let byte = |c: [f64; 3]| c.map(|v| v.round().clamp(0.0, 255.0) as u8);
@@ -407,7 +534,7 @@ fn gradient(ui: &mut egui::Ui, r: &mut Record) -> bool {
                 .on_hover_text("Changing a color here makes it a two-color, opaque gradient");
         }
     });
-    ui.end_row();
+    p.end(ui);
     match new {
         Some(t) => {
             r.set("gradient", &t);

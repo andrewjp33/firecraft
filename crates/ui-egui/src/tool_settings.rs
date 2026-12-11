@@ -398,7 +398,8 @@ impl EffectMemory {
         let params: Vec<(String, EffectParam)> = entry
             .params
             .iter()
-            .filter(|(k, _)| !HEADER.contains(&k.as_str()))
+            // Parameters belong to the object, not to the effect's next use.
+            .filter(|(k, _)| !HEADER.contains(&k.as_str()) && !k.starts_with(firecraft_doc::params::PREFIX))
             .cloned()
             .collect();
         self.last.insert(name.to_owned(), params);

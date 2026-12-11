@@ -91,3 +91,31 @@ A newly added Live Effect, or a Filters menu popup, starts from the settings las
 that effect (Cancel forgets them); Live Effects and the Filters menu share them. Every effect popup has
 a **Defaults** button (a FireCraft addition) that puts all its settings back to Fireworks' defaults.
 Textures and patterns are stored by name and looked up once their folders are read.
+
+## Parameters (FireCraft)
+
+A FireCraft feature in the dock's place of Fireworks MX's Answers panel (help from a Macromedia
+web service long gone). Shift+click a setting's name in a Live Effect's settings popup (PS Live
+Effects too, a sub-effect's name for its on/off box) and it becomes a parameter: its name turns
+bold and it appears in the Parameters panel with the same control (slider, number, checkbox,
+color, list), so settings that matter can be found and changed later without hunting for the
+object. Shift+click again to remove it. The Filters menu's popups (destructive) have no
+parameters; Levels, Curves and PS Live Effects' gradient and pattern aren't offered yet.
+
+- Each parameter is marked in its own effect (`firecraft_param:<setting>`,
+  [fireworks-png.md](../fireworks-png.md#firecraft-extensions)), so it is saved with the document
+  and kept by Fireworks MX through a re-save, even when the effect is edited there.
+- With several objects selected, Shift+click makes one parameter per object (they aren't linked).
+- Copies don't share parameters: Duplicate, Clone, Alt+drag, Paste while the original is still in
+  the document, Duplicate Symbol, Paste Attributes, and the copies in other frames when a layer
+  stops sharing its objects across frames (to all frames) leave them out. Cut then Paste keeps them (the object moved); pasting into another document
+  keeps them too.
+- The panel lists the document's own parameters and those of the symbols its instances show,
+  nested symbols included; a Symbol Editor lists the symbol's and its nested symbols'. One order
+  (rank) covers them all.
+- In the panel: drag a row by its grip to move it; double-click the name (or right-click >
+  Rename) to rename; the pencil button selects the object (opening its symbol in the Symbol Editor
+  when it's in one) and opens the effect's settings popup; the trash button removes the
+  parameter (the setting keeps its value).
+- A change in the panel is one undo step, recorded when the mouse button is released ("Edit
+  Parameter"); marking inside the popup is part of its "Edit Effect" step (Cancel undoes it).

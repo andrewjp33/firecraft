@@ -139,7 +139,7 @@ pub(crate) fn symbol_reaches(symbols: &[Symbol], from: u32, target: u32) -> bool
 }
 
 /// After a symbol's content changed: its instances' cached bounds and names.
-fn refresh_instances(doc: &mut Document, id: u32) {
+pub(crate) fn refresh_instances(doc: &mut Document, id: u32) {
     let Some(sym) = doc.symbols.iter().find(|s| s.id == id) else {
         return;
     };
@@ -554,6 +554,11 @@ impl DocState {
         copy.name = format!("{} copy", copy.name);
         // A new symbol for Fireworks: its node is written fresh.
         copy.raw = None;
+        // A copy has no parameters of its own until some are marked.
+        copy.layers
+            .iter_mut()
+            .flat_map(|l| l.cells.iter_mut().flatten())
+            .for_each(crate::params::drop_marks);
         self.edit("Duplicate Symbol", |s| {
             Arc::make_mut(&mut s.doc.symbols).push(copy)
         });

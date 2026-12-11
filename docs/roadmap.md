@@ -69,6 +69,9 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   settings of tools not yet built: Next, item 12)
 - Opening flat images as Fireworks MX does: PNG, JPEG, GIF (animated GIFs as frames), BMP, TIFF,
   Targa, plus WebP, JPEG XL and animated PNG ([behavior/opening-files.md](behavior/opening-files.md))
+- Parameters panel (FireCraft, in Answers' place): Live Effect settings marked by Shift+click on
+  their names, saved in the file (kept by a Fireworks MX re-save), symbols' parameters listed too
+  ([behavior/effects.md](behavior/effects.md#parameters-firecraft); more: Next, item 23)
 
 ## Next
 
@@ -287,6 +290,12 @@ Other items keep their numbers.
     Interpolation preference now, and the parity report takes each reference's setting from
     `interpolation.txt`.) Image Size (`resize_image`) still samples without averaging when
     shrinking: measure it against Fireworks MX too.
+23. **Parameters, the rest** (the user's design, 2026-12-10; the first part is done): object
+    properties as parameters (opacity, blend mode, fill and stroke color, stroke size) by
+    Shift+click on their names in the Property inspector; an Add button in the panel, then click
+    any control to add it; Levels (pick one of a label's numbers, per channel) and Curves (decide
+    how a parameter follows a point that is added, moved past another or deleted); later,
+    parameters shared by several objects (made by hand, never automatically).
 
 ## When needed
 

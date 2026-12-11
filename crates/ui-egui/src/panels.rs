@@ -1,4 +1,4 @@
-//! The right-hand panel dock: Optimize, Layers, Frames and History, Assets, Answers.
+//! The right-hand panel dock: Optimize, Layers, Frames and History, Assets, Parameters.
 
 use egui::{Color32, Rect, RichText, Sense, Stroke, vec2};
 use firecraft_doc::{Element, ElementKind, MaskMode};
@@ -14,13 +14,19 @@ enum Group {
     Layers,
     Frames,
     Assets,
-    Answers,
+    /// FireCraft's, where Fireworks MX had Answers (help from a web service long gone).
+    Parameters,
 }
 
 fn group_open(ui: &egui::Ui, g: Group, default: bool) -> bool {
     ui.ctx()
         .data(|d| d.get_temp(egui::Id::unique(("dock_open", g as u8))))
         .unwrap_or(default)
+}
+
+/// Open the Parameters panel (when a setting first becomes a parameter, so it is seen).
+pub(crate) fn show_parameters(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("dock_open", Group::Parameters as u8)), true));
 }
 
 fn set_group_open(ui: &egui::Ui, g: Group, v: bool) {
@@ -110,8 +116,8 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             group(ui, Group::Assets, "Assets (Library)", false, false, |ui| {
                 crate::library::panel(app, ui)
             });
-            group(ui, Group::Answers, "Answers", false, false, |ui| {
-                ui.weak("FireCraft documentation: docs/ in the source tree.");
+            group(ui, Group::Parameters, "Parameters", false, false, |ui| {
+                crate::params_ui::panel(app, ui)
             });
         });
 }

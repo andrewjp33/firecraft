@@ -522,6 +522,38 @@ mod cs_compat_tests {
         assert_eq!(count(&tree), 2);
     }
 
+    /// Parameters (marks in an effect's dictionary) are saved and read back.
+    #[test]
+    fn parameter_marks_round_trip() {
+        use firecraft_doc::EffectEntry;
+        use firecraft_doc::params::Mark;
+        let mut doc = Document::new(100, 100, 72.0, Some(Rgba::WHITE));
+        let mut e = Element::new(ElementKind::Bitmap(Bitmap {
+            x: 0,
+            y: 0,
+            image: RgbaImage::new(8, 8, Rgba::new(1, 2, 3, 255)),
+        }));
+        let mut fx = EffectEntry::from_pairs(&[
+            ("EffectIsVisible", "true"),
+            ("EffectMoaID", "{d04ef8c0-71b3-11d1-8c8200a024cdc039}"),
+            ("gaussian_blur_radius", "3"),
+        ]);
+        let mark = Mark {
+            id: 0xabc,
+            rank: 1.5,
+            name: "Glow softness".into(),
+        };
+        fx.set_mark("gaussian_blur_radius", Some(mark.clone()));
+        e.effects = vec![fx];
+        if let Some(cell) = doc.layers[0].elements_mut(0) {
+            cell.push(e);
+        }
+        let back = crate::open(&crate::save_fireworks_png(&doc).expect("saved"), None).expect("opened");
+        let fx = &back.layers[0].elements(0)[0].effects[0];
+        assert_eq!(fx.mark("gaussian_blur_radius"), Some(mark));
+        assert_eq!(fx.get("gaussian_blur_radius"), Some("3"));
+    }
+
     #[test]
     fn cs_markers_dropped_and_skewed_nine_slices_hidden_from_cs() {
         let mut doc = Document::new(300, 200, 72.0, Some(Rgba::WHITE));

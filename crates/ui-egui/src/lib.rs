@@ -9,7 +9,7 @@
 //! |Bitmap|   canvas                                              | Frames/   |
 //! |Vector|                                                       |  History  |
 //! |Web   |                                                       | Assets    |
-//! |Colors+-------------------------------------------------------+ Answers   |
+//! |Colors+-------------------------------------------------------+ Parameters|
 //! |View  | Properties (context-sensitive Property inspector)     |           |
 //! +------+-------------------------------------------------------+-----------+
 //! ```
@@ -36,6 +36,7 @@ mod menus;
 mod nine;
 mod optimize;
 mod panels;
+mod params_ui;
 mod path_tool;
 mod pixels;
 mod psfx_ui;
@@ -698,6 +699,7 @@ pub struct FireCraftApp {
     /// A text block's resize handle being dragged.
     text_resize: Option<text_handles::TextResize>,
     effects_ui: effects_ui::EffectsUi,
+    params_ui: params_ui::ParamsUi,
     /// Edit > Copy/Cut: the objects, and the note put on the system clipboard (pasting the
     /// note back pastes them).
     clipboard: Option<(firecraft_engine::Clipboard, String)>,
@@ -766,6 +768,7 @@ impl FireCraftApp {
             path_drag: None,
             text_resize: None,
             effects_ui: effects_ui::EffectsUi::default(),
+            params_ui: params_ui::ParamsUi::default(),
             clipboard: None,
             clipboard_picture: None,
             clipboard_keys: false,
@@ -1129,7 +1132,7 @@ impl FireCraftApp {
         self.status = Some((msg, true));
     }
 
-    fn info(&mut self, msg: impl Into<String>) {
+    pub(crate) fn info(&mut self, msg: impl Into<String>) {
         self.status = Some((msg.into(), false));
     }
 
@@ -1332,6 +1335,7 @@ impl FireCraftApp {
         fill_ui::stroke_window(self, &ctx);
         effects_ui::editor(self, &ctx);
         effects_ui::filter_dialog(self, &ctx);
+        params_ui::end_gesture(self, &ctx);
         self.escape(escape_free, &ctx);
         self.status_toast(&ctx);
     }

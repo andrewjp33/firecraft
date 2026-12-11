@@ -22,6 +22,8 @@ mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
 mod objects;
 mod paint;
+mod params;
+pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
 mod symbols;
 pub mod text;
@@ -286,7 +288,25 @@ fn solo_kept_hit(
 
 /// Give an object a new effect list. A text still showing the image Fireworks stored with it has
 /// its old effects drawn into that image, so it is drawn afresh first.
+/// Give object `e` an effect list that came from another object (the first selected object's,
+/// pasted attributes): it keeps its own parameter marks, not the other object's.
 fn set_element_effects(e: &mut Element, list: &[firecraft_doc::EffectEntry]) {
+    let list = params::merge_foreign_marks(e, list);
+    assign_effects(e, list);
+}
+
+/// The Property inspector's list (the first selected object's) for each selected object:
+/// `source` is that first object, whose marks the list carries.
+fn give_effects(e: &mut Element, list: &[firecraft_doc::EffectEntry], source: bool) {
+    if source {
+        assign_effects(e, list.to_vec());
+    } else {
+        set_element_effects(e, list);
+    }
+}
+
+/// Give object `e` the effect list `list`, marks and all.
+fn assign_effects(e: &mut Element, list: Vec<firecraft_doc::EffectEntry>) {
     if let ElementKind::Text(t) = &mut e.kind
         && t.baked_effects
         && !t.edited
@@ -294,7 +314,7 @@ fn set_element_effects(e: &mut Element, list: &[firecraft_doc::EffectEntry]) {
     {
         text::refresh(t);
     }
-    e.effects = list.to_vec();
+    e.effects = list;
 }
 
 fn members_mut(e: &mut Element) -> Option<&mut Vec<Element>> {
@@ -1767,10 +1787,11 @@ impl DocState {
             return;
         }
         let refs = self.effect_refs();
+        let source = self.selection.first().map(|r| self.effect_ref(*r));
         self.edit(label, |s| {
             for r in refs {
                 if let Some(e) = s.element_mut(r) {
-                    set_element_effects(e, &list);
+                    give_effects(e, &list, Some(r) == source);
                 }
             }
         });
@@ -1782,6 +1803,11 @@ impl DocState {
     /// Whether a live edit is under way.
     pub fn in_live_edit(&self) -> bool {
         self.live_edit.is_some()
+    }
+
+    /// The undo step the live edit under way will be recorded as.
+    pub fn live_edit_label(&self) -> Option<&str> {
+        self.live_edit.as_ref().map(|e| e.label.as_str())
     }
 
     pub fn begin_live_edit(&mut self, label: &str) {
@@ -1820,9 +1846,10 @@ impl DocState {
 
     pub fn set_effects_live(&mut self, list: Vec<firecraft_doc::EffectEntry>) {
         let refs = self.effect_refs();
+        let source = self.selection.first().map(|r| self.effect_ref(*r));
         for r in refs {
             if let Some(e) = self.element_mut(r) {
-                set_element_effects(e, &list);
+                give_effects(e, &list, Some(r) == source);
             }
         }
         self.touch();
@@ -2007,8 +2034,16 @@ impl DocState {
         self.edit("Layer Options", |s| {
             if let Some(l) = s.doc.layers.get_mut(i) {
                 let objects = l.elements(0).to_vec();
+                // The current frame keeps the objects; the other frames' are copies, without
+                // parameters.
+                let mut copies = objects.clone();
+                copies.iter_mut().for_each(params::drop_marks);
                 l.cells = (0..frames)
-                    .map(|k| if to_all || k == f { objects.clone() } else { Vec::new() })
+                    .map(|k| match (k == f, to_all) {
+                        (true, _) => objects.clone(),
+                        (false, true) => copies.clone(),
+                        (false, false) => Vec::new(),
+                    })
                     .collect();
                 l.shared = false;
             }

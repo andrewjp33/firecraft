@@ -373,6 +373,8 @@ impl DocState {
                     .for_each(|e| firecraft_doc::remap_tiles(e, &tile_map));
             }
         }
+        // Copies of objects still here don't share their parameters; a Cut's objects keep them.
+        crate::params::drop_taken_marks(&self.doc, &mut clip.elements, &mut clip.symbols);
         clip
     }
 
@@ -408,6 +410,7 @@ impl DocState {
                     continue;
                 };
                 let mut copies: Vec<Element> = mine.iter().filter_map(|&i| cell.get(i).cloned()).collect();
+                copies.iter_mut().for_each(crate::params::drop_marks);
                 if offset {
                     copies
                         .iter_mut()
@@ -437,7 +440,8 @@ impl DocState {
             // Bottom first: the k-th original has k copies below it once they are in.
             for (k, &i) in mine.iter().enumerate() {
                 let at = i + k;
-                if let Some(copy) = cell.get(at).cloned() {
+                if let Some(mut copy) = cell.get(at).cloned() {
+                    crate::params::drop_marks(&mut copy);
                     cell.insert(at + 1, copy);
                     selection.push(first.sibling(at + 1));
                 }

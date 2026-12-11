@@ -57,6 +57,10 @@ fn defaults_button(
     }
     let mut fresh = create(d);
     fresh.set_visible(e.visible());
+    // Its parameters stay parameters.
+    for (setting, mark) in e.marks() {
+        fresh.set_mark(&setting, Some(mark));
+    }
     *e = fresh;
     tables.forget_points();
     true
@@ -809,8 +813,43 @@ fn key_for(d: &EffectDef, f: &Field) -> String {
     }
 }
 
-/// One setting's widget; true when it changed (the entry is updated).
-fn edit_field(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) -> bool {
+/// One setting's row: its label and widget; true when it changed (the entry is updated). With
+/// `clicked` (a Live Effect's popup, not a filter's), the label is bold when the setting is a
+/// parameter, and a Shift+click on it puts (setting, label) there.
+fn edit_field(
+    ui: &mut egui::Ui,
+    d: &EffectDef,
+    f: &Field,
+    e: &mut EffectEntry,
+    clicked: Option<&mut Option<(String, String)>>,
+) -> bool {
+    let key = key_for(d, f);
+    let marked = clicked.is_some() && e.mark(&key).is_some();
+    let resp = crate::params_ui::label(ui, f.label, marked, clicked.is_some());
+    if let Some(c) = clicked
+        && crate::params_ui::shift_clicked(ui, &resp)
+    {
+        *c = Some((key, f.label.to_owned()));
+    }
+    let changed = field_widget(ui, d, f, e);
+    ui.end_row();
+    changed
+}
+
+/// The Parameters panel's widget for setting `setting` of effect `e` (a Live Effect's own
+/// setting, or a PS Live Effects one); true when it changed (the entry is updated). `None` when
+/// FireCraft has no widget for it.
+pub(crate) fn param_widget(ui: &mut egui::Ui, e: &mut EffectEntry, setting: &str) -> Option<bool> {
+    if setting.starts_with("psfx/") {
+        return Some(crate::psfx_ui::param_widget(ui, e, setting));
+    }
+    let d = def_for(e)?;
+    let f = d.fields.iter().find(|f| key_for(d, f) == setting)?;
+    Some(ui.horizontal(|ui| field_widget(ui, d, f, e)).inner)
+}
+
+/// A setting's widget; true when it changed (the entry is updated).
+fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) -> bool {
     let key = key_for(d, f);
     let text: HashMap<String, String> = e
         .params
@@ -822,7 +861,6 @@ fn edit_field(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) 
         .collect();
     let plugin = Params(&text);
     let raw = e.get(&key).unwrap_or("").to_owned();
-    ui.label(f.label);
     let mut out: Option<String> = None;
     match f.kind {
         Kind::Number {
@@ -972,7 +1010,6 @@ fn edit_field(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry) 
                 });
         }
     }
-    ui.end_row();
     match out {
         Some(v) => {
             exclusive_partner(d, f, &v, e);
@@ -1218,6 +1255,33 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
+/// Open effect `index` of the active document's first selected object in its settings popup
+/// (the Parameters panel's Edit Effect button). False if there is no such effect to edit.
+pub(crate) fn open_editor(app: &mut FireCraftApp, index: usize) -> bool {
+    let Some(d) = app.session.active_doc_mut() else {
+        return false;
+    };
+    let Some(list) = d.selected_effects() else {
+        return false;
+    };
+    let Some(def) = list.get(index).and_then(def_for).filter(|d| has_editor(d)) else {
+        return false;
+    };
+    let tables = def.name == LEVELS || def.name == CURVES;
+    app.effects_ui.tables =
+        crate::tables_ui::TableEditor::new(tables.then(|| d.effect_input(index)).flatten().as_ref());
+    d.begin_live_edit("Edit Effect");
+    app.effects_ui.selected = Some(index);
+    app.effects_ui.editing = Some(Editing {
+        doc: d.id,
+        index,
+        selection: d.selection.clone(),
+        original: list,
+        added: false,
+    });
+    true
+}
+
 /// The Filters menu's categories and filters (the effects that are filters, as in Fireworks:
 /// Adjust Color, Blur, Other, Sharpen and the plug-ins).
 pub fn filters_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -1386,7 +1450,7 @@ pub fn filter_dialog(app: &mut FireCraftApp, ctx: &egui::Context) {
                 CURVES => changed |= crate::tables_ui::curves(ui, &mut fd.entry, &mut app.effects_ui.tables),
                 PS_LIVE => {
                     ui.spacing_mut().slider_width = 160.0;
-                    changed |= crate::psfx_ui::editor(ui, &mut fd.entry);
+                    changed |= crate::psfx_ui::editor(ui, &mut fd.entry, None);
                 }
                 _ => {
                     egui::Grid::new("filter_fields")
@@ -1394,7 +1458,7 @@ pub fn filter_dialog(app: &mut FireCraftApp, ctx: &egui::Context) {
                         .spacing(vec2(8.0, 4.0))
                         .show(ui, |ui| {
                             for f in def.fields {
-                                changed |= edit_field(ui, def, f, &mut fd.entry);
+                                changed |= edit_field(ui, def, f, &mut fd.entry, None);
                             }
                         });
                 }
@@ -1427,6 +1491,9 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(ed) = app.effects_ui.editing.clone() else {
         return;
     };
+    let rank = app.session.next_param_rank(app.session.active);
+    // A setting's label Shift+clicked: (setting, label).
+    let mut clicked: Option<(String, String)> = None;
     let Some(d) = app.session.active_doc_mut() else {
         app.effects_ui.editing = None;
         return;
@@ -1460,7 +1527,7 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
                 CURVES => changed |= crate::tables_ui::curves(ui, &mut e, &mut app.effects_ui.tables),
                 PS_LIVE => {
                     ui.spacing_mut().slider_width = 160.0;
-                    changed |= crate::psfx_ui::editor(ui, &mut e);
+                    changed |= crate::psfx_ui::editor(ui, &mut e, Some(&mut clicked));
                 }
                 _ => {
                     egui::Grid::new("fx_fields")
@@ -1468,7 +1535,7 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
                         .spacing(vec2(8.0, 4.0))
                         .show(ui, |ui| {
                             for f in def.fields {
-                                changed |= edit_field(ui, def, f, &mut e);
+                                changed |= edit_field(ui, def, f, &mut e, Some(&mut clicked));
                             }
                         });
                 }
@@ -1486,6 +1553,13 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
             *slot = e.clone();
         }
         d.set_effects_live(list);
+    }
+    if let Some((setting, label)) = clicked {
+        let adding = e.mark(&setting).is_none();
+        d.toggle_param(ed.index, &setting, &crate::params_ui::default_name(&label), rank);
+        if adding {
+            crate::panels::show_parameters(ctx);
+        }
     }
     if cancel {
         d.cancel_live_edit();
