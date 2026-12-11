@@ -341,8 +341,8 @@ impl Layer {
 }
 
 /// Fireworks MX's rule for the Web Layer: it is the top layer and holds only web objects
-/// (measured 2026-12-10 with tools/fwmx-oracle: Fireworks MX opens a file whose Web Layer isn't on
-/// top, a Fireworks CS6 file's for one, with it moved to the top; it refuses a file with an
+/// (measured 2026-12-10 with tools/fwmx-oracle: Fireworks shows the Web Layer on top wherever the
+/// file stores it, and Fireworks CS6 stores it first; Fireworks MX refuses a file with an
 /// ordinary object on it, error -2147216341). The Web Layer goes to the top; ordinary objects on
 /// it (an older FireCraft let them be dropped there) move to a normal layer of their own where it
 /// was, so the stacking that shows stays the same.

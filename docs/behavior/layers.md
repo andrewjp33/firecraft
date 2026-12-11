@@ -69,13 +69,19 @@ panel's Delete Layer button and a double-click on the name (Duplicate Layer isn'
 Don't show again kept in its preferences (`web_layer_notice`). Enter or Escape closes it as OK.
 
 Measured 2026-12-10 (`crates/io/examples/web_layer_probe.rs` and `tools/fwmx-oracle/fw_inspect.sh`):
-Fireworks MX opens a file whose Web Layer isn't on top (Fireworks CS6's psLiveFX_cs6.png has it
-at the bottom) with the Web Layer moved to the top, the other layers in their order. It refuses
+Fireworks keeps the Web Layer on top whatever its place in the file. Fireworks CS6 stores it first
+in `LYLv` (psLiveFX_cs6.png: Web Layer, one, Layer 1), Fireworks MX last (circleBlur.png), and
+both show it on top (the user checked CS6; Fireworks MX lists a file stored CS6's way with the
+Web Layer on top, the other layers in their order). FireCraft used to take the stored order as
+is, showing a CS6 file's Web Layer at the bottom, where layer moves then went wrong. Fireworks MX
+refuses
 a file with an ordinary object on the Web Layer (error -2147216341, a plain rectangle being
 enough). FireCraft opens files the same way (`normalize_web_layer`): the Web Layer goes on top,
 and ordinary objects found on it (an earlier FireCraft let them be dragged there) move to a
 normal layer "From Web Layer" in its old place, so nothing looks different and Fireworks MX opens
-the file again (psLiveFX_cs6_fc.png, checked). The Layers panel won't drop ordinary objects on
+the file again (psLiveFX_cs6_fc.png, checked). Fireworks CS6 opens such a file, but treats the
+ordinary object as one of the Web Layer's: it can't be dragged off it, and Cut or Copy then
+Paste puts it back on a Web Layer, also in a new document (the user's test, 2026-12-11). The Layers panel won't drop ordinary objects on
 the Web Layer, nor web objects off it (no drop line there); drawing and pasting already go to a
 normal layer when the Web Layer is current.
 
