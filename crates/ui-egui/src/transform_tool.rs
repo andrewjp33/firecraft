@@ -648,6 +648,31 @@ fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Dra
     }
 }
 
+/// The rectangle around instance `r` as the box shows it now. During a drag the document holds
+/// the instance as it was taken for the preview (for a single instance, at the identity: its
+/// picture is drawn in its place), so it comes from the drag's transform: the symbol's content
+/// through the instance's own placement, then the box's.
+fn instance_rect_now(edit: &TransformEdit, d: &DocState, r: ElementRef) -> Option<(f64, f64, f64, f64)> {
+    if edit.drag.is_none() {
+        return d.instance_rect(r);
+    }
+    let m = Affine::rect_to_quad(edit.rect, edit.quad)?;
+    let (_, orig) = edit.originals.iter().find(|(o, _)| *o == r)?;
+    let firecraft_doc::ElementKind::Instance { symbol, matrix, .. } = &orig.kind else {
+        return None;
+    };
+    let (x, y, w, h) = d.doc.symbols.iter().find(|s| s.id == *symbol)?.content_bounds()?;
+    let pts = corners((x, y, w, h)).map(|(px, py)| {
+        let (qx, qy) = matrix.apply(px, py);
+        m.apply(qx, qy)
+    });
+    let x0 = pts.iter().map(|p| p.0).fold(f64::MAX, f64::min);
+    let y0 = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+    let x1 = pts.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+    let y1 = pts.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+    Some((x0, y0, x1 - x0, y1 - y0))
+}
+
 /// The box, its handles and centre (and a symbol instance's dotted rectangle).
 fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, vp: Viewport) {
     let pts: Vec<Pos2> = edit.quad.iter().map(|&c| vp.to_screen(c)).collect();
@@ -659,7 +684,7 @@ fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, vp: View
     // the instance's shape, the dotted one its rectangular bounds).
     if edit.instance {
         for r in &edit.refs {
-            if let Some((x, y, w, h)) = d.instance_rect(*r) {
+            if let Some((x, y, w, h)) = instance_rect_now(edit, d, *r) {
                 let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
                 let mut ring: Vec<Pos2> = q.iter().map(|&c| vp.to_screen(c)).collect();
                 ring.extend(ring.first().copied());
