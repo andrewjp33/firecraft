@@ -313,6 +313,31 @@ Other items keep their numbers.
   ([fireworks-png.md](fireworks-png.md#firecraft-extensions)); for now it is set only from the
   preference, at save.
 
+- **Editing in Preview as Fireworks MX allows it** (the user's report, 2026-12-11: they kept
+  working in Preview after using the Optimize panel and took the missing marching ants for a
+  bug). FireCraft lets every tool work in Preview, unseen. Fireworks MX, measured 2026-12-11
+  (`probes/preview_mode_mx`; the probe has a vector rectangle, a bitmap and a selected path):
+  - Over the Preview canvas, every tool except the Pointer, Subselection, Hand and Zoom shows
+    the "not allowed" cursor, and a click or drag does nothing. That includes the Eyedropper,
+    Marquee, Magic Wand, painting tools, Text, shape tools, Pen, Knife, Crop, Hotspot and
+    Slice. The cursor is a circle about 14 px across, black outline, white inside and a black
+    diagonal bar from top right to bottom left, centred on the pointer, in a 32 px cursor. Draw a
+    lookalike; don't copy MX's. Scale wasn't tested with something selected (it was greyed).
+    Choosing a tool doesn't switch back to Original.
+  - A Pointer or Subselection click selects the clicked color's swatch in the Optimize panel's
+    color table and deselects every object. A drag moves nothing. Hovering an object shows no
+    red highlight.
+  - The selection stays (the window title still says "(3 objects)" or "(Bitmap)", and the
+    Layers panel still highlights the rows), but nothing marks it: no object boxes and no
+    marching ants. FireCraft already hides those in Preview.
+  - Select All, keyboard nudges (Shift+arrows) and the menus still work in Preview: Edit (Cut,
+    Copy, Clear, Duplicate, Clone, Crop Document) and Modify (Flatten Selection, Group...) stay
+    enabled. The Preview is exported again after each change.
+  - Hand and Zoom work as in Original.
+
+  To do: the not-allowed cursor and no action for the blocked tools, and the Pointer and
+  Subselection click picking a swatch. Keyboard and menu editing stay, as in MX.
+
 - Customizable panels as in Fireworks MX: drag panels out to float, regroup them (the panel
   options menu's "Group ... with", "Rename panel group"), and keep the layout between sessions.
   Today the dock's groups are fixed (Align is a tab of "Optimize and Align", as in a fresh MX).
