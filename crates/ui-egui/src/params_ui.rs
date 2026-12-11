@@ -175,7 +175,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     };
     let params = d.parameters();
     if params.is_empty() {
-        ui.weak("Shift+click a value's name in an Effect's settings to show it here.");
+        ui.weak("Shift+click a value's name in an effect's settings to show it here.");
         return;
     }
     let symbol_name = |at: &ParamRef| {
