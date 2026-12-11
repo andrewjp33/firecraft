@@ -18,6 +18,15 @@ enum Group {
     Parameters,
 }
 
+/// Each group's key in the preferences (`Prefs::dock_open`).
+const GROUP_KEYS: [(Group, &str); 5] = [
+    (Group::Optimize, "optimize"),
+    (Group::Layers, "layers"),
+    (Group::Frames, "frames"),
+    (Group::Assets, "assets"),
+    (Group::Parameters, "parameters"),
+];
+
 fn group_open(ui: &egui::Ui, g: Group, default: bool) -> bool {
     ui.ctx()
         .data(|d| d.get_temp(egui::Id::unique(("dock_open", g as u8))))
@@ -101,6 +110,22 @@ pub fn dock(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 }
 
 fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    // Groups start as the preferences say (as the user left them, as Fireworks MX keeps its
+    // panels), and what the user opens or closes goes back into them.
+    let pref_open = |app: &FireCraftApp, g: Group| {
+        GROUP_KEYS
+            .iter()
+            .find(|(x, _)| *x == g)
+            .is_some_and(|(_, k)| app.prefs.dock_open.iter().any(|o| o == k))
+    };
+    let start = GROUP_KEYS.map(|(g, _)| pref_open(app, g));
+    let default = |g: Group| {
+        GROUP_KEYS
+            .iter()
+            .position(|(x, _)| *x == g)
+            .and_then(|i| start.get(i).copied())
+            .unwrap_or(false)
+    };
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -112,22 +137,31 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 ui.set_clip_rect(clip);
             }
             // Fireworks MX groups the Align panel with Optimize as a second tab.
-            group(ui, Group::Optimize, "Optimize and Align", false, false, |ui| optimize_align(app, ui));
-            if let Some(resp) = group(ui, Group::Layers, "Layers", true, true, |ui| layers(app, ui)) {
+            group(ui, Group::Optimize, "Optimize and Align", default(Group::Optimize), false, |ui| optimize_align(app, ui));
+            if let Some(resp) = group(ui, Group::Layers, "Layers", default(Group::Layers), true, |ui| layers(app, ui)) {
                 egui::Popup::menu(&resp)
                     .style(theme::menu_popup_style())
                     .show(|ui| crate::menus::layers_options(app, ui));
             }
-            group(ui, Group::Frames, "Frames and History", true, false, |ui| {
+            group(ui, Group::Frames, "Frames and History", default(Group::Frames), false, |ui| {
                 frames_history(app, ui)
             });
-            group(ui, Group::Assets, "Assets (Library)", false, false, |ui| {
+            group(ui, Group::Assets, "Assets (Library)", default(Group::Assets), false, |ui| {
                 crate::library::panel(app, ui)
             });
-            group(ui, Group::Parameters, "Parameters", false, false, |ui| {
+            group(ui, Group::Parameters, "Parameters", default(Group::Parameters), false, |ui| {
                 crate::params_ui::panel(app, ui)
             });
         });
+    let open: Vec<String> = GROUP_KEYS
+        .iter()
+        .zip(start)
+        .filter(|((g, _), was)| group_open(ui, *g, *was))
+        .map(|((_, k), _)| (*k).to_owned())
+        .collect();
+    if open != app.prefs.dock_open {
+        app.prefs.dock_open = open;
+    }
 }
 
 /// Layers panel state between frames (kept in egui's temporary data).

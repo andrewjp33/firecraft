@@ -281,6 +281,9 @@ pub struct Prefs {
     /// Show the notice that the Web Layer can't be renamed, unshared, duplicated or deleted
     /// (off once its "Don't show again" was ticked; Fireworks MX's `DisableNotice 3132`).
     pub web_layer_notice: bool,
+    /// The dock's groups shown open (their keys, `panels::GROUP_KEYS`), as the user left them;
+    /// Layers and Parameters at first.
+    pub dock_open: Vec<String>,
     /// Fireworks' install folder (or a folder of textures), for its textures; empty: look in
     /// the usual places.
     pub textures_dir: String,
@@ -352,7 +355,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -392,6 +395,7 @@ impl Prefs {
             self.accent.map(|c| c.to_hex()).unwrap_or_default(),
             self.swatch_feedback,
             self.web_layer_notice,
+            self.dock_open.join(","),
         )
     }
 
@@ -440,6 +444,14 @@ impl Prefs {
                 "mouse_highlight" => p.mouse_highlight = flag,
                 "swatch_feedback" => p.swatch_feedback = flag,
                 "web_layer_notice" => p.web_layer_notice = flag,
+                "dock_open" => {
+                    p.dock_open = v
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                }
                 // `fireworks_dir` is the older name; an install folder still finds its textures.
                 "textures_dir" | "fireworks_dir" => p.textures_dir = v.trim().to_owned(),
                 "patterns_dir" => p.patterns_dir = v.trim().to_owned(),
@@ -527,6 +539,7 @@ impl Default for Prefs {
             mouse_highlight: true,
             swatch_feedback: true,
             web_layer_notice: true,
+            dock_open: vec!["layers".to_owned(), "parameters".to_owned()],
             textures_dir: String::new(),
             patterns_dir: String::new(),
             fonts_dir: String::new(),
@@ -1657,6 +1670,7 @@ mod prefs_tests {
             mouse_highlight: false,
             swatch_feedback: false,
             web_layer_notice: false,
+            dock_open: vec!["assets".to_owned()],
             theme: theme::ThemeKind::ModernDark,
             theme_follow_system: false,
             accent: Some(firecraft_raster::Rgba::new(0x50, 0x40, 0xD0, 255)),
