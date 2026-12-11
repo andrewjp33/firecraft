@@ -262,6 +262,12 @@ impl Layer {
         }
     }
 
+    /// Whether `e` belongs on a Web Layer: slices and hotspots (read as [`ElementKind::Other`]).
+    /// Anything else on one makes Fireworks MX refuse the file.
+    pub fn is_web_object(e: &Element) -> bool {
+        matches!(e.kind, ElementKind::Other { .. })
+    }
+
     /// Shown in `frame`.
     pub fn visible_in(&self, frame: usize) -> bool {
         self.visible && self.frame_visible.get(frame).copied().unwrap_or(true)
@@ -332,6 +338,41 @@ impl Layer {
         }
         self.cells.get_mut(i)
     }
+}
+
+/// Fireworks MX's rule for the Web Layer: it is the top layer and holds only web objects
+/// (measured 2026-12-10 with tools/fwmx-oracle: Fireworks MX opens a file whose Web Layer isn't on
+/// top, a Fireworks CS6 file's for one, with it moved to the top; it refuses a file with an
+/// ordinary object on it, error -2147216341). The Web Layer goes to the top; ordinary objects on
+/// it (an older FireCraft let them be dropped there) move to a normal layer of their own where it
+/// was, so the stacking that shows stays the same.
+pub fn normalize_web_layer(layers: &mut Vec<Layer>) {
+    let Some(w) = layers.iter().position(|l| l.web) else {
+        return;
+    };
+    let mut web = layers.remove(w);
+    if web.cells.iter().flatten().any(|e| !Layer::is_web_object(e)) {
+        let mut moved = Layer {
+            web: false,
+            raw: None,
+            ..Layer::new("From Web Layer")
+        };
+        moved.shared = web.shared;
+        moved.visible = web.visible;
+        moved.locked = web.locked;
+        moved.frame_visible = web.frame_visible.clone();
+        moved.cells = web
+            .cells
+            .iter_mut()
+            .map(|cell| {
+                let (keep, out): (Vec<Element>, Vec<Element>) = std::mem::take(cell).into_iter().partition(Layer::is_web_object);
+                *cell = keep;
+                out
+            })
+            .collect();
+        layers.insert(w, moved);
+    }
+    layers.push(web);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -564,6 +605,39 @@ mod animation_tests {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn web_layer_goes_on_top_with_only_web_objects() {
+        let bitmap = || {
+            Element::new(ElementKind::Bitmap(Bitmap {
+                x: 0,
+                y: 0,
+                image: RgbaImage::new(2, 2, firecraft_raster::Rgba::WHITE),
+            }))
+        };
+        let slice = || {
+            Element::new(ElementKind::Other {
+                kind: "SLC".into(),
+                cached: None,
+            })
+        };
+        let mut web = Layer::web_layer();
+        web.cells = vec![vec![bitmap(), slice()]];
+        let mut layers = vec![Layer::new("one"), web, Layer::new("top")];
+        normalize_web_layer(&mut layers);
+        let names: Vec<&str> = layers.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["one", "From Web Layer", "top", "Web Layer"]);
+        assert_eq!(layers[1].elements(0).len(), 1);
+        assert!(!layers[1].web);
+        assert_eq!(layers[3].elements(0).len(), 1);
+        assert!(Layer::is_web_object(&layers[3].elements(0)[0]));
+        // Already right: unchanged.
+        let before = layers.clone();
+        normalize_web_layer(&mut layers);
+        assert_eq!(layers, before);
+    }
+
     /// Symbols that contain each other (A holds 8 B's, B holds 8 A's) draw each symbol once
     /// per chain instead of recursing 8^16 times (pasting Symbol 3 into Symbol 2 froze the app).
     #[test]
@@ -785,8 +859,6 @@ mod tests {
         assert_eq!(alpha(50, 50), 255);
         assert!(alpha(50, 36) > 0 && alpha(36, 50) > 0 && alpha(64, 50) > 0, "glow cut off");
     }
-
-    use super::*;
 
     #[test]
     fn new_document_has_layer_and_web_layer() {

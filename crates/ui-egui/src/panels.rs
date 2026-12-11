@@ -173,7 +173,16 @@ fn drop_target(
         .find(|(r, _)| y >= r.top() && y < r.bottom())
         .copied()?;
     let upper = y < rect.center().y;
+    // Ordinary objects never go on the Web Layer, nor web objects off it: no line there.
+    let fits = |li: usize| d.selection_fits_layer(li);
     match dragged {
+        Dragged::Objects if !fits(match row {
+            Row::Object(r) => r.layer,
+            Row::Layer(li) => li,
+        }) =>
+        {
+            None
+        }
         Dragged::Objects => match row {
             // Rows list the top of a stack first: the upper half drops above (after) it.
             Row::Object(r) => Some(Drop::Objects(

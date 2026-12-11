@@ -929,7 +929,11 @@ impl DocState {
     /// as it is now (before the move); they keep their stacking order and stay selected.
     pub fn move_selection_to(&mut self, layer: usize, index: usize) {
         let refs = self.stacking_selection();
-        if refs.is_empty() || self.selection_nested() || self.doc.layers.get(layer).is_none_or(|l| l.locked) {
+        if refs.is_empty()
+            || self.selection_nested()
+            || self.doc.layers.get(layer).is_none_or(|l| l.locked)
+            || !self.selection_fits_layer(layer)
+        {
             return;
         }
         // Dropping the selection onto itself changes nothing.
@@ -966,6 +970,23 @@ impl DocState {
     /// group's members, a masked object's content, a group mask's objects). Objects can leave
     /// and enter groups and masks this way. A group left empty goes; a mask left with no
     /// content becomes an ordinary object (as if broken apart). They stay selected.
+    /// Whether the selected objects may move to layer `layer`: only web objects (slices,
+    /// hotspots) go on the Web Layer, and they stay there (Fireworks MX refuses a file with an
+    /// ordinary object on its Web Layer).
+    pub fn selection_fits_layer(&self, layer: usize) -> bool {
+        let Some(target) = self.doc.layers.get(layer) else {
+            return false;
+        };
+        self.selection.iter().all(|r| {
+            let from_web = self.doc.layers.get(r.layer).is_some_and(|l| l.web);
+            if target.web {
+                from_web || self.element(*r).is_some_and(firecraft_doc::Layer::is_web_object)
+            } else {
+                !from_web
+            }
+        })
+    }
+
     pub fn move_selection_into(&mut self, layer: usize, parent: Option<ElementRef>, index: usize) {
         // Masks stay with their objects; an object inside another selected one moves with it.
         let sel = self.stacking_selection();
@@ -974,7 +995,11 @@ impl DocState {
             .copied()
             .filter(|r| !r.is_mask() && !sel.iter().any(|a| is_inside(*r, *a)))
             .collect();
-        if refs.is_empty() || self.pixels.is_some() || self.doc.layers.get(layer).is_none_or(|l| l.locked) {
+        if refs.is_empty()
+            || self.pixels.is_some()
+            || self.doc.layers.get(layer).is_none_or(|l| l.locked)
+            || !self.selection_fits_layer(layer)
+        {
             return;
         }
         // Not into itself, nor into something inside it.
@@ -1666,6 +1691,21 @@ mod tests {
         sel(&mut d, &[3]);
         d.arrange(Arrange::SendBackward);
         assert_eq!(names(&d), ["e1", "e2", "e0", "e3"]);
+    }
+
+    /// Fireworks MX refuses a file with an ordinary object on its Web Layer: such objects can't
+    /// be moved there.
+    #[test]
+    fn ordinary_objects_stay_off_the_web_layer() {
+        let mut d = doc(&[1, 2]);
+        let web = d.doc.layers.iter().position(|l| l.web).expect("web layer");
+        sel(&mut d, &[0]);
+        assert!(!d.selection_fits_layer(web));
+        assert!(d.selection_fits_layer(0));
+        d.move_selection_into(web, None, 0);
+        d.move_selection_to(web, 0);
+        assert_eq!(names(&d), ["e0", "e1"]);
+        assert!(d.doc.layers[web].elements(0).is_empty());
     }
 
     #[test]

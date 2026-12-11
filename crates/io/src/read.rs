@@ -113,6 +113,11 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     if doc.layers.is_empty() {
         doc.layers.push(Layer::new("Layer 1"));
     }
+    // The Web Layer on top, with only web objects, as Fireworks MX opens files.
+    firecraft_doc::normalize_web_layer(&mut doc.layers);
+    for s in &mut symbols {
+        firecraft_doc::normalize_web_layer(&mut s.layers);
+    }
     // The current layer isn't stored (MCLb is per-layer sharing): start on the top normal layer.
     doc.current_layer = doc.layers.iter().rposition(|l| !l.web).unwrap_or(0);
     doc.symbols = std::sync::Arc::new(symbols);
