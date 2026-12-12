@@ -1025,6 +1025,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if resp.hovered() && ctx.input(|i| i.pointer.primary_pressed()) {
         app.session.active = index;
     }
+    // Convert Marquee to Path's preview, for its document.
+    let path_preview = app
+        .dialogs
+        .marquee_path
+        .as_ref()
+        .and_then(|m| m.fitted.as_ref().map(|(_, c)| (m.doc, c.clone())));
     let Some(d) = app.session.docs.get_mut(index) else {
         return;
     };
@@ -1952,8 +1958,28 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             _ => (0.0, 0.0),
         };
         let phase = (ctx.input(|i| i.time) * 8.0) as usize;
-        marching_ants(&p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
+        if sel.mask.width() as i64 * sel.mask.height() as i64 > ANTS_PER_EDGE_MAX {
+            // Too many pixels to walk every frame: ants along the traced outline, traced again
+            // only when the document (and so maybe the selection) changes.
+            let key = (d.revision, sel.x, sel.y, sel.mask.width(), sel.mask.height());
+            let outline = match &view.ants {
+                Some((k, o)) if *k == key => o.clone(),
+                _ => {
+                    let o = std::rc::Rc::new(firecraft_raster::trace::Outline::new(&sel.mask));
+                    view.ants = Some((key, o.clone()));
+                    o
+                }
+            };
+            outline_ants(&p, &outline, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
+        } else {
+            marching_ants(&p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(120));
+    }
+    if let Some((id, contours)) = &path_preview
+        && *id == d.id
+    {
+        path_preview_overlay(&p, contours, vp);
     }
     // Fireworks shows no selection box while a painting tool is active.
     if !view.preview && paint_tool(tool).is_none() {
@@ -2213,6 +2239,57 @@ fn checkerboard(p: &egui::Painter, r: Rect) {
 }
 
 /// Draw the 50% contour of `mask` (offset by the bitmap position) as alternating dashes.
+/// Masks with more pixels than this get [`outline_ants`] instead of [`marching_ants`] (which
+/// visits every pixel each frame).
+const ANTS_PER_EDGE_MAX: i64 = 4_000_000;
+
+/// Marching ants along a traced outline (large marquees): black dashes on white, moving.
+fn outline_ants(p: &egui::Painter, outline: &firecraft_raster::trace::Outline, ox: f64, oy: f64, vp: Viewport, phase: usize) {
+    for l in outline.loops() {
+        let mut pts: Vec<Pos2> = l.iter().map(|&(x, y)| vp.to_screen((ox + x, oy + y))).collect();
+        // Drop points closer than a screen pixel to the last kept one (zoomed out, thousands).
+        pts.dedup_by(|a, b| a.distance(*b) < 1.0);
+        if pts.len() < 2 {
+            continue;
+        }
+        if let Some(&first) = pts.first() {
+            pts.push(first);
+        }
+        p.add(Shape::line(pts.clone(), Stroke::new(1.0, Color32::WHITE)));
+        p.extend(Shape::dashed_line_with_offset(
+            &pts,
+            Stroke::new(1.0, Color32::BLACK),
+            &[4.0],
+            &[4.0],
+            (phase % 8) as f32,
+        ));
+    }
+}
+
+/// Convert Marquee to Path's preview: the path as the Subselection tool shows paths (outline,
+/// hollow squares for corner points, hollow circles for curve points).
+fn path_preview_overlay(p: &egui::Painter, contours: &[firecraft_doc::Contour], vp: Viewport) {
+    let blue = theme::PATH_BLUE;
+    let line = Stroke::new(1.0, blue);
+    for c in contours {
+        let pts: Vec<Pos2> = c.flatten(0.0, 0.0).into_iter().map(|q| vp.to_screen(q)).collect();
+        if pts.len() >= 2 {
+            p.add(egui::Shape::closed_line(pts, line));
+        }
+        for b in &c.points {
+            let a = vp.to_screen((b.x, b.y));
+            if firecraft_engine::paths::is_curve(b) {
+                p.circle_filled(a, 2.5, Color32::WHITE);
+                p.circle_stroke(a, 2.5, line);
+            } else {
+                let sq = Rect::from_center_size(a, egui::vec2(5.0, 5.0));
+                p.rect_filled(sq, 0.0, Color32::WHITE);
+                p.rect_stroke(sq, 0.0, line, StrokeKind::Inside);
+            }
+        }
+    }
+}
+
 fn marching_ants(
     p: &egui::Painter,
     mask: &Mask,
@@ -2223,17 +2300,6 @@ fn marching_ants(
 ) {
     let inside = |x: i64, y: i64| mask.get(x, y) >= 128;
     let (w, h) = (mask.width() as i64, mask.height() as i64);
-    // Guard very large masks: draw a bounding box instead of every edge.
-    if w * h > 4_000_000 {
-        if let Some((x, y, bw, bh)) = mask.bounds() {
-            let r = Rect::from_min_max(
-                vp.to_screen((ox + x as f64, oy + y as f64)),
-                vp.to_screen((ox + (x + bw) as f64, oy + (y + bh) as f64)),
-            );
-            p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Middle);
-        }
-        return;
-    }
     // Each edge from canvas point `a` to `b` (one canvas pixel long, across or down), drawn
     // on whole screen pixels on the selected side of it, as Fireworks MX draws them: the
     // selection's left and top edges on its first pixel, its right and bottom edges on its last

@@ -255,6 +255,8 @@ pub struct ToolOptions {
     /// Modify > Convert Path to Marquee's Edge (Fireworks CS6's `ConvertMarqueeMode` and
     /// `ConvertMarqueeAmount`; Anti-alias by default).
     pub path_marquee_edge: Edge,
+    /// Select > Convert Marquee to Path's fit (FireCraft's options; its dialog).
+    pub trace: firecraft_raster::trace::TraceOptions,
     /// Stroke colour (`None` = no stroke), as the Tools panel's colour boxes.
     pub stroke: Option<Rgba>,
     pub fill: Option<Rgba>,
@@ -332,6 +334,7 @@ impl Default for ToolOptions {
             lasso_edge: Edge::AntiAlias,
             lasso_live: true,
             path_marquee_edge: Edge::AntiAlias,
+            trace: firecraft_raster::trace::TraceOptions::default(),
             stroke: Some(Rgba::BLACK),
             fill: Some(Rgba::new(0x99, 0x99, 0x99, 255)),
             stroke_size: 1,

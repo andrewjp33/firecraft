@@ -41,6 +41,8 @@ pub struct Dialogs {
     pub feather: Option<u32>,
     /// Modify > Convert Path to Marquee: the Edge being chosen.
     pub path_marquee: Option<firecraft_raster::Edge>,
+    /// Select > Convert Marquee to Path: the fit being chosen, previewed on the canvas.
+    pub marquee_path: Option<Box<MarqueePath>>,
     /// Modify > Transform > Numeric Transform.
     pub numeric: Option<Numeric>,
     /// Modify > Symbol > Convert to Symbol: name and type being chosen.
@@ -110,6 +112,7 @@ impl Dialogs {
             || self.about
             || self.feather.is_some()
             || self.path_marquee.is_some()
+            || self.marquee_path.is_some()
             || self.numeric.is_some()
             || self.convert_symbol.is_some()
             || self.animate.is_some()
@@ -447,6 +450,7 @@ impl Default for Dialogs {
             about: false,
             feather: None,
             path_marquee: None,
+            marquee_path: None,
             numeric: None,
             convert_symbol: None,
             animate: None,
@@ -914,6 +918,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     }
     path_to_marquee(app, ctx);
+    marquee_to_path(app, ctx);
     if app.dialogs.prefs {
         preferences(app, ctx);
     }
@@ -1222,6 +1227,8 @@ fn path_to_marquee(app: &mut FireCraftApp, ctx: &egui::Context) {
             cancel = ui.button("Cancel").clicked();
         });
     });
+    ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
     app.dialogs.path_marquee = Some(edge);
     if ok {
         app.dialogs.path_marquee = None;
@@ -1231,5 +1238,109 @@ fn path_to_marquee(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     } else if cancel {
         app.dialogs.path_marquee = None;
+    }
+}
+
+/// Select > Convert Marquee to Path's dialog (FireCraft's; Fireworks CS6 converts at once): the
+/// marquee's outline, traced once when it opens, and the fit being chosen, redone when an
+/// option changes and drawn on the canvas as the path it would make.
+#[derive(Clone, Debug)]
+pub struct MarqueePath {
+    /// The document it is for.
+    pub doc: u64,
+    outline: firecraft_raster::trace::Outline,
+    at: (i64, i64),
+    pub opts: firecraft_raster::trace::TraceOptions,
+    /// The contours for `opts` (the preview).
+    pub fitted: Option<(firecraft_raster::trace::TraceOptions, std::sync::Arc<Vec<firecraft_doc::Contour>>)>,
+}
+
+impl MarqueePath {
+    /// The dialog for `d`'s marquee, starting from `opts`; `None` without a marquee.
+    pub fn open(d: &DocState, opts: firecraft_raster::trace::TraceOptions) -> Option<Box<Self>> {
+        let (outline, at) = d.marquee_outline()?;
+        Some(Box::new(Self {
+            doc: d.id,
+            outline,
+            at,
+            opts,
+            fitted: None,
+        }))
+    }
+
+    /// The preview's contours, fitted again if the options changed.
+    fn contours(&mut self) -> std::sync::Arc<Vec<firecraft_doc::Contour>> {
+        match &self.fitted {
+            Some((o, c)) if *o == self.opts => c.clone(),
+            _ => {
+                let c = std::sync::Arc::new(firecraft_engine::marquee_contours(&self.outline, self.at, &self.opts));
+                self.fitted = Some((self.opts, c.clone()));
+                c
+            }
+        }
+    }
+}
+
+fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
+    use egui::Slider;
+    let Some(dl) = app.dialogs.marquee_path.as_mut() else { return };
+    let contours = dl.contours();
+    let points: usize = contours.iter().map(|c| c.points.len()).sum();
+    let (mut ok, mut cancel) = (false, false);
+    // Movable (unlike the other dialogs), so it can be moved off the preview.
+    egui::Window::new("Convert Marquee to Path")
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center() + egui::vec2(220.0, 0.0))
+        .show(ctx, |ui| {
+            let o = &mut dl.opts;
+            egui::Grid::new("marquee_path_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                ui.label("Tolerance:");
+                crate::theme::slider(
+                    ui,
+                    Slider::new(&mut o.tolerance, 0.1..=4.0).logarithmic(true).max_decimals(2).suffix(" px"),
+                )
+                .on_hover_text("How far the path may stray from the marquee's edge: less follows it more closely, with more points");
+                ui.end_row();
+                ui.label("Corner angle:");
+                crate::theme::slider(ui, Slider::new(&mut o.corner_angle, 10.0..=180.0).max_decimals(0).suffix("°"))
+                    .on_hover_text("Turns sharper than this become corners (180°: none)");
+                ui.end_row();
+                ui.label("Smoothing:");
+                crate::theme::slider(ui, Slider::new(&mut o.smoothing, 0..=10))
+                    .on_hover_text("Rounds off pixel steps before the curves are fitted");
+                ui.end_row();
+                ui.label("Ignore specks under:");
+                ui.add(DragValue::new(&mut o.min_area).range(0.0..=100_000.0).max_decimals(1).suffix(" px²"))
+                    .on_hover_text("Islands and holes smaller than this are left out");
+                ui.end_row();
+            });
+            let n = contours.len();
+            ui.label(format!(
+                "{points} point{} in {n} contour{}",
+                if points == 1 { "" } else { "s" },
+                if n == 1 { "" } else { "s" }
+            ));
+            ui.horizontal(|ui| {
+                ok = ui.button("OK").clicked();
+                cancel = ui.button("Cancel").clicked();
+                if ui.button("Defaults").clicked() {
+                    *o = firecraft_raster::trace::TraceOptions::default();
+                }
+            });
+        });
+    ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    if ok {
+        let Some(mut dl) = app.dialogs.marquee_path.take() else { return };
+        let contours = dl.contours();
+        app.session.options.trace = dl.opts;
+        let options = app.session.options.clone();
+        if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == dl.doc) {
+            d.add_marquee_path(contours.as_ref().clone(), &options);
+        }
+    } else if cancel {
+        app.dialogs.marquee_path = None;
     }
 }

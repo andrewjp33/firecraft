@@ -610,11 +610,18 @@ fn dock_resize_line(ui: &egui::Ui, dock: egui::Rect) {
     painter.vline(dock.left() - 0.5 * stroke.width, dock.y_range(), stroke);
 }
 
+/// What a large marquee's traced outline is for: the document revision, the mask's position and
+/// size.
+type AntsKey = (u64, i64, i64, u32, u32);
+
 /// Per-document view state kept by the UI.
 #[derive(Clone, Default)]
 struct View {
     pan: Vec2,
     texture: Option<(u64, tiles::TiledTexture)>,
+    /// A large marquee's outline for its marching ants, and the document revision and mask
+    /// position it was traced for.
+    ants: Option<(AntsKey, std::rc::Rc<firecraft_raster::trace::Outline>)>,
     /// Each object's rendered pixels, so moving or editing one object doesn't re-render the
     /// others.
     cache: std::rc::Rc<std::cell::RefCell<firecraft_doc::RenderCache>>,

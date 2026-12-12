@@ -18,6 +18,7 @@ mod history;
 mod lasso;
 mod live_marquee;
 pub use live_marquee::LiveTool;
+pub use marquee_path::marquee_contours;
 mod marquee_path;
 mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
@@ -1437,23 +1438,29 @@ impl DocState {
     /// ([`drop_empty_bitmaps`](Self::drop_empty_bitmaps)).
     pub fn insert_empty_bitmap(&mut self) {
         self.commit_live_edit();
-        let image = RgbaImage::new(self.doc.width.max(1), self.doc.height.max(1), Rgba::TRANSPARENT);
-        let stamp = image.stamp();
-        let layer = self.writable_layer();
-        let f = self.frame();
-        let Some(cell) = self.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f)) else {
-            return;
-        };
-        cell.push(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })));
-        let r = ElementRef::new(layer, cell.len() - 1);
+        let Some(r) = self.push_empty_bitmap() else { return };
         self.selection = vec![r];
-        self.doc.current_layer = layer;
         // A marquee stays and now applies to the new bitmap.
         if let Some(p) = self.pixels.as_mut() {
             p.target = Some(r);
         }
-        self.empty_bitmaps.push(stamp);
         self.touch();
+    }
+
+    /// A transparent bitmap the size of the canvas on top of the current (else the first
+    /// editable) layer, which becomes current, kept as an empty bitmap: it goes away once it is
+    /// neither selected nor the marquee's target ([`drop_empty_bitmaps`](Self::drop_empty_bitmaps)).
+    pub(crate) fn push_empty_bitmap(&mut self) -> Option<ElementRef> {
+        let image = RgbaImage::new(self.doc.width.max(1), self.doc.height.max(1), Rgba::TRANSPARENT);
+        let stamp = image.stamp();
+        let layer = self.writable_layer();
+        let f = self.frame();
+        let cell = self.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f))?;
+        cell.push(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })));
+        let r = ElementRef::new(layer, cell.len() - 1);
+        self.doc.current_layer = layer;
+        self.empty_bitmaps.push(stamp);
+        Some(r)
     }
 
     /// Whether `r` is a bitmap from [`insert_empty_bitmap`](Self::insert_empty_bitmap) that

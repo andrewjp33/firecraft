@@ -231,9 +231,10 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             // Fireworks CS (not in MX).
             ui.separator();
             let can = app.session.active_doc().is_some_and(DocState::can_convert_marquee_to_path);
-            if item(ui, "Convert Marquee to Path", "", can) {
-                let opts = app.session.options.clone();
-                with_doc(app, |d| d.convert_marquee_to_path(&opts));
+            if item(ui, "Convert Marquee to Path...", "", can) {
+                let opts = app.session.options.trace;
+                app.dialogs.marquee_path =
+                    app.session.active_doc().and_then(|d| crate::dialogs::MarqueePath::open(d, opts));
             }
         });
         crate::theme::bar_menu(ui, "Modify", |ui| {

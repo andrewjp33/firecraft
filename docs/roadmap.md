@@ -18,9 +18,10 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Hard and Anti-alias), Magic Wand (Classic + Smooth anti-alias), Live marquee for all of them
   (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
   Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Paint Bucket ([behavior/painting.md](behavior/painting.md))
-- Select > Convert Marquee to Path (FireCraft's own tracer: smooth curves, exact corners) and
-  Modify > Convert Path to Marquee (Fireworks CS6's pixels for Hard and Anti-alias), two
-  Fireworks CS commands ([behavior/marquee-path.md](behavior/marquee-path.md))
+- Select > Convert Marquee to Path (FireCraft's own tracer: smooth curves, exact corners, a
+  dialog with a live preview) and
+  Modify > Convert Path to Marquee (Fireworks CS6's pixels for Hard and Anti-alias, on a new
+  empty bitmap), two Fireworks CS commands ([behavior/marquee-path.md](behavior/marquee-path.md))
 - Crop tool, Edit > Crop Document and Crop Selected Bitmap, saved as Fireworks MX saves a crop
   (moved canvas origin) ([behavior/crop.md](behavior/crop.md))
 - Masks, editing (v0.3.0, [behavior/masks.md](behavior/masks.md)): the Layers panel's mask rows

@@ -6,22 +6,49 @@
 //!   the selected paths, and the paths in selected groups, become the pixel selection and are
 //!   deleted; strokes don't count. CS6 rasterizes their fills with its AGM renderer (4 x 4
 //!   samples, `16 n`, even-odd per path); Hard is that mask above 191. Paths join (union).
-//!   Undo step "Convert Path to Marquee".
+//!   Undo step "Convert Path to Marquee". CS6 puts the marquee on a bitmap already there;
+//!   FireCraft (the user's choice) on a new empty bitmap, which goes away again if nothing is
+//!   put into it, as after Insert > Empty Bitmap (Escape, another layer).
 //! * **Convert Marquee to Path**: the pixels at least half selected become one new path with the
 //!   current fill and stroke, on top of the current layer and selected; the marquee ends. Undo
 //!   step "Convert Marquee to Path". CS6 puts a node on a pixel centre at each turn of the
 //!   outline (a circle gets four, a single pixel none); FireCraft traces the edge itself and
-//!   fits smooth curves to it (`firecraft_raster::trace`).
+//!   fits smooth curves to it (`firecraft_raster::trace`), with options its dialog previews.
 
 use firecraft_doc::element::{BezierPoint, Contour, Element, ElementKind, Path};
 use firecraft_doc::stroke_fw::fill_polygons;
 use firecraft_fwpng::Node;
-use firecraft_raster::trace::{TraceOptions, trace};
+use firecraft_raster::trace::{Outline, TraceOptions};
 use firecraft_raster::{Edge, Mask};
 use firecraft_stroke::coverage::fill_coverage;
 use firecraft_stroke::support::geom::{IRect, Vec2};
 
 use crate::{DocState, ElementRef, PixelSelection, ToolOptions};
+
+/// The path contours for a marquee's outline (its top-left pixel at canvas `at`) fitted with
+/// `opts`.
+pub fn marquee_contours(outline: &Outline, at: (i64, i64), opts: &TraceOptions) -> Vec<Contour> {
+    let (ox, oy) = (at.0 as f64, at.1 as f64);
+    outline
+        .fit(opts)
+        .into_iter()
+        .map(|nodes| Contour {
+            points: nodes
+                .iter()
+                .map(|n| {
+                    let (x, y) = (n.pt.0 + ox, n.pt.1 + oy);
+                    BezierPoint {
+                        x,
+                        y,
+                        pred: (n.pred.0 + ox - x, n.pred.1 + oy - y),
+                        succ: (n.succ.0 + ox - x, n.succ.1 + oy - y),
+                    }
+                })
+                .collect(),
+            closed: true,
+        })
+        .collect()
+}
 
 /// The paths of `e` for Convert Path to Marquee: itself, or those in a group (at any depth).
 fn collect_paths<'a>(e: &'a Element, out: &mut Vec<(&'a Path, Option<&'a Node>)>) {
@@ -110,8 +137,9 @@ impl DocState {
     }
 
     /// Modify > Convert Path to Marquee: the selected paths' fills become the pixel selection,
-    /// with `edge`, and the paths are deleted. One undo step; nothing happens when they would
-    /// select nothing (an open line).
+    /// with `edge`, and the paths are deleted. The marquee applies to a new empty bitmap on top
+    /// of the current layer, which goes away unless something is put into it. One undo step;
+    /// nothing happens when the paths would select nothing (an open line).
     pub fn convert_path_to_marquee(&mut self, edge: Edge) {
         let refs = self.path_marquee_refs();
         let Some((ml, mt, mask)) = self.paths_mask(&refs, edge) else {
@@ -121,10 +149,7 @@ impl DocState {
             s.remove_objects(refs);
             s.selection.clear();
             s.bitmap_edit = None;
-            // The bitmap under the selection gets it, as for a lasso; else none (empty canvas).
-            let (w, h) = (mask.width() as f64, mask.height() as f64);
-            let (l, t) = (ml as f64, mt as f64);
-            let target = s.lasso_target(&[(l, t), (l + w, t), (l + w, t + h), (l, t + h)]);
+            let target = s.push_empty_bitmap();
             let next = PixelSelection {
                 target,
                 x: ml,
@@ -140,30 +165,28 @@ impl DocState {
         self.pixels.is_some()
     }
 
-    /// Select > Convert Marquee to Path: a new path along the edge of the pixel selection, with
-    /// the current fill and stroke (`opts`), selected on top of the current layer; the marquee
-    /// ends. Nothing happens when no pixel is at least half selected.
+    /// The pixel selection's outline, for [`marquee_contours`] (traced once, fitted as often as
+    /// a preview needs), and the canvas position of the mask's top-left pixel.
+    pub fn marquee_outline(&self) -> Option<(Outline, (i64, i64))> {
+        let sel = self.pixels.as_ref()?;
+        Some((Outline::new(&sel.mask), (sel.x, sel.y)))
+    }
+
+    /// Select > Convert Marquee to Path: a new path along the edge of the pixel selection,
+    /// fitted with `opts.trace`, with the current fill and stroke (`opts`), selected on top of
+    /// the current layer; the marquee ends. Nothing happens when no pixel is at least half
+    /// selected.
     pub fn convert_marquee_to_path(&mut self, opts: &ToolOptions) {
-        let Some(sel) = self.pixels.as_ref() else { return };
-        let (ox, oy) = (sel.x as f64, sel.y as f64);
-        let contours: Vec<Contour> = trace(&sel.mask, &TraceOptions::default())
-            .into_iter()
-            .map(|nodes| Contour {
-                points: nodes
-                    .iter()
-                    .map(|n| {
-                        let (x, y) = (n.pt.0 + ox, n.pt.1 + oy);
-                        BezierPoint {
-                            x,
-                            y,
-                            pred: (n.pred.0 + ox - x, n.pred.1 + oy - y),
-                            succ: (n.succ.0 + ox - x, n.succ.1 + oy - y),
-                        }
-                    })
-                    .collect(),
-                closed: true,
-            })
-            .collect();
+        let Some((outline, at)) = self.marquee_outline() else { return };
+        let contours = marquee_contours(&outline, at, &opts.trace);
+        self.add_marquee_path(contours, opts);
+    }
+
+    /// Convert Marquee to Path with contours already fitted (its dialog's preview).
+    pub fn add_marquee_path(&mut self, contours: Vec<Contour>, opts: &ToolOptions) {
+        if self.pixels.is_none() {
+            return;
+        }
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for p in contours.iter().flat_map(|c| &c.points) {
             (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
@@ -253,10 +276,12 @@ mod tests {
         assert!(d.can_convert_path_to_marquee());
         d.convert_path_to_marquee(Edge::AntiAlias);
         assert_eq!(selected_rows(&d, 10, 10, 20, 15), hex(CS6_AA));
-        // The path is gone; the white bitmap under it gets the marquee.
+        // The path is gone; a new empty bitmap on top gets the marquee.
         let layer = d.doc.current_layer;
-        assert_eq!(d.doc.layers[layer].elements(d.frame()).len(), 1);
-        assert_eq!(d.pixels.as_ref().unwrap().target, Some(ElementRef::new(layer, 0)));
+        assert_eq!(d.doc.layers[layer].elements(d.frame()).len(), 2);
+        let target = d.pixels.as_ref().unwrap().target.unwrap();
+        assert_eq!(target, ElementRef::new(layer, 1));
+        assert!(d.is_empty_bitmap(target));
         assert_eq!(d.history.labels().last(), Some("Convert Path to Marquee"));
 
         // Hard: the anti-aliased mask above 191.
@@ -268,6 +293,31 @@ mod tests {
         for (h, a) in hard.iter().zip(&aa) {
             assert_eq!(*h, if *a > 191 { 255 } else { 0 });
         }
+    }
+
+    #[test]
+    fn the_new_bitmap_goes_unless_used() {
+        // Escape (Exit Bitmap Mode): the marquee and the empty bitmap go; the white one stays.
+        let mut d = doc();
+        d.add_element(oval(20.0, 20.0, 80.0, 60.0), "Ellipse");
+        d.convert_path_to_marquee(Edge::AntiAlias);
+        assert!(d.exit_bitmap_mode());
+        d.drop_empty_bitmaps();
+        assert!(d.pixels.is_none());
+        assert_eq!(d.doc.layers[d.doc.current_layer].elements(d.frame()).len(), 1);
+
+        // Filled, it stays.
+        let mut d = doc();
+        d.add_element(oval(20.0, 20.0, 80.0, 60.0), "Ellipse");
+        d.convert_path_to_marquee(Edge::AntiAlias);
+        let target = d.pixels.as_ref().unwrap().target.unwrap();
+        let mut opts = ToolOptions { fill: Some(Rgba::new(255, 0, 0, 255)), ..Default::default() };
+        opts.paint.bucket_fill_selection = true;
+        d.paint_bucket(50.0, 40.0, &opts);
+        assert!(!d.is_empty_bitmap(target));
+        assert!(d.exit_bitmap_mode());
+        d.drop_empty_bitmaps();
+        assert_eq!(d.doc.layers[d.doc.current_layer].elements(d.frame()).len(), 2);
     }
 
     #[test]

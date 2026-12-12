@@ -17,7 +17,8 @@ FireCraft code: `crates/engine/src/marquee_path.rs`, `crates/raster/src/trace.rs
 | Convert Path to Marquee... | Modify, after Align, before Combine Paths | none | Convert Path to Marquee |
 
 FireCraft puts them in the same places in the menu bar. The canvas context menus keep Fireworks
-MX's items.
+MX's items. FireCraft's Convert Marquee to Path has a dialog ("Convert Marquee to Path...", see
+below). Enter accepts both dialogs and Escape cancels them.
 
 ## Convert Path to Marquee...
 
@@ -35,8 +36,12 @@ MX's items.
   FireCraft uses its marquee feather (three box blurs), which is up to 15 levels off over that
   edge and reaches about a pixel further. Matching Fireworks' feather is still open (as for
   the other selection tools; see [selection.md](selection.md)).
-* The marquee goes to the bitmap under it, when there is one. With no bitmap it lies on empty
-  canvas (CS6 makes an empty bitmap for it then).
+* CS6 gives the marquee to the bitmap under it, when there is one. With no bitmap, it makes an
+  empty bitmap for the marquee. **FireCraft always makes a new empty bitmap** (the user's choice,
+  2026-12-11), on top of the current layer and the size of the canvas. As after Insert > Empty
+  Bitmap, the bitmap goes away again if nothing is put into it: Escape (Exit Bitmap Mode), picking
+  another layer or object, or the Pointer's exit all remove it. Paint or fill into the marquee and
+  the bitmap stays.
 * An open line selects nothing. FireCraft then does nothing; CS6 still deletes the line.
 
 ## Convert Marquee to Path
@@ -61,9 +66,28 @@ MX's items.
   4. It smooths the points between corners (more for hard masks, whose stair steps aren't real)
      and fits cubic Béziers within 0.5 px of them. A nearly straight cubic becomes a line.
 
+  FireCraft's dialog sets these, with the path previewed on the canvas as the options change
+  (drawn as the Subselection tool shows paths) and a count of its points. The outline is traced
+  once when the dialog opens; each change only refits it.
+
+  | Option | Default | Effect |
+  |---|---|---|
+  | Tolerance | 0.5 px | How far the curves may stray from the outline; less gives more points |
+  | Corner angle | 60° | Turns sharper than this within 2 px become corners; 180° gives none |
+  | Smoothing | 3 | Rounds of smoothing before the fit for hard masks; anti-aliased ones get a third |
+  | Ignore specks under | 2 px² | Islands and holes with less area are left out |
+
+  OK keeps the options for next time (`trace_*` among the tool settings). Defaults restores them.
+
   Results: a 20 x 12 marquee gives 4 corner nodes on the pixel edges, with no handles. A circle
   of radius 20 gives 4-10 smooth nodes. A wavy 120 px blob gives about 25. The same blob at
   4000 x 4000 gives 370 nodes in about 75 ms (release build).
 * Round trip: Convert Marquee to Path then Convert Path to Marquee (Anti-alias) changes only
   pixels the outline crosses. Hard needs three quarters of a pixel, so the stair steps of a hard
   marquee can lose edge pixels that way.
+
+## Marching ants on large marquees
+
+FireCraft draws marching ants by walking every pixel edge of the mask each frame. Above 4 million
+pixels it used to draw only the bounding box. Now it draws the ants along the traced outline
+(`Outline`, cached until the document changes), as black dashes on white that move.

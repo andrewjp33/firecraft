@@ -41,6 +41,9 @@ pub struct TraceOptions {
     pub corner_angle: f64,
     /// Islands and holes with less area (square pixels) are dropped.
     pub min_area: f64,
+    /// Rounds of smoothing before the fit, for hard masks (their stair steps aren't real);
+    /// anti-aliased masks, whose outline is already accurate, get a third of it.
+    pub smoothing: u32,
 }
 
 impl Default for TraceOptions {
@@ -49,6 +52,7 @@ impl Default for TraceOptions {
             tolerance: 0.5,
             corner_angle: 60.0,
             min_area: 2.0,
+            smoothing: 3,
         }
     }
 }
@@ -57,13 +61,40 @@ impl Default for TraceOptions {
 /// cubic Bézier nodes. Holes are contours too, turning the other way; filled with the even-odd
 /// rule they give the selection back.
 pub fn trace(mask: &Mask, opts: &TraceOptions) -> Vec<Vec<Node>> {
-    let binary = mask.data().iter().all(|&v| v == 0 || v == 255);
-    outline(mask)
-        .into_iter()
-        .filter(|c| area(c).abs() >= opts.min_area.max(0.0))
-        .map(|c| fit_loop(&c, binary, opts))
-        .filter(|c| c.len() >= 2)
-        .collect()
+    Outline::new(mask).fit(opts)
+}
+
+/// A mask's outline, traced once ([`Outline::new`], the part that grows with the mask's size)
+/// and fitted with curves as often as wanted ([`Outline::fit`], which only grows with the
+/// outline's length): for a live preview while the options change.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Outline {
+    loops: Vec<Vec<P>>,
+    binary: bool,
+}
+
+impl Outline {
+    pub fn new(mask: &Mask) -> Self {
+        Self {
+            loops: outline(mask),
+            binary: mask.data().iter().all(|&v| v == 0 || v == 255),
+        }
+    }
+
+    /// The outline's closed polylines (50% level, through pixel edges).
+    pub fn loops(&self) -> &[Vec<P>] {
+        &self.loops
+    }
+
+    /// The outline as Bézier contours with `opts` (see [`trace`]).
+    pub fn fit(&self, opts: &TraceOptions) -> Vec<Vec<Node>> {
+        self.loops
+            .iter()
+            .filter(|c| area(c).abs() >= opts.min_area.max(0.0))
+            .map(|c| fit_loop(c, self.binary, opts))
+            .filter(|c| c.len() >= 2)
+            .collect()
+    }
 }
 
 // ---- 1. Outline ------------------------------------------------------------------------------
@@ -507,7 +538,8 @@ fn fit_loop(raw: &[P], binary: bool, opts: &TraceOptions) -> Vec<Node> {
     if n < 3 {
         return Vec::new();
     }
-    let rounds = if binary { 3 } else { 1 };
+    let rounds = opts.smoothing.min(50) as usize;
+    let rounds = if binary { rounds } else { rounds.div_ceil(3) };
     let tol = opts.tolerance.max(0.05);
     let cs = corners(raw, opts.corner_angle);
     let mut cubics: Vec<Cubic> = Vec::new();
@@ -729,6 +761,27 @@ mod tests {
         let cs = trace(&m, &TraceOptions::default());
         assert_eq!(cs.len(), 1);
         assert!(cs[0].len() <= 5, "{} nodes: {:?}", cs[0].len(), cs[0]);
+    }
+
+    #[test]
+    fn options_trade_points_for_closeness() {
+        let m = mask(120, 120, |x, y| {
+            let (dx, dy) = (x - 60.0, y - 60.0);
+            let a = dy.atan2(dx);
+            if dx.hypot(dy) < 40.0 + 8.0 * (3.0 * a).sin() { 255 } else { 0 }
+        });
+        let o = Outline::new(&m);
+        let count = |opts: TraceOptions| o.fit(&opts).iter().map(Vec::len).sum::<usize>();
+        let fine = count(TraceOptions { tolerance: 0.15, ..Default::default() });
+        let normal = count(TraceOptions::default());
+        let coarse = count(TraceOptions { tolerance: 2.0, ..Default::default() });
+        assert!(fine > normal && normal > coarse, "{fine} {normal} {coarse}");
+        // Every turn a corner: more points than none.
+        let cornery = count(TraceOptions { corner_angle: 10.0, ..Default::default() });
+        assert!(cornery > normal, "{cornery} {normal}");
+        assert_eq!(o.fit(&TraceOptions::default()), trace(&m, &TraceOptions::default()));
+        // A big enough speck size drops everything.
+        assert!(o.fit(&TraceOptions { min_area: 1e6, ..Default::default() }).is_empty());
     }
 
     #[test]
