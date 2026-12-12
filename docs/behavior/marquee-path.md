@@ -66,8 +66,12 @@ below). Enter accepts both dialogs and Escape cancels them.
   2. It drops islands and holes under 2 square pixels (wand specks).
   3. It finds corners (a turn of over 60° within 2 px) and moves a corner between two straight
      runs to where they meet, so rectangles get exact corners.
-  4. It smooths the points between corners (more for hard masks, whose stair steps aren't real)
-     and fits cubic Béziers within 0.5 px of them. A nearly straight cubic becomes a line.
+  4. Between corners, a hard mask's outline is reduced to the middles of its runs of stair
+     steps. A step lies up to half a pixel off the edge it stands for; the middles lie on that
+     edge, whatever its slope. (Smoothing alone left a node at every step of a nearly flat
+     edge.) Optional smoothing comes next.
+  5. It fits cubic Béziers within the tolerance (0.5 px), each turning at most 100°, so a circle
+     gets 4 points as Fireworks' ellipses do. A nearly straight cubic becomes a line.
 
   FireCraft's dialog sets these, with the path previewed on the canvas as the options change
   (drawn as the Subselection tool shows paths) and a count of its points. The outline is traced
@@ -75,18 +79,19 @@ below). Enter accepts both dialogs and Escape cancels them.
 
   | Option | Default | Range | Effect |
   |---|---|---|---|
-  | Tolerance | 0.5 px | 0.05-100 px | How far the curves may stray from the outline; less gives more points |
+  | Tolerance | 0.5 px | 0.05-50 px | How far the curves may stray from the outline; less gives more points |
   | Corner angle | 60° | 1-180° | Turns sharper than this within 2 px become corners; 180° gives none |
-  | Smoothing | 3 | 0-200 | Rounds of smoothing before the fit for hard masks; anti-aliased ones get a third |
-  | Ignore specks under | 2 px² | 0-100,000,000 px² | Islands and holes with less area are left out |
+  | Smoothing | 0 | 0-100 | Smooths the outline before the fit (a third of this many rounds); rounds off noisy edges, and corners and tips with them |
+  | Ignore specks under | 2 px² | 0-100,000 px² | Islands and holes with less area are left out |
 
   Tolerance and Smoothing use logarithmic sliders, so small values stay easy to set.
 
   OK keeps the options for next time (`trace_*` among the tool settings). Defaults restores them.
 
   Results: a 20 x 12 marquee gives 4 corner nodes on the pixel edges, with no handles. A circle
-  of radius 20 gives 4-10 smooth nodes. A wavy 120 px blob gives about 25. The same blob at
-  4000 x 4000 gives 370 nodes in about 75 ms (release build).
+  of radius 20 gives 4 smooth nodes within 0.03 px of the true circle. A wavy 120 px blob with a
+  notch and a hole gives 26. The same blob at 4000 x 4000 gives 96 nodes in about 90 ms (release
+  build).
 * Round trip: Convert Marquee to Path then Convert Path to Marquee (Anti-alias) changes only
   pixels the outline crosses. Hard needs three quarters of a pixel, so the stair steps of a hard
   marquee can lose edge pixels that way.

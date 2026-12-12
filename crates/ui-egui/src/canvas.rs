@@ -2023,16 +2023,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                             Shape::line(pts, line)
                         });
                     }
-                    // An open path's ends: blue squares (Fireworks).
-                    if !c.closed {
-                        for b in [c.points.first(), c.points.last()].into_iter().flatten() {
-                            let at = vp.to_screen((b.x, b.y)) + drag_offset;
-                            p.rect_filled(
-                                Rect::from_center_size(at, vec2(5.0, 5.0)),
-                                0.0,
-                                theme::HANDLE_BLUE,
-                            );
-                        }
+                    // Its points: blue squares (Fireworks MX, measured 2026-12-11: every point,
+                    // corner or curve, of open and closed paths alike, without handles).
+                    for b in &c.points {
+                        point_square(&p, vp.to_screen((b.x, b.y)) + drag_offset, theme::HANDLE_BLUE);
                     }
                 }
                 continue;
@@ -2174,15 +2168,9 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewp
                         Shape::line(pts, red)
                     });
                 }
-                // An open path's ends: red squares (as the selection's blue ones).
-                if !c.closed {
-                    for b in [c.points.first(), c.points.last()].into_iter().flatten() {
-                        p.rect_filled(
-                            Rect::from_center_size(vp.to_screen((b.x, b.y)), vec2(5.0, 5.0)),
-                            0.0,
-                            red.color,
-                        );
-                    }
+                // Its points: red squares (as the selection's blue ones; Fireworks MX).
+                for b in &c.points {
+                    point_square(p, vp.to_screen((b.x, b.y)), red.color);
                 }
             }
         }
@@ -2283,6 +2271,13 @@ fn outline_ants(p: &egui::Painter, outline: &firecraft_raster::trace::Outline, o
             (phase % 8) as f32,
         ));
     }
+}
+
+/// A selected or highlighted path's point: a filled 5 x 5 square on whole screen pixels around
+/// it, as Fireworks MX draws them.
+fn point_square(p: &egui::Painter, at: Pos2, color: Color32) {
+    let c = pos2(at.x.floor() + 0.5, at.y.floor() + 0.5);
+    p.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, color);
 }
 
 /// Convert Marquee to Path's preview: the path as the Subselection tool shows paths (outline,

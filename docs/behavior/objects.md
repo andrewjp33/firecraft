@@ -3,8 +3,9 @@
 ## Selecting
 
 * **Pointer** (V): click an object to select it (Shift adds or removes); groups are selected
-  whole. A selected path is shown by its own outline, highlighted, with blue squares at an open
-  path's ends (as in Fireworks); other
+  whole. A selected path is shown by its own outline, highlighted, with a filled 5 x 5 blue
+  (#00A8FF) square at every point, corner or curve, of open and closed paths alike, and no
+  handles (Fireworks MX, measured 2026-12-11); other
   objects and rectangles by their bounding box with corner handles. Pressing inside the selection's box drags the selection even where another object lies
   on top (Fireworks). Objects are picked where they have pixels (a pixel test, 2 px tolerance),
   not by bounding box. **Select Behind** (the Pointer's flyout) selects the next object down at
@@ -20,7 +21,7 @@
   few pixels, which a click hits only on a pixel.
 * **Mouse highlight** (Preferences > Editing, on by default, as in Fireworks): with the Pointer,
   the object a click would select is outlined in red under the mouse (a path along its own
-  outline with red squares at an open path's ends, other objects by their box); with Select
+  outline with red squares at its points, other objects by their box); with Select
   Behind, the object its click would pick (the one below the selection at that spot); with the
   Subselection tool, the member inside a group.
 * **Subselection** (A): selects inside groups, down to the innermost member under the pointer

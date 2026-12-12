@@ -1299,7 +1299,7 @@ fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ui.label("Tolerance:");
                 crate::theme::slider(
                     ui,
-                    Slider::new(&mut o.tolerance, 0.05..=100.0).logarithmic(true).max_decimals(2).suffix(" px"),
+                    Slider::new(&mut o.tolerance, 0.05..=50.0).logarithmic(true).max_decimals(2).suffix(" px"),
                 )
                 .on_hover_text("How far the path may stray from the marquee's edge: less follows it more closely, with more points");
                 ui.end_row();
@@ -1308,12 +1308,12 @@ fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
                     .on_hover_text("Turns sharper than this become corners (180°: none)");
                 ui.end_row();
                 ui.label("Smoothing:");
-                crate::theme::slider(ui, Slider::new(&mut o.smoothing, 0..=200).logarithmic(true))
+                crate::theme::slider(ui, Slider::new(&mut o.smoothing, 0..=100).logarithmic(true))
                     .on_hover_text("Rounds off pixel steps before the curves are fitted");
                 ui.end_row();
                 ui.label("Ignore specks under:");
                 let speed = (o.min_area * 0.02).max(0.1);
-                ui.add(DragValue::new(&mut o.min_area).range(0.0..=100_000_000.0).speed(speed).max_decimals(1).suffix(" px²"))
+                ui.add(DragValue::new(&mut o.min_area).range(0.0..=100_000.0).speed(speed).max_decimals(1).suffix(" px²"))
                     .on_hover_text("Islands and holes smaller than this are left out");
                 ui.end_row();
             });

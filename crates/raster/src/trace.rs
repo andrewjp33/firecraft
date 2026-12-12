@@ -41,8 +41,8 @@ pub struct TraceOptions {
     pub corner_angle: f64,
     /// Islands and holes with less area (square pixels) are dropped.
     pub min_area: f64,
-    /// Rounds of smoothing before the fit, for hard masks (their stair steps aren't real);
-    /// anti-aliased masks, whose outline is already accurate, get a third of it.
+    /// How much to smooth the outline before the fit (a third of this many rounds); hard masks
+    /// are first reduced to the middles of their runs of stair steps.
     pub smoothing: u32,
 }
 
@@ -52,7 +52,7 @@ impl Default for TraceOptions {
             tolerance: 0.5,
             corner_angle: 60.0,
             min_area: 2.0,
-            smoothing: 3,
+            smoothing: 0,
         }
     }
 }
@@ -335,6 +335,54 @@ fn sharpen(pts: &[P], i: usize, room_back: f64, room_fwd: f64) -> Option<P> {
 
 // ---- 4. Curves -------------------------------------------------------------------------------
 
+/// The direction class of a step of a hard mask's outline (one of eight: across, down,
+/// diagonal), for [`run_midpoints_open`].
+fn step_class(a: P, b: P) -> (i8, i8) {
+    let d = sub(b, a);
+    let sign = |v: f64| if v > 1e-9 { 1 } else if v < -1e-9 { -1 } else { 0 };
+    (sign(d.0), sign(d.1))
+}
+
+/// A hard mask's outline between two ends with each run of steps in one direction replaced by
+/// its middle (the ends stay). A stair step lies up to half a pixel off the edge it stands for;
+/// the middles of the runs lie on it, whatever its slope.
+fn run_midpoints_open(pts: &[P]) -> Vec<P> {
+    let n = pts.len();
+    if n < 4 {
+        return pts.to_vec();
+    }
+    let mut out = vec![pts[0]];
+    let mut start = 0;
+    for i in 1..n {
+        let last = i == n - 1;
+        if last || step_class(pts[i], pts[i + 1]) != step_class(pts[start], pts[start + 1]) {
+            out.push(mul(add(pts[start], pts[i]), 0.5));
+            start = i;
+        }
+    }
+    out.push(pts[n - 1]);
+    out
+}
+
+/// [`run_midpoints_open`] for a whole loop (no ends): starts at a change of direction.
+fn run_midpoints_closed(pts: &[P]) -> Vec<P> {
+    let n = pts.len();
+    let class = |i: usize| step_class(pts[i % n], pts[(i + 1) % n]);
+    let Some(first) = (0..n).find(|&i| class(i) != class(i + n - 1)) else {
+        return pts.to_vec();
+    };
+    let mut out = Vec::new();
+    let mut start = first;
+    for k in 1..=n {
+        let i = first + k;
+        if k == n || class(i) != class(start) {
+            out.push(mul(add(pts[start % n], pts[i % n]), 0.5));
+            start = i;
+        }
+    }
+    out
+}
+
 /// Smooth the points between the ends of `pts` (the ends stay), `rounds` times.
 fn smooth_open(pts: &mut [P], rounds: usize) {
     let n = pts.len();
@@ -473,6 +521,9 @@ fn reparameterize(d: &[P], c: &Cubic, u: &mut [f64]) {
     }
 }
 
+/// The most one cubic may turn (degrees between its end directions).
+const MAX_TURN: f64 = 100.0;
+
 /// Cubics through the points `d` (ends fixed), within `tol` of each, appended to `out`.
 fn fit_cubics(d: &[P], t1: P, t2: P, tol: f64, depth: u32, out: &mut Vec<Cubic>) {
     let n = d.len();
@@ -483,6 +534,19 @@ fn fit_cubics(d: &[P], t1: P, t2: P, tol: f64, depth: u32, out: &mut Vec<Cubic>)
     if n == 2 {
         let l = dist(first, last) / 3.0;
         out.push([first, add(first, mul(t1, l)), add(last, mul(t2, l)), last]);
+        return;
+    }
+    // One cubic turns at most about a quarter circle, so curves stay easy to edit (a circle
+    // gets four points, as Fireworks' ellipses have); past that, split in the middle.
+    let turn = dot(t1, mul(t2, -1.0)).clamp(-1.0, 1.0).acos().to_degrees();
+    if turn > MAX_TURN && n >= 5 && depth <= 40 {
+        let mid = n / 2;
+        let mut tc = unit(sub(d[mid - 1], d[mid + 1]));
+        if tc == (0.0, 0.0) {
+            tc = unit(sub(d[mid - 1], d[mid]));
+        }
+        fit_cubics(&d[..=mid], t1, tc, tol, depth + 1, out);
+        fit_cubics(&d[mid..], mul(tc, -1.0), t2, tol, depth + 1, out);
         return;
     }
     let mut u = chord_params(d);
@@ -538,14 +602,19 @@ fn fit_loop(raw: &[P], binary: bool, opts: &TraceOptions) -> Vec<Node> {
     if n < 3 {
         return Vec::new();
     }
-    let rounds = opts.smoothing.min(1000) as usize;
-    let rounds = if binary { rounds } else { rounds.div_ceil(3) };
+    // A third of the rounds: the runs' middles already lie on a hard mask's edge, and an
+    // anti-aliased outline is accurate as it is.
+    let rounds = (opts.smoothing.min(1000) as usize).div_ceil(3);
     let tol = opts.tolerance.max(0.05);
     let cs = corners(raw, opts.corner_angle);
     let mut cubics: Vec<Cubic> = Vec::new();
     if cs.is_empty() {
         // A smooth loop: two halves, joined smoothly at both ends.
-        let mut pts = raw.to_vec();
+        let mut pts = if binary { run_midpoints_closed(raw) } else { raw.to_vec() };
+        if pts.len() < 3 {
+            pts = raw.to_vec();
+        }
+        let n = pts.len();
         smooth_closed(&mut pts, rounds);
         let half = n / 2;
         let tangent = |i: usize| unit(sub(pts[(i + 1) % n], pts[(i + n - 1) % n]));
@@ -592,6 +661,9 @@ fn fit_loop(raw: &[P], binary: bool, opts: &TraceOptions) -> Vec<Node> {
                 i = (i + 1) % n;
             }
             seg.push(sharp[(k + 1) % m].unwrap_or(raw[b]));
+            if binary {
+                seg = run_midpoints_open(&seg);
+            }
             smooth_open(&mut seg, rounds);
             let t1 = end_tangent(&seg, false);
             let t2 = end_tangent(&seg, true);
@@ -797,6 +869,23 @@ mod tests {
             let cs = o.fit(&opts);
             assert_eq!(cs.len(), 1, "{opts:?}");
             assert!(cs[0].iter().all(|n| [n.pt, n.pred, n.succ].iter().all(|p| p.0.is_finite() && p.1.is_finite())), "{opts:?}");
+        }
+    }
+
+    #[test]
+    fn shallow_stair_steps_make_no_close_pairs() {
+        // A wide blob whose flat bottom is a long, shallow staircase: no node at every step.
+        let m = mask(300, 220, |x, y| {
+            let (dx, dy) = ((x - 150.0) / 110.0, (y - 110.0) / 80.0);
+            if dx.hypot(dy) < 0.8 + 0.12 * (3.0 * dy.atan2(dx)).sin() { 255 } else { 0 }
+        });
+        let cs = trace(&m, &TraceOptions::default());
+        assert_eq!(cs.len(), 1);
+        let c = &cs[0];
+        assert!(c.len() <= 16, "{} nodes", c.len());
+        for j in 0..c.len() {
+            let gap = dist(c[j].pt, c[(j + 1) % c.len()].pt);
+            assert!(gap > 8.0, "nodes {:?} and {:?} only {gap:.1} px apart", c[j].pt, c[(j + 1) % c.len()].pt);
         }
     }
 
