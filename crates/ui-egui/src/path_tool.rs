@@ -971,8 +971,11 @@ fn overlay(
 ) {
     let blue = theme::PATH_BLUE;
     let line = Stroke::new(1.0, blue);
-    // Selected objects that aren't paths (a bitmap or text member, a group): their bounds.
-    for r in &d.selection {
+    // Selected objects that aren't paths (a bitmap or text member, a group): their bounds; none
+    // while pixels are selected (only the marquee shows, as with the Pointer) or for an empty
+    // bitmap (Insert > Empty Bitmap shows no box).
+    let boxed: &[ElementRef] = if d.in_bitmap_mode() { &[] } else { &d.selection };
+    for r in boxed.iter().filter(|r| !d.is_empty_bitmap(**r)) {
         if d.path(*r).is_none()
             && let Some((x, y, w, h)) = d.element(*r).and_then(|e| e.bounds())
         {

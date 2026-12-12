@@ -1413,7 +1413,20 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::NineSlice | Tool::Scale | Tool::Skew | Tool::Distort | Tool::Pen | Tool::Subselect | Tool::Crop
         )
     {
+        if !view.preview {
+            pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
+        }
         return;
+    }
+    // These tools draw their own overlays and return before the marquee is drawn below: it
+    // shows under their handles.
+    if !view.preview
+        && matches!(
+            tool,
+            Tool::NineSlice | Tool::Scale | Tool::Skew | Tool::Distort | Tool::Pen | Tool::Subselect | Tool::Crop
+        )
+    {
+        pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
     }
     // The Subselection tool's double-click opens a symbol inside groups and masks too
     // (Fireworks MX): the instance it reaches is the one under the pointer, however deep.
@@ -1947,9 +1960,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // Pixel selection: marching ants along the mask edge, with every tool (Brush and Pencil
     // paint inside it). Anchored to the canvas; while the marquee is dragged it shows where it
     // will land.
-    if !view.preview
-        && let Some(sel) = &d.pixels
-    {
+    if !view.preview && d.pixels.is_some() {
         let (dx, dy) = match (view.marquee_drag, view.drag_start, drag_now) {
             (true, Some(a), Some(b)) => {
                 let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));
@@ -1957,24 +1968,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             _ => (0.0, 0.0),
         };
-        let phase = (ctx.input(|i| i.time) * 8.0) as usize;
-        if sel.mask.width() as i64 * sel.mask.height() as i64 > ANTS_PER_EDGE_MAX {
-            // Too many pixels to walk every frame: ants along the traced outline, traced again
-            // only when the document (and so maybe the selection) changes.
-            let key = (d.revision, sel.x, sel.y, sel.mask.width(), sel.mask.height());
-            let outline = match &view.ants {
-                Some((k, o)) if *k == key => o.clone(),
-                _ => {
-                    let o = std::rc::Rc::new(firecraft_raster::trace::Outline::new(&sel.mask));
-                    view.ants = Some((key, o.clone()));
-                    o
-                }
-            };
-            outline_ants(&p, &outline, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
-        } else {
-            marching_ants(&p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
-        }
-        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+        pixel_selection_ants(&p, d, view, vp, (dx, dy));
     }
     if let Some((id, contours)) = &path_preview
         && *id == d.id
@@ -2239,6 +2233,31 @@ fn checkerboard(p: &egui::Painter, r: Rect) {
 }
 
 /// Draw the 50% contour of `mask` (offset by the bitmap position) as alternating dashes.
+/// The pixel selection's marching ants, offset by (`dx`, `dy`) canvas pixels (a marquee being
+/// dragged), with every tool.
+fn pixel_selection_ants(p: &egui::Painter, d: &DocState, view: &mut View, vp: Viewport, (dx, dy): (f64, f64)) {
+    let Some(sel) = &d.pixels else { return };
+    let ctx = p.ctx();
+    let phase = (ctx.input(|i| i.time) * 8.0) as usize;
+    if sel.mask.width() as i64 * sel.mask.height() as i64 > ANTS_PER_EDGE_MAX {
+        // Too many pixels to walk every frame: ants along the traced outline, traced again
+        // only when the document (and so maybe the selection) changes.
+        let key = (d.revision, sel.x, sel.y, sel.mask.width(), sel.mask.height());
+        let outline = match &view.ants {
+            Some((k, o)) if *k == key => o.clone(),
+            _ => {
+                let o = std::rc::Rc::new(firecraft_raster::trace::Outline::new(&sel.mask));
+                view.ants = Some((key, o.clone()));
+                o
+            }
+        };
+        outline_ants(p, &outline, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
+    } else {
+        marching_ants(p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(120));
+}
+
 /// Masks with more pixels than this get [`outline_ants`] instead of [`marching_ants`] (which
 /// visits every pixel each frame).
 const ANTS_PER_EDGE_MAX: i64 = 4_000_000;
