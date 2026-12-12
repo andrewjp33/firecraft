@@ -54,6 +54,8 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 
 Highlights of recent work (the full list is in the release notes):
 
+- **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
+  with additional conversion options and live preview.
 - **Parameters panel**: Shift+click an effect setting's name to keep it at hand in the Parameters
   panel, named as you like, with a button back to its effect; saved in the file.
 - **PS Live Effects**: CS6's ten PS-compatible effects, in the effects menu's Other section.
@@ -184,12 +186,15 @@ Things no version of Fireworks has:
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
     rectangle primitives with roundness), Ellipse, **Text**; Fireworks' Shift and Alt handle
     controls in the Pen and Subselection tools.
+  - Holding Ctrl gives the Pointer temporarily.
   - Eyedropper, Hand, Zoom; tool keys as in Fireworks (G, E, Y...).
 - **Bitmap editing** ([docs/behavior/selection.md](docs/behavior/selection.md)): bitmap mode
   (double-click, Exit Bitmap Mode), marquees that stay across bitmaps, the Marquee's Normal,
   Fixed Ratio and Fixed Size styles, Live marquee (Fireworks CS), Delete, Feather, Select
-  Inverse, Edit > Insert > Bitmap via Cut/Copy and Empty Bitmap, New Bitmap Image, filling or
-  painting a marquee on empty canvas into a new bitmap.
+  Inverse, Convert Marquee to Path and Convert Path to Marquee (Fireworks CS,
+  [docs/behavior/marquee-path.md](docs/behavior/marquee-path.md)), Edit > Insert > Bitmap via
+  Cut/Copy and Empty Bitmap, New Bitmap Image, filling or painting a marquee on empty canvas
+  into a new bitmap.
 - **Objects** ([docs/behavior/objects.md](docs/behavior/objects.md)):
   - Cut/Copy/Paste, including **between FireCraft and Fireworks** (Windows, and Linux through
     Wine); pastes land in view as in Fireworks MX, and a copy's picture includes its effects.
