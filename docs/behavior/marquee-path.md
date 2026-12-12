@@ -73,12 +73,14 @@ below). Enter accepts both dialogs and Escape cancels them.
   (drawn as the Subselection tool shows paths) and a count of its points. The outline is traced
   once when the dialog opens; each change only refits it.
 
-  | Option | Default | Effect |
-  |---|---|---|
-  | Tolerance | 0.5 px | How far the curves may stray from the outline; less gives more points |
-  | Corner angle | 60° | Turns sharper than this within 2 px become corners; 180° gives none |
-  | Smoothing | 3 | Rounds of smoothing before the fit for hard masks; anti-aliased ones get a third |
-  | Ignore specks under | 2 px² | Islands and holes with less area are left out |
+  | Option | Default | Range | Effect |
+  |---|---|---|---|
+  | Tolerance | 0.5 px | 0.05-100 px | How far the curves may stray from the outline; less gives more points |
+  | Corner angle | 60° | 1-180° | Turns sharper than this within 2 px become corners; 180° gives none |
+  | Smoothing | 3 | 0-200 | Rounds of smoothing before the fit for hard masks; anti-aliased ones get a third |
+  | Ignore specks under | 2 px² | 0-100,000,000 px² | Islands and holes with less area are left out |
+
+  Tolerance and Smoothing use logarithmic sliders, so small values stay easy to set.
 
   OK keeps the options for next time (`trace_*` among the tool settings). Defaults restores them.
 

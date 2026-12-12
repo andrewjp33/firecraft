@@ -538,7 +538,7 @@ fn fit_loop(raw: &[P], binary: bool, opts: &TraceOptions) -> Vec<Node> {
     if n < 3 {
         return Vec::new();
     }
-    let rounds = opts.smoothing.min(50) as usize;
+    let rounds = opts.smoothing.min(1000) as usize;
     let rounds = if binary { rounds } else { rounds.div_ceil(3) };
     let tol = opts.tolerance.max(0.05);
     let cs = corners(raw, opts.corner_angle);
@@ -782,6 +782,22 @@ mod tests {
         assert_eq!(o.fit(&TraceOptions::default()), trace(&m, &TraceOptions::default()));
         // A big enough speck size drops everything.
         assert!(o.fit(&TraceOptions { min_area: 1e6, ..Default::default() }).is_empty());
+    }
+
+    #[test]
+    fn extreme_options_still_give_paths() {
+        let m = mask(80, 80, |x, y| if (x - 40.0).hypot(y - 30.0) < 25.0 || (10.0..70.0).contains(&x) && (50.0..60.0).contains(&y) { 255 } else { 0 });
+        let o = Outline::new(&m);
+        for opts in [
+            TraceOptions { tolerance: 100.0, ..Default::default() },
+            TraceOptions { smoothing: 200, ..Default::default() },
+            TraceOptions { corner_angle: 1.0, ..Default::default() },
+            TraceOptions { tolerance: 0.05, corner_angle: 180.0, smoothing: 0, min_area: 0.0 },
+        ] {
+            let cs = o.fit(&opts);
+            assert_eq!(cs.len(), 1, "{opts:?}");
+            assert!(cs[0].iter().all(|n| [n.pt, n.pred, n.succ].iter().all(|p| p.0.is_finite() && p.1.is_finite())), "{opts:?}");
+        }
     }
 
     #[test]
