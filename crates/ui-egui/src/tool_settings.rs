@@ -409,7 +409,7 @@ impl EffectMemory {
             .params
             .iter()
             // Parameters belong to the object, not to the effect's next use.
-            .filter(|(k, _)| !HEADER.contains(&k.as_str()) && !k.starts_with(firecraft_doc::params::PREFIX))
+            .filter(|(k, _)| !HEADER.contains(&k.as_str()) && !firecraft_doc::params::is_mark_key(k))
             .cloned()
             .collect();
         self.last.insert(name.to_owned(), params);

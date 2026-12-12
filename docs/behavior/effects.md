@@ -102,9 +102,10 @@ color, list), so settings that matter can be found and changed later without hun
 object. Shift+click again to remove it. The Filters menu's popups (destructive) have no
 parameters; Levels, Curves and PS Live Effects' gradient and pattern aren't offered yet.
 
-- Each parameter is marked in its own effect (`firecraft_param:<setting>`,
+- Each parameter is marked in its own effect (`firecraft_param__<setting>`,
   [fireworks-png.md](../fireworks-png.md#firecraft-extensions)), so it is saved with the document
-  and kept by Fireworks MX through a re-save, even when the effect is edited there.
+  and kept by Fireworks MX through a re-save, even when the effect is edited there, or when
+  another effect is added in its Property inspector.
 - With several objects selected, Shift+click makes one parameter per object (they aren't linked).
 - Copies don't share parameters: Duplicate, Clone, Alt+drag, Paste while the original is still in
   the document, Duplicate Symbol, Paste Attributes, and the copies in other frames when a layer

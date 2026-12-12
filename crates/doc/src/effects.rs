@@ -27,7 +27,9 @@ pub struct EffectEntry {
 }
 
 impl EffectEntry {
-    pub fn new(params: Vec<(String, EffectParam)>) -> Self {
+    pub fn new(mut params: Vec<(String, EffectParam)>) -> Self {
+        // Parameter marks FireCraft stored with keys Fireworks MX can't script (see params.rs).
+        crate::params::upgrade_keys(&mut params);
         let mut e = EffectEntry { params, effect: None };
         e.reparse();
         e
