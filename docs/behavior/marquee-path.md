@@ -42,6 +42,9 @@ below). Enter accepts both dialogs and Escape cancels them.
   Bitmap, the bitmap goes away again if nothing is put into it: Escape (Exit Bitmap Mode), picking
   another layer or object, or the Pointer's exit all remove it. Paint or fill into the marquee and
   the bitmap stays.
+* The tool: with Scale, Skew, Distort or 9-slice Scaling out, CS6 switches to the Pointer as soon
+  as the dialog opens (before OK). With the Subselection tool, it keeps that tool. FireCraft does
+  the same. The marquee shows its ants with every tool.
 * An open line selects nothing. FireCraft then does nothing; CS6 still deletes the line.
 
 ## Convert Marquee to Path

@@ -276,6 +276,11 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let can = app.session.active_doc().is_some_and(DocState::can_convert_path_to_marquee);
             if item(ui, "Convert Path to Marquee...", "", can) {
                 app.dialogs.path_marquee = Some(app.session.options.path_marquee_edge);
+                // Fireworks CS6 (2026-12-11): the transform tools give way to the Pointer as the
+                // dialog opens; the Subselection tool stays.
+                if matches!(app.session.tool, Tool::Scale | Tool::Skew | Tool::Distort | Tool::NineSlice) {
+                    app.session.tool = Tool::Pointer;
+                }
             }
             todo(ui, "Combine Paths", "");
             todo(ui, "Alter Path", "");
