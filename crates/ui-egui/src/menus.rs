@@ -352,12 +352,60 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
         });
-        crate::theme::bar_menu(ui, "Help", |ui| {
-            if item(ui, "About FireCraft", "", true) {
+        crate::theme::bar_menu(ui, tl!("Help"), |ui| {
+            language_menu(app, ui);
+            ui.separator();
+            if item(ui, tl!("About FireCraft"), "", true) {
                 app.dialogs.about = true;
             }
         });
     });
+}
+
+/// Help > Language: first in the last menu, where someone searching every menu for it ends up.
+/// A globe and the English word beside the translated one, so it is found whatever language the
+/// interface is in; each language is listed by its own name.
+fn language_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let word = tl!("Language");
+    let label = if word == "Language" { word.to_owned() } else { format!("{word} (Language)") };
+    // Room for the globe before the text.
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let space = ui.fonts_mut(|f| f.glyph_width(&font, ' ')).max(1.0);
+    let glyph = font.size;
+    let pad = " ".repeat(((glyph + 4.0) / space).ceil() as usize);
+    let r = ui.menu_button(format!("{pad}{label}"), |ui| language_items(&mut app.prefs.language, ui));
+    // Named by its label, without the room left for the globe.
+    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let rect = r.response.rect;
+    let at = egui::Rect::from_min_size(
+        egui::pos2(rect.left() + ui.spacing().button_padding.x, rect.center().y - glyph / 2.0),
+        egui::vec2(glyph, glyph),
+    );
+    let color = ui.style().interact(&r.response).text_color();
+    crate::icons::paint_glyph(ui.painter(), at, crate::icons::Glyph::Globe, color);
+}
+
+/// The interface languages (Help > Language, Preferences): the system's, then each one.
+pub(crate) fn language_items(setting: &mut String, ui: &mut egui::Ui) {
+    let auto = setting.as_str() == crate::i18n::AUTO;
+    let system = crate::i18n::I18N.system_lang();
+    let system_name = crate::i18n::languages()
+        .into_iter()
+        .find(|(l, _)| *l == system)
+        .map_or("English", |(_, n)| n);
+    let text = crate::i18n::trf("System language ({language})", &[("language", system_name)]);
+    if ui.radio(auto, text).clicked() {
+        *setting = crate::i18n::AUTO.to_owned();
+        ui.close();
+    }
+    ui.separator();
+    let current = crate::i18n::current();
+    for (lang, name) in crate::i18n::languages() {
+        if ui.radio(!auto && lang == current, name).clicked() {
+            *setting = crate::i18n::code(lang).to_owned();
+            ui.close();
+        }
+    }
 }
 
 /// Modify > Canvas (also the canvas context menu's Modify Canvas).

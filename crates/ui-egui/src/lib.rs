@@ -16,6 +16,9 @@
 //!
 //! All edits go through `firecraft-engine`; this crate only draws state and maps input.
 
+// First, so `tl!` is in scope in every module below.
+#[macro_use]
+pub mod i18n;
 mod align_panel;
 mod canvas;
 mod crop_tool;
@@ -325,6 +328,9 @@ pub struct Prefs {
     pub theme_follow_system: bool,
     /// Preferences > Accent color, in place of the default #3399FF (`None`).
     pub accent: Option<firecraft_raster::Rgba>,
+    /// Help > Language (and Preferences): the interface language's code, or
+    /// [`i18n::AUTO`] for the system's.
+    pub language: String,
 }
 
 /// The UI Scale preference's range, in percent.
@@ -355,7 +361,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\nlanguage={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -396,6 +402,7 @@ impl Prefs {
             self.swatch_feedback,
             self.web_layer_notice,
             self.dock_open.join(","),
+            self.language.replace(['\n', '\r'], ""),
         )
     }
 
@@ -466,6 +473,7 @@ impl Prefs {
                 "fonts_dir" => p.fonts_dir = v.trim().to_owned(),
                 "theme" => p.theme = theme::ThemeKind::from_key(v.trim()),
                 "theme_follow_system" => p.theme_follow_system = flag,
+                "language" if !v.trim().is_empty() => p.language = v.trim().to_owned(),
                 "accent" => {
                     p.accent = firecraft_raster::Rgba::from_hex(v.trim()).map(|c| firecraft_raster::Rgba { a: 255, ..c });
                 }
@@ -557,6 +565,7 @@ impl Default for Prefs {
             theme: theme::ThemeKind::Modern,
             theme_follow_system: true,
             accent: None,
+            language: i18n::AUTO.to_owned(),
         }
     }
 }
@@ -1451,6 +1460,8 @@ impl FireCraftApp {
 
     /// The theme and accent from the preferences, applied when they change.
     fn follow_theme(&mut self, ctx: &egui::Context) {
+        // The interface language, before anything is drawn.
+        i18n::set(i18n::from_setting(&self.prefs.language));
         // "Read dark mode from system" follows the system's setting as it changes (by hand or
         // on a schedule), on every platform that reports it.
         let style = (

@@ -18,5 +18,6 @@ firecraft-text = { workspace = true }
 firecraft-engine = { workspace = true }
 firecraft-sysclip = { workspace = true }
 egui = { workspace = true }
+craft-i18n = { workspace = true }
 log = { workspace = true }
 instant.workspace = true

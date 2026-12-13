@@ -1025,6 +1025,16 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
         .response
         .on_hover_text("Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.");
         ui.horizontal(|ui| {
+            ui.label(tl!("Language:"));
+            let shown = crate::i18n::languages()
+                .into_iter()
+                .find(|(l, _)| *l == crate::i18n::current())
+                .map_or("English", |(_, n)| n);
+            crate::theme::combo("prefs_language")
+                .selected_text(shown)
+                .show_ui(ui, |ui| crate::menus::language_items(&mut prefs.language, ui));
+        });
+        ui.horizontal(|ui| {
             ui.label("Theme:");
             let shown = prefs.theme.resolve(prefs.theme_follow_system, system_dark);
             crate::theme::combo("prefs_theme")
