@@ -39,7 +39,7 @@ fn pattern(w: u32, h: u32) -> RgbaImage {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(1).ok_or("usage: minify_doc <out.png>")?;
     let mut d = DocState::new(Document::new(1400, 1400, 72.0, Some(Rgba::WHITE)));
-    let mut symbol = |d: &mut DocState, name: &str, w: u32, h: u32, at: i64| -> Result<u32, String> {
+    let symbol = |d: &mut DocState, name: &str, w: u32, h: u32, at: i64| -> Result<u32, String> {
         d.add_element(
             Element::new(ElementKind::Bitmap(Bitmap { x: at, y: 0, image: pattern(w, h) })),
             "Bitmap",

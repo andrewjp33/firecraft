@@ -215,7 +215,8 @@ pub fn par_rows<T: Send>(data: &mut [T], row: usize, f: impl Fn(usize, &mut [T])
     f(0, data);
 }
 
-/// A row of distances being filled: its y and its values.
+/// A row of distances being filled: its y and its values (the threaded path; none on the web).
+#[cfg(not(target_arch = "wasm32"))]
 type DistanceRow<'a> = (usize, &'a mut [Option<f64>]);
 
 /// Distances from the object's half-opaque outline. The outline is a set of points, one per
