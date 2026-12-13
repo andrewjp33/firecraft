@@ -426,6 +426,26 @@ mod tests {
         assert_eq!(shortcut("Ctrl++"), "Ctrl++");
     }
 
+    /// The system's (or the browser's) regional locales reach the one catalog of their
+    /// language: Spanish of Spain, Mexico or Latin America all get `es`; a language without a
+    /// catalog falls through to the next one asked for, else English.
+    #[test]
+    fn regional_locales_find_their_language() {
+        let es = I18N.from_code("es");
+        for tag in ["es", "es-ES", "es_MX.UTF-8", "es-419", "es-AR", "es_US"] {
+            assert_eq!(Some(I18N.match_tag(tag).unwrap_or(Lang::EN)), es, "{tag}");
+        }
+        let code = |tags: &[&str]| I18N.code(I18N.match_tags(tags.iter().copied()));
+        assert_eq!(code(&["fr-CA"]), "fr");
+        assert_eq!(code(&["de-AT"]), "de");
+        assert_eq!(code(&["de-CH"]), "de");
+        assert_eq!(code(&["pt-BR", "es-MX"]), "es");
+        assert_eq!(code(&["tr_TR.UTF-8"]), "tr");
+        assert_eq!(code(&["en-GB", "tr"]), "en");
+        assert_eq!(code(&["ja-JP"]), "en");
+        assert_eq!(code(&["C.UTF-8"]), "en");
+    }
+
     /// Every catalog parses without a bad row, and offers its language by name.
     #[test]
     fn catalogs_parse_and_name_their_language() {
