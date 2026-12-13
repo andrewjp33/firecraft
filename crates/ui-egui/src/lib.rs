@@ -760,6 +760,8 @@ pub struct FireCraftApp {
 
 impl FireCraftApp {
     pub fn new(platform: Box<dyn Platform>) -> Self {
+        // What FireCraft names (Layer 1, Frame 2, Symbol) in the interface language.
+        firecraft_doc::names::set_translator(|s| crate::i18n::tr_any(s).to_owned());
         Self {
             session: Session::default(),
             prefs: Prefs::default(),

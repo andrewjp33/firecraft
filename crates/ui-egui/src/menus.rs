@@ -64,8 +64,8 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 open(app);
             }
             open_recent_menu(app, ui);
-            todo(ui, "Reconstitute Table...", "");
-            todo(ui, "Scan", "");
+            todo(ui, tl!("Reconstitute Table..."), "");
+            todo(ui, tl!("Scan"), "");
             if item(ui, tl!("Close"), CLOSE_KEY, has_doc) {
                 let i = app.session.active;
                 app.session.close(i);
@@ -77,26 +77,26 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Save As..."), "Ctrl+Shift+S", has_doc) {
                 save(app, true);
             }
-            todo(ui, "Save a Copy...", "");
+            todo(ui, tl!("Save a Copy..."), "");
             if item(ui, tl!("Revert"), "", app.revert_path().is_some())
                 && let Some(d) = app.session.active_doc()
             {
                 app.dialogs.revert = Some((d.id, d.doc.title()));
             }
             ui.separator();
-            todo(ui, "Import...", "Ctrl+R");
+            todo(ui, tl!("Import..."), "Ctrl+R");
             if item(ui, tl!("Export..."), "Ctrl+Shift+R", has_doc) {
                 export(app);
             }
-            todo(ui, "Export Preview...", "Ctrl+Shift+X");
-            todo(ui, "Update HTML...", "");
+            todo(ui, tl!("Export Preview..."), "Ctrl+Shift+X");
+            todo(ui, tl!("Update HTML..."), "");
             ui.separator();
-            todo(ui, "Export Wizard...", "");
-            todo(ui, "Batch Process...", "");
-            todo(ui, "Preview in Browser", "");
+            todo(ui, tl!("Export Wizard..."), "");
+            todo(ui, tl!("Batch Process..."), "");
+            todo(ui, tl!("Preview in Browser"), "");
             ui.separator();
-            todo(ui, "Print...", "Ctrl+P");
-            todo(ui, "HTML Setup...", "");
+            todo(ui, tl!("Print..."), "Ctrl+P");
+            todo(ui, tl!("HTML Setup..."), "");
             ui.separator();
             if item(ui, tl!("Exit"), "Ctrl+Q", true) {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -125,8 +125,8 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     with_doc(app, |d| d.bitmap_via(true));
                 }
             });
-            todo(ui, "Libraries", "");
-            todo(ui, "Find and Replace...", "Ctrl+F");
+            todo(ui, tl!("Libraries"), "");
+            todo(ui, tl!("Find and Replace..."), "Ctrl+F");
             ui.separator();
             if item(ui, tl!("Cut"), "Ctrl+X", has_sel) {
                 copy(app, ui.ctx(), true);
@@ -155,7 +155,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Preferences..."), "Ctrl+U", true) {
                 app.dialogs.prefs = true;
             }
-            todo(ui, "Keyboard Shortcuts...", "");
+            todo(ui, tl!("Keyboard Shortcuts..."), "");
         });
         crate::theme::bar_menu(ui, tl!("View"), |ui| {
             if item(ui, tl!("Zoom In"), "Ctrl+=", has_doc) {
@@ -171,9 +171,9 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 fit(app);
             }
             ui.separator();
-            todo(ui, "Rulers", "Ctrl+Alt+R");
-            todo(ui, "Grid", "");
-            todo(ui, "Guides", "");
+            todo(ui, tl!("Rulers"), "Ctrl+Alt+R");
+            todo(ui, tl!("Grid"), "");
+            todo(ui, tl!("Guides"), "");
             ui.separator();
             let tools = app.prefs.show_tools && app.prefs.show_properties && app.prefs.show_dock;
             if item(ui, if tools { tl!("Hide Panels") } else { tl!("Show Panels") }, "F4", true) {
@@ -217,17 +217,17 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 with_doc(app, |d| d.subselect());
             }
             ui.separator();
-            todo(ui, "Select Similar", "");
+            todo(ui, tl!("Select Similar"), "");
             if item(ui, tl!("Select Inverse"), "Ctrl+Shift+I", has_pixels) {
                 with_doc(app, |d| d.select_inverse());
             }
             if item(ui, tl!("Feather..."), "", has_pixels) {
                 app.dialogs.feather = Some(10);
             }
-            todo(ui, "Expand Marquee...", "");
-            todo(ui, "Contract Marquee...", "");
-            todo(ui, "Border Marquee...", "");
-            todo(ui, "Smooth Marquee...", "");
+            todo(ui, tl!("Expand Marquee..."), "");
+            todo(ui, tl!("Contract Marquee..."), "");
+            todo(ui, tl!("Border Marquee..."), "");
+            todo(ui, tl!("Smooth Marquee..."), "");
             // Fireworks CS (not in MX).
             ui.separator();
             let can = app.session.active_doc().is_some_and(DocState::can_convert_marquee_to_path);
@@ -241,10 +241,10 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.menu_button(tl!("Canvas"), |ui| canvas_items(app, ui));
             ui.menu_button(tl!("Animation"), |ui| animation_items(app, ui));
             ui.menu_button(tl!("Symbol"), |ui| symbol_items(app, ui, has_objects));
-            todo(ui, "Pop-up Menu", "");
+            todo(ui, tl!("Pop-up Menu"), "");
             ui.separator();
             ui.menu_button(tl!("Mask"), |ui| mask_items(app, ui));
-            todo(ui, "Selective JPEG", "");
+            todo(ui, tl!("Selective JPEG"), "");
             ui.separator();
             if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
                 with_doc(app, |d| d.flatten_selection());
@@ -282,8 +282,8 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     app.session.tool = Tool::Pointer;
                 }
             }
-            todo(ui, "Combine Paths", "");
-            todo(ui, "Alter Path", "");
+            todo(ui, tl!("Combine Paths"), "");
+            todo(ui, tl!("Alter Path"), "");
             ui.separator();
             if item(ui, tl!("Group"), "Ctrl+G", has_objects) {
                 with_doc(app, |d| d.group());
@@ -295,8 +295,8 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         crate::theme::bar_menu(ui, tl!("Text"), |ui| crate::text_menu::menu(app, ui));
         crate::theme::bar_menu(ui, tl!("Commands"), |ui| {
-            todo(ui, "Manage Saved Commands...", "");
-            todo(ui, "Run Script...", "");
+            todo(ui, tl!("Manage Saved Commands..."), "");
+            todo(ui, tl!("Run Script..."), "");
             ui.weak(tl!("JavaScript commands (Fireworks API) are on the roadmap."));
         });
         crate::theme::bar_menu(ui, tl!("Filters"), |ui| crate::effects_ui::filters_menu(app, ui));
@@ -421,8 +421,8 @@ fn canvas_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if item(ui, tl!("Canvas Color..."), "", has_doc) {
         app.dialogs.canvas_color = true;
     }
-    todo(ui, "Fit Canvas", "");
-    todo(ui, "Rotate 180°", "");
+    todo(ui, tl!("Fit Canvas"), "");
+    todo(ui, tl!("Rotate 180°"), "");
 }
 
 /// Modify > Symbol (also in the canvas context menu).
@@ -441,7 +441,7 @@ fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
             app.session.edit_symbol(i, id);
         }
     }
-    todo(ui, "Tween Instances...", "");
+    todo(ui, tl!("Tween Instances..."), "");
     if item(
         ui,
         tl!("Break Apart"),
@@ -542,7 +542,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     };
     let (id, layer, single_frame) = (d.id, d.doc.current_layer, d.doc.frames.len() <= 1);
     let current = d.doc.layers.get(layer);
-    let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, l.name.clone()));
+    let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, if l.web { tl!("Web Layer").to_owned() } else { l.name.clone() }));
     // The Web Layer's items show Fireworks MX's notice instead.
     let web = current.is_some_and(|l| l.web);
     let can_share = web || d.can_share_layer(layer);
@@ -556,7 +556,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if item(ui, tl!("New Layer"), "", true) {
         with_doc(app, |d| d.new_layer());
     }
-    todo(ui, "Duplicate Layer...", "");
+    todo(ui, tl!("Duplicate Layer..."), "");
     let mut on = shared;
     let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, tl!("Share This Layer"))).clicked();
     if clicked && web {
@@ -577,7 +577,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         ui.close();
     }
-    todo(ui, "Single Layer Editing", "");
+    todo(ui, tl!("Single Layer Editing"), "");
     if item(ui, tl!("Delete Layer"), "", can_delete) {
         if web {
             crate::dialogs::offer_web_layer_notice(app);
@@ -593,10 +593,10 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         with_doc(app, |d| d.merge_down());
     }
     ui.separator();
-    todo(ui, "Hide All", "");
-    todo(ui, "Show All", "");
-    todo(ui, "Lock All", "");
-    todo(ui, "Unlock All", "");
+    todo(ui, tl!("Hide All"), "");
+    todo(ui, tl!("Show All"), "");
+    todo(ui, tl!("Lock All"), "");
+    todo(ui, tl!("Unlock All"), "");
     ui.separator();
     if item(ui, tl!("Add Mask"), "", can_mask) {
         // As the panel's Add Mask button: Reveal Selection with a marquee, else Reveal All.
@@ -608,11 +608,11 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         });
     }
-    todo(ui, "Edit Mask", "");
-    todo(ui, "Disable Mask", "");
-    todo(ui, "Delete Mask", "");
+    todo(ui, tl!("Edit Mask"), "");
+    todo(ui, tl!("Disable Mask"), "");
+    todo(ui, tl!("Delete Mask"), "");
     ui.separator();
-    todo(ui, "Thumbnail Options...", "");
+    todo(ui, tl!("Thumbnail Options..."), "");
 }
 
 pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -647,22 +647,22 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if item(ui, tl!("Deselect"), "Ctrl+D", true) {
             with_doc(app, |d| d.deselect());
         }
-        todo(ui, "Select Similar", "");
+        todo(ui, tl!("Select Similar"), "");
         ui.menu_button(tl!("Modify Marquee"), |ui| {
-            todo(ui, "Expand Marquee...", "");
-            todo(ui, "Contract Marquee...", "");
-            todo(ui, "Border Marquee...", "");
-            todo(ui, "Smooth Marquee...", "");
+            todo(ui, tl!("Expand Marquee..."), "");
+            todo(ui, tl!("Contract Marquee..."), "");
+            todo(ui, tl!("Border Marquee..."), "");
+            todo(ui, tl!("Smooth Marquee..."), "");
         });
-        todo(ui, "Hide Edges", "F9");
+        todo(ui, tl!("Hide Edges"), "F9");
         ui.separator();
-        todo(ui, "Save Selection", "");
-        todo(ui, "Restore Selection", "");
-        todo(ui, "Selective JPEG", "");
+        todo(ui, tl!("Save Selection"), "");
+        todo(ui, tl!("Restore Selection"), "");
+        todo(ui, tl!("Selective JPEG"), "");
         ui.separator();
         // Transforming selected pixels isn't built (the transform tools move objects).
-        todo(ui, "Free Transform", TRANSFORM_KEY);
-        todo(ui, "Numeric Transform...", "Ctrl+Shift+T");
+        todo(ui, tl!("Free Transform"), TRANSFORM_KEY);
+        todo(ui, tl!("Numeric Transform..."), "Ctrl+Shift+T");
     } else if has_objects {
         ui.menu_button(tl!("Edit"), |ui| edit_items(app, ui, can_paste, true));
         ui.separator();
@@ -680,11 +680,11 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Subselect"), "Ctrl+Left", true) {
                 with_doc(app, |d| d.subselect());
             }
-            todo(ui, "Select Similar", "");
+            todo(ui, tl!("Select Similar"), "");
         });
         ui.separator();
-        todo(ui, "Hide Selection", "Ctrl+L");
-        todo(ui, "Hide Edges", "F9");
+        todo(ui, tl!("Hide Selection"), "Ctrl+L");
+        todo(ui, tl!("Hide Edges"), "F9");
         ui.separator();
         ui.menu_button(tl!("Arrange"), |ui| arrange_items(app, ui, true));
         ui.menu_button(tl!("Transform"), |ui| transform_items(app, ui, true));
@@ -706,7 +706,7 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if item(ui, tl!("Paste"), "Ctrl+V", can_paste) {
             menu_paste(app, PasteKind::Paste);
         }
-        todo(ui, "Show All", "Ctrl+Shift+L");
+        todo(ui, tl!("Show All"), "Ctrl+Shift+L");
         ui.separator();
         ui.menu_button(tl!("Magnification"), |ui| magnification_items(app, ui));
         if item(ui, tl!("Select All"), "Ctrl+A", true) {
@@ -718,17 +718,17 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.separator();
         ui.menu_button(tl!("Modify Canvas"), |ui| canvas_items(app, ui));
         ui.separator();
-        todo(ui, "Insert New Button...", "Ctrl+Shift+F8");
-        todo(ui, "Insert New Symbol...", "Ctrl+F8");
+        todo(ui, tl!("Insert New Button..."), "Ctrl+Shift+F8");
+        todo(ui, tl!("Insert New Symbol..."), "Ctrl+F8");
         if item(ui, tl!("Insert Empty Bitmap"), "", true) {
             with_doc(app, |d| d.insert_empty_bitmap());
         }
         ui.separator();
-        todo(ui, "Import...", "Ctrl+R");
+        todo(ui, tl!("Import..."), "Ctrl+R");
         if item(ui, tl!("Export..."), "Ctrl+Shift+R", true) {
             export(app);
         }
-        todo(ui, "Export Preview...", "Ctrl+Shift+X");
+        todo(ui, tl!("Export Preview..."), "Ctrl+Shift+X");
         ui.separator();
         if item(ui, tl!("Preferences..."), "Ctrl+U", true) {
             app.dialogs.prefs = true;
@@ -739,12 +739,12 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if has_pixels {
             ui.separator();
         }
-        todo(ui, "Insert Hotspot", "Ctrl+Shift+U");
-        todo(ui, "Insert Slice", "Alt+Shift+U");
+        todo(ui, tl!("Insert Hotspot"), "Ctrl+Shift+U");
+        todo(ui, tl!("Insert Slice"), "Alt+Shift+U");
     }
     if has_objects && !has_pixels {
         // Fireworks MX's own wording.
-        todo(ui, "Export Select Slice...", "");
+        todo(ui, tl!("Export Select Slice..."), "");
         ui.separator();
         if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
             with_doc(app, |d| d.flatten_selection());
@@ -757,7 +757,7 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     }
     ui.separator();
-    todo(ui, "Exit Full Screen Mode", "");
+    todo(ui, tl!("Exit Full Screen Mode"), "");
 }
 
 /// The context menu's Edit submenu. Duplicate and Clone are for objects (Fireworks MX shows them
@@ -785,7 +785,7 @@ fn edit_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool, object
 
 /// The context menu's Magnification submenu: Fireworks MX's zoom levels.
 fn magnification_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
-    todo(ui, "Fit Selection", "");
+    todo(ui, tl!("Fit Selection"), "");
     if item(ui, tl!("Fit All"), "Ctrl+0", true) {
         fit(app);
     }

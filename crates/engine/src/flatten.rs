@@ -212,7 +212,7 @@ impl DocState {
         let current = self.frame();
         self.edit("Flatten Layers", |s| {
             let layers = std::mem::take(&mut s.doc.layers);
-            let mut merged = Layer::new("Layer");
+            let mut merged = Layer::new(firecraft_doc::names::local_name("Layer"));
             merged.cells = vec![Vec::new(); frames];
             // Where each object of the current frame went: (old layer, index) -> new place.
             let mut moved: HashMap<(usize, usize), (usize, usize)> = HashMap::new();

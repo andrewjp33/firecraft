@@ -244,7 +244,7 @@ impl DocState {
         if !self.can_animate_selection() {
             return None;
         }
-        self.convert_to_symbol("Symbol", SymbolKind::Animation)?;
+        self.convert_to_symbol(&firecraft_doc::names::local_name("Symbol"), SymbolKind::Animation)?;
         let r = *self.selection.first()?;
         let anim = settings.apply(None);
         if let Some(ElementKind::Instance { anim: a, .. }) = self.element_mut(r).map(|e| &mut e.kind) {
@@ -339,7 +339,7 @@ impl DocState {
             while s.doc.frames.len() < total {
                 let k = s.doc.frames.len() + 1;
                 s.doc.frames.push(Frame {
-                    name: format!("Frame {k}"),
+                    name: firecraft_doc::names::local_numbered("Frame {n}", k),
                     ..Frame::default()
                 });
             }

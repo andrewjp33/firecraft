@@ -208,7 +208,7 @@ impl DocState {
         let (cx, cy) = ((x + w / 2.0).round(), (y + h / 2.0).round());
         let id = new_symbol_id(&self.doc);
         let name = if name.trim().is_empty() {
-            "Symbol".to_owned()
+            firecraft_doc::names::local_name("Symbol")
         } else {
             name.trim().to_owned()
         };
@@ -227,7 +227,7 @@ impl DocState {
                 (s.take(&refs), None)
             };
             content.iter_mut().for_each(|e| e.translate(-cx, -cy));
-            let mut layer = Layer::new("Layer 1");
+            let mut layer = Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1));
             // Buttons have four states (Up, Over, Down, Over While Down); all start as Up.
             let frames = if kind == SymbolKind::Button { 4 } else { 1 };
             layer.cells = vec![content; frames];
@@ -619,7 +619,7 @@ impl DocState {
         }
         doc.frames = (0..sym.frames.max(1))
             .map(|i| Frame {
-                name: format!("Frame {}", i + 1),
+                name: firecraft_doc::names::local_numbered("Frame {n}", i + 1),
                 ..Frame::default()
             })
             .collect();

@@ -200,8 +200,8 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         convert_to_paths(app);
     }
     ui.separator();
-    todo(ui, "Check Spelling...", "Shift+F7");
-    todo(ui, "Spelling Setup...", "");
+    todo(ui, tl!("Check Spelling..."), "Shift+F7");
+    todo(ui, tl!("Spelling Setup..."), "");
 }
 
 /// Size > Other...: a size to type; and the Text Editor.

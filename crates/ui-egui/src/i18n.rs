@@ -94,12 +94,21 @@ pub fn trn(n: u64, one: &str, other: &str) -> String {
 /// A shortcut as shown beside a menu item (`Ctrl+Shift+S`): each key's name in the interface
 /// language (context `key`: German keyboards say Strg, French ones Maj), the `+` kept.
 pub fn shortcut(keys: &str) -> String {
+    if keys.is_empty() {
+        return String::new();
+    }
     let i18n: &'static I18n = &I18N;
-    keys.split('+')
-        .map(|k| if k.is_empty() { "+" } else { i18n.get(current(), "key", k).unwrap_or(k) })
+    // "Ctrl++": the last key is "+" itself.
+    let (keys, plus_key) = keys.strip_suffix("++").map_or((keys, false), |k| (k, true));
+    let mut out = keys
+        .split('+')
+        .map(|k| i18n.get(current(), "key", k).unwrap_or(k))
         .collect::<Vec<_>>()
-        .join("+")
-        .replace("+++", "++")
+        .join("+");
+    if plus_key {
+        out.push_str("++");
+    }
+    out
 }
 
 /// Marks English that is translated where it is shown (a table's labels, an undo step's name):
@@ -347,10 +356,15 @@ pub(crate) mod sources {
             }
         }
         out.extend(crate::effects_ui::translatable());
-        // Tools not built yet keep their English names (no strings for features to come).
-        for t in crate::tools_panel::all_tools() {
-            if !t.implemented() {
-                out.remove(&(String::new(), t.label().to_owned()));
+        // What FireCraft names what it creates (`firecraft_doc::names`), in the doc, engine and
+        // io crates.
+        for krate in ["doc", "engine", "io"] {
+            let mut files = Vec::new();
+            rust_files(&src_dir(krate), &mut files);
+            for f in &files {
+                let s = code(f);
+                calls(&s, "local_name", 0, &mut out, "");
+                calls(&s, "local_numbered", 0, &mut out, "");
             }
         }
         // Brand names, units and codes, the same in every language.
@@ -402,6 +416,14 @@ mod tests {
             }
         }
         assert!(report.is_empty(), "{report}");
+    }
+
+    /// A menu item without a shortcut shows none (not a lone "+"); a "+" key stays one.
+    #[test]
+    fn shortcut_text_keeps_its_keys() {
+        assert_eq!(shortcut(""), "");
+        assert_eq!(shortcut("Ctrl+-"), "Ctrl+-");
+        assert_eq!(shortcut("Ctrl++"), "Ctrl++");
     }
 
     /// Every catalog parses without a bad row, and offers its language by name.

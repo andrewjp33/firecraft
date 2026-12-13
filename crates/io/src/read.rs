@@ -100,7 +100,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         .map(|i| {
             let f = fnm.get(i);
             Frame {
-                name: format!("Frame {}", i + 1),
+                name: firecraft_doc::names::local_numbered("Frame {n}", i + 1),
                 delay: f.and_then(|f| f.int_of("FND")).unwrap_or(7).clamp(0, 65_535) as u32,
                 export: f.and_then(|f| f.bool_of("VIS")).unwrap_or(true),
             }
@@ -111,7 +111,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         .map(|lyl| lyl.children_tagged("LAY").map(|l| read_layer(l, &ctx)).collect())
         .unwrap_or_default();
     if doc.layers.is_empty() {
-        doc.layers.push(Layer::new("Layer 1"));
+        doc.layers.push(Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
     }
     // The Web Layer on top, with only web objects, as Fireworks MX opens files.
     firecraft_doc::normalize_web_layer(&mut doc.layers);

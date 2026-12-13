@@ -19,6 +19,7 @@ mod cache;
 pub mod effects;
 pub mod params;
 pub mod export;
+pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, perspective_hit};
 pub use effects::{EffectEntry, EffectParam};
@@ -213,7 +214,7 @@ pub struct Frame {
 impl Default for Frame {
     fn default() -> Self {
         Self {
-            name: "Frame 1".into(),
+            name: names::local_numbered("Frame {n}", 1),
             delay: 7,
             export: true,
         }
@@ -355,7 +356,7 @@ pub fn normalize_web_layer(layers: &mut Vec<Layer>) {
         let mut moved = Layer {
             web: false,
             raw: None,
-            ..Layer::new("From Web Layer")
+            ..Layer::new(names::local_name("From Web Layer"))
         };
         moved.shared = web.shared;
         moved.visible = web.visible;
@@ -425,7 +426,7 @@ impl Document {
             resolution,
             resolution_cm: false,
             canvas,
-            layers: vec![Layer::new("Layer 1"), Layer::web_layer()],
+            layers: vec![Layer::new(names::local_numbered("Layer {n}", 1)), Layer::web_layer()],
             frames: vec![Frame::default()],
             current_layer: 0,
             current_frame: 0,
@@ -460,7 +461,7 @@ impl Document {
     pub fn title(&self) -> String {
         match &self.path {
             Some(p) => p.rsplit(['/', '\\']).next().unwrap_or(p).to_owned(),
-            None => "Untitled-1.png".into(),
+            None => names::local_name("Untitled-1.png"),
         }
     }
 

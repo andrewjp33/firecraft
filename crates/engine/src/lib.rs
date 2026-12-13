@@ -1976,7 +1976,7 @@ impl DocState {
         if let Some(i) = self.doc.layers.iter().position(|l| !l.web && !l.locked) {
             return i;
         }
-        self.doc.layers.insert(0, Layer::new("Layer 1"));
+        self.doc.layers.insert(0, Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
         0
     }
 
@@ -1991,7 +1991,7 @@ impl DocState {
             .min(self.doc.current_layer + 1);
         let frames = self.doc.frames.len();
         self.edit("New Layer", |s| {
-            let mut l = Layer::new(format!("Layer {n}"));
+            let mut l = Layer::new(firecraft_doc::names::local_numbered("Layer {n}", n));
             l.cells = vec![Vec::new(); frames.max(1)];
             s.doc.layers.insert(at, l);
             s.doc.current_layer = at;
@@ -2451,7 +2451,7 @@ impl Session {
     pub fn new_document(&mut self, w: u32, h: u32, res: f64, canvas: Option<Rgba>) {
         self.untitled += 1;
         let mut d = Document::new(w, h, res, canvas);
-        d.path = Some(format!("Untitled-{}.png", self.untitled));
+        d.path = Some(firecraft_doc::names::local_numbered("Untitled-{n}.png", self.untitled as usize));
         self.push(d);
     }
 

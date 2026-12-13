@@ -1002,7 +1002,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 name_edit(ui, &mut st, &mut rename);
                 return;
             }
-            let name = layer.name.clone();
+            // The Web Layer is described, not named by the user: in the interface language.
+            let name = if layer.web { tl!("Web Layer").to_owned() } else { layer.name.clone() };
             let r = if current {
                 theme::current_label(ui, name, Sense::click_and_drag())
             } else {
