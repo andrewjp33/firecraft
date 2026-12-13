@@ -54,6 +54,8 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 
 Highlights of recent work (the full list is in the release notes):
 
+- **Interface languages**: English, German, Spanish, French, Italian, Russian and Turkish
+  (Help > Language), starting in the system's or browser's language.
 - **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
   with additional conversion options and live preview.
 - **Parameters panel**: Shift+click an effect setting's name to keep it at hand in the Parameters
