@@ -1202,12 +1202,14 @@ pub fn show_align(app: &mut FireCraftApp, ctx: &egui::Context) {
 }
 
 fn optimize_align(app: &mut FireCraftApp, ui: &mut egui::Ui) {
-    let mut align = ui.ctx().data(|d| d.get_temp::<bool>(align_tab_id())).unwrap_or(false);
+    // The tab starts as the preferences say (as the user left it); Window > Align picks Align.
+    let mut align = ui.ctx().data(|d| d.get_temp::<bool>(align_tab_id())).unwrap_or(app.prefs.align_tab);
     ui.horizontal(|ui| {
         ui.selectable_value(&mut align, false, tl!("Optimize"));
         ui.selectable_value(&mut align, true, tl!("Align"));
     });
     ui.ctx().data_mut(|d| d.insert_temp(align_tab_id(), align));
+    app.prefs.align_tab = align;
     if align {
         crate::align_panel::panel(app, ui);
     } else {
@@ -1217,12 +1219,14 @@ fn optimize_align(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let tab_id = egui::Id::unique("frames_history_tab");
-    let mut history = ui.ctx().data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(false);
+    // The tab starts as the preferences say (as the user left it).
+    let mut history = ui.ctx().data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(app.prefs.history_tab);
     ui.horizontal(|ui| {
         theme::mode_value(ui, &mut history, false, tl!("Frames"));
         theme::mode_value(ui, &mut history, true, tl!("History"));
     });
     ui.ctx().data_mut(|d| d.insert_temp(tab_id, history));
+    app.prefs.history_tab = history;
     let Some(d) = app.session.active_doc_mut() else {
         return;
     };

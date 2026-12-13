@@ -287,6 +287,10 @@ pub struct Prefs {
     /// The dock's groups shown open (their keys, `panels::GROUP_KEYS`), as the user left them;
     /// Layers and Parameters at first.
     pub dock_open: Vec<String>,
+    /// The Optimize and Align group shows its Align tab (else Optimize), as the user left it.
+    pub align_tab: bool,
+    /// The Frames and History group shows its History tab (else Frames), as the user left it.
+    pub history_tab: bool,
     /// Fireworks' install folder (or a folder of textures), for its textures; empty: look in
     /// the usual places.
     pub textures_dir: String,
@@ -361,7 +365,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\nlanguage={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -402,6 +406,7 @@ impl Prefs {
             self.swatch_feedback,
             self.web_layer_notice,
             self.dock_open.join(","),
+            dock_tabs_text(self.align_tab, self.history_tab),
             self.language.replace(['\n', '\r'], ""),
         )
     }
@@ -459,6 +464,10 @@ impl Prefs {
                         .map(str::to_owned)
                         .collect();
                 }
+                "dock_tabs" => {
+                    let shown = |k: &str| v.split(',').any(|t| t.trim() == k);
+                    (p.align_tab, p.history_tab) = (shown("align"), shown("history"));
+                }
                 // `fireworks_dir` is the older name; an install folder still finds its textures.
                 "textures_dir" | "fireworks_dir" => p.textures_dir = v.trim().to_owned(),
                 "patterns_dir" => p.patterns_dir = v.trim().to_owned(),
@@ -508,6 +517,13 @@ impl Prefs {
     }
 }
 
+/// The `dock_tabs` preference: the tab each two-tab dock group shows, by name.
+fn dock_tabs_text(align: bool, history: bool) -> String {
+    let optimize = if align { "align" } else { "optimize" };
+    let frames = if history { "history" } else { "frames" };
+    format!("{optimize},{frames}")
+}
+
 /// `WxH@RES:canvas` with canvas `transparent` or a hex colour.
 /// `WxH@R:canvas`, R in pixels/inch or `Rcm` in pixels/cm.
 #[allow(clippy::type_complexity)]
@@ -548,6 +564,8 @@ impl Default for Prefs {
             swatch_feedback: true,
             web_layer_notice: true,
             dock_open: vec!["layers".to_owned(), "parameters".to_owned()],
+            align_tab: false,
+            history_tab: false,
             textures_dir: String::new(),
             patterns_dir: String::new(),
             fonts_dir: String::new(),
@@ -1691,6 +1709,8 @@ mod prefs_tests {
             swatch_feedback: false,
             web_layer_notice: false,
             dock_open: vec!["assets".to_owned()],
+            align_tab: true,
+            history_tab: true,
             theme: theme::ThemeKind::ModernDark,
             theme_follow_system: false,
             accent: Some(firecraft_raster::Rgba::new(0x50, 0x40, 0xD0, 255)),
@@ -1698,6 +1718,10 @@ mod prefs_tests {
         };
         assert_eq!(Prefs::parse(&p.serialize()), p);
         assert_eq!(Prefs::parse(&Prefs::default().serialize()), Prefs::default());
+        // Each two-tab dock group keeps its own tab.
+        let tabs = Prefs::parse("dock_tabs=optimize,history");
+        assert_eq!((tabs.align_tab, tabs.history_tab), (false, true));
+        assert!(Prefs::default().serialize().contains("\ndock_tabs=optimize,frames\n"));
         // Without a choice: Modern, light or dark as the system is.
         let old = Prefs::parse("tabs=true");
         assert_eq!((old.theme, old.theme_follow_system), (theme::ThemeKind::Modern, true));
