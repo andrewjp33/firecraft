@@ -164,6 +164,13 @@ fn fx_slider(v: &mut f64, min: f64, max: f64, log: bool) -> egui::Slider<'_> {
         .smallest_positive(if min > 0.0 { min } else { 0.5 })
 }
 
+/// `v` as a slider over `min..=max` showing `decimals` places keeps it (clamped and rounded as
+/// egui stores it), so the slider reports a change only when the user makes one.
+fn slider_value(v: f64, min: f64, max: f64, decimals: usize) -> f64 {
+    let v = if v.is_nan() { min } else { v.clamp(min.min(max), max.max(min)) };
+    egui::emath::round_to_decimals(v, decimals)
+}
+
 const fn field(key: &'static str, label: &'static str, kind: Kind) -> Field {
     Field { key, label, kind }
 }
@@ -870,7 +877,7 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
             decimals,
             log,
         } => {
-            let mut v: f64 = raw.trim().parse().unwrap_or(min.max(0.0).min(max));
+            let mut v = slider_value(raw.trim().parse().unwrap_or(min.max(0.0).min(max)), min, max, decimals);
             let r = theme::slider(
                 ui,
                 fx_slider(&mut v, min, max, log)
@@ -961,7 +968,13 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
                 });
         }
         Kind::PluginPixels { min, max } => {
-            let mut v = plugin.pixels(f.key, min as f32) as f64;
+            // Read as f64: through f32, 2.30 is 2.2999999523, which the slider rounds to 2.3
+            // and reports as a change every frame.
+            let stored = plugin
+                .text(f.key)
+                .and_then(|t| t.split_whitespace().next()?.parse::<f64>().ok())
+                .unwrap_or(min);
+            let mut v = slider_value(stored, min, max, 2);
             if theme::slider(ui, fx_slider(&mut v, min, max, true).max_decimals(2).suffix(" px"))
                 .changed()
             {
@@ -1011,7 +1024,9 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
                 });
         }
     }
-    match out {
+    // A widget that "changed" to what is stored already (a slider settling on its own
+    // rounding) is no change: no undo step, and the Parameters panel doesn't loop.
+    match out.filter(|v| *v != raw) {
         Some(v) => {
             exclusive_partner(d, f, &v, e);
             e.set(&key, v);
@@ -1609,5 +1624,31 @@ mod tests {
         let d = DEFS.iter().find(|d| d.name == "Bevel Boss...").unwrap();
         let f = d.fields.iter().find(|f| f.key == "Fl  ").unwrap();
         assert_eq!(key_for(d, f), "external_filter_key__0x466c2020");
+    }
+
+    /// A setting's widget left alone reports no change, frame after frame: the Parameters panel
+    /// records an undo step for every change it is told of (a Bevel Boss width of "2.30
+    /// pixels", read through f32, used to "change" every frame and fill the History panel).
+    #[test]
+    fn untouched_widgets_report_no_change() {
+        let ctx = egui::Context::default();
+        let bevel = DEFS.iter().find(|d| d.name == "Bevel Boss...").unwrap();
+        let width = bevel.fields.iter().find(|f| f.key == "Wdth").unwrap();
+        let mut odd = create(bevel);
+        odd.set(&key_for(bevel, width), format!("{} 0", hex("2.30 pixels")));
+        let mut cases: Vec<(&EffectDef, EffectEntry)> = DEFS.iter().map(|d| (d, create(d))).collect();
+        cases.push((bevel, odd));
+        for (d, e) in cases {
+            for f in d.fields {
+                let mut e = e.clone();
+                for frame in 0..3 {
+                    let mut changed = false;
+                    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| changed = field_widget(ui, d, f, &mut e));
+                    // Nothing renders here: drop the uploads unapplied.
+                    out.textures_delta.clear();
+                    assert!(!changed, "{} {}: changed in frame {frame}", d.name, f.label);
+                }
+            }
+        }
     }
 }
