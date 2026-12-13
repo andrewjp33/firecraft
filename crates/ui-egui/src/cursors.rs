@@ -29,8 +29,8 @@ impl CursorStyle {
 
     pub fn label(self) -> &'static str {
         match self {
-            CursorStyle::Fireworks => "Fireworks (FireCraft's own)",
-            CursorStyle::System => "System",
+            CursorStyle::Fireworks => tl!("Fireworks (FireCraft's own)"),
+            CursorStyle::System => tl!("System"),
         }
     }
 

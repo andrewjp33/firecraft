@@ -23,10 +23,10 @@ pub enum Unit {
 impl Unit {
     fn label(self) -> &'static str {
         match self {
-            Self::Pixels => "Pixels",
-            Self::Percent => "Percent",
-            Self::Inches => "Inches",
-            Self::Centimeters => "Centimeters",
+            Self::Pixels => tl!("Pixels"),
+            Self::Percent => tl!("Percent"),
+            Self::Inches => tl!("Inches"),
+            Self::Centimeters => tl!("Centimeters"),
         }
     }
 }
@@ -75,10 +75,10 @@ fn unit_combo(ui: &mut Ui, id: &str, unit: &mut Unit, choices: &[Unit], enabled:
     ui.add_enabled_ui(enabled, |ui| {
         crate::theme::combo(id)
             .width(130.0)
-            .selected_text(unit.label())
+            .selected_text(crate::i18n::tr_any(unit.label()))
             .show_ui(ui, |ui| {
                 for &c in choices {
-                    ui.selectable_value(unit, c, c.label());
+                    ui.selectable_value(unit, c, crate::i18n::tr_any(c.label()));
                 }
             });
     });
@@ -219,7 +219,7 @@ fn anchor_grid(ui: &mut Ui, anchor: &mut Anchor) {
         );
         let id = ui.scope_id().with(("anchor", cx, cy));
         let resp = ui.interact(cell, id, Sense::click());
-        let name = format!("Anchor {a:?}");
+        let name = crate::i18n::trf("Anchor {position}", &[("position", &format!("{a:?}"))]);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
         if resp.clicked() {
             *anchor = a;
@@ -249,7 +249,7 @@ fn anchor_grid(ui: &mut Ui, anchor: &mut Anchor) {
 /// Fireworks' width (↔) or height (↕) mark, painted (the UI font lacks the arrows).
 fn axis(ui: &mut Ui, horizontal: bool) {
     let (r, resp) = ui.allocate_exact_size(vec2(16.0, 14.0), Sense::hover());
-    resp.on_hover_text(if horizontal { "Width" } else { "Height" });
+    resp.on_hover_text(if horizontal { tl!("Width") } else { tl!("Height") });
     let c = r.center();
     let d = if horizontal { vec2(1.0, 0.0) } else { vec2(0.0, 1.0) };
     let ink = ui.visuals().text_color();
@@ -272,11 +272,11 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     let mut ok = false;
     let mut cancel = false;
     let (enter, escape) = dialog_keys(ctx);
-    super::dialogs::dialog("Canvas Size").show(ctx, |ui| {
-        group(ui, "New Size:", |ui| {
+    super::dialogs::dialog(tl!("Canvas Size")).show(ctx, |ui| {
+        group(ui, tl!("New Size:"), |ui| {
             egui::Grid::new("canvas_size_new").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                 let mut slots = [Rect::NOTHING; 2];
-                for (i, wh) in ["W", "H"].into_iter().enumerate() {
+                for (i, wh) in [tl!("W"), tl!("H")].into_iter().enumerate() {
                     axis(ui, i == 0);
                     let unit = st.units[i];
                     let text = move |v: f64| if matches!(unit, Unit::Pixels) { format!("{v}") } else { sig6(v) };
@@ -301,23 +301,23 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
             });
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label("Anchor:");
+                ui.label(tl!("Anchor:"));
                 anchor_grid(ui, &mut st.anchor);
             });
         });
         ui.add_space(6.0);
-        group(ui, "Current Size:", |ui| {
+        group(ui, tl!("Current Size:"), |ui| {
             for (i, v) in [st.current.0, st.current.1].into_iter().enumerate() {
                 ui.horizontal(|ui| {
                     axis(ui, i == 0);
-                    ui.label(format!("{v}  pixels"));
+                    ui.label(format!("{v}  {}", tl!("pixels")));
                 });
             }
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ok = ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     ok |= enter;
@@ -437,11 +437,11 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     let mut cancel = false;
     let (enter, escape) = dialog_keys(ctx);
     let prefs = &mut app.prefs;
-    super::dialogs::dialog("Image Size").show(ctx, |ui| {
+    super::dialogs::dialog(tl!("Image Size")).show(ctx, |ui| {
         let resample = prefs.image_size_resample;
         // Without resampling the pixels can't change and the proportions are kept.
         let constrain = prefs.image_size_constrain || !resample;
-        group(ui, "Pixel Dimensions:", |ui| {
+        group(ui, tl!("Pixel Dimensions:"), |ui| {
             ui.horizontal(|ui| {
                 let grid = egui::Grid::new("image_size_px").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                     let mut slots = [Rect::NOTHING; 2];
@@ -465,7 +465,7 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
             });
         });
         ui.add_space(6.0);
-        group(ui, "Print Size:", |ui| {
+        group(ui, tl!("Print Size:"), |ui| {
             ui.horizontal(|ui| {
                 let grid = egui::Grid::new("image_size_print").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
                     let mut slots = [Rect::NOTHING; 2];
@@ -477,7 +477,7 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                         *slot = reserve(ui, &format!("image_size_print_{i}"));
                         ui.end_row();
                     }
-                    ui.label("Resolution:");
+                    ui.label(tl!("Resolution:"));
                     // Up to three decimals (Fireworks MX's Image Size: 28.346, 42.52, 108).
                     if let Some(v) = number(ui, "res", st.res, |v| decimals(v, 3), true) {
                         st.set_res(v.clamp(1.0, 100_000.0), resample);
@@ -498,10 +498,10 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                     fill(ui, res_slot, "image_size_res_unit", |ui| {
                         crate::theme::combo("image_size_res_unit")
                             .width(130.0)
-                            .selected_text(if st.res_cm { "Pixels/cm" } else { "Pixels/Inch" })
+                            .selected_text(if st.res_cm { tl!("Pixels/cm") } else { tl!("Pixels/Inch") })
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut st.res_cm, false, "Pixels/Inch");
-                                ui.selectable_value(&mut st.res_cm, true, "Pixels/cm");
+                                ui.selectable_value(&mut st.res_cm, false, tl!("Pixels/Inch"));
+                                ui.selectable_value(&mut st.res_cm, true, tl!("Pixels/cm"));
                             });
                     });
                     if st.res_cm != was_cm {
@@ -519,26 +519,26 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.add_enabled_ui(resample, |ui| {
             let mut c = constrain;
-            if ui.checkbox(&mut c, "Constrain Proportions").changed() {
+            if ui.checkbox(&mut c, tl!("Constrain Proportions")).changed() {
                 prefs.image_size_constrain = c;
             }
         });
         ui.horizontal(|ui| {
-            ui.checkbox(&mut prefs.image_size_resample, "Resample Image");
+            ui.checkbox(&mut prefs.image_size_resample, tl!("Resample Image"));
             ui.add_space(40.0);
             crate::theme::combo("image_size_method")
                 .width(180.0)
-                .selected_text(prefs.image_size_method.label())
+                .selected_text(crate::i18n::tr_any(prefs.image_size_method.label()))
                 .show_ui(ui, |ui| {
                     for m in Resample::ALL {
-                        ui.selectable_value(&mut prefs.image_size_method, m, m.label());
+                        ui.selectable_value(&mut prefs.image_size_method, m, crate::i18n::tr_any(m.label()));
                     }
                 });
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ok = ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     ok |= enter;

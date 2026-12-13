@@ -205,7 +205,7 @@ pub trait Platform {
     /// Read a recent file again: its bytes, or why it can't be read. `None`: the answer arrives
     /// later through [`Platform::take_opened`] (with this path).
     fn reopen(&mut self, _path: &str) -> Option<Result<Vec<u8>, String>> {
-        Some(Err("this file can't be opened again from here".into()))
+        Some(Err(tl!("this file can't be opened again from here").into()))
     }
     /// The recent-file list changed (the browser keeps those files' handles for later visits).
     fn recent_changed(&mut self, _paths: &[String]) {}
@@ -929,7 +929,7 @@ impl FireCraftApp {
     /// the active document needs once they're on offer.
     fn installed_fonts_progress(&mut self) {
         match self.platform.take_fonts_status() {
-            Some(Err(message)) => self.dialogs.message = Some(("Installed Fonts".into(), message)),
+            Some(Err(message)) => self.dialogs.message = Some((tl!("Installed Fonts").into(), message)),
             Some(Ok(_)) => self.fonts = Default::default(),
             None => {}
         }
@@ -1037,9 +1037,9 @@ impl FireCraftApp {
                 self.note_recent(&name);
             }
             Err(e) => {
-                self.error(format!(
-                    "Could not open {}: {e}",
-                    self.platform.display_path(&name)
+                self.error(crate::i18n::trf(
+                    "Could not open {file}: {error}",
+                    &[("file", &self.platform.display_path(&name)), ("error", &e.to_string())],
                 ));
                 // Fireworks MX (MFC) drops a recent file that fails to open.
                 self.forget_recent(&name);
@@ -1077,7 +1077,7 @@ impl FireCraftApp {
         match self.platform.reopen(path) {
             Some(Ok(bytes)) => self.open_bytes(path.to_owned(), &bytes),
             Some(Err(e)) => {
-                self.error(format!("Could not open {}: {e}", self.platform.display_path(path)));
+                self.error(crate::i18n::trf("Could not open {file}: {error}", &[("file", &self.platform.display_path(path)), ("error", &e.to_string())]));
                 self.forget_recent(path);
             }
             None => {}
@@ -1100,7 +1100,7 @@ impl FireCraftApp {
         };
         match self.platform.reopen(&path) {
             Some(Ok(bytes)) => self.apply_revert(id, &path, &bytes),
-            Some(Err(e)) => self.error(format!("Could not revert to {}: {e}", self.platform.display_path(&path))),
+            Some(Err(e)) => self.error(crate::i18n::trf("Could not revert to {file}: {error}", &[("file", &self.platform.display_path(&path)), ("error", &e.to_string())])),
             None => self.pending_revert = Some((id, path)),
         }
     }
@@ -1108,7 +1108,7 @@ impl FireCraftApp {
     fn apply_revert(&mut self, id: u64, path: &str, bytes: &[u8]) {
         let doc = match firecraft_io::open(bytes, Some(path.to_owned())) {
             Ok(doc) => doc,
-            Err(e) => return self.error(format!("Could not revert to {}: {e}", self.platform.display_path(path))),
+            Err(e) => return self.error(crate::i18n::trf("Could not revert to {file}: {error}", &[("file", &self.platform.display_path(path)), ("error", &e.to_string())])),
         };
         let Some(i) = self.session.docs.iter().position(|d| d.id == id) else { return };
         // Edits in progress belong to the old content: drop them.
@@ -1137,11 +1137,11 @@ impl FireCraftApp {
         match (status, target) {
             (SaveStatus::Pending, _) => self.pending_save = Some(target),
             (SaveStatus::Cancelled, _) => {}
-            (SaveStatus::Failed(e), SaveTarget::Doc(_)) => self.error(format!("Save failed: {e}")),
-            (SaveStatus::Failed(e), SaveTarget::Export) => self.error(format!("Export failed: {e}")),
-            (SaveStatus::Failed(e), SaveTarget::Palette) => self.error(format!("Could not save the palette: {e}")),
+            (SaveStatus::Failed(e), SaveTarget::Doc(_)) => self.error(crate::i18n::trf("Save failed: {error}", &[("error", &e.to_string())])),
+            (SaveStatus::Failed(e), SaveTarget::Export) => self.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),
+            (SaveStatus::Failed(e), SaveTarget::Palette) => self.error(crate::i18n::trf("Could not save the palette: {error}", &[("error", &e.to_string())])),
             (SaveStatus::Saved(path), SaveTarget::Palette) => {
-                self.info(format!("Saved the palette as {}", self.platform.display_path(&path)));
+                self.info(crate::i18n::trf("Saved the palette as {file}", &[("file", &self.platform.display_path(&path))]));
             }
             (SaveStatus::Saved(path), SaveTarget::Doc(id)) => {
                 self.note_recent(&path);
@@ -1151,7 +1151,7 @@ impl FireCraftApp {
                 }
             }
             (SaveStatus::Saved(path), SaveTarget::Export) => {
-                self.info(format!("Exported {}", self.platform.display_path(&path)));
+                self.info(crate::i18n::trf("Exported {file}", &[("file", &self.platform.display_path(&path))]));
             }
         }
     }
@@ -1173,22 +1173,22 @@ impl FireCraftApp {
             .filter(|d| d.dirty)
             .map(|d| d.doc.title())
             .collect();
-        egui::Window::new("Quit FireCraft")
+        egui::Window::new(tl!("Quit FireCraft"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label("These documents have unsaved changes:");
+                ui.label(tl!("These documents have unsaved changes:"));
                 for n in &names {
                     ui.label(format!("    {n}"));
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Quit Without Saving").clicked() {
+                    if ui.button(tl!("Quit Without Saving")).clicked() {
                         self.quit_confirmed = true;
                         self.quit_prompt = false;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tl!("Cancel")).clicked() {
                         self.quit_prompt = false;
                     }
                 });
@@ -1483,7 +1483,7 @@ impl FireCraftApp {
             #[cfg(not(target_arch = "wasm32"))]
             match f.bytes() {
                 Ok(bytes) => self.open_bytes(f.path().display().to_string(), &bytes),
-                Err(e) => self.error(format!("Could not read {}: {e}", f.path().display())),
+                Err(e) => self.error(crate::i18n::trf("Could not read {file}: {error}", &[("file", &f.path().display().to_string()), ("error", &e.to_string())])),
             }
             #[cfg(target_arch = "wasm32")]
             self.platform.read_dropped(f);
@@ -1628,7 +1628,7 @@ impl FireCraftApp {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.colored_label(color, msg);
-                            if ui.small_button("OK").clicked() {
+                            if ui.small_button(tl!("OK")).clicked() {
                                 self.status = None;
                             }
                         });

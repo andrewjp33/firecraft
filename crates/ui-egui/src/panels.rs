@@ -72,8 +72,8 @@ fn group(
                 let rect = theme::group_menu_rect(header.rect);
                 let resp = ui
                     .interact(rect, egui::Id::unique(("group_menu", g as u8)), Sense::click())
-                    .on_hover_text("Options menu");
-                let name = format!("{title} Options");
+                    .on_hover_text(tl!("Options menu"));
+                let name = crate::i18n::trf("{panel} Options", &[("panel", title)]);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 if resp.hovered() {
                     ui.painter().rect_filled(rect.expand(1.0), 2.0, p.button_active.gamma_multiply(0.6));
@@ -137,19 +137,19 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 ui.set_clip_rect(clip);
             }
             // Fireworks MX groups the Align panel with Optimize as a second tab.
-            group(ui, Group::Optimize, "Optimize and Align", default(Group::Optimize), false, |ui| optimize_align(app, ui));
-            if let Some(resp) = group(ui, Group::Layers, "Layers", default(Group::Layers), true, |ui| layers(app, ui)) {
+            group(ui, Group::Optimize, tl!("Optimize and Align"), default(Group::Optimize), false, |ui| optimize_align(app, ui));
+            if let Some(resp) = group(ui, Group::Layers, tl!("Layers"), default(Group::Layers), true, |ui| layers(app, ui)) {
                 egui::Popup::menu(&resp)
                     .style(theme::menu_popup_style())
                     .show(|ui| crate::menus::layers_options(app, ui));
             }
-            group(ui, Group::Frames, "Frames and History", default(Group::Frames), false, |ui| {
+            group(ui, Group::Frames, tl!("Frames and History"), default(Group::Frames), false, |ui| {
                 frames_history(app, ui)
             });
-            group(ui, Group::Assets, "Assets (Library)", default(Group::Assets), false, |ui| {
+            group(ui, Group::Assets, tl!("Assets (Library)"), default(Group::Assets), false, |ui| {
                 crate::library::panel(app, ui)
             });
-            group(ui, Group::Parameters, "Parameters", default(Group::Parameters), false, |ui| {
+            group(ui, Group::Parameters, tl!("Parameters"), default(Group::Parameters), false, |ui| {
                 crate::params_ui::panel(app, ui)
             });
         });
@@ -340,13 +340,16 @@ fn expandable(el: &Element) -> bool {
 /// (the mask thumbnail beside it shows it is masked), and an unnamed group, or a mask over
 /// several objects, by its number of objects.
 fn row_label(el: &Element) -> String {
-    let group = |n: usize| format!("Group: {n} object{}", if n == 1 { "" } else { "s" });
+    let group = |n: usize| crate::i18n::trn(n as u64, "Group: {n} object", "Group: {n} objects");
     match (&el.name, &el.kind) {
         (None, ElementKind::Masked { content, .. }) => match content.as_slice() {
             [one] => row_label(one),
             many => group(many.len()),
         },
         (None, ElementKind::Group(c)) => group(c.len()),
+        // The kind's name in the interface language; a name, a text's own words or a symbol's
+        // name as they are.
+        (None, ElementKind::Bitmap(_) | ElementKind::Path(_)) => crate::i18n::tr_any(&el.label()).to_owned(),
         _ => el.label(),
     }
 }
@@ -366,9 +369,9 @@ fn is_inside(inner: ElementRef, outer: ElementRef) -> bool {
 /// The kind of mask, as Fireworks CS's Property inspector names it.
 fn mask_kind(mask: &Element, mode: MaskMode) -> &'static str {
     match (&mask.kind, mode) {
-        (ElementKind::Bitmap(_), _) => "Bitmap mask",
-        (_, MaskMode::PathOutline) => "Vector mask (path outline)",
-        _ => "Vector mask",
+        (ElementKind::Bitmap(_), _) => tl!("Bitmap mask"),
+        (_, MaskMode::PathOutline) => tl!("Vector mask (path outline)"),
+        _ => tl!("Vector mask"),
     }
 }
 
@@ -378,7 +381,7 @@ fn eye_and_lock(ui: &mut egui::Ui, r: ElementRef, el: &Element, edited: bool, ou
     ui.horizontal(|ui| {
         ui.add_space(14.0 + ui.spacing().item_spacing.x);
         let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, el.visible);
-        if eye.on_hover_text("Show/Hide Object").clicked() {
+        if eye.on_hover_text(tl!("Show/Hide Object")).clicked() {
             out.toggle_vis = Some(r);
         }
         let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, el.locked);
@@ -389,7 +392,7 @@ fn eye_and_lock(ui: &mut egui::Ui, r: ElementRef, el: &Element, edited: bool, ou
                 icons::paint_glyph(ui.painter(), lock.rect.shrink(2.0), Glyph::Pencil, theme::pal().glyph);
             }
         }
-        if lock.on_hover_text("Lock/Unlock Object").clicked() {
+        if lock.on_hover_text(tl!("Lock/Unlock Object")).clicked() {
             out.toggle_lock = Some(r);
         }
     })
@@ -441,12 +444,16 @@ fn object_rows(
             let g = if open { Glyph::TriangleDown } else { Glyph::TriangleRight };
             let c = if resp.hovered() { theme::select() } else { theme::pal().text_weak };
             icons::paint_glyph(ui.painter(), a.shrink2(vec2(0.0, 4.0)), g, c);
-            let name = format!("{} {}", if open { "Close" } else { "Open" }, row_label(el));
+            let name = if open {
+                crate::i18n::trf("Close {name}", &[("name", &row_label(el))])
+            } else {
+                crate::i18n::trf("Open {name}", &[("name", &row_label(el))])
+            };
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
             let tip = if matches!(el.kind, ElementKind::Masked { .. }) {
-                "Show or hide the mask and the objects it masks"
+                tl!("Show or hide the mask and the objects it masks")
             } else {
-                "Show or hide the objects in this group"
+                tl!("Show or hide the objects in this group")
             };
             if resp.on_hover_text(tip).clicked() {
                 out.toggle_open = Some(r);
@@ -474,16 +481,16 @@ fn object_rows(
                 };
                 icons::paint_glyph(ui.painter(), link.shrink2(vec2(1.0, 4.0)), Glyph::Link, c);
                 link_resp.on_hover_text(if flags.linked {
-                    "Linked: the mask moves with the objects. Click to unlink"
+                    tl!("Linked: the mask moves with the objects. Click to unlink")
                 } else {
-                    "Unlinked: the objects move without their mask. Click to link"
+                    tl!("Unlinked: the objects move without their mask. Click to link")
                 });
                 let subject = Subject {
                     elements: std::slice::from_ref(&**mask),
                     mask: Some(*mode),
                 };
                 mask_thumb = thumbs::show(ui, &mut st.thumbs, page, (r, Which::Mask), &subject, mask_selected)
-                    .on_hover_text(format!("{}: click to select the mask", mask_kind(mask, *mode)))
+                    .on_hover_text(crate::i18n::trf("{mask}: click to select the mask", &[("mask", mask_kind(mask, *mode))]))
                     .rect;
                 if !flags.enabled {
                     disabled_cross(ui.painter(), mask_thumb);
@@ -517,10 +524,10 @@ fn object_rows(
     if !editing {
         let hit = Rect::from_min_max(egui::pos2(arrow.right(), rect.top()), rect.max);
         let hint = if depth == 0 {
-            "Double-click to rename; drag to move (also to another layer, or into a group or mask)"
+            tl!("Double-click to rename; drag to move (also to another layer, or into a group or mask)")
         } else {
-            "Click to select this object inside its group or mask; double-click to rename; drag to \
-             reorder it, or out of the group or mask"
+            tl!("Click to select this object inside its group or mask; double-click to rename; drag to \
+             reorder it, or out of the group or mask")
         };
         let click = ui
             .interact(hit, ui.scope_id().with(("layer_row", r)), Sense::click_and_drag())
@@ -586,19 +593,19 @@ fn disabled_cross(p: &egui::Painter, r: Rect) {
 /// The right-click menu of a masked object's row and its mask's row.
 fn mask_menu(ui: &mut egui::Ui, d: &DocState, owner: ElementRef, out: &mut RowActions) {
     let Some((_, flags, _)) = d.mask_settings(owner) else { return };
-    if ui.button(if flags.enabled { "Disable Mask" } else { "Enable Mask" }).clicked() {
+    if ui.button(if flags.enabled { tl!("Disable Mask") } else { tl!("Enable Mask") }).clicked() {
         out.mask_enabled = Some((owner, !flags.enabled));
         ui.close();
     }
-    if ui.button(if flags.linked { "Unlink Mask" } else { "Link Mask" }).clicked() {
+    if ui.button(if flags.linked { tl!("Unlink Mask") } else { tl!("Link Mask") }).clicked() {
         out.toggle_link = Some(owner);
         ui.close();
     }
-    if ui.button("Invert Mask").clicked() {
+    if ui.button(tl!("Invert Mask")).clicked() {
         out.invert_mask = Some(owner);
         ui.close();
     }
-    if ui.button("Delete Mask...").clicked() {
+    if ui.button(tl!("Delete Mask...")).clicked() {
         out.delete_mask = Some(owner);
         ui.close();
     }
@@ -652,9 +659,9 @@ fn mask_row(
             let g = if open { Glyph::TriangleDown } else { Glyph::TriangleRight };
             let c = if resp.hovered() { theme::select() } else { theme::pal().text_weak };
             icons::paint_glyph(ui.painter(), a.shrink2(vec2(0.0, 4.0)), g, c);
-            let name = format!("{} mask objects", if open { "Close" } else { "Open" });
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-            if resp.on_hover_text("Show or hide the objects the mask is made of").clicked() {
+            let name = if open { tl!("Close mask objects") } else { tl!("Open mask objects") };
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            if resp.on_hover_text(tl!("Show or hide the objects the mask is made of")).clicked() {
                 out.toggle_open = Some(r);
             }
         }
@@ -679,9 +686,9 @@ fn mask_row(
                 };
                 icons::paint_glyph(ui.painter(), link.shrink2(vec2(1.0, 4.0)), Glyph::Link, c);
                 link_resp.on_hover_text(if inner_flags.linked {
-                    "This mask's own mask is linked: its objects move together. Click to unlink"
+                    tl!("This mask's own mask is linked: its objects move together. Click to unlink")
                 } else {
-                    "This mask's own mask is unlinked: its objects move alone. Click to link"
+                    tl!("This mask's own mask is unlinked: its objects move alone. Click to link")
                 });
                 let inner_sel = r.mask().is_some_and(|m| d.selection.contains(&m));
                 let subject = Subject {
@@ -689,7 +696,7 @@ fn mask_row(
                     mask: Some(*inner_mode),
                 };
                 inner_thumb = thumbs::show(ui, &mut st.thumbs, page, (r, Which::Mask), &subject, inner_sel)
-                    .on_hover_text(format!("{}: click to select this mask's mask", mask_kind(inner, *inner_mode)))
+                    .on_hover_text(crate::i18n::trf("{mask}: click to select this mask's mask", &[("mask", mask_kind(inner, *inner_mode))]))
                     .rect;
                 if !inner_flags.enabled {
                     disabled_cross(ui.painter(), inner_thumb);
@@ -734,19 +741,18 @@ fn mask_row(
         ui.painter().set(background, egui::Shape::rect_filled(band, theme::row_radius(band), fill));
     }
     let mode_text = match mode {
-        MaskMode::Grayscale => "shows the content by its grayscale",
-        MaskMode::Alpha => "shows the content by its alpha channel",
-        MaskMode::PathOutline => "shows the content inside its path outline",
+        MaskMode::Grayscale => tl!("It shows the content by its grayscale."),
+        MaskMode::Alpha => tl!("It shows the content by its alpha channel."),
+        MaskMode::PathOutline => tl!("It shows the content inside its path outline."),
     };
     // (While its name is typed, the row takes no clicks.)
     if !editing {
         let hit = Rect::from_min_max(egui::pos2(arrow.right(), rect.top()), rect.max);
         let click = ui
             .interact(hit, ui.scope_id().with(("mask_row", r)), Sense::click())
-            .on_hover_text(format!(
-                "{} ({}): it {mode_text}. Click to select it; double-click to rename it.",
-                mask_kind(mask, mode),
-                row_label(mask)
+            .on_hover_text(crate::i18n::trf(
+                "{mask} ({name}): {mode} Click to select it; double-click to rename it.",
+                &[("mask", mask_kind(mask, mode)), ("name", &row_label(mask)), ("mode", mode_text)],
             ));
         if click.double_clicked() {
             st.renaming = Some((r.layer, Some(r), mask.name.clone().unwrap_or_default()));
@@ -844,10 +850,14 @@ fn content_row(
         let g = if open { Glyph::TriangleDown } else { Glyph::TriangleRight };
         let c = if resp.hovered() { theme::select() } else { theme::pal().text_weak };
         icons::paint_glyph(ui.painter(), a.shrink2(vec2(0.0, 4.0)), g, c);
-        let label = format!("Group: {} objects", content.len());
-        let name = format!("{} {label}", if open { "Close" } else { "Open" });
+        let label = crate::i18n::trn(content.len() as u64, "Group: {n} object", "Group: {n} objects");
+        let name = if open {
+            crate::i18n::trf("Close {name}", &[("name", &label)])
+        } else {
+            crate::i18n::trf("Open {name}", &[("name", &label)])
+        };
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-        if resp.on_hover_text("Show or hide the objects in this group").clicked() {
+        if resp.on_hover_text(tl!("Show or hide the objects in this group")).clicked() {
             out.toggle_content = Some(owner);
         }
         let subject = Subject { elements: content, mask: None };
@@ -868,7 +878,7 @@ fn content_row(
     let hit = Rect::from_min_max(egui::pos2(arrow.right(), rect.top()), rect.max);
     let click = ui
         .interact(hit, ui.scope_id().with(("content_row", owner)), Sense::click())
-        .on_hover_text("The objects this mask is made of, grouped by their own mask: click to select them all");
+        .on_hover_text(tl!("The objects this mask is made of, grouped by their own mask: click to select them all"));
     if click.clicked() && !locked {
         out.select_many = Some(refs);
     }
@@ -926,7 +936,7 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
 
 fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let Some(d) = app.session.active_doc_mut() else {
-        ui.weak("No document");
+        ui.weak(tl!("No document"));
         return;
     };
     let state_id = egui::Id::unique(("layers_ui", d.id));
@@ -976,11 +986,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 toggle_disc = Some(li);
             }
             let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, layer.visible);
-            if eye.on_hover_text("Show/Hide Layer").clicked() {
+            if eye.on_hover_text(tl!("Show/Hide Layer")).clicked() {
                 toggle_vis = Some(li);
             }
             let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, layer.locked);
-            if lock.on_hover_text("Lock/Unlock Layer").clicked() {
+            if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
                 toggle_lock = Some(li);
             }
             icons::glyph(ui, if layer.web { Glyph::Globe } else { Glyph::Folder }, 15.0);
@@ -1001,7 +1011,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let r = if layer.web {
                 r
             } else {
-                r.on_hover_text("Double-click to rename; drag to reorder")
+                r.on_hover_text(tl!("Double-click to rename; drag to reorder"))
             };
             if r.clicked() {
                 set_current = Some(li);
@@ -1022,7 +1032,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
                     icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Shared, theme::pal().glyph);
-                    resp.on_hover_text("Shared across frames");
+                    resp.on_hover_text(tl!("Shared across frames"));
                 });
             }
         });
@@ -1130,10 +1140,10 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.ctx().data_mut(|m| m.insert_temp(state_id, st));
     ui.separator();
     ui.horizontal(|ui| {
-        ui.label(format!("Frame {}", frame + 1));
+        ui.label(crate::i18n::trf("Frame {n}", &[("n", &(frame + 1).to_string())]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if icons::glyph_button(ui, Glyph::Trash, 16.0, true)
-                .on_hover_text("Delete Layer")
+                .on_hover_text(tl!("Delete Layer"))
                 .clicked()
             {
                 let cur = d.doc.current_layer;
@@ -1144,7 +1154,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             if icons::glyph_button(ui, Glyph::NewBitmap, 16.0, true)
-                .on_hover_text("New Bitmap Image")
+                .on_hover_text(tl!("New Bitmap Image"))
                 .clicked()
             {
                 d.insert_empty_bitmap();
@@ -1153,9 +1163,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let from_sel = d.can_add_mask_from_selection();
             let can = from_sel || d.can_add_mask();
             let tip = if from_sel {
-                "Add Mask (Reveal Selection): a bitmap mask showing the marquee's area"
+                tl!("Add Mask (Reveal Selection): a bitmap mask showing the marquee's area")
             } else {
-                "Add Mask (Reveal All): a white bitmap mask to paint on"
+                tl!("Add Mask (Reveal All): a white bitmap mask to paint on")
             };
             if icons::glyph_button(ui, Glyph::AddMask, 16.0, can).on_hover_text(tip).clicked() {
                 if from_sel {
@@ -1165,7 +1175,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             if icons::glyph_button(ui, Glyph::Plus, 16.0, true)
-                .on_hover_text("New Layer")
+                .on_hover_text(tl!("New Layer"))
                 .clicked()
             {
                 d.new_layer();
@@ -1193,8 +1203,8 @@ pub fn show_align(app: &mut FireCraftApp, ctx: &egui::Context) {
 fn optimize_align(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut align = ui.ctx().data(|d| d.get_temp::<bool>(align_tab_id())).unwrap_or(false);
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut align, false, "Optimize");
-        ui.selectable_value(&mut align, true, "Align");
+        ui.selectable_value(&mut align, false, tl!("Optimize"));
+        ui.selectable_value(&mut align, true, tl!("Align"));
     });
     ui.ctx().data_mut(|d| d.insert_temp(align_tab_id(), align));
     if align {
@@ -1208,8 +1218,8 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let tab_id = egui::Id::unique("frames_history_tab");
     let mut history = ui.ctx().data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(false);
     ui.horizontal(|ui| {
-        theme::mode_value(ui, &mut history, false, "Frames");
-        theme::mode_value(ui, &mut history, true, "History");
+        theme::mode_value(ui, &mut history, false, tl!("Frames"));
+        theme::mode_value(ui, &mut history, true, tl!("History"));
     });
     ui.ctx().data_mut(|d| d.insert_temp(tab_id, history));
     let Some(d) = app.session.active_doc_mut() else {
@@ -1269,11 +1279,11 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.add(egui::Label::new(rt).sense(Sense::click()).truncate()).clicked()
         };
         list(ui, "history_list", &mut |ui| {
-            if row(ui, "(Original)".into(), true, current == 0) {
+            if row(ui, tl!("(Original)").into(), true, current == 0) {
                 target = Some(0);
             }
             for (i, l) in done.iter().chain(undone.iter()).enumerate() {
-                if row(ui, format!("{}. {l}", i + 1), i < current, i + 1 == current) {
+                if row(ui, format!("{}. {}", i + 1, crate::i18n::tr_any(l)), i < current, i + 1 == current) {
                     target = Some(i + 1);
                 }
             }
@@ -1289,9 +1299,9 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let limit = d.history.limit;
         footer(ui, &mut |ui| {
             ui.horizontal(|ui| {
-                ui.add_enabled(false, egui::Button::new("Replay"))
-                    .on_disabled_hover_text("Replaying steps is on the roadmap");
-                ui.weak(format!("{} of {} steps", current, limit));
+                ui.add_enabled(false, egui::Button::new(tl!("Replay")))
+                    .on_disabled_hover_text(tl!("Replaying steps is on the roadmap"));
+                ui.weak(crate::i18n::trf("{current} of {limit} steps", &[("current", &current.to_string()), ("limit", &limit.to_string())]));
             });
         });
     } else {
@@ -1318,7 +1328,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         ui.weak(f.delay.to_string())
                     })
                     .response
-                    .on_hover_text("Frame delay (1/100 s)");
+                    .on_hover_text(tl!("Frame delay (1/100 s)"));
                 });
             }
         });
@@ -1326,7 +1336,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             d.doc.current_frame = i;
         }
         footer(ui, &mut |ui| {
-            ui.weak("Adding, removing and timing frames is on the roadmap.");
+            ui.weak(tl!("Adding, removing and timing frames is on the roadmap."));
         });
     }
 }

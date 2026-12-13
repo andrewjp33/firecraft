@@ -12,7 +12,7 @@ use crate::SaveTarget;
 
 pub(crate) fn item(ui: &mut egui::Ui, label: &str, shortcut: &str, enabled: bool) -> bool {
     let clicked = ui
-        .add_enabled(enabled, Button::new(label).shortcut_text(shortcut))
+        .add_enabled(enabled, Button::new(label).shortcut_text(crate::i18n::shortcut(shortcut)))
         .clicked();
     if clicked {
         ui.close();
@@ -21,8 +21,8 @@ pub(crate) fn item(ui: &mut egui::Ui, label: &str, shortcut: &str, enabled: bool
 }
 
 pub(crate) fn todo(ui: &mut egui::Ui, label: &str, shortcut: &str) {
-    ui.add_enabled(false, Button::new(label).shortcut_text(shortcut))
-        .on_disabled_hover_text("Not implemented yet");
+    ui.add_enabled(false, Button::new(label).shortcut_text(crate::i18n::shortcut(shortcut)))
+        .on_disabled_hover_text(tl!("Not implemented yet"));
 }
 
 pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -32,13 +32,13 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let undo_label = app
         .session
         .active_doc()
-        .and_then(|d| d.history.next_undo().map(|l| format!("Undo {l}")))
-        .unwrap_or_else(|| "Can't Undo".into());
+        .and_then(|d| d.history.next_undo().map(|l| crate::i18n::trf("Undo {step}", &[("step", crate::i18n::tr_any(l))])))
+        .unwrap_or_else(|| tl!("Can't Undo").into());
     let redo_label = app
         .session
         .active_doc()
-        .and_then(|d| d.history.next_redo().map(|l| format!("Redo {l}")))
-        .unwrap_or_else(|| "Can't Redo".into());
+        .and_then(|d| d.history.next_redo().map(|l| crate::i18n::trf("Redo {step}", &[("step", crate::i18n::tr_any(l))])))
+        .unwrap_or_else(|| tl!("Can't Redo").into());
     let has_pixels = app.session.active_doc().is_some_and(|d| d.pixels.is_some());
     let has_objects = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
     let several = app.session.active_doc().is_some_and(|d| d.selection.len() >= 2);
@@ -56,36 +56,36 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         .style(crate::theme::menu_bar_style())
         .config(crate::theme::menu_config())
         .ui(ui, |ui| {
-        crate::theme::bar_menu(ui, "File", |ui| {
-            if item(ui, "New...", NEW_KEY, true) {
+        crate::theme::bar_menu(ui, tl!("File"), |ui| {
+            if item(ui, tl!("New..."), NEW_KEY, true) {
                 open_new_doc(app);
             }
-            if item(ui, "Open...", "Ctrl+O", true) {
+            if item(ui, tl!("Open..."), "Ctrl+O", true) {
                 open(app);
             }
             open_recent_menu(app, ui);
             todo(ui, "Reconstitute Table...", "");
             todo(ui, "Scan", "");
-            if item(ui, "Close", CLOSE_KEY, has_doc) {
+            if item(ui, tl!("Close"), CLOSE_KEY, has_doc) {
                 let i = app.session.active;
                 app.session.close(i);
             }
             ui.separator();
-            if item(ui, "Save", "Ctrl+S", has_doc) {
+            if item(ui, tl!("Save"), "Ctrl+S", has_doc) {
                 save(app, false);
             }
-            if item(ui, "Save As...", "Ctrl+Shift+S", has_doc) {
+            if item(ui, tl!("Save As..."), "Ctrl+Shift+S", has_doc) {
                 save(app, true);
             }
             todo(ui, "Save a Copy...", "");
-            if item(ui, "Revert", "", app.revert_path().is_some())
+            if item(ui, tl!("Revert"), "", app.revert_path().is_some())
                 && let Some(d) = app.session.active_doc()
             {
                 app.dialogs.revert = Some((d.id, d.doc.title()));
             }
             ui.separator();
             todo(ui, "Import...", "Ctrl+R");
-            if item(ui, "Export...", "Ctrl+Shift+R", has_doc) {
+            if item(ui, tl!("Export..."), "Ctrl+Shift+R", has_doc) {
                 export(app);
             }
             todo(ui, "Export Preview...", "Ctrl+Shift+X");
@@ -98,11 +98,11 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, "Print...", "Ctrl+P");
             todo(ui, "HTML Setup...", "");
             ui.separator();
-            if item(ui, "Exit", "Ctrl+Q", true) {
+            if item(ui, tl!("Exit"), "Ctrl+Q", true) {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
-        crate::theme::bar_menu(ui, "Edit", |ui| {
+        crate::theme::bar_menu(ui, tl!("Edit"), |ui| {
             if item(ui, &undo_label, "Ctrl+Z", can_undo) {
                 with_doc(app, |d| d.undo());
             }
@@ -110,64 +110,64 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 with_doc(app, |d| d.redo());
             }
             ui.separator();
-            ui.menu_button("Insert", |ui| {
-                if item(ui, "New Layer", "", has_doc) {
+            ui.menu_button(tl!("Insert"), |ui| {
+                if item(ui, tl!("New Layer"), "", has_doc) {
                     with_doc(app, |d| d.new_layer());
                 }
                 ui.separator();
-                if item(ui, "Empty Bitmap", "", has_doc) {
+                if item(ui, tl!("Empty Bitmap"), "", has_doc) {
                     with_doc(app, |d| d.insert_empty_bitmap());
                 }
-                if item(ui, "Bitmap Via Copy", "", has_bitmap_pixels(app)) {
+                if item(ui, tl!("Bitmap Via Copy"), "", has_bitmap_pixels(app)) {
                     with_doc(app, |d| d.bitmap_via(false));
                 }
-                if item(ui, "Bitmap Via Cut", "", has_bitmap_pixels(app)) {
+                if item(ui, tl!("Bitmap Via Cut"), "", has_bitmap_pixels(app)) {
                     with_doc(app, |d| d.bitmap_via(true));
                 }
             });
             todo(ui, "Libraries", "");
             todo(ui, "Find and Replace...", "Ctrl+F");
             ui.separator();
-            if item(ui, "Cut", "Ctrl+X", has_sel) {
+            if item(ui, tl!("Cut"), "Ctrl+X", has_sel) {
                 copy(app, ui.ctx(), true);
             }
-            if item(ui, "Copy", "Ctrl+C", has_sel) {
+            if item(ui, tl!("Copy"), "Ctrl+C", has_sel) {
                 copy(app, ui.ctx(), false);
             }
-            if item(ui, "Paste", "Ctrl+V", can_paste) {
+            if item(ui, tl!("Paste"), "Ctrl+V", can_paste) {
                 menu_paste(app, PasteKind::Paste);
             }
-            if item(ui, "Clear", "Backspace", has_sel) {
+            if item(ui, tl!("Clear"), "Backspace", has_sel) {
                 delete_selection(app);
             }
             ui.separator();
             paste_mask_items(app, ui, can_paste);
             ui.separator();
-            if item(ui, "Duplicate", "Ctrl+Alt+D", has_objects) {
+            if item(ui, tl!("Duplicate"), "Ctrl+Alt+D", has_objects) {
                 with_doc(app, |d| d.duplicate(true));
             }
-            if item(ui, "Clone", "Ctrl+Shift+D", has_objects) {
+            if item(ui, tl!("Clone"), "Ctrl+Shift+D", has_objects) {
                 with_doc(app, |d| d.duplicate(false));
             }
             ui.separator();
             crop_items(app, ui);
             ui.separator();
-            if item(ui, "Preferences...", "Ctrl+U", true) {
+            if item(ui, tl!("Preferences..."), "Ctrl+U", true) {
                 app.dialogs.prefs = true;
             }
             todo(ui, "Keyboard Shortcuts...", "");
         });
-        crate::theme::bar_menu(ui, "View", |ui| {
-            if item(ui, "Zoom In", "Ctrl+=", has_doc) {
+        crate::theme::bar_menu(ui, tl!("View"), |ui| {
+            if item(ui, tl!("Zoom In"), "Ctrl+=", has_doc) {
                 zoom(app, 2.0);
             }
-            if item(ui, "Zoom Out", "Ctrl+-", has_doc) {
+            if item(ui, tl!("Zoom Out"), "Ctrl+-", has_doc) {
                 zoom(app, 0.5);
             }
             if item(ui, "100%", "Ctrl+1", has_doc) {
                 with_doc(app, |d| d.zoom = 1.0);
             }
-            if item(ui, "Fit All", "Ctrl+0", has_doc) {
+            if item(ui, tl!("Fit All"), "Ctrl+0", has_doc) {
                 fit(app);
             }
             ui.separator();
@@ -176,52 +176,52 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, "Guides", "");
             ui.separator();
             let tools = app.prefs.show_tools && app.prefs.show_properties && app.prefs.show_dock;
-            if item(ui, if tools { "Hide Panels" } else { "Show Panels" }, "F4", true) {
+            if item(ui, if tools { tl!("Hide Panels") } else { tl!("Show Panels") }, "F4", true) {
                 toggle_panels(app);
             }
             ui.separator();
             // FireCraft: the interface's look (also in Edit > Preferences).
-            ui.menu_button("Theme", |ui| {
+            ui.menu_button(tl!("Theme"), |ui| {
                 let system = crate::theme::system_dark(ui.ctx());
                 let shown = app.prefs.theme.resolve(app.prefs.theme_follow_system, system);
                 for t in crate::theme::ThemeKind::ALL {
-                    if ui.radio(shown == t, t.label()).clicked() {
+                    if ui.radio(shown == t, crate::i18n::tr_any(t.label())).clicked() {
                         app.prefs.choose_theme(t, system);
                         ui.close();
                     }
                 }
                 ui.separator();
                 let follow =
-                    egui::Checkbox::new(&mut app.prefs.theme_follow_system, "Read Dark Mode from System");
+                    egui::Checkbox::new(&mut app.prefs.theme_follow_system, tl!("Read Dark Mode from System"));
                 if ui
                     .add_enabled(system.is_some(), follow)
-                    .on_hover_text(FOLLOW_SYSTEM_TIP)
-                    .on_disabled_hover_text(FOLLOW_SYSTEM_UNKNOWN)
+                    .on_hover_text(tl!(FOLLOW_SYSTEM_TIP))
+                    .on_disabled_hover_text(tl!(FOLLOW_SYSTEM_UNKNOWN))
                     .changed()
                 {
                     ui.close();
                 }
             });
         });
-        crate::theme::bar_menu(ui, "Select", |ui| {
-            if item(ui, "Select All", "Ctrl+A", has_doc) {
+        crate::theme::bar_menu(ui, tl!("Select"), |ui| {
+            if item(ui, tl!("Select All"), "Ctrl+A", has_doc) {
                 with_doc(app, |d| d.select_all());
             }
-            if item(ui, "Deselect", "Ctrl+D", has_sel) {
+            if item(ui, tl!("Deselect"), "Ctrl+D", has_sel) {
                 with_doc(app, |d| d.deselect());
             }
-            if item(ui, "Superselect", "Ctrl+Right", has_sel) {
+            if item(ui, tl!("Superselect"), "Ctrl+Right", has_sel) {
                 with_doc(app, |d| d.superselect());
             }
-            if item(ui, "Subselect", "Ctrl+Left", has_sel) {
+            if item(ui, tl!("Subselect"), "Ctrl+Left", has_sel) {
                 with_doc(app, |d| d.subselect());
             }
             ui.separator();
             todo(ui, "Select Similar", "");
-            if item(ui, "Select Inverse", "Ctrl+Shift+I", has_pixels) {
+            if item(ui, tl!("Select Inverse"), "Ctrl+Shift+I", has_pixels) {
                 with_doc(app, |d| d.select_inverse());
             }
-            if item(ui, "Feather...", "", has_pixels) {
+            if item(ui, tl!("Feather..."), "", has_pixels) {
                 app.dialogs.feather = Some(10);
             }
             todo(ui, "Expand Marquee...", "");
@@ -231,34 +231,34 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             // Fireworks CS (not in MX).
             ui.separator();
             let can = app.session.active_doc().is_some_and(DocState::can_convert_marquee_to_path);
-            if item(ui, "Convert Marquee to Path...", "", can) {
+            if item(ui, tl!("Convert Marquee to Path..."), "", can) {
                 let opts = app.session.options.trace;
                 app.dialogs.marquee_path =
                     app.session.active_doc().and_then(|d| crate::dialogs::MarqueePath::open(d, opts));
             }
         });
-        crate::theme::bar_menu(ui, "Modify", |ui| {
-            ui.menu_button("Canvas", |ui| canvas_items(app, ui));
-            ui.menu_button("Animation", |ui| animation_items(app, ui));
-            ui.menu_button("Symbol", |ui| symbol_items(app, ui, has_objects));
+        crate::theme::bar_menu(ui, tl!("Modify"), |ui| {
+            ui.menu_button(tl!("Canvas"), |ui| canvas_items(app, ui));
+            ui.menu_button(tl!("Animation"), |ui| animation_items(app, ui));
+            ui.menu_button(tl!("Symbol"), |ui| symbol_items(app, ui, has_objects));
             todo(ui, "Pop-up Menu", "");
             ui.separator();
-            ui.menu_button("Mask", |ui| mask_items(app, ui));
+            ui.menu_button(tl!("Mask"), |ui| mask_items(app, ui));
             todo(ui, "Selective JPEG", "");
             ui.separator();
-            if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+            if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
                 with_doc(app, |d| d.flatten_selection());
             }
-            if item(ui, "Merge Down", "Ctrl+E", can_merge) {
+            if item(ui, tl!("Merge Down"), "Ctrl+E", can_merge) {
                 with_doc(app, |d| d.merge_down());
             }
-            if item(ui, "Flatten Layers", "", can_flatten_layers) {
+            if item(ui, tl!("Flatten Layers"), "", can_flatten_layers) {
                 with_doc(app, |d| d.flatten_layers());
             }
             ui.separator();
-            ui.menu_button("Transform", |ui| transform_items(app, ui, has_objects));
-            ui.menu_button("Arrange", |ui| arrange_items(app, ui, has_objects));
-            ui.menu_button("Align", |ui| {
+            ui.menu_button(tl!("Transform"), |ui| transform_items(app, ui, has_objects));
+            ui.menu_button(tl!("Arrange"), |ui| arrange_items(app, ui, has_objects));
+            ui.menu_button(tl!("Align"), |ui| {
                 for (label, key, how) in ALIGN {
                     let enabled = match how {
                         Align::DistributeWidths | Align::DistributeHeights => {
@@ -266,7 +266,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         }
                         _ => has_objects,
                     };
-                    if item(ui, label, key, enabled) {
+                    if item(ui, tl!(label), key, enabled) {
                         with_doc(app, |d| d.align(how));
                     }
                 }
@@ -274,7 +274,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.separator();
             // Fireworks CS (not in MX).
             let can = app.session.active_doc().is_some_and(DocState::can_convert_path_to_marquee);
-            if item(ui, "Convert Path to Marquee...", "", can) {
+            if item(ui, tl!("Convert Path to Marquee..."), "", can) {
                 app.dialogs.path_marquee = Some(app.session.options.path_marquee_edge);
                 // Fireworks CS6 (2026-12-11): the transform tools give way to the Pointer as the
                 // dialog opens; the Subselection tool stays.
@@ -285,53 +285,53 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, "Combine Paths", "");
             todo(ui, "Alter Path", "");
             ui.separator();
-            if item(ui, "Group", "Ctrl+G", has_objects) {
+            if item(ui, tl!("Group"), "Ctrl+G", has_objects) {
                 with_doc(app, |d| d.group());
             }
-            if item(ui, "Ungroup", "Ctrl+Shift+G", can_ungroup) {
+            if item(ui, tl!("Ungroup"), "Ctrl+Shift+G", can_ungroup) {
                 with_doc(app, |d| d.ungroup());
             }
             let _ = several;
         });
-        crate::theme::bar_menu(ui, "Text", |ui| crate::text_menu::menu(app, ui));
-        crate::theme::bar_menu(ui, "Commands", |ui| {
+        crate::theme::bar_menu(ui, tl!("Text"), |ui| crate::text_menu::menu(app, ui));
+        crate::theme::bar_menu(ui, tl!("Commands"), |ui| {
             todo(ui, "Manage Saved Commands...", "");
             todo(ui, "Run Script...", "");
-            ui.weak("JavaScript commands (Fireworks API) are on the roadmap.");
+            ui.weak(tl!("JavaScript commands (Fireworks API) are on the roadmap."));
         });
-        crate::theme::bar_menu(ui, "Filters", |ui| crate::effects_ui::filters_menu(app, ui));
-        crate::theme::bar_menu(ui, "Window", |ui| {
+        crate::theme::bar_menu(ui, tl!("Filters"), |ui| crate::effects_ui::filters_menu(app, ui));
+        crate::theme::bar_menu(ui, tl!("Window"), |ui| {
             let mut v = app.prefs.show_tools;
-            if ui.checkbox(&mut v, "Tools").changed() {
+            if ui.checkbox(&mut v, tl!("Tools")).changed() {
                 app.prefs.show_tools = v;
             }
             let mut v = app.prefs.show_properties;
-            if ui.checkbox(&mut v, "Properties").changed() {
+            if ui.checkbox(&mut v, tl!("Properties")).changed() {
                 app.prefs.show_properties = v;
             }
             let mut v = app.prefs.show_dock;
             if ui
-                .checkbox(&mut v, "Panels (Optimize, Layers, Frames, History...)")
+                .checkbox(&mut v, tl!("Panels (Optimize, Layers, Frames, History...)"))
                 .changed()
             {
                 app.prefs.show_dock = v;
             }
             ui.separator();
-            if item(ui, "Align", "", true) {
+            if item(ui, tl!("Align"), "", true) {
                 crate::panels::show_align(app, ui.ctx());
             }
             ui.separator();
             let mut tabs = app.prefs.tabs;
-            if ui.checkbox(&mut tabs, "Documents in Tabs").changed() {
+            if ui.checkbox(&mut tabs, tl!("Documents in Tabs")).changed() {
                 app.prefs.tabs = tabs;
             }
             let windows = !app.prefs.tabs && has_doc;
             for (label, how) in [
-                ("Cascade", crate::canvas::Arrangement::Cascade),
-                ("Tile Horizontal", crate::canvas::Arrangement::TileHorizontal),
-                ("Tile Vertical", crate::canvas::Arrangement::TileVertical),
+                (tm!("Cascade"), crate::canvas::Arrangement::Cascade),
+                (tm!("Tile Horizontal"), crate::canvas::Arrangement::TileHorizontal),
+                (tm!("Tile Vertical"), crate::canvas::Arrangement::TileVertical),
             ] {
-                if item(ui, label, "", windows) {
+                if item(ui, tl!(label), "", windows) {
                     crate::canvas::arrange(app, how);
                 }
             }
@@ -412,13 +412,13 @@ pub(crate) fn language_items(setting: &mut String, ui: &mut egui::Ui) {
 fn canvas_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let has_doc = app.session.active_doc().is_some();
     // In Fireworks MX's order.
-    if item(ui, "Image Size...", "", has_doc) {
+    if item(ui, tl!("Image Size..."), "", has_doc) {
         app.dialogs.open_image_size(app.session.active_doc());
     }
-    if item(ui, "Canvas Size...", "", has_doc) {
+    if item(ui, tl!("Canvas Size..."), "", has_doc) {
         app.dialogs.open_canvas_size(app.session.active_doc());
     }
-    if item(ui, "Canvas Color...", "", has_doc) {
+    if item(ui, tl!("Canvas Color..."), "", has_doc) {
         app.dialogs.canvas_color = true;
     }
     todo(ui, "Fit Canvas", "");
@@ -428,14 +428,14 @@ fn canvas_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// Modify > Symbol (also in the canvas context menu).
 fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
     let can_convert = has_objects && app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol);
-    if item(ui, "Convert to Symbol...", "F8", can_convert) {
-        app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
+    if item(ui, tl!("Convert to Symbol..."), "F8", can_convert) {
+        app.dialogs.convert_symbol = Some((tl!("Symbol").into(), firecraft_doc::SymbolKind::Graphic, false));
     }
     let instance = app
         .session
         .active_doc()
         .and_then(|d| d.selection.first().and_then(|r| d.instance_symbol(*r)));
-    if item(ui, "Edit Symbol", "", instance.is_some()) {
+    if item(ui, tl!("Edit Symbol"), "", instance.is_some()) {
         let i = app.session.active;
         if let Some(id) = instance {
             app.session.edit_symbol(i, id);
@@ -444,7 +444,7 @@ fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
     todo(ui, "Tween Instances...", "");
     if item(
         ui,
-        "Break Apart",
+        tl!("Break Apart"),
         "",
         app.session.active_doc().is_some_and(|d| d.can_break_apart()),
     ) {
@@ -455,22 +455,22 @@ fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
 /// Modify > Transform (also in the canvas context menu).
 fn transform_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
     for (label, key, tool) in [
-        ("Free Transform", TRANSFORM_KEY, Tool::Scale),
-        ("Scale", "", Tool::Scale),
-        ("Skew", "", Tool::Skew),
-        ("Distort", "", Tool::Distort),
+        (tm!("Free Transform"), TRANSFORM_KEY, Tool::Scale),
+        (tm!("Scale"), "", Tool::Scale),
+        (tm!("Skew"), "", Tool::Skew),
+        (tm!("Distort"), "", Tool::Distort),
     ] {
-        if item(ui, label, key, has_objects) {
+        if item(ui, tl!(label), key, has_objects) {
             app.session.tool = tool;
         }
     }
     ui.separator();
-    if item(ui, "Numeric Transform...", "Ctrl+Shift+T", has_objects) {
+    if item(ui, tl!("Numeric Transform..."), "Ctrl+Shift+T", has_objects) {
         app.dialogs.open_numeric(app.session.active_doc());
     }
     ui.separator();
     for (label, key, how) in TURNS {
-        if item(ui, label, key, has_objects) {
+        if item(ui, tl!(label), key, has_objects) {
             with_doc(app, |d| d.turn(how));
         }
     }
@@ -482,11 +482,11 @@ fn animation_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let doc = app.session.active_doc();
     let can_animate = doc.is_some_and(|d| d.can_animate_selection());
     let animation = doc.is_some_and(|d| d.selected_animation().is_some());
-    if item(ui, "Animate Selection...", "Alt+Shift+F8", can_animate) || item(ui, "Settings...", "", animation) {
+    if item(ui, tl!("Animate Selection..."), "Alt+Shift+F8", can_animate) || item(ui, tl!("Settings..."), "", animation) {
         app.dialogs.animate = app.session.active_doc().and_then(crate::dialogs::AnimateDialog::for_doc);
     }
     ui.separator();
-    if item(ui, "Remove Animation", "", animation) {
+    if item(ui, tl!("Remove Animation"), "", animation) {
         with_doc(app, |d| d.remove_animation());
     }
 }
@@ -494,7 +494,7 @@ fn animation_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// Modify > Arrange (also in the canvas context menu).
 fn arrange_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
     for (label, key, how) in ARRANGE {
-        if item(ui, label, key, has_objects) {
+        if item(ui, tl!(label), key, has_objects) {
             with_doc(app, |d| d.arrange(how));
         }
     }
@@ -513,10 +513,10 @@ fn crop_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let d = app.session.active_doc();
     let bitmap = d.is_some_and(|d| d.symbol_link.is_none() && d.crop_bitmap_target().is_some());
     let rect = d.filter(|d| d.symbol_link.is_none()).and_then(|d| d.crop_document_rect());
-    if item(ui, "Crop Selected Bitmap", "", bitmap) {
+    if item(ui, tl!("Crop Selected Bitmap"), "", bitmap) {
         crate::crop_tool::begin_bitmap_crop(app);
     }
-    if item(ui, "Crop Document", "", rect.is_some())
+    if item(ui, tl!("Crop Document"), "", rect.is_some())
         && let Some(r) = rect
     {
         with_doc(app, |d| {
@@ -529,9 +529,9 @@ fn crop_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// editing (a pixel selection), one for selected objects, one for the empty canvas (measured
 /// 2026-11-15). Items FireCraft doesn't have yet are shown disabled.
 /// "Read dark mode from system" (View > Theme and Edit > Preferences).
-pub(crate) const FOLLOW_SYSTEM_UNKNOWN: &str = "FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.";
+pub(crate) const FOLLOW_SYSTEM_UNKNOWN: &str = tm!("FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.");
 
-pub(crate) const FOLLOW_SYSTEM_TIP: &str = "Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.";
+pub(crate) const FOLLOW_SYSTEM_TIP: &str = tm!("Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.");
 
 /// The Layers panel's options menu, Fireworks MX's items in its order (its panel-group items,
 /// Help to Close Panel Group, left out). Items FireCraft doesn't have yet are disabled.
@@ -549,16 +549,16 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let can_delete = web || d.doc.layers.iter().filter(|l| !l.web).count() > 1;
     let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
     let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
-    if item(ui, "New Image", "", true) {
+    if item(ui, tl!("New Image"), "", true) {
         with_doc(app, |d| d.insert_empty_bitmap());
     }
     ui.separator();
-    if item(ui, "New Layer", "", true) {
+    if item(ui, tl!("New Layer"), "", true) {
         with_doc(app, |d| d.new_layer());
     }
     todo(ui, "Duplicate Layer...", "");
     let mut on = shared;
-    let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, "Share This Layer")).clicked();
+    let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, tl!("Share This Layer"))).clicked();
     if clicked && web {
         crate::dialogs::offer_web_layer_notice(app);
         ui.close();
@@ -578,7 +578,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.close();
     }
     todo(ui, "Single Layer Editing", "");
-    if item(ui, "Delete Layer", "", can_delete) {
+    if item(ui, tl!("Delete Layer"), "", can_delete) {
         if web {
             crate::dialogs::offer_web_layer_notice(app);
         } else {
@@ -586,10 +586,10 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     }
     ui.separator();
-    if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+    if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
         with_doc(app, |d| d.flatten_selection());
     }
-    if item(ui, "Merge Down", "Ctrl+E", can_merge) {
+    if item(ui, tl!("Merge Down"), "Ctrl+E", can_merge) {
         with_doc(app, |d| d.merge_down());
     }
     ui.separator();
@@ -598,7 +598,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     todo(ui, "Lock All", "");
     todo(ui, "Unlock All", "");
     ui.separator();
-    if item(ui, "Add Mask", "", can_mask) {
+    if item(ui, tl!("Add Mask"), "", can_mask) {
         // As the panel's Add Mask button: Reveal Selection with a marquee, else Reveal All.
         with_doc(app, |d| {
             if d.can_add_mask_from_selection() {
@@ -628,27 +628,27 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let can_flatten_layers = d.can_flatten_layers();
     let can_paste = can_paste(app);
     if has_pixels {
-        ui.menu_button("Edit", |ui| edit_items(app, ui, can_paste, false));
-        ui.menu_button("Magnification", |ui| magnification_items(app, ui));
+        ui.menu_button(tl!("Edit"), |ui| edit_items(app, ui, can_paste, false));
+        ui.menu_button(tl!("Magnification"), |ui| magnification_items(app, ui));
         crop_items(app, ui);
         ui.separator();
-        if item(ui, "New Bitmap Via Copy", "", has_bitmap_pixels(app)) {
+        if item(ui, tl!("New Bitmap Via Copy"), "", has_bitmap_pixels(app)) {
             with_doc(app, |d| d.bitmap_via(false));
         }
-        if item(ui, "New Bitmap Via Cut", "", has_bitmap_pixels(app)) {
+        if item(ui, tl!("New Bitmap Via Cut"), "", has_bitmap_pixels(app)) {
             with_doc(app, |d| d.bitmap_via(true));
         }
         // Fireworks MX disables it while pixels are selected.
-        item(ui, "Merge Down", "Ctrl+E", false);
+        item(ui, tl!("Merge Down"), "Ctrl+E", false);
         ui.separator();
-        if item(ui, "Select All", "Ctrl+A", true) {
+        if item(ui, tl!("Select All"), "Ctrl+A", true) {
             with_doc(app, |d| d.select_all());
         }
-        if item(ui, "Deselect", "Ctrl+D", true) {
+        if item(ui, tl!("Deselect"), "Ctrl+D", true) {
             with_doc(app, |d| d.deselect());
         }
         todo(ui, "Select Similar", "");
-        ui.menu_button("Modify Marquee", |ui| {
+        ui.menu_button(tl!("Modify Marquee"), |ui| {
             todo(ui, "Expand Marquee...", "");
             todo(ui, "Contract Marquee...", "");
             todo(ui, "Border Marquee...", "");
@@ -664,20 +664,20 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         todo(ui, "Free Transform", TRANSFORM_KEY);
         todo(ui, "Numeric Transform...", "Ctrl+Shift+T");
     } else if has_objects {
-        ui.menu_button("Edit", |ui| edit_items(app, ui, can_paste, true));
+        ui.menu_button(tl!("Edit"), |ui| edit_items(app, ui, can_paste, true));
         ui.separator();
-        ui.menu_button("Magnification", |ui| magnification_items(app, ui));
-        ui.menu_button("Select", |ui| {
-            if item(ui, "Select All", "Ctrl+A", true) {
+        ui.menu_button(tl!("Magnification"), |ui| magnification_items(app, ui));
+        ui.menu_button(tl!("Select"), |ui| {
+            if item(ui, tl!("Select All"), "Ctrl+A", true) {
                 with_doc(app, |d| d.select_all());
             }
-            if item(ui, "Deselect", "Ctrl+D", true) {
+            if item(ui, tl!("Deselect"), "Ctrl+D", true) {
                 with_doc(app, |d| d.deselect());
             }
-            if item(ui, "Superselect", "Ctrl+Right", true) {
+            if item(ui, tl!("Superselect"), "Ctrl+Right", true) {
                 with_doc(app, |d| d.superselect());
             }
-            if item(ui, "Subselect", "Ctrl+Left", true) {
+            if item(ui, tl!("Subselect"), "Ctrl+Left", true) {
                 with_doc(app, |d| d.subselect());
             }
             todo(ui, "Select Similar", "");
@@ -686,51 +686,51 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         todo(ui, "Hide Selection", "Ctrl+L");
         todo(ui, "Hide Edges", "F9");
         ui.separator();
-        ui.menu_button("Arrange", |ui| arrange_items(app, ui, true));
-        ui.menu_button("Transform", |ui| transform_items(app, ui, true));
+        ui.menu_button(tl!("Arrange"), |ui| arrange_items(app, ui, true));
+        ui.menu_button(tl!("Transform"), |ui| transform_items(app, ui, true));
         ui.separator();
-        if item(ui, "Group", "Ctrl+G", true) {
+        if item(ui, tl!("Group"), "Ctrl+G", true) {
             with_doc(app, |d| d.group());
         }
-        if item(ui, "Ungroup", "Ctrl+Shift+G", can_ungroup) {
+        if item(ui, tl!("Ungroup"), "Ctrl+Shift+G", can_ungroup) {
             with_doc(app, |d| d.ungroup());
         }
         ui.separator();
         let can_convert = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol);
-        if item(ui, "Convert to Symbol", "F8", can_convert) {
-            app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
+        if item(ui, tl!("Convert to Symbol"), "F8", can_convert) {
+            app.dialogs.convert_symbol = Some((tl!("Symbol").into(), firecraft_doc::SymbolKind::Graphic, false));
         }
-        ui.menu_button("Animation", |ui| animation_items(app, ui));
-        ui.menu_button("Symbol", |ui| symbol_items(app, ui, true));
+        ui.menu_button(tl!("Animation"), |ui| animation_items(app, ui));
+        ui.menu_button(tl!("Symbol"), |ui| symbol_items(app, ui, true));
     } else {
-        if item(ui, "Paste", "Ctrl+V", can_paste) {
+        if item(ui, tl!("Paste"), "Ctrl+V", can_paste) {
             menu_paste(app, PasteKind::Paste);
         }
         todo(ui, "Show All", "Ctrl+Shift+L");
         ui.separator();
-        ui.menu_button("Magnification", |ui| magnification_items(app, ui));
-        if item(ui, "Select All", "Ctrl+A", true) {
+        ui.menu_button(tl!("Magnification"), |ui| magnification_items(app, ui));
+        if item(ui, tl!("Select All"), "Ctrl+A", true) {
             with_doc(app, |d| d.select_all());
         }
-        if item(ui, "Flatten Layers", "", can_flatten_layers) {
+        if item(ui, tl!("Flatten Layers"), "", can_flatten_layers) {
             with_doc(app, |d| d.flatten_layers());
         }
         ui.separator();
-        ui.menu_button("Modify Canvas", |ui| canvas_items(app, ui));
+        ui.menu_button(tl!("Modify Canvas"), |ui| canvas_items(app, ui));
         ui.separator();
         todo(ui, "Insert New Button...", "Ctrl+Shift+F8");
         todo(ui, "Insert New Symbol...", "Ctrl+F8");
-        if item(ui, "Insert Empty Bitmap", "", true) {
+        if item(ui, tl!("Insert Empty Bitmap"), "", true) {
             with_doc(app, |d| d.insert_empty_bitmap());
         }
         ui.separator();
         todo(ui, "Import...", "Ctrl+R");
-        if item(ui, "Export...", "Ctrl+Shift+R", true) {
+        if item(ui, tl!("Export..."), "Ctrl+Shift+R", true) {
             export(app);
         }
         todo(ui, "Export Preview...", "Ctrl+Shift+X");
         ui.separator();
-        if item(ui, "Preferences...", "Ctrl+U", true) {
+        if item(ui, tl!("Preferences..."), "Ctrl+U", true) {
             app.dialogs.prefs = true;
         }
     }
@@ -746,13 +746,13 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         // Fireworks MX's own wording.
         todo(ui, "Export Select Slice...", "");
         ui.separator();
-        if item(ui, "Flatten Selection", FLATTEN_KEY, can_flatten) {
+        if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
             with_doc(app, |d| d.flatten_selection());
         }
-        if item(ui, "Merge Down", "Ctrl+E", can_merge) {
+        if item(ui, tl!("Merge Down"), "Ctrl+E", can_merge) {
             with_doc(app, |d| d.merge_down());
         }
-        if item(ui, "Flatten Layers", "", can_flatten_layers) {
+        if item(ui, tl!("Flatten Layers"), "", can_flatten_layers) {
             with_doc(app, |d| d.flatten_layers());
         }
     }
@@ -763,22 +763,22 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// The context menu's Edit submenu. Duplicate and Clone are for objects (Fireworks MX shows them
 /// disabled while pixels are selected).
 fn edit_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool, objects: bool) {
-    if item(ui, "Cut", "Ctrl+X", true) {
+    if item(ui, tl!("Cut"), "Ctrl+X", true) {
         copy(app, ui.ctx(), true);
     }
-    if item(ui, "Copy", "Ctrl+C", true) {
+    if item(ui, tl!("Copy"), "Ctrl+C", true) {
         copy(app, ui.ctx(), false);
     }
-    if item(ui, "Paste", "Ctrl+V", can_paste) {
+    if item(ui, tl!("Paste"), "Ctrl+V", can_paste) {
         menu_paste(app, PasteKind::Paste);
     }
     ui.separator();
     paste_mask_items(app, ui, can_paste);
     ui.separator();
-    if item(ui, "Duplicate", "Ctrl+Alt+D", objects) {
+    if item(ui, tl!("Duplicate"), "Ctrl+Alt+D", objects) {
         with_doc(app, |d| d.duplicate(true));
     }
-    if item(ui, "Clone", "Ctrl+Shift+D", objects) {
+    if item(ui, tl!("Clone"), "Ctrl+Shift+D", objects) {
         with_doc(app, |d| d.duplicate(false));
     }
 }
@@ -786,7 +786,7 @@ fn edit_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool, object
 /// The context menu's Magnification submenu: Fireworks MX's zoom levels.
 fn magnification_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     todo(ui, "Fit Selection", "");
-    if item(ui, "Fit All", "Ctrl+0", true) {
+    if item(ui, tl!("Fit All"), "Ctrl+0", true) {
         fit(app);
     }
     ui.separator();
@@ -854,7 +854,7 @@ fn open_recent_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut chosen = None;
     let mut clear = false;
     ui.add_enabled_ui(!paths.is_empty(), |ui| {
-        ui.menu_button("Open Recent", |ui| {
+        ui.menu_button(tl!("Open Recent"), |ui| {
             for (i, path) in paths.iter().enumerate() {
                 let full = app.platform.display_path(path);
                 let shown = crate::recent::abbreviate(&full, crate::recent::MAX_SHOWN);
@@ -866,13 +866,13 @@ fn open_recent_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             ui.separator();
-            if item(ui, "Clear Recent Files", "", true) {
+            if item(ui, tl!("Clear Recent Files"), "", true) {
                 clear = true;
             }
         });
     })
     .response
-    .on_disabled_hover_text("No files opened or saved yet");
+    .on_disabled_hover_text(tl!("No files opened or saved yet"));
     if let Some(path) = chosen {
         app.open_recent(&path);
     }
@@ -907,7 +907,7 @@ pub fn save(app: &mut FireCraftApp, save_as: bool) {
     let Some(d) = app.session.active_doc() else { return };
     let bytes = match firecraft_io::save_fireworks_png(&d.doc) {
         Ok(b) => b,
-        Err(e) => return app.error(format!("Save failed: {e}")),
+        Err(e) => return app.error(crate::i18n::trf("Save failed: {error}", &[("error", &e.to_string())])),
     };
     // A document opened from a JPEG, GIF... is saved as a new Fireworks PNG, never over the
     // original (Fireworks asks for a name too).
@@ -934,7 +934,7 @@ pub fn export(app: &mut FireCraftApp) {
             let status = app.platform.export_file(&name, &bytes);
             app.save_status(SaveTarget::Export, status);
         }
-        Err(e) => app.error(format!("Export failed: {e}")),
+        Err(e) => app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),
     }
 }
 
@@ -1170,7 +1170,7 @@ fn select_frame_view_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     if pressed(Modifiers::NONE, Key::F8) && app.session.active_doc().is_some_and(firecraft_engine::DocState::can_convert_to_symbol)
     {
-        app.dialogs.convert_symbol = Some(("Symbol".into(), firecraft_doc::SymbolKind::Graphic, false));
+        app.dialogs.convert_symbol = Some((tl!("Symbol").into(), firecraft_doc::SymbolKind::Graphic, false));
     }
     if pressed(Modifiers::NONE, Key::F4) {
         toggle_panels(app);
@@ -1233,7 +1233,7 @@ fn delete_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
                 .get_mut(i)
                 .is_some_and(|d| crate::path_tool::nudge(&mut app.path_edit, d, dx * step, dy * step));
         if !points {
-            with_doc(app, |d| d.move_selection(dx * step, dy * step, "Move"));
+            with_doc(app, |d| d.move_selection(dx * step, dy * step, tm!("Move")));
         }
     }
 }
@@ -1277,7 +1277,7 @@ fn fine_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
                 .get_mut(i)
                 .is_some_and(|d| crate::path_tool::nudge(&mut app.path_edit, d, dx * step, dy * step));
         if !points {
-            with_doc(app, |d| d.move_selection_exact(dx * step, dy * step, "Move"));
+            with_doc(app, |d| d.move_selection_exact(dx * step, dy * step, tm!("Move")));
         }
     }
 }
@@ -1325,29 +1325,29 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
 }
 
 const TURNS: [(&str, &str, Turn); 5] = [
-    ("Rotate 180°", "", Turn::Rotate180),
-    ("Rotate 90° CW", "Ctrl+Shift+9", Turn::Rotate90Cw),
-    ("Rotate 90° CCW", "Ctrl+Shift+7", Turn::Rotate90Ccw),
-    ("Flip Horizontal", "", Turn::FlipHorizontal),
-    ("Flip Vertical", "", Turn::FlipVertical),
+    (tm!("Rotate 180°"), "", Turn::Rotate180),
+    (tm!("Rotate 90° CW"), "Ctrl+Shift+9", Turn::Rotate90Cw),
+    (tm!("Rotate 90° CCW"), "Ctrl+Shift+7", Turn::Rotate90Ccw),
+    (tm!("Flip Horizontal"), "", Turn::FlipHorizontal),
+    (tm!("Flip Vertical"), "", Turn::FlipVertical),
 ];
 
 const ARRANGE_KEYS: [(&str, &str, Arrange, Key); 4] = [
     (
-        "Bring to Front",
+        tm!("Bring to Front"),
         "Ctrl+Shift+Up",
         Arrange::BringToFront,
         Key::ArrowUp,
     ),
-    ("Bring Forward", "Ctrl+Up", Arrange::BringForward, Key::ArrowUp),
+    (tm!("Bring Forward"), "Ctrl+Up", Arrange::BringForward, Key::ArrowUp),
     (
-        "Send Backward",
+        tm!("Send Backward"),
         "Ctrl+Down",
         Arrange::SendBackward,
         Key::ArrowDown,
     ),
     (
-        "Send to Back",
+        tm!("Send to Back"),
         "Ctrl+Shift+Down",
         Arrange::SendToBack,
         Key::ArrowDown,
@@ -1362,14 +1362,14 @@ const ARRANGE: [(&str, &str, Arrange); 4] = [
 ];
 
 const ALIGN: [(&str, &str, Align); 8] = [
-    ("Left", "Ctrl+Alt+1", Align::Left),
-    ("Center Vertical", "Ctrl+Alt+2", Align::CenterVertical),
-    ("Right", "Ctrl+Alt+3", Align::Right),
-    ("Top", "Ctrl+Alt+4", Align::Top),
-    ("Center Horizontal", "Ctrl+Alt+5", Align::CenterHorizontal),
-    ("Bottom", "Ctrl+Alt+6", Align::Bottom),
-    ("Distribute Widths", "Ctrl+Alt+7", Align::DistributeWidths),
-    ("Distribute Heights", "Ctrl+Alt+9", Align::DistributeHeights),
+    (tm!("Left"), "Ctrl+Alt+1", Align::Left),
+    (tm!("Center Vertical"), "Ctrl+Alt+2", Align::CenterVertical),
+    (tm!("Right"), "Ctrl+Alt+3", Align::Right),
+    (tm!("Top"), "Ctrl+Alt+4", Align::Top),
+    (tm!("Center Horizontal"), "Ctrl+Alt+5", Align::CenterHorizontal),
+    (tm!("Bottom"), "Ctrl+Alt+6", Align::Bottom),
+    (tm!("Distribute Widths"), "Ctrl+Alt+7", Align::DistributeWidths),
+    (tm!("Distribute Heights"), "Ctrl+Alt+9", Align::DistributeHeights),
 ];
 
 /// What Copy puts on the system clipboard where it can't put a picture (a browser without the
@@ -1464,7 +1464,7 @@ fn paste(app: &mut FireCraftApp) {
                 with_doc(app, |d| d.paste(&clip));
             }
             Ok(firecraft_io::Pasted::Image(image)) => paste_image(app, image),
-            Err(e) => app.status = Some((format!("Can't paste the clipboard's image: {e}"), true)),
+            Err(e) => app.status = Some((crate::i18n::trf("Can't paste the clipboard's image: {error}", &[("error", &e.to_string())]), true)),
         }
         return;
     }
@@ -1518,7 +1518,7 @@ fn paste_files(app: &mut FireCraftApp, files: &[std::path::PathBuf]) {
         }
     }
     if !failed.is_empty() {
-        app.status = Some((format!("Can't paste {}", failed.join("; ")), true));
+        app.status = Some((crate::i18n::trf("Can't paste {what}", &[("what", &failed.join("; "))]), true));
     }
 }
 
@@ -1569,13 +1569,13 @@ fn paste_image(app: &mut FireCraftApp, image: firecraft_raster::RgbaImage) {
             y,
             image,
         }));
-        d.add_element(el, "Paste");
+        d.add_element(el, tm!("Paste"));
     });
 }
 
 /// Fireworks MX's message when a symbol dropped from the Library into a Symbol Editor would
 /// end up containing itself (the drop is refused).
-pub const SELF_NEST: &str = "Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.";
+pub const SELF_NEST: &str = tm!("Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.");
 
 /// Ctrl+X / Ctrl+C / Ctrl+V (egui turns them into clipboard events). An image from another
 /// application pastes as a new bitmap object in the middle of the canvas (see `paste_image`).
@@ -1600,7 +1600,7 @@ fn clipboard_events(app: &mut FireCraftApp, ctx: &egui::Context) {
                     // Text pastes into a text block being edited (text_tool.rs takes the
                     // event first); pasting it as a new text object isn't built.
                     app.status = Some((
-                        "To paste text, click in a text block with the Text tool, then paste.".into(),
+                        tl!("To paste text, click in a text block with the Text tool, then paste.").into(),
                         false,
                     ));
                 }
@@ -1641,46 +1641,46 @@ fn mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         .session
         .active_doc()
         .map_or((false, false), |d| (d.can_add_mask(), d.can_group_as_mask()));
-    if item(ui, "Reveal All", "", can_add) {
+    if item(ui, tl!("Reveal All"), "", can_add) {
         with_doc(app, |d| d.add_mask(true));
     }
-    if item(ui, "Hide All", "", can_add) {
+    if item(ui, tl!("Hide All"), "", can_add) {
         with_doc(app, |d| d.add_mask(false));
     }
     let can_paste = can_paste(app);
-    if item(ui, "Paste as Mask", PASTE_MASK_KEY, can_paste && app.session.active_doc().is_some_and(|d| d.paste_as_mask_target().is_some())) {
+    if item(ui, tl!("Paste as Mask"), PASTE_MASK_KEY, can_paste && app.session.active_doc().is_some_and(|d| d.paste_as_mask_target().is_some())) {
         menu_paste(app, PasteKind::Mask);
     }
-    if item(ui, "Group as Mask", "", can_group) {
+    if item(ui, tl!("Group as Mask"), "", can_group) {
         with_doc(app, |d| d.group_as_mask());
     }
     ui.separator();
     let can_sel = app.session.active_doc().is_some_and(|d| d.can_add_mask_from_selection());
-    if item(ui, "Reveal Selection", "", can_sel) {
+    if item(ui, tl!("Reveal Selection"), "", can_sel) {
         with_doc(app, |d| d.add_mask_from_selection(true));
     }
-    if item(ui, "Hide Selection", "", can_sel) {
+    if item(ui, tl!("Hide Selection"), "", can_sel) {
         with_doc(app, |d| d.add_mask_from_selection(false));
     }
     ui.separator();
     let enabled = settings.is_none_or(|s| s.1.enabled);
-    if item(ui, if enabled { "Disable Mask" } else { "Enable Mask" }, "", owner.is_some())
+    if item(ui, if enabled { tl!("Disable Mask") } else { tl!("Enable Mask") }, "", owner.is_some())
         && let Some(o) = owner
     {
         with_doc(app, |d| d.set_mask_enabled(o, !enabled));
     }
     let linked = settings.is_none_or(|s| s.1.linked);
-    if item(ui, if linked { "Unlink Mask" } else { "Link Mask" }, "", owner.is_some())
+    if item(ui, if linked { tl!("Unlink Mask") } else { tl!("Link Mask") }, "", owner.is_some())
         && let Some(o) = owner
     {
         with_doc(app, |d| d.set_mask_linked(o, !linked));
     }
-    if item(ui, "Invert Mask", "", owner.is_some())
+    if item(ui, tl!("Invert Mask"), "", owner.is_some())
         && let Some(o) = owner
     {
         with_doc(app, |d| d.invert_mask(o));
     }
-    if item(ui, "Delete Mask...", "", owner.is_some()) {
+    if item(ui, tl!("Delete Mask..."), "", owner.is_some()) {
         app.dialogs.delete_mask = owner;
     }
 }
@@ -1689,14 +1689,14 @@ fn mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// for exactly one selected object.
 fn paste_mask_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool) {
     let target = app.session.active_doc().and_then(|d| d.paste_as_mask_target());
-    if item(ui, "Paste as Mask", PASTE_MASK_KEY, can_paste && target.is_some()) {
+    if item(ui, tl!("Paste as Mask"), PASTE_MASK_KEY, can_paste && target.is_some()) {
         menu_paste(app, PasteKind::Mask);
     }
-    if item(ui, "Paste Inside", "Ctrl+Shift+V", can_paste && target.is_some()) {
+    if item(ui, tl!("Paste Inside"), "Ctrl+Shift+V", can_paste && target.is_some()) {
         menu_paste(app, PasteKind::Inside);
     }
     let can_attrs = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_paste_attributes);
-    if item(ui, "Paste Attributes", "Ctrl+Alt+Shift+V", can_paste && can_attrs) {
+    if item(ui, tl!("Paste Attributes"), "Ctrl+Alt+Shift+V", can_paste && can_attrs) {
         menu_paste(app, PasteKind::Attributes);
     }
 }
@@ -1723,7 +1723,7 @@ fn paste_attributes(app: &mut FireCraftApp) {
                 with_doc(app, |d| d.paste_attributes(&clip));
             }
             Ok(firecraft_io::Pasted::Image(_)) => no_attributes(app),
-            Err(e) => app.status = Some((format!("Can't paste the clipboard's attributes: {e}"), true)),
+            Err(e) => app.status = Some((crate::i18n::trf("Can't paste the clipboard's attributes: {error}", &[("error", &e.to_string())]), true)),
         }
         return;
     }
@@ -1734,7 +1734,7 @@ fn paste_attributes(app: &mut FireCraftApp) {
 
 fn no_attributes(app: &mut FireCraftApp) {
     app.status = Some((
-        "The clipboard holds a picture, not objects: there are no attributes to paste.".into(),
+        tl!("The clipboard holds a picture, not objects: there are no attributes to paste.").into(),
         false,
     ));
 }
@@ -1777,7 +1777,7 @@ fn clipboard_contents(app: &mut FireCraftApp) -> Option<firecraft_engine::Clipbo
         return match firecraft_io::read_clipboard(&data) {
             Ok(pasted) => pasted_clip(app, pasted, firecraft_io::clipboard_picture(&data)),
             Err(e) => {
-                app.status = Some((format!("Can't paste the clipboard's image: {e}"), true));
+                app.status = Some((crate::i18n::trf("Can't paste the clipboard's image: {error}", &[("error", &e.to_string())]), true));
                 None
             }
         };
@@ -1884,10 +1884,10 @@ pub(crate) fn host_pastes(app: &mut FireCraftApp) {
                 match read.map(|p| p.and_then(crate::ClipboardPicture::into_bytes)) {
                     Ok(Some(bytes)) => paste_picture(app, kind, &bytes),
                     _ if app.clipboard.is_some() => own_or_system_paste(app, kind),
-                    Ok(None) => app.status = Some(("The clipboard has no picture to paste.".into(), false)),
+                    Ok(None) => app.status = Some((tl!("The clipboard has no picture to paste.").into(), false)),
                     Err(e) => {
                         app.status = Some((
-                            format!("The browser didn't let FireCraft read the clipboard ({e}). Ctrl+V pastes without asking."),
+                            crate::i18n::trf("The browser didn't let FireCraft read the clipboard ({error}). Ctrl+V pastes without asking.", &[("error", &e.to_string())]),
                             true,
                         ));
                     }
@@ -1905,7 +1905,7 @@ fn paste_picture(app: &mut FireCraftApp, kind: PasteKind, bytes: &[u8]) {
     let pasted = firecraft_io::read_clipboard(bytes)
         .or_else(|_| firecraft_io::textures::decode_image(bytes).map(firecraft_io::Pasted::Image));
     match pasted {
-        Err(e) => app.status = Some((format!("Can't paste the clipboard's picture: {e}"), true)),
+        Err(e) => app.status = Some((crate::i18n::trf("Can't paste the clipboard's picture: {error}", &[("error", &e.to_string())]), true)),
         // FireCraft's own copy, as the browser handed it back: paste the objects.
         Ok(firecraft_io::Pasted::Image(image)) if is_own_copy(app, &image) => own_or_system_paste(app, kind),
         Ok(firecraft_io::Pasted::Image(image)) if kind == PasteKind::Paste => paste_image(app, image),

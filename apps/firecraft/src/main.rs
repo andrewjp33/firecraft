@@ -10,7 +10,7 @@ mod splash;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use firecraft_ui_egui::{FireCraftApp, FolderKind, Platform, SaveStatus};
+use firecraft_ui_egui::{FireCraftApp, FolderKind, Platform, SaveStatus, tl};
 
 /// The splash process, closed once the main window has drawn.
 type SplashHandle = Arc<Mutex<Option<std::process::Child>>>;
@@ -26,9 +26,9 @@ struct Desktop;
 impl Platform for Desktop {
     fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
         let path = rfd::FileDialog::new()
-            .add_filter("Images", &firecraft_ui_egui::OPEN_EXTENSIONS)
-            .add_filter("Fireworks PNG", &["png"])
-            .add_filter("All files", &["*"])
+            .add_filter(tl!("Images"), &firecraft_ui_egui::OPEN_EXTENSIONS)
+            .add_filter(tl!("Fireworks PNG"), &["png"])
+            .add_filter(tl!("All files"), &["*"])
             .pick_file()?;
         let bytes = std::fs::read(&path).ok()?;
         Some((path.display().to_string(), bytes))
@@ -41,7 +41,7 @@ impl Platform for Desktop {
             .unwrap_or_default();
         let Some(path) = rfd::FileDialog::new()
             .set_file_name(name)
-            .add_filter("Fireworks PNG", &["png"])
+            .add_filter(tl!("Fireworks PNG"), &["png"])
             .save_file()
         else {
             return SaveStatus::Cancelled;
@@ -55,12 +55,12 @@ impl Platform for Desktop {
     fn export_file(&mut self, suggested: &str, bytes: &[u8]) -> SaveStatus {
         let ext = suggested.rsplit_once('.').map_or("png", |(_, e)| e).to_ascii_lowercase();
         let label = match ext.as_str() {
-            "gif" => "GIF image",
-            "jpg" | "jpeg" => "JPEG image",
-            "webp" => "WebP image",
-            "jxl" => "JPEG XL image",
-            "act" => "Color table",
-            _ => "PNG image",
+            "gif" => tl!("GIF image"),
+            "jpg" | "jpeg" => tl!("JPEG image"),
+            "webp" => tl!("WebP image"),
+            "jxl" => tl!("JPEG XL image"),
+            "act" => tl!("Color table"),
+            _ => tl!("PNG image"),
         };
         let Some(path) = rfd::FileDialog::new()
             .set_file_name(suggested)
@@ -77,8 +77,8 @@ impl Platform for Desktop {
 
     fn open_image(&mut self) -> Option<(String, Vec<u8>)> {
         let path = rfd::FileDialog::new()
-            .add_filter("Images", &["png", "gif"])
-            .add_filter("All files", &["*"])
+            .add_filter(tl!("Images"), &["png", "gif"])
+            .add_filter(tl!("All files"), &["*"])
             .pick_file()?;
         let bytes = std::fs::read(&path).ok()?;
         Some((path.display().to_string(), bytes))
@@ -86,8 +86,8 @@ impl Platform for Desktop {
 
     fn open_palette(&mut self) -> Option<(String, Vec<u8>)> {
         let path = rfd::FileDialog::new()
-            .add_filter("Palettes", &["act", "gif", "png"])
-            .add_filter("All files", &["*"])
+            .add_filter(tl!("Palettes"), &["act", "gif", "png"])
+            .add_filter(tl!("All files"), &["*"])
             .pick_file()?;
         let bytes = std::fs::read(&path).ok()?;
         Some((path.display().to_string(), bytes))

@@ -17,3 +17,1117 @@
 	Language:	Dil:
 	About FireCraft	FireCraft Hakkında
 	System language ({language})	Sistem dili ({language})
+
+# Shared with the other Craft apps (storytold/craft-i18n, locales/tr/common.tsv).
+	Adaptive	Uyarlanabilir
+	Add	Ekle
+	Align	Hizala
+	Align left	Sola hizala
+	Align right	Sağa hizala
+	All	Tümü
+	All files	Tüm dosyalar
+	Angle	Açı
+	Angle:	Açı:
+	Animation	Animasyon
+	Anti-Alias	Kenar Yumuşatma
+	Anti-alias	Kenar yumuşatma
+	Apply	Uygula
+	Arrange	Sırala
+	Auto	Otomatik
+	Basic	Temel
+	Bicubic	Bikübik
+	Bitmap	Bitmap
+	Black & White	Siyah Beyaz
+	Blue	Mavi
+	Blur	Bulanıklaştırma
+	Bold	Kalın
+	Bottom	Alt
+	Brightness	Parlaklık
+	Bring Forward	Öne Getir
+	Bring to Front	En Öne Getir
+	Cancel	İptal
+	Canvas	Tuval
+	Cascade	Çağlayan
+	Center	Ortala
+	Centimeters	Santimetre
+	Classic	Klasik
+	Clear	Temizle
+	Clear Recent Files	Son Dosyaları Temizle
+	Clone	Klon
+	Close	Kapat
+	Color	Renk
+	Color Burn	Renk Yanması
+	Color Dodge	Renk Soldurma
+	Colorize	Renklendir
+	Colors:	Renkler:
+	Cone	Koni
+	Contrast	Kontrast
+	Copy	Kopyala
+	Current	Mevcut
+	Curves	Eğriler
+	Custom	Özel
+	Cut	Kes
+	Darken	Koyulaştır
+	Dashed	Kesikli
+	Default	Varsayılan
+	Delete	Sil
+	Delete Layer	Katmanı Sil
+	Delete Mask	Maskeyi Sil
+	Depth	Derinlik
+	Deselect	Seçimi Kaldır
+	Diamond	Eşkenar Dörtgen
+	Difference	Fark
+	Direction	Yön
+	Direction:	Yön:
+	Discard	Yoksay
+	Distance	Uzaklık
+	Distort	Çarpıt
+	Document	Belge
+	Done	Bitti
+	Dots	Noktalar
+	Dotted	Noktalı
+	Down	Aşağı
+	Drop Shadow	Alt Gölge
+	Duplicate	Çoğalt
+	Edge	Kenar
+	Edit	Düzen
+	Editing	Düzenleme
+	Emboss	Kabartma
+	Erase	Sil
+	Exact	tam
+	Exclusion	Dışlama
+	Exit	Çıkış
+	Feather	Geçişli Kenar
+	File	Dosya
+	Fill	Dolgu
+	Fill:	Doldurun:
+	Flip Horizontal	Yatay Çevir
+	Flip Vertical	Dikey Çevir
+	Font	Yazı Tipi
+	Free Transform	Serbest Dönüştürme
+	Gaussian Blur	Gauss Bulanıklığı
+	Glow	Parıltı
+	Gradient	Degrade
+	Graphic	Grafik
+	Grayscale	Gri tonlamalı
+	Green	Yeşil
+	Group	Grup
+	Guides	Kılavuzlar
+	Hard Light	Sert Işık
+	Height	Yükseklik
+	Height:	Yükseklik:
+	Hide All	Tümünü Gizle
+	History	Geçmiş
+	Hue	Renk Tonu
+	Image Size	Resim Boyutu
+	Images	Resimler
+	Inches	İnç
+	Input:	Giriş:
+	Insert	Ekle
+	Inside	İçeride
+	Interlaced	Taramalı
+	Invert	Tersine Çevir
+	Invert Mask	Maskeyi Ters Çevir
+	Italic	İtalik
+	Justify	İki Yana Yasla
+	Layers	Katmanlar
+	Left	Sol
+	Length	Uzunluk
+	Levels	Seviyeler
+	Lighten	Açıklaştır
+	Lightness	Açıklık
+	Line	Satır
+	Linear	Doğrusal
+	Linear Burn	Doğrusal Yanma
+	Locked	Kilitli
+	Luminance	parlaklık
+	Luminosity	Parlaklık
+	Magic Wand Tool	Sihirli Değnek Aracı
+	Magnification	Yakınlaştırma
+	Mask	Maske
+	Maximize	Büyüt
+	Minimize	Küçült
+	Modern	Modern
+	Modify	Değiştir
+	Move	Taşı
+	Multiply	Çarp
+	Name:	Ad:
+	New Document	Yeni Belge
+	New Layer	Yeni Katman
+	No document	Belge yok
+	Noise	Gürültü
+	None	Yok
+	Normal	Normal
+	OK	Tamam
+	Off	Kapalı
+	Offset	Ofset
+	Opacity	Opaklık
+	Opacity:	Opaklık:
+	Open Recent	Son Kullanılanları Aç
+	Options	Seçenekler
+	Orientation	Oryantasyon
+	Original	Orijinal
+	Other	Diğer
+	Outline	Ana Hat
+	Output:	Çıkış:
+	Outside	Dışarıda
+	Overlay	Kaplama
+	Paste	Yapıştır
+	Path	Yol
+	Pattern	Desen
+	Pen	Kalem
+	Pencil	Kalem
+	Percent	Yüzde
+	Pixels	Piksel
+	Position	Konum
+	Preferences	Tercihler
+	Preset:	Ön ayar:
+	Preview	Önizleme
+	Properties	Özellikler
+	Radial	Radyal
+	Radius	Yarıçap
+	Radius:	Yarıçap:
+	Random	Rastgele
+	Range	Aralık
+	Rectangle	Dikdörtgen
+	Red	Kırmızı
+	Reflected	Yansıyan
+	Rename	Yeniden adlandır
+	Replace	Değiştir
+	Reset	Sıfırla
+	Resolution:	Çözünürlük:
+	Restore	Geri yükle
+	Reverse	Ters
+	Revert	Geri Döndür
+	Right	Sağ
+	Rotate	Döndür
+	Rotate:	Döndür:
+	Rotation:	Döndürme:
+	Saturation	Doygunluk
+	Save	Kaydet
+	Scale	Ölçekle
+	Scale:	Ölçek:
+	Screen	Ekran
+	Select	Seç
+	Select All	Tümünü Seç
+	Send Backward	Arkaya Gönder
+	Send to Back	En Arkaya Gönder
+	Sensitivity	Hassasiyet
+	Settings:	Ayarlar:
+	Shadow	Gölge
+	Shape	Şekil
+	Sharpen	Keskinleştir
+	Size	Boyut
+	Size:	Boyut:
+	Skew	Eğ
+	Smoothness	Pürüzsüzlük
+	Soft	Yumuşak
+	Soft Light	Yumuşak Işık
+	Soften	Yumuşat
+	Softness	Yumuşaklık
+	Source	Kaynak
+	Spacing	Aralık
+	Spacing:	Aralık:
+	Square	Kare
+	Stretch	Streç
+	Stroke	Kontur
+	Style	Stil
+	Style:	Stil:
+	Symbol	Sembol
+	System	Sistem
+	Taper	Konik
+	Text	Metin
+	Texture	Doku
+	Theme	Tema
+	Threshold	Eşik
+	Tint	Renk tonu
+	Tolerance:	Tolerans:
+	Tools	Araçlar
+	Top	Üst
+	Transform	Dönüştür
+	Transparent	Şeffaf
+	Type:	Tür:
+	Underline	Altı Çizili
+	Ungroup	Grubu çöz
+	Uniform	Üniforma
+	Unsharp Mask	Keskinliği Azaltma Maskesi
+	Up	Yukarı
+	Version {version}	Sürüm {version}
+	Vertical	Dikey
+	View	Görünüm
+	Web	Web
+	Wet	Islaklık
+	White	Beyaz
+	Width	Genişlik
+	Width:	Genişlik:
+	Window	Pencere
+	Windows	Windows
+	Workspace	Çalışma alanı
+	Zoom In	Yakınlaştır
+	Zoom Out	Uzaklaştır
+@plural	{n} byte|{n} bytes	{n} bayt|{n} bayt
+@plural	{n} item|{n} items	{n} öğe|{n} öğe
+
+# Key names in shortcuts, as this language's keyboards label them.
+key	Up	Yukarı
+key	Down	Aşağı
+key	Left	Sol
+key	Right	Sağ
+
+# FireCraft's own strings.
+	(custom)	(özel)
+	(Original)	(Orijinal)
+	1 (fastest)	1 (en hızlı)
+	1-Pixel Hard	1 Piksel Sert
+	1-Pixel Soft	1 Piksel Yumuşak
+	2-Up	2'li Görünüm
+	3D Glow	3B Parıltı
+	4-Up	4'lü Görünüm
+	7 (smallest, slow)	7 (en küçük, yavaş)
+	9-slice scaling guides	9 dilim ölçekleme kılavuzları
+	9-slice Scaling tool	9 Dilim Ölçekleme aracı
+	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	Yüklü olanlara ek olarak kullanılacak .ttf veya .otf yazı tiplerinin bulunduğu bir klasör; örneğin yedeklerden alınmış yazı tipleri.
+	A mask already exists. Do you want to replace the mask or add to the existing mask?	Zaten bir maske var. Maskeyi değiştirmek mi, yoksa mevcut maskeye eklemek mi istiyorsunuz?
+	Accent color:	Vurgu rengi:
+	Add an effect	Efekt ekle
+	Add Color	Renk Ekle
+	Add Color to Transparency	Rengi Saydamlığa Ekle
+	Add Color...	Renk Ekle...
+	Add Effect	Efekt Ekle
+	Add Mask	Maske Ekle
+	Add Mask (Reveal All): a white bitmap mask to paint on	Maske Ekle (Tümünü Göster): üzerine boyama yapılacak beyaz bir bitmap maskesi
+	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Maske Ekle (Seçimi Göster): seçili alanı gösteren bir bitmap maskesi
+	Add Point	Nokta Ekle
+	Adding, removing and timing frames is on the roadmap.	Kare ekleme, kaldırma ve zamanlama ileride gelecek.
+	Adjust Color	Rengi Ayarla
+	Affected by:	Etkileyen:
+	Air Brush	Hava Fırçası
+	Align bottom	Alta hizala
+	Align bottom edge	Alt kenarları hizala
+	Align horizontal center	Yatay merkezleri hizala
+	Align left edge	Sol kenarları hizala
+	Align Points	Noktaları Hizala
+	Align right edge	Sağ kenarları hizala
+	Align stroke inside	Konturu içe hizala
+	Align stroke outside	Konturu dışa hizala
+	Align top	Üste hizala
+	Align top edge	Üst kenarları hizala
+	Align vertical center	Dikey merkezleri hizala
+	Align with layer	Katmanla hizala
+	Align:	Hizala:
+	Alpha channel	Alfa kanalı
+	Alpha Quality:	Alfa kalitesi:
+	Alpha Transparency	Alfa Saydamlığı
+	Altitude	Yükseklik açısı
+	An open-source web graphics editor in the spirit of Macromedia Fireworks MX.	Macromedia Fireworks MX'in ruhunu taşıyan, açık kaynaklı bir web grafikleri düzenleyicisi.
+	Anchor {position}	Bağlantı {position}
+	Anchor:	Bağlantı noktası:
+	Anchors	Bağlantı noktaları
+	Anchors:	Bağlantı noktaları:
+	Animate	Canlandır
+	Animate Selection...	Seçimi Canlandır...
+	Animated GIF	Hareketli GIF
+	Animated GIF WebSnap 128	Hareketli GIF WebSnap 128
+	Anti-alias:	Kenar yumuşatma:
+	Anti-Aliased	Kenarı Yumuşatılmış
+	Anti-aliased	Kenarı yumuşatılmış
+	Apply mask before removing?	Maske kaldırılmadan önce uygulansın mı?
+	Apply to selected anchors and control points.	Seçili bağlantı ve denetim noktalarına uygula.
+	Apply to the preceding control points of the selected anchors.	Seçili bağlantı noktalarının önceki denetim noktalarına uygula.
+	Apply to the succeeding control points of the selected anchors.	Seçili bağlantı noktalarının sonraki denetim noktalarına uygula.
+	Applying filters will convert the selection to a bitmap. Continue?	Filtre uygulamak seçimi bitmap'e dönüştürür. Devam edilsin mi?
+	Asks the browser for permission to use this computer's fonts.	Bu bilgisayarın yazı tiplerini kullanmak için tarayıcıdan izin ister.
+	Aspect:	En-boy oranı:
+	Assets (Library)	Varlıklar (Kitaplık)
+	Attach to Path	Yola İliştir
+	Auto Crop	Otomatik Kırp
+	Auto Difference	Otomatik Fark
+	Auto Erase	Otomatik Silme
+	Auto Kern	Otomatik Harf Aralığı
+	Auto Levels	Otomatik Düzeyler
+	B	K
+	Back to 100%: the system's display scaling	%100'e dön: sistemin ekran ölçeklemesi
+	Bamboo	Bambu
+	Bars	Çubuklar
+	Baseline:	Taban çizgisi:
+	Basic Dash	Temel Kesik Çizgi
+	Bedrock color	Ana kaya rengi
+	Bevel and Emboss	Eğim ve Kabartma
+	Bevel width	Eğim genişliği
+	Bilinear	Çift Doğrusal
+	Bit-compatible with Fireworks MX: edge strength equals Tolerance	Fireworks MX ile bit düzeyinde uyumlu: kenar gücü toleransa eşittir
+	Bitmap mask	Bitmap maskesi
+	Bitmap Via Copy	Kopyalayarak Bitmap
+	Bitmap Via Cut	Keserek Bitmap
+	Black, White	Siyah, Beyaz
+	Blend mode	Karışım modu
+	Blue, Red, Yellow	Mavi, Kırmızı, Sarı
+	Blue, Yellow, Blue	Mavi, Sarı, Mavi
+	Blur More	Daha Fazla Bulanıklaştır
+	Break Apart	Parçala
+	Brightness/Contrast	Parlaklık/Kontrast
+	Brightness/Contrast...	Parlaklık/Kontrast...
+	Bristle	Kıl
+	Broad Splatter	Geniş Sıçrama
+	Browse...	Gözat...
+	Brush tool	Fırça aracı
+	Build the color table for the document as it is now	Belgenin şu anki hâli için renk tablosunu oluştur
+	Build-up	Birikim
+	Button	Düğme
+	Button preset	Düğme hazır ayarı
+	Calligraphy	Kaligrafi
+	Can't paste the clipboard's attributes: {error}	Panodaki öznitelikler yapıştırılamıyor: {error}
+	Can't paste the clipboard's image: {error}	Panodaki görüntü yapıştırılamıyor: {error}
+	Can't paste the clipboard's picture: {error}	Panodaki resim yapıştırılamıyor: {error}
+	Can't paste {what}	{what} yapıştırılamıyor
+	Can't Redo	Yinelenemez
+	Can't Undo	Geri Alınamaz
+	Canvas Color	Tuval Rengi
+	Canvas Color...	Tuval Rengi...
+	Canvas Size	Tuval Boyutu
+	Canvas Size...	Tuval Boyutu...
+	Canvas:	Tuval:
+	CCW	Saat yönünün tersine
+	Center Horizontal	Yatay Ortala
+	Center stroke on path	Konturu yol üzerinde ortala
+	Center Vertical	Dikey Ortala
+	Center vertically	Dikey ortala
+	Centered Horizontally	Yatay Ortalanmış
+	Centered Vertically	Dikey Ortalanmış
+	Chameleon	Bukalemun
+	Changing a color here makes it a two-color, opaque gradient	Burada bir rengi değiştirmek onu iki renkli, opak bir degradeye dönüştürür
+	Changing the Edge redoes the selection this tool just made	Kenarı değiştirmek, bu aracın az önce yaptığı seçimi yeniden oluşturur
+	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Toleransı veya kenarı değiştirmek, Sihirli Değnek'in az önce yaptığı seçimi yeniden oluşturur
+	Channel:	Kanal:
+	Charcoal	Kömür
+	Chisel Hard	Sert Keski
+	Chisel Soft	Yumuşak Keski
+	Choke	Daralt
+	Classic Dark	Klasik Koyu
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	Klasik: Fireworks MX'in görünümü. Klasik Koyu: aynısı koyu gri tonlarında. Modern: yuvarlatılmış kartlar, yumuşak degradeler ve koyu bir araç kenar çubuğu. Modern Koyu: aynısı koyu gri tonlarında.
+	Click a swatch, or a color in the Preview (Esc: cancel).	Bir renk örneğine veya Önizleme'deki bir renge tıklayın (Esc: iptal).
+	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Bu nesneyi grubu veya maskesi içinde seçmek için tıklayın; yeniden adlandırmak için çift tıklayın; sırasını değiştirmek ya da gruptan veya maskeden çıkarmak için sürükleyin
+	Click: zoom in    Right-click or Alt+click: zoom out	Tıklama: yakınlaştır    Sağ tıklama veya Alt+tıklama: uzaklaştır
+	Clockwise	Saat yönünde
+	Close mask objects	Maske nesnelerini daralt
+	Close Path	Yolu Kapat
+	Close {name}	{name} öğesini daralt
+	Cobalt Blue	Kobalt Mavisi
+	Color Fill	Renk Dolgusu
+	Color math:	Renk hesaplaması:
+	Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector.	Renk hesaplaması: FireCraft, Fireworks formüllerini çift duyarlıkla kullanır; Fireworks MX bit düzeyinde birebirdir.\nPerspektif semboller: Piksel Doğru, sembolün tamamını çarpıtır; Fireworks MX ise yollarını ve degrade tutamaçlarını taşır.\nFireworks dosyaları, kaydedildikleri gibi görünmeleri için her zaman Fireworks ayarlarıyla açılır. Her ikisi de Özellik denetçisinde belge başına değiştirilebilir.
+	Color Overlay	Renk Kaplaması
+	Color table	Renk tablosu
+	Colored Pencil	Renkli Kalem
+	Coming soon (Preview works)	Yakında (Önizleme çalışıyor)
+	Commands	Komutlar
+	Complementary	Tamamlayıcı
+	Cone - Inverted	Koni - Ters
+	Confetti	Konfeti
+	Constrain Proportions	Oranları Koru
+	Continue Path	Yolu Sürdür
+	Contour	Profil
+	Convert Marquee to Path	Seçimi Yola Dönüştür
+	Convert Marquee to Path...	Seçimi Yola Dönüştür...
+	Convert Path to Marquee	Yolu Seçime Dönüştür
+	Convert Path to Marquee...	Yolu Seçime Dönüştür...
+	Convert Point	Noktayı Dönüştür
+	Convert to Alpha	Alfaya Dönüştür
+	Convert to Paths	Yollara Dönüştür
+	Convert to Symbol	Sembole Dönüştür
+	Convert to Symbol...	Sembole Dönüştür...
+	Copper	Bakır
+	Copy HEX value	HEX değerini kopyala
+	Copy RGB value	RGB değerini kopyala
+	Copy shared data from "{layer}" to the current frame or to all frames?	"{layer}" katmanının paylaşılan verileri geçerli kareye mi, yoksa tüm karelere mi kopyalansın?
+	Corner angle:	Köşe açısı:
+	Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.	Sürükleyip bırakılamadı.\nSemboller başka semboller içerebilse de bir sembol kendi kopyasını içeremez.
+	Could not load the palette {file}: {error}	{file} paleti yüklenemedi: {error}
+	Could not open {file}: {error}	{file} açılamadı: {error}
+	Could not read {file}: {error}	{file} okunamadı: {error}
+	Could not revert to {file}: {error}	{file} sürümüne geri dönülemedi: {error}
+	Could not save the palette: {error}	Palet kaydedilemedi: {error}
+	Counter-clockwise	Saat yönünün tersine
+	Crayon	Pastel Boya
+	Creamy	Kremsi
+	Crisp Anti-Alias	Keskin Kenar Yumuşatma
+	Crop Document	Belgeyi Kırp
+	Crop Selected Bitmap	Seçili Bitmap'i Kırp
+	Crop the bitmap	Bitmap'i kırp
+	Crop the document	Belgeyi kırp
+	Crop tool	Kırpma aracı
+	Current Size:	Geçerli boyut:
+	Curves...	Eğriler...
+	Custom...	Özel...
+	CW	Saat yönünde
+	Dark Marker	Koyu İşaretleyici
+	Darken deep areas	Derin alanları koyulaştır
+	Dashed:	Kesik çizgi:
+	Defaults	Varsayılanlar
+	Delete Color	Rengi Sil
+	Delete Effect	Efekti Sil
+	Delete Mask...	Maskeyi Sil...
+	Delete Points	Noktaları Sil
+	Delete the selected effect	Seçili efekti sil
+	Delete the symbol and its instances	Sembolü ve örneklerini sil
+	Detach from Path	Yoldan Ayır
+	Disable Mask	Maskeyi Devre Dışı Bırak
+	Distort tool	Çarpıtma aracı
+	Distribute bottom edge	Alt kenarları dağıt
+	Distribute Heights	Yükseklikleri Dağıt
+	Distribute horizontal center	Yatay merkezleri dağıt
+	Distribute left edge	Sol kenarları dağıt
+	Distribute right edge	Sağ kenarları dağıt
+	Distribute top edge	Üst kenarları dağıt
+	Distribute vertical center	Dikey merkezleri dağıt
+	Distribute Widths	Genişlikleri Dağıt
+	Distribute:	Dağıt:
+	Dither:	Dither:
+	Documents in Tabs	Belgeler Sekmelerde
+	Don't show again	Bir daha gösterme
+	Double Dash	Çift Kesik Çizgi
+	Double-click to rename	Yeniden adlandırmak için çift tıklayın
+	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Yeniden adlandırmak için çift tıklayın; taşımak için sürükleyin (başka bir katmana, bir gruba veya maskeye de)
+	Double-click to rename; drag to reorder	Yeniden adlandırmak için çift tıklayın; sıralamak için sürükleyin
+	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Kutu çizin: kutuya sığacak şekilde yakınlaştır    Ctrl+tekerlek: işaretçide yakınlaştır
+	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Boyutlandırmak için bir tutamacı sürükleyin (Shift: oranları koru, Alt: merkezden, Ctrl: alt piksel boyutları).
+	Drag a side handle to slant; a corner handle to taper (perspective).	Eğmek için bir kenar tutamacını, daraltmak için bir köşe tutamacını sürükleyin (perspektif).
+	Drag across an object to set the gradient's start and direction.	Degradenin başlangıcını ve yönünü belirlemek için bir nesnenin üzerinde sürükleyin.
+	Drag any corner or side handle freely.	Herhangi bir köşe veya kenar tutamacını serbestçe sürükleyin.
+	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Herhangi bir köşe veya kenar tutamacını serbestçe sürükleyin.\nKutunun içinde: taşı (Ctrl: alt piksel). Dışında: döndür (Shift: 15 derecelik adımlar).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Tam piksellerle taşımak için kutunun içinde (Ctrl: alt piksel), pivot çevresinde döndürmek için dışında sürükleyin (Shift: 15 derecelik adımlar). Pivotu taşımak için sürükleyin: kutunun köşelerine, kenarlarına ve merkezine yapışır (Ctrl: yapışma yok; Shift: pivotun altındaki tutamacı tut).
+	Drag on the canvas to draw a crop box.	Kırpma kutusu çizmek için tuval üzerinde sürükleyin.
+	Drag onto the canvas to place an instance; double-click to rename	Örnek yerleştirmek için tuvale sürükleyin; yeniden adlandırmak için çift tıklayın
+	Drag to move it up or down the list	Listede yukarı veya aşağı taşımak için sürükleyin
+	Drag to scroll the view    Mouse wheel: scroll	Sürükleme: görünümü kaydır    Fare tekerleği: kaydır
+	Draw fill color over stroke	Dolgu rengini konturun üzerine çiz
+	Draw only outside selection	Yalnızca seçimin dışına çiz
+	Draw the mask path's fill and stroke under the objects	Maske yolunun dolgusunu ve konturunu nesnelerin altına çiz
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Her kare, çizdiği piksellere göre hazırlanan kendi renk tablosunu alır (renk sayısına kadar); böylece animasyon toplamda 256'dan fazla renk gösterebilir. Otomatik Kırp ve Otomatik Fark ile her tablonun yalnızca değişeni kapsaması gerekir. Web 216, Windows veya Macintosh ile paletteki renklerden daha az renk seçildiğinde her kare paletin kendisine en uygun girdilerini alır. Dışa aktarma daha uzun sürer. Dither ile bir karenin yeniden çizdiği alanlar kareler arasında titreşebilir (Otomatik Fark, değişmeyen piksellere dokunmaz).
+	Each frame only covers the area that changed since the previous frame	Her kare yalnızca önceki kareden bu yana değişen alanı kapsar
+	Edge coverage from the image itself, independent of Tolerance	Görüntünün kendisinden alınan kenar kapsamı, toleranstan bağımsız
+	Edge effect:	Kenar efekti:
+	Edge mode	Kenar modu
+	Edge shape	Kenar şekli
+	Edge texture:	Kenar dokusu:
+	Edge width	Kenar genişliği
+	Edge:	Kenar:
+	Edit Bitmap	Bitmap'i Düzenle
+	Edit Color	Rengi Düzenle
+	Edit Color...	Rengi Düzenle...
+	Edit Effect	Efekti Düzenle
+	Edit Gradient	Degradeyi Düzenle
+	Edit Parameter	Parametreyi Düzenle
+	Edit settings	Ayarları düzenle
+	Edit Stroke	Konturu Düzenle
+	Edit Symbol	Sembolü Düzenle
+	Edit Symbol...	Sembolü Düzenle...
+	Edit Text	Metni Düzenle
+	Edit the effect: {where}	Efekti düzenle: {where}
+	Edit...	Düzenle...
+	Edited (was {color})	Düzenlendi (önceki: {color})
+	Editor...	Düzenleyici...
+	Effect On/Off	Efekt Açık/Kapalı
+	Effects:	Efektler:
+	Ellipse	Elips
+	Ellipse tool	Elips aracı
+	Emerald Green	Zümrüt Yeşili
+	Empty Bitmap	Boş Bitmap
+	Enable 9-slice scaling guides	9 dilim ölçekleme kılavuzlarını etkinleştir
+	Enable Mask	Maskeyi Etkinleştir
+	Eraser tool	Silgi aracı
+	Escape removes the box. Dragging past the canvas makes it bigger.	Esc kutuyu kaldırır. Tuvalin dışına sürüklemek tuvali büyütür.
+	Evenly	Eşit
+	Exit Bitmap Mode	Bitmap Modundan Çık
+	Export failed: {error}	Dışa aktarma başarısız: {error}
+	Export optimizes the PNG further (smaller than shown).	Dışa aktarma PNG'yi daha da iyileştirir (gösterilenden küçük olur).
+	Export...	Dışa Aktar...
+	Exported {file}	{file} dışa aktarıldı
+	Eyedropper tool	Damlalık aracı
+	Feather Selection	Seçim Kenarını Geçişli Yap
+	Feather...	Geçişli Kenar...
+	Feature size	Desen boyutu
+	Felt Tip	Keçeli Kalem
+	File > New ({new})   |   File > Open ({open})   |   or drop a PNG here	Dosya > Yeni ({new})   |   Dosya > Aç ({open})   |   veya buraya bir PNG bırakın
+	Fill Edge	Dolgu Kenarı
+	Fill Options	Dolgu Seçenekleri
+	Fill over stroke	Dolgu konturun üzerinde
+	Fill Selection	Seçimi Doldur
+	Fill Texture	Dolgu Dokusu
+	Fill the whole pixel selection instead of the similar pixels in it	İçindeki benzer pikseller yerine piksel seçiminin tamamını doldur
+	Filters	Filtreler
+	Find Edges	Kenarları Bul
+	Finish editing the symbol and return to the document	Sembolü düzenlemeyi bitir ve belgeye dön
+	FireCraft (high precision)	FireCraft (yüksek duyarlık)
+	FireCraft (smooth)	FireCraft (yumuşak)
+	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraft sistemin açık veya koyu modunu algılayamadı; bu yüzden tema seçildiği gibi kalıyor.
+	FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math.	FireCraft: Fireworks formülleri çift duyarlıkla (karışım modları, Ton/Doygunluk). Fireworks MX: bit düzeyinde birebir Fireworks sonuçları. Fireworks MX'in kendisi her zaman kendi hesaplamasıyla çizer.
+	Fireworks (FireCraft's own)	Fireworks (FireCraft'ın kendi imleçleri)
+	Fireworks compatibility	Fireworks uyumluluğu
+	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks, Adobe'nin ticari markasıdır. FireCraft, temiz oda yöntemiyle geliştirilmiş bağımsız bir projedir.
+	Fireworks MX (classic)	Fireworks MX (klasik)
+	Fireworks MX (exact)	Fireworks MX (birebir)
+	Fireworks PNG	Fireworks PNG'si
+	Fireworks' blue, #3399FF	Fireworks mavisi, #3399FF
+	Fireworks' textures found.	Fireworks dokuları bulundu.
+	Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.	Fireworks dokuları bulunamadı: FireCraft'ın yerleşik dokuları ve belgelerdeki dokular sunuluyor.
+	Fireworks' textures: set its folder\nin Edit > Preferences	Fireworks dokuları: klasörünü\nDüzen > Tercihler'de ayarlayın
+	Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.	Fireworks: FireCraft'ın kendi imleçleri, her sistemde aynı (siyah İşaretçi, beyaz Alt Seçim, döndürme, boyutlandırma...). Sistem: varsa sistemin imleçleri.
+	First frame	İlk kare
+	Fit All	Tümünü Sığdır
+	Fixed Ratio	Sabit Oran
+	Fixed Size	Sabit Boyut
+	Flat	Düz
+	Flatten Layers	Katmanları Düzleştir
+	Flatten Selection	Seçimi Düzleştir
+	Flow rate:	Akış hızı:
+	Fluid Splatter	Akışkan Sıçrama
+	Folders	Klasörler
+	Folds	Kıvrımlar
+	Fonts folder:	Yazı tipleri klasörü:
+	Frame 1	Çerçeve 1
+	Frame 2	Çerçeve 2
+	Frame delay (1/100 s)	Kare gecikmesi (1/100 sn)
+	Frame {n}	Kare {n}
+	Frames	Kareler
+	Frames and History	Kareler ve Geçmiş
+	Frames:	Kareler:
+	from {width} x {height}  |  result stays Fireworks MX compatible	{width} x {height} boyutundan  |  sonuç Fireworks MX ile uyumlu kalır
+	Full-resolution color	Tam çözünürlüklü renk
+	Fur	Kürk
+	Gaussian	Gauss
+	Gaussian Blur...	Gauss Bulanıklığı...
+	GIF Adaptive 256	GIF Uyarlamalı 256
+	GIF image	GIF görüntüsü
+	Gloss contour	Parlaklık profili
+	Gradient or pattern (kept; drawn as a color)	Degrade veya desen (korunur; renk olarak çizilir)
+	Gradient Overlay	Degrade Kaplaması
+	Gradient tool	Degrade aracı
+	Graphite	Grafit
+	Group as Mask	Maske Olarak Grupla
+	Group the pasted objects with the mask	Yapıştırılan nesneleri maskeyle grupla
+	H	Y
+	Half Round	Yarım Yuvarlak
+	Halftone Dots	Yarı Ton Noktalar
+	Halftone Lines	Yarı Ton Çizgiler
+	Hand tool	El aracı
+	Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, Ctrl gives sub-pixel sizes.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping).	Tutamaçlar tam piksellerle boyutlandırır: Shift oranları korur, Alt merkezden ölçekler, Ctrl alt piksel boyutlarına izin verir.\nKutunun içinde: taşı (Ctrl: alt piksel). Dışında: döndür (Shift: 15 derecelik adımlar). Pivot: taşımak için sürükleyin (Ctrl: yapışma yok).
+	Hard Dash	Sert Kesik Çizgi
+	Hard Edge	Sert Kenar
+	Hard Line	Sert Çizgi
+	Hard Rounded	Sert Yuvarlak
+	Harsh Wet	Sert Islak
+	Heavy	Ağır
+	Heavy Dash	Ağır Kesik Çizgi
+	Height scale	Yükseklik ölçeği
+	Height: scales the selection, keeping its top	Yükseklik: seçimi ölçekler, üst kenarı yerinde kalır
+	Hide Panels	Panelleri Gizle
+	Hide Selection	Seçimi Gizle
+	Highlight brightness	Işık parlaklığı
+	Highlight color	Işık rengi
+	Highlight mode	Işık modu
+	Highlight opacity	Işık opaklığı
+	Highlight size	Işık boyutu
+	Highlighted	Vurgulanmış
+	Highlighter	Fosforlu Kalem
+	Horizontal, left to right	Yatay, soldan sağa
+	Horizontal, right to left	Yatay, sağdan sola
+	Horizontal:	Yatay:
+	How far the path may stray from the marquee's edge: less follows it more closely, with more points	Yolun seçimin kenarından ne kadar sapabileceği: daha az değer kenarı daha yakından izler, daha çok nokta kullanır
+	How large the whole interface is drawn. 100%: as the system's display scaling draws it.	Tüm arayüzün ne büyüklükte çizileceği. %100: sistemin ekran ölçeklemesinin çizdiği gibi.
+	Hue/Saturation	Ton/Doygunluk
+	Hue/Saturation...	Ton/Doygunluk...
+	I	İ
+	Ignore specks under:	Şundan küçük lekeleri yoksay:
+	Image Size...	Görüntü Boyutu...
+	in pixels	piksel cinsinden
+	In the Parameters panel (Shift+click to remove it)	Parametreler panelinde (kaldırmak için Shift+tıklayın)
+	Inclination	Yatıklık
+	Index Transparency	Dizin Saydamlığı
+	Ink amount	Mürekkep miktarı
+	Ink amount:	Mürekkep miktarı:
+	Inner Bevel	İç Eğim
+	Inner Glow	İç Parıltı
+	Inner Shadow	İç Gölge
+	Input Levels:	Giriş düzeyleri:
+	Insert Empty Bitmap	Boş Bitmap Ekle
+	Insert Instance	Örnek Ekle
+	Inset	Gömük
+	Inset Emboss	Gömük Kabartma
+	Inside marquee	Seçimin içinde
+	Installed Fonts	Yüklü Yazı Tipleri
+	Instance Properties	Örnek Özellikleri
+	Interpolation:	Ara değerleme:
+	Invalid selection. Please try again.	Geçersiz seçim. Lütfen yeniden deneyin.
+	Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a bitmap mask (pixels can't invert a path). Press again to invert back	Maskeyi ters çevir: gösterdiği gizlenir, geri kalanı görünür. Vektör maskesi bitmap maskesine dönüşür (pikseller bir yolu ters çeviremez). Geri almak için yeniden basın
+	Invert the mask: what it shows is hidden and the rest shows. Press again to invert back	Maskeyi ters çevir: gösterdiği gizlenir, geri kalanı görünür. Geri almak için yeniden basın
+	Inverted	Ters
+	Islands and holes smaller than this are left out	Bundan küçük adacıklar ve delikler dışarıda bırakılır
+	It shows the content by its alpha channel.	İçeriği alfa kanalına göre gösterir.
+	It shows the content by its grayscale.	İçeriği gri tonlamasına göre gösterir.
+	It shows the content inside its path outline.	İçeriği yolunun sınırları içinde gösterir.
+	JavaScript commands (Fireworks API) are on the roadmap.	JavaScript komutları (Fireworks API) ileride gelecek.
+	Jitter	Titreşim
+	JPEG - Better Quality	JPEG - Daha İyi Kalite
+	JPEG - Smaller File	JPEG - Daha Küçük Dosya
+	JPEG image	JPEG görüntüsü
+	JPEG XL image	JPEG XL görüntüsü
+	Justified	İki Yana Yaslı
+	Justified Vertically	Dikey İki Yana Yaslı
+	Justify vertically	Dikey iki yana yasla
+	Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does	Maskeyi ve nesneleri ayrı nesneler olarak tut (birden çok nesne grup olarak); Değiştir > Grubu çöz'ün yaptığı gibi
+	Keep what shows now, as a bitmap	Şu an görüneni bitmap olarak koru
+	Kept in the file; FireCraft doesn't render this effect yet	Dosyada korunur; FireCraft bu efekti henüz çizmiyor
+	Kerning:	Harf aralığı:
+	Knock out	Delme
+	Larger	Daha büyük
+	Lasso tool	Kement aracı
+	Last frame	Son kare
+	Layer Change	Katman Değişikliği
+	Layer knocks out drop shadow	Katman gölgeyi deler
+	Leading:	Satır aralığı:
+	Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX does by default. Off: the whole palette is written, e.g. for images that must share one.	Hiçbir pikselin kullanmadığı palet renklerini dosyaya yazma (kilitli renkler kalır); Fireworks MX varsayılan olarak böyle yapar. Kapalı: paletin tamamı yazılır; örneğin ortak bir paleti paylaşması gereken görüntüler için.
+	Levels...	Düzeyler...
+	Light Marker	Açık İşaretleyici
+	Line tool	Çizgi aracı
+	Linear Dodge	Doğrusal Açma
+	Link Mask	Maskeyi Bağla
+	Link with layer	Katmanla bağla
+	Linked: the mask moves with the objects. Click to unlink	Bağlı: maske nesnelerle birlikte hareket eder. Bağlantıyı kaldırmak için tıklayın
+	Live marquee	Canlı seçim
+	Load a palette: a color table (.act), or the colors of a GIF or PNG 8	Palet yükle: bir renk tablosu (.act) ya da bir GIF veya PNG 8'in renkleri
+	Load Palette...	Palet Yükle...
+	Lock Color	Rengi Kilitle
+	Lock/Unlock Layer	Katmanı Kilitle/Kilidi Aç
+	Lock/Unlock Object	Nesneyi Kilitle/Kilidi Aç
+	Loops:	Döngüler:
+	Lossless	Kayıpsız
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Dışa aktarırken kayıpsız yeniden sıkıştırma, OptiPNG'nin -o düzeyleri gibi: yüksek düzeyler daha çok filtre, bit derinliği ve palet azaltması dener ve daha sıkı sıkıştırır. 7, Zopfli'yi de ekler ve büyük görüntülerde uzun sürebilir. Pikseller asla değişmez.
+	Lumpy	Topaklı
+	Magic Wand tool	Sihirli Değnek aracı
+	Maintain Appearance	Görünümü Koru
+	Maintain Appearance keeps the text as saved. Text you edit uses a replacement font.	Görünümü Koru, metni kaydedildiği gibi tutar. Düzenlediğiniz metin yedek bir yazı tipi kullanır.
+	Margin	Kenar boşluğu
+	Marquee tool	Seçim Çerçevesi aracı
+	Mask Fill and Stroke	Maske Dolgusu ve Konturu
+	Mask Mode	Maske Modu
+	Mask:	Maske:
+	Match height	Yüksekliği eşitle
+	Match Size:	Boyutu Eşitle:
+	Match width	Genişliği eşitle
+	Match width and height	Genişliği ve yüksekliği eşitle
+	Matte:	Zemin:
+	Maximize colors per frame	Kare başına renk sayısını en üst düzeye çıkar
+	Merge Down	Aşağıya Birleştir
+	Missing Fonts	Eksik Yazı Tipleri
+	Modern Dark	Modern Koyu
+	Modify Canvas	Tuvali Değiştir
+	Modify Marquee	Seçimi Değiştir
+	Mouse highlight	Fare vurgusu
+	Move down (applied later)	Aşağı taşı (daha sonra uygulanır)
+	Move Fill Handle	Dolgu Tutamacını Taşı
+	Move Handle	Tutamacı Taşı
+	Move Parameter	Parametreyi Taşı
+	Move Points	Noktaları Taşı
+	Move up (applied earlier)	Yukarı taşı (daha önce uygulanır)
+	Move:	Taşıma:
+	Nearest Neighbor	En Yakın Komşu
+	New Bitmap Image	Yeni Bitmap Görüntüsü
+	New Bitmap Via Copy	Kopyalayarak Yeni Bitmap
+	New Bitmap Via Cut	Keserek Yeni Bitmap
+	New documents:	Yeni belgeler:
+	New Image	Yeni Görüntü
+	New Size:	Yeni Boyut:
+	New...	Yeni...
+	Next frame (Ctrl+Page Down)	Sonraki kare (Ctrl+Page Down)
+	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Renk alt örneklemesi yok (Fireworks MX JPEG'leri böyle yazar); kapalı: daha küçük 4:2:0 dosyaları
+	No control for this setting yet	Bu ayar için henüz bir denetim yok
+	No document is open.	Açık belge yok.
+	No document open. File > New ({new}) or File > Open ({open}), or drop a PNG here.	Açık belge yok. Dosya > Yeni ({new}) veya Dosya > Aç ({open}) ya da buraya bir PNG bırakın.
+	No effects. Click + to add one.	Efekt yok. Eklemek için + düğmesine tıklayın.
+	No files opened or saved yet	Henüz açılan veya kaydedilen dosya yok
+	No Fill	Dolgu Yok
+	No Smoothing	Yumuşatma Yok
+	No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).	Sembol yok. Nesneleri seçin ve F8'e basın (Değiştir > Sembol > Sembole Dönüştür).
+	No Transparency	Saydamlık Yok
+	Not available in the browser version yet	Tarayıcı sürümünde henüz yok
+	Not for Black & White (always the same two colors) or a custom palette (one color table)	Siyah Beyaz (her zaman aynı iki renk) veya özel palet (tek renk tablosu) için değil
+	Not implemented yet	Henüz uygulanmadı
+	Not Transparent	Saydam Değil
+	Numeric Transform	Sayısal Dönüştürme
+	Numeric Transform...	Sayısal Dönüştürme...
+	Off:	Kapalı:
+	Off: check the box to use it.	Kapalı: kullanmak için kutuyu işaretleyin.
+	Offset X	X Kayması
+	Offset Y	Y Kayması
+	Oil	Yağlı Boya
+	On:	Açık:
+	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Açık: nesneler sürüklenirken, ölçeklenirken, döndürülürken, eğilirken veya çarpıtılırken işaretçiyi izler. Kapalı: yalnızca dış çizgileri veya kutuları hareket eder ve tuval bıraktığınızda yeniden çizilir (yavaş bilgisayarlarda daha hafif).
+	Opacity {percent}%	Opaklık %{percent}
+	Open a document and select objects to scale.	Bir belge açın ve ölçeklenecek nesneleri seçin.
+	Open documents in tabs (instead of separate document windows)	Belgeleri sekmelerde aç (ayrı belge pencereleri yerine)
+	Open mask objects	Maske nesnelerini genişlet
+	Open the symbol in the Symbol Editor	Sembolü Sembol Düzenleyicide aç
+	Open the symbol in the Symbol Editor (or double-click the instance)	Sembolü Sembol Düzenleyicide aç (veya örneğe çift tıklayın)
+	Open {name}	{name} öğesini genişlet
+	Open...	Aç...
+	Optimize	İyileştir
+	Optimize and Align	İyileştir ve Hizala
+	Optimize PNG:	PNG'yi iyileştir:
+	Options menu	Seçenekler menüsü
+	Other...	Diğer...
+	Outer Bevel	Dış Eğim
+	Outer Glow	Dış Parıltı
+	Outline in red the object the Pointer (or Subselection tool) would select under the mouse.	İşaretçinin (veya Alt Seçim aracının) farenin altında seçeceği nesneyi kırmızıyla çerçevele.
+	Output Levels:	Çıkış düzeyleri:
+	Outside marquee	Seçimin dışında
+	Oval Marquee tool	Oval Seçim Çerçevesi aracı
+	Overall opacity	Genel opaklık
+	Paint Bucket tool	Boya Kovası aracı
+	Paint Splatter	Boya Sıçraması
+	Palette	Palet
+	Palette colors this close to a Web 216 color snap to it	Bir Web 216 rengine bu kadar yakın palet renkleri o renge oturur
+	Palettes	Paletler
+	Panels (Optimize, Layers, Frames, History...)	Paneller (İyileştir, Katmanlar, Kareler, Geçmiş...)
+	Parameter	Parametre
+	Parameters	Parametreler
+	Part of the Craft family of apps. MIT OR Apache-2.0.	Craft uygulama ailesinin bir parçası. MIT OR Apache-2.0.
+	Paste as Mask	Maske Olarak Yapıştır
+	Paste Attributes	Öznitelikleri Yapıştır
+	Paste Inside	İçine Yapıştır
+	Pastel	Pastel
+	Pastels	Pastel Tonlar
+	Path outline	Yol sınırı
+	Pattern Overlay	Desen Kaplaması
+	Pattern:	Desen:
+	Patterns folder:	Desenler klasörü:
+	Pen tool	Kalem aracı
+	Pencil tool	Kurşun Kalem aracı
+	Perspective symbols:	Perspektif semboller:
+	Pillow Emboss	Yastık Kabartma
+	Pixel Dimensions:	Piksel Boyutları:
+	Pixel radius	Piksel yarıçapı
+	Pixel-correct	Piksel Doğru
+	Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead.	Piksel Doğru: sembolün tamamı gerçek perspektifle çarpıtılır. Fireworks MX: bunun yerine yolları ve degrade tutamaçları taşınır.
+	pixels	piksel
+	Pixels a frame doesn't change are left transparent, so the file is smaller	Bir karenin değiştirmediği pikseller saydam bırakılır, böylece dosya küçülür
+	Pixels/cm	Piksel/cm
+	Pixels/Inch	Piksel/İnç
+	Place an instance in the middle of the canvas	Tuvalin ortasına bir örnek yerleştir
+	Placement	Yerleşim
+	Plain	Düz
+	Play/Stop	Oynat/Durdur
+	Please select an object with a stroke first.	Lütfen önce konturu olan bir nesne seçin.
+	PNG image	PNG görüntüsü
+	Pointer tool	İşaretçi aracı
+	Polygon Lasso tool	Çokgen Kement aracı
+	Popularity	Yaygınlık
+	Precise	Hassas
+	Preferences...	Tercihler...
+	Preserve Transparency	Saydamlığı Koru
+	Pressing on a pixel of the stroke color draws in the fill color	Kontur rengindeki bir piksele basmak dolgu rengiyle çizer
+	Pressure:	Baskı:
+	Preview shows the export and its file size.	Önizleme, dışa aktarımı ve dosya boyutunu gösterir.
+	Previous frame (Ctrl+Page Up)	Önceki kare (Ctrl+Page Up)
+	Print Size:	Baskı Boyutu:
+	Progressive JPEG	Aşamalı JPEG
+	Quality of the transparency (100 keeps it exact)	Saydamlık kalitesi (100 onu birebir korur)
+	Quality:	Kalite:
+	Quill	Tüy Kalem
+	Quit FireCraft	FireCraft'tan Çık
+	Quit Without Saving	Kaydetmeden Çık
+	Raised	Kabarık
+	Raised Emboss	Kabarık Kabartma
+	Rake	Tırmık
+	Random seed	Rastgele tohum
+	Random:	Rastgele:
+	ratio	oran
+	Read Dark Mode from System	Koyu Modu Sistemden Al
+	Read dark mode from system	Koyu modu sistemden al
+	Rebuild	Yeniden Oluştur
+	Rebuild Color Table	Renk Tablosunu Yeniden Oluştur
+	Rebuild to show the colors	Renkleri göstermek için yeniden oluşturun
+	Rectangle Roundness	Dikdörtgen Yuvarlaklığı
+	Rectangle roundness:	Dikdörtgen yuvarlaklığı:
+	Rectangle tool	Dikdörtgen aracı
+	Red, Blue	Kırmızı, Mavi
+	Red, Green, Blue	Kırmızı, Yeşil, Mavi
+	Redo {step}	Yinele: {step}
+	Remove All Edits	Tüm Düzenlemeleri Kaldır
+	Remove Animation	Animasyonu Kaldır
+	Remove Color from Transparency	Rengi Saydamlıktan Çıkar
+	Remove Edit	Düzenlemeyi Kaldır
+	Remove from the Parameters panel (the setting keeps its value)	Parametreler panelinden kaldır (ayar değerini korur)
+	Remove Parameter	Parametreyi Kaldır
+	Remove the mask; the objects show whole	Maskeyi kaldır; nesneler tamamen görünür
+	Remove unused colors	Kullanılmayan renkleri kaldır
+	Rename Parameter	Parametreyi Yeniden Adlandır
+	Reorder Effects	Efektleri Yeniden Sırala
+	Repeat Filter	Filtreyi Yinele
+	Repeat {filter}	Yinele: {filter}
+	Replace Fonts	Yazı Tiplerini Değiştir
+	Replace the instance with the symbol's objects	Örneği sembolün nesneleriyle değiştir
+	Replay	Yeniden Oynat
+	Replaying steps is on the roadmap	Adımları yeniden oynatma ileride gelecek
+	Resample Image	Görüntüyü Yeniden Örnekle
+	Reset Guides	Kılavuzları Sıfırla
+	Resize	Yeniden Boyutlandır
+	Resize Text	Metni Yeniden Boyutlandır
+	Restore (show documents in windows)	Geri Yükle (belgeleri pencerelerde göster)
+	Reveal All	Tümünü Göster
+	Reveal Selection	Seçimi Göster
+	Reverse Direction	Yönü Ters Çevir
+	Revert to the last saved version of "{name}"?	"{name}" belgesinin son kaydedilen sürümüne dönülsün mü?
+	Ribbon	Şerit
+	Ring	Halka
+	Ripples	Dalgacıklar
+	Rotate 180°	180° Döndür
+	Rotate 90° CCW	90° Saat Yönünün Tersine Döndür
+	Rotate 90° CW	90° Saat Yönünde Döndür
+	Rotate Around Path	Yol Boyunca Döndür
+	Rough	Pürüzlü
+	Round	Yuvarlak
+	Rounds off pixel steps before the curves are fitted	Eğriler oturtulmadan önce piksel basamaklarını yumuşatır
+	Ruffle	Fırfır
+	Satin	Saten
+	Save As...	Farklı Kaydet...
+	Save failed: {error}	Kaydetme başarısız: {error}
+	Save Palette...	Paleti Kaydet...
+	Saved the palette as {file}	Palet {file} olarak kaydedildi
+	Scale to:	Ölçek:
+	Scale tool	Ölçek aracı
+	Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly.	Ölçeklenen örnekler köşelerinin boyutunu korur (Fireworks CS). Fireworks MX dosyayı açar ve sembolü düz biçimde ölçekler.
+	Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them.	Ölçeklenen örnekler köşelerinin boyutunu korur (Fireworks CS); kılavuzları Sembol Düzenleyicide taşıyın. Fireworks MX bunları yok sayar.
+	Scaling:	Ölçekleme:
+	Scatter	Saçılma
+	Seamless tile	Kesintisiz döşeme
+	Select Behind tool	Arkayı Seç aracı
+	Select Inverse	Seçimi Tersine Çevir
+	Select one or more objects first.	Önce bir veya daha fazla nesne seçin.
+	Select one or more objects, then drag the guides and the corner handle.	Bir veya daha fazla nesne seçin, sonra kılavuzları ve köşe tutamacını sürükleyin.
+	Select Pixels	Pikselleri Seç
+	Select Transparent Color	Saydam Rengi Seç
+	Set every setting back to its default	Tüm ayarları varsayılan değerlerine döndür
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	Varsayılan piksel dönüştürme algoritmasını belirle: nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde veya çarpıtıldığında bitmap'lerin nasıl yeniden örnekleneceği. Görüntü Boyutu'nun kendi seçeneği vardır.
+	Settings...	Ayarlar...
+	Shade interior	İçi gölgelendir
+	Shadow and Glow	Gölge ve Parıltı
+	Shadow color	Gölge rengi
+	Shadow mode	Gölge modu
+	Shadow opacity	Gölge opaklığı
+	Share This Layer	Bu Katmanı Paylaş
+	Shared across frames	Kareler arasında paylaşılan
+	Sharing layer "{layer}" will delete any objects on that layer in frames other than the current frame. OK to proceed?	"{layer}" katmanını paylaşmak, bu katmanın geçerli kare dışındaki karelerde bulunan tüm nesnelerini silecek. Devam edilsin mi?
+	Sharpen amount (%)	Keskinleştirme miktarı (%)
+	Sharpen More	Daha Fazla Keskinleştir
+	Shift+click a value's name in an effect's settings to show it here.	Burada göstermek için bir efektin ayarlarındaki bir değerin adına Shift+tıklayın.
+	Shift+click: show in the Parameters panel	Shift+tıklama: Parametreler panelinde göster
+	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: seçime ekle   Alt: çıkar   Shift+Alt: kesiştir
+	Show fill and stroke	Dolgu ve konturu göster
+	Show Font	Yazı Tipini Göster
+	Show object	Nesneyi göster
+	Show objects while moving them	Taşırken nesneleri göster
+	Show or hide the mask and the objects it masks	Maskeyi ve maskelediği nesneleri göster veya gizle
+	Show or hide the objects in this group	Bu gruptaki nesneleri göster veya gizle
+	Show or hide the objects the mask is made of	Maskeyi oluşturan nesneleri göster veya gizle
+	Show Panels	Panelleri Göster
+	Show Size & Color	Boyutu ve Rengi Göster
+	Show Swatch Feedback	Renk Örneği Geri Bildirimini Göster
+	Show/Hide Layer	Katmanı Göster/Gizle
+	Show/Hide Object	Nesneyi Göster/Gizle
+	Show/hide this effect	Bu efekti göster/gizle
+	Side handle: slant. Corner handle: taper (perspective).\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Kenar tutamacı: eğ. Köşe tutamacı: daralt (perspektif).\nKutunun içinde: taşı (Ctrl: alt piksel). Dışında: döndür (Shift: 15 derecelik adımlar).
+	Silver	Gümüş
+	Skew Horizontal	Yatay Eğ
+	Skew tool	Eğme aracı
+	Skew Vertical	Dikey Eğ
+	Sloped	Eğimli
+	Smaller	Daha küçük
+	Smear color from edges	Rengi kenarlardan yay
+	Smooth	Yumuşak
+	Smooth Anti-Alias	Yumuşak Kenar Yumuşatma
+	Smooth Neon	Yumuşak Neon
+	Smoother alpha	Daha yumuşak alfa
+	Smoothing:	Yumuşatma:
+	Smooths the edges of the lines you draw	Çizdiğiniz çizgilerin kenarlarını yumuşatır
+	Snap to Web Safe	Web Güvenli Renge Oturt
+	Soft Line	Yumuşak Çizgi
+	Soft Rounded	Yumuşak Yuvarlak
+	Softer	Daha Yumuşak
+	Solid	Düz Renk
+	Sort by Luminance	Parlaklığa Göre Sırala
+	Sort by Popularity	Yaygınlığa Göre Sırala
+	Sort by:	Sıralama:
+	Source:	Kaynak:
+	Space between objects: Evenly, or a gap in pixels	Nesneler arası boşluk: Eşit veya piksel cinsinden bir aralık
+	Space evenly horizontally	Yatay olarak eşit aralıkla
+	Space evenly vertically	Dikey olarak eşit aralıkla
+	Space:	Aralık:
+	Spectrum	Tayf
+	Speed:	Hız:
+	Splatter	Sıçrama
+	Spread	Yayılma
+	Squares	Dörtgenler
+	Starburst	Yıldız Patlaması
+	Strands	Teller
+	Stretch each of red, green and blue to the full range	Kırmızı, yeşil ve maviyi ayrı ayrı tam aralığa yay
+	Stretch vertically	Dikey olarak uzat
+	Stretched	Uzatılmış
+	Stretched Vertically	Dikey Uzatılmış
+	Stroke centered	Kontur ortada
+	Stroke Edge	Kontur Kenarı
+	Stroke Emboss	Kontur Kabartma
+	Stroke inside	Kontur içte
+	Stroke Options...	Kontur Seçenekleri...
+	Stroke outside	Kontur dışta
+	Stroke Placement	Kontur Yerleşimi
+	Stroke Position	Kontur Konumu
+	Stroke property:	Kontur özelliği:
+	Stroke Size	Kontur Boyutu
+	Stroke Texture	Kontur Dokusu
+	Strong Anti-Alias	Güçlü Kenar Yumuşatma
+	Subselect	Alt Seçim
+	Subselection tool	Alt Seçim aracı
+	Superselect	Üst Seçim
+	Symbol Properties	Sembol Özellikleri
+	Symbol: {name}	Sembol: {name}
+	System color picker	Sistem renk seçici
+	Technique	Teknik
+	Text Align	Metin Hizalama
+	Text Anti-Alias	Metin Kenar Yumuşatma
+	Text Baseline	Metin Taban Çizgisi
+	Text Change	Metin Değişikliği
+	Text Color	Metin Rengi
+	Text Editor	Metin Düzenleyici
+	Text Font	Metin Yazı Tipi
+	Text Kerning	Metin Harf Aralığı
+	Text Leading	Metin Satır Aralığı
+	Text Offset	Metin Kayması
+	Text offset:	Metin kayması:
+	Text Orientation	Metin Yönü
+	Text Scale	Metin Ölçeği
+	Text Size	Metin Boyutu
+	Text Style	Metin Stili
+	Text tool	Metin aracı
+	Texture:	Doku:
+	Textured	Dokulu
+	Textured Bristle	Dokulu Kıl
+	Textures folder:	Dokular klasörü:
+	The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?	Bu sembolün animasyonu belgenin son karesinin ötesine uzanıyor.\nYeni kareler otomatik olarak eklensin mi?
+	The browser didn't let FireCraft read the clipboard ({error}). Ctrl+V pastes without asking.	Tarayıcı FireCraft'ın panoyu okumasına izin vermedi ({error}). Ctrl+V sormadan yapıştırır.
+	The clipboard has no picture to paste.	Panoda yapıştırılacak bir resim yok.
+	The clipboard holds a picture, not objects: there are no attributes to paste.	Panoda nesne değil bir resim var: yapıştırılacak öznitelik yok.
+	The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable.	Seçili modların ve düğmelerin rengi (Klasik temalarda listedeki geçerli satırın ve menü öğesinin de). Okunabilir kalması için üzerindeki metin açık renklerde siyaha döner.
+	The color semi-transparent edges are blended onto where the format can't keep them (for an image going on that background color). None (as in Fireworks MX): edges keep their own color, and fully transparent areas become the canvas color, or white.	Biçimin koruyamadığı yerlerde yarı saydam kenarların üzerine karıştırıldığı renk (o arka plan rengine konacak bir görüntü için). Yok (Fireworks MX'teki gibi): kenarlar kendi renklerini korur, tamamen saydam alanlar tuval rengini ya da beyazı alır.
+	The Configuration/Patterns folder of an installed Fireworks (MX to CS6).	Yüklü bir Fireworks'ün (MX'ten CS6'ya) Configuration/Patterns klasörü.
+	The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders.	Yüklü bir Fireworks'ün (MX'ten CS6'ya) Configuration/Textures klasörü. Boş: FireCraft olağan kurulum klasörlerine bakar.
+	The mask shows the objects by its brightness: white shows, black hides	Maske nesneleri parlaklığına göre gösterir: beyaz gösterir, siyah gizler
+	The mask shows the objects inside its path, ignoring its fill and stroke	Maske, dolgusunu ve konturunu yok sayarak nesneleri yolunun içinde gösterir
+	The mask shows the objects where it is opaque	Maske nesneleri opak olduğu yerlerde gösterir
+	The objects this mask is made of, grouped by their own mask: click to select them all	Bu maskeyi oluşturan, kendi maskeleriyle gruplanmış nesneler: tümünü seçmek için tıklayın
+	The pasted objects become the mask	Yapıştırılan nesneler maske olur
+	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	Desen FireCraft'ın bir yedeğiyle çizilir: özgün desenler dağıtılamaz
+	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Seçimin sınırları. Seçili pikselleri buradan ölçekleme veya taşıma henüz yapılmadı.
+	The texture makes the fill transparent instead of lighter	Doku, dolguyu açmak yerine saydamlaştırır
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Web Katmanı etkin nokta ve dilim nesneleri içerir. Yeniden adlandırılamaz, paylaşımı kaldırılamaz, çoğaltılamaz veya silinemez.
+	Theme:	Tema:
+	These documents have unsaved changes:	Bu belgelerde kaydedilmemiş değişiklikler var:
+	Thick	Kalın
+	Thin	İnce
+	This document uses fonts that aren't on this computer.	Bu belge, bu bilgisayarda bulunmayan yazı tipleri kullanıyor.
+	This effect has no settings FireCraft can edit yet.	Bu efektin henüz FireCraft'ın düzenleyebileceği ayarı yok.
+	this file can't be opened again from here	bu dosya buradan yeniden açılamaz
+	This mask's own mask is linked: its objects move together. Click to unlink	Bu maskenin kendi maskesi bağlı: nesneleri birlikte hareket eder. Bağlantıyı kaldırmak için tıklayın
+	This mask's own mask is unlinked: its objects move alone. Click to link	Bu maskenin kendi maskesi bağlı değil: nesneleri tek başına hareket eder. Bağlamak için tıklayın
+	This session uses {scale}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it.	Bu oturum --ui-scale başlatma seçeneğinden gelen %{scale} değerini kullanıyor (kayıtlı ayar: %{saved}). Burada bir ölçek seçmek onu uygular ve kaydeder.
+	Tile Horizontal	Yatay Döşe
+	Tile Vertical	Dikey Döşe
+	Times the animation plays; 0 = forever	Animasyonun oynatılma sayısı; 0 = sonsuz
+	Tip spacing:	Uç aralığı:
+	Tips:	Uçlar:
+	To Canvas	Tuvale Göre
+	To Canvas:	Tuvale Göre:
+	To paste text, click in a text block with the Text tool, then paste.	Metin yapıştırmak için Metin aracıyla bir metin bloğuna tıklayın, sonra yapıştırın.
+	Tool cursors:	Araç imleçleri:
+	Toothpaste	Diş Macunu
+	Torn Paper	Yırtık Kağıt
+	Toxic Waste	Zehirli Atık
+	Transparent fill	Saydam dolgu
+	Triple Dash	Üçlü Kesik Çizgi
+	Turn this effect on or off	Bu efekti aç veya kapat
+	Turns sharper than this become corners (180°: none)	Bundan keskin dönüşler köşe olur (180°: hiçbiri)
+	U	A
+	UI Scale:	Arayüz Ölçeği:
+	Undo Steps:	Geri Alma Adımları:
+	Undo {step}	Geri Al: {step}
+	Unlink Mask	Maske Bağlantısını Kaldır
+	Unlinked: the objects move without their mask. Click to link	Bağlı değil: nesneler maskeleri olmadan hareket eder. Bağlamak için tıklayın
+	Unlock All Colors	Tüm Renklerin Kilidini Aç
+	Unlock Color	Rengin Kilidini Aç
+	Unnatural	Doğal Olmayan
+	Unsharp Mask...	Keskinlik Maskesi...
+	Unsorted	Sıralanmamış
+	Use global light (120°)	Genel ışığı kullan (120°)
+	Use Installed Fonts...	Yüklü Yazı Tiplerini Kullan...
+	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Temanın açık veya koyu sürümünü (Klasik veya Klasik Koyu, Modern veya Modern Koyu) sistemin koyu mod ayarına göre kullan ve ayar değiştiğinde geç.
+	Variation:	Çeşitleme:
+	Vector	Vektör
+	Vector mask	Vektör maskesi
+	Vector mask (path outline)	Vektör maskesi (yol sınırı)
+	Vein color	Damar rengi
+	Vein coverage	Damar kapsamı
+	Vein roughness	Damar pürüzlülüğü
+	Vein size	Damar boyutu
+	Vein thickness	Damar kalınlığı
+	Vertical, left to right	Dikey, soldan sağa
+	Vertical, right to left	Dikey, sağdan sola
+	Vertical:	Dikey:
+	Violet, Orange	Mor, Turuncu
+	Viscous Alien Paint	Yapışkan Uzaylı Boyası
+	W	G
+	Watercolor	Suluboya
+	Waves	Dalgalar
+	Wavy Gravy	Dalgalı Sos
+	Web Dither	Web Dither
+	Web safe	Web güvenli
+	WebP image	WebP görüntüsü
+	WebSnap Adaptive	WebSnap Uyarlamalı
+	WebSnap tolerance:	WebSnap toleransı:
+	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Renkler ve saydamlıkları renk sayısına sığmadığında, Fireworks MX'in yaptığı gibi 16 düzeye yuvarlamak yerine her saydamlık düzeyini koru (daha pürüzsüz yumuşak kenarlar, biraz daha kaba renkler). Her şey sığdığında saydamlık her zaman birebir korunur.
+	White Neon	Beyaz Neon
+	White Neon Off-Center	Kaymış Beyaz Neon
+	White, Black	Beyaz, Siyah
+	Width: scales the selection, keeping its left side	Genişlik: seçimi ölçekler, sol kenarı yerinde kalır
+	Yarn	İplik
+	Zoom tool	Yakınlaştırma aracı
+	{action} (click a swatch, or the Preview)	{action} (bir renk örneğine veya Önizleme'ye tıklayın)
+	{action}: Enter or double-click.	{action}: Enter veya çift tıklama.
+	{current} of {limit} steps	{limit} adımdan {current}
+	{effect} on {object}	{object} üzerinde {effect}
+	{effect} on {object}, in symbol {symbol}	{symbol} sembolündeki {object} üzerinde {effect}
+	{mask} ({name}): {mode} Click to select it; double-click to rename it.	{mask} ({name}): {mode} Seçmek için tıklayın; yeniden adlandırmak için çift tıklayın.
+	{mask}: click to select the mask	{mask}: maskeyi seçmek için tıklayın
+	{mask}: click to select this mask's mask	{mask}: bu maskenin maskesini seçmek için tıklayın
+	{panel} Options	{panel} Seçenekleri
+	{points} in {contours}	{contours} içinde {points}
+@plural	Group: {n} object|Group: {n} objects	Grup: {n} nesne|Grup: {n} nesne
+@plural	{n} color|{n} colors	{n} renk|{n} renk
+@plural	{n} contour|{n} contours	{n} parça|{n} parça
+@plural	{n} installed font family available.|{n} installed font families available.	{n} yüklü yazı tipi ailesi kullanılabilir.|{n} yüklü yazı tipi ailesi kullanılabilir.
+@plural	{n} object|{n} objects	{n} nesne|{n} nesne
+@plural	{n} pixel|{n} pixels	{n} piksel|{n} piksel
+@plural	{n} point|{n} points	{n} nokta|{n} nokta
+@plural	{n} stop|{n} stops	{n} renk durağı|{n} renk durağı
+	Brush Tool	Fırça Aracı
+	Colors	Renkler
+	Default stroke/fill colors	Varsayılan kontur/dolgu renkleri
+	Eraser Tool	Silgi Aracı
+	No fill	Dolgu yok
+	Pencil Tool	Kurşun Kalem Aracı
+	Press and hold for more tools (right-click: {tool})	Diğer araçlar için basılı tutun (sağ tıklama: {tool})
+	Set Default Colors	Varsayılan Renkleri Ayarla
+	Swap Colors	Renklerin Yerini Değiştir
+	Swap stroke/fill colors	Kontur ve dolgu renklerinin yerini değiştir
+	not yet implemented	henüz uygulanmadı
+	W:	G:
+	H:	Y:

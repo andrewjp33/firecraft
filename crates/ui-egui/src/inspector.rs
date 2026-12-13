@@ -35,8 +35,8 @@ pub(crate) fn geometry_grid(ui: &mut egui::Ui, id: &str, mut field: impl FnMut(&
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             let label = match g {
-                                Geom::W => "W:",
-                                Geom::H => "H:",
+                                Geom::W => tl!("W:"),
+                                Geom::H => tl!("H:"),
                                 Geom::X => "X:",
                                 Geom::Y => "Y:",
                             };
@@ -52,7 +52,7 @@ pub(crate) fn geometry_grid(ui: &mut egui::Ui, id: &str, mut field: impl FnMut(&
 
 fn header(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut open = app.pi_open;
-    let _ = theme::group_header(ui, "Properties", &mut open);
+    let _ = theme::group_header(ui, tl!("Properties"), &mut open);
     app.pi_open = open;
 }
 
@@ -70,7 +70,7 @@ fn identity(ui: &mut egui::Ui, title: &str, tool: Option<Tool>, extra: impl FnOn
                     true,
                 );
             }
-            ui.label(egui::RichText::new(title).size(11.0));
+            ui.label(egui::RichText::new(crate::i18n::tr_any(title)).size(11.0));
         });
         extra(ui);
     });
@@ -79,11 +79,11 @@ fn identity(ui: &mut egui::Ui, title: &str, tool: Option<Tool>, extra: impl FnOn
 
 pub(crate) fn edge_combo(ui: &mut egui::Ui, id: &str, edge: &mut Edge) {
     let label = match edge {
-        Edge::Hard => "Hard Edge",
-        Edge::AntiAlias => "Anti-alias",
-        Edge::Feather(_) => "Feather",
+        Edge::Hard => tl!("Hard Edge"),
+        Edge::AntiAlias => tl!("Anti-alias"),
+        Edge::Feather(_) => tl!("Feather"),
     };
-    ui.label("Edge:");
+    ui.label(tl!("Edge:"));
     crate::theme::combo(id)
         .width(90.0)
         .selected_text(label)
@@ -92,9 +92,9 @@ pub(crate) fn edge_combo(ui: &mut egui::Ui, id: &str, edge: &mut Edge) {
                 Edge::Feather(a) => *a,
                 _ => 10,
             };
-            ui.selectable_value(edge, Edge::Hard, "Hard Edge");
-            ui.selectable_value(edge, Edge::AntiAlias, "Anti-alias");
-            ui.selectable_value(edge, Edge::Feather(amount), "Feather");
+            ui.selectable_value(edge, Edge::Hard, tl!("Hard Edge"));
+            ui.selectable_value(edge, Edge::AntiAlias, tl!("Anti-alias"));
+            ui.selectable_value(edge, Edge::Feather(amount), tl!("Feather"));
         });
     // The amount box is only live for Feather (grayed otherwise), exactly as in Fireworks MX.
     let mut amount = match edge {
@@ -152,12 +152,12 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 }
 
 fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
-    identity(ui, "Magic Wand tool", Some(Tool::MagicWand), |_| {});
+    identity(ui, tm!("Magic Wand tool"), Some(Tool::MagicWand), |_| {});
     let o = &mut app.session.options;
     let before = (o.tolerance, o.wand_edge, o.aa_style);
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            ui.label("Tolerance:");
+            ui.label(tl!("Tolerance:"));
             // A rail long enough for each of the 256 values to have its own point.
             ui.spacing_mut().slider_width = TOLERANCE_RAIL;
             crate::theme::slider(ui, theme::precise(Slider::new(&mut o.tolerance, 0..=255)));
@@ -166,22 +166,22 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             // FireCraft addition (see docs/behavior/magic-wand.md): Fireworks MX ties the
             // anti-alias strength to Tolerance; "Smooth" computes real edge coverage instead.
-            ui.label("Anti-alias:");
+            ui.label(tl!("Anti-alias:"));
             crate::theme::combo("aa_style")
                 .width(140.0)
                 .selected_text(match o.aa_style {
-                    AntiAliasStyle::Smooth => "FireCraft (smooth)",
-                    AntiAliasStyle::Classic => "Fireworks MX (classic)",
+                    AntiAliasStyle::Smooth => tl!("FireCraft (smooth)"),
+                    AntiAliasStyle::Classic => tl!("Fireworks MX (classic)"),
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Smooth, "FireCraft (smooth)")
-                        .on_hover_text("Edge coverage from the image itself, independent of Tolerance");
-                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Classic, "Fireworks MX (classic)")
-                        .on_hover_text("Bit-compatible with Fireworks MX: edge strength equals Tolerance");
+                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Smooth, tl!("FireCraft (smooth)"))
+                        .on_hover_text(tl!("Edge coverage from the image itself, independent of Tolerance"));
+                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Classic, tl!("Fireworks MX (classic)"))
+                        .on_hover_text(tl!("Bit-compatible with Fireworks MX: edge strength equals Tolerance"));
                 });
             ui.add_space(8.0);
-            ui.checkbox(&mut o.wand_live, "Live marquee")
-                .on_hover_text("Changing Tolerance or Edge redoes the selection the Magic Wand just made");
+            ui.checkbox(&mut o.wand_live, tl!("Live marquee"))
+                .on_hover_text(tl!("Changing Tolerance or Edge redoes the selection the Magic Wand just made"));
         });
     });
     let o = &app.session.options;
@@ -197,17 +197,17 @@ fn paint_mix(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
             ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
             crate::theme::combo("paint_blend")
                 .width(90.0)
-                .selected_text(o.blend.label())
+                .selected_text(crate::i18n::tr_any(o.blend.label()))
                 .show_ui(ui, |ui| {
                     for m in firecraft_raster::BlendMode::ALL {
                         if m.starts_group() {
                             ui.separator();
                         }
-                        ui.selectable_value(&mut o.blend, m, m.label());
+                        ui.selectable_value(&mut o.blend, m, crate::i18n::tr_any(m.label()));
                     }
                 });
         });
-        ui.checkbox(&mut o.preserve_transparency, "Preserve Transparency");
+        ui.checkbox(&mut o.preserve_transparency, tl!("Preserve Transparency"));
     });
 }
 
@@ -235,10 +235,10 @@ fn pencil(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 _ => {}
             }
         });
-        ui.checkbox(&mut o.paint.pencil_anti_alias, "Anti-Aliased")
-            .on_hover_text("Smooths the edges of the lines you draw");
-        ui.checkbox(&mut o.paint.pencil_auto_erase, "Auto Erase")
-            .on_hover_text("Pressing on a pixel of the stroke color draws in the fill color");
+        ui.checkbox(&mut o.paint.pencil_anti_alias, tl!("Anti-Aliased"))
+            .on_hover_text(tl!("Smooths the edges of the lines you draw"));
+        ui.checkbox(&mut o.paint.pencil_auto_erase, tl!("Auto Erase"))
+            .on_hover_text(tl!("Pressing on a pixel of the stroke color draws in the fill color"));
     });
     ui.separator();
     paint_mix(ui, &mut o.paint);
@@ -249,20 +249,20 @@ fn eraser(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let o = &mut app.session.options.paint;
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            ui.label("Size:");
+            ui.label(tl!("Size:"));
             // Fireworks MX takes sizes typed up to 999 (5000 became 999; measured 2026-11-28);
             // its slider, and dragging here, stop at 100.
             let before = o.eraser_size;
             let resp = ui.add(DragValue::new(&mut o.eraser_size).range(1..=999));
             o.eraser_size =
                 crate::fpui::fields::cap_drag(&resp, f64::from(before), f64::from(o.eraser_size), 100.0) as u32;
-            ui.selectable_value(&mut o.eraser_round, true, "Round");
-            ui.selectable_value(&mut o.eraser_round, false, "Square");
+            ui.selectable_value(&mut o.eraser_round, true, tl!("Round"));
+            ui.selectable_value(&mut o.eraser_round, false, tl!("Square"));
         });
         ui.horizontal(|ui| {
-            ui.label("Edge:");
+            ui.label(tl!("Edge:"));
             ui.add(DragValue::new(&mut o.eraser_edge).range(0..=100).suffix("%"));
-            ui.label("Opacity:");
+            ui.label(tl!("Opacity:"));
             ui.add(DragValue::new(&mut o.eraser_opacity).range(0..=100).suffix("%"));
         });
     });
@@ -286,15 +286,15 @@ fn paint_bucket(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 Some(ColorChoice::Solid) => o.fill = Some(firecraft_raster::Rgba::new(0x99, 0x99, 0x99, 255)),
                 _ => {}
             }
-            ui.label("Tolerance:");
+            ui.label(tl!("Tolerance:"));
             // A rail long enough for each of the 256 values to have its own point.
             ui.spacing_mut().slider_width = TOLERANCE_RAIL;
             crate::theme::slider(ui, theme::precise(Slider::new(&mut o.paint.bucket_tolerance, 0..=255)));
         });
         ui.horizontal(|ui| {
             edge_combo(ui, "bucket_edge", &mut o.paint.bucket_edge);
-            ui.checkbox(&mut o.paint.bucket_fill_selection, "Fill Selection")
-                .on_hover_text("Fill the whole pixel selection instead of the similar pixels in it");
+            ui.checkbox(&mut o.paint.bucket_fill_selection, tl!("Fill Selection"))
+                .on_hover_text(tl!("Fill the whole pixel selection instead of the similar pixels in it"));
         });
     });
     ui.separator();
@@ -325,7 +325,7 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 Geom::Y => y,
             };
             ui.add_enabled(false, DragValue::new(&mut v))
-                .on_disabled_hover_text("The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.");
+                .on_disabled_hover_text(tl!("The selection's bounds. Scaling or moving the selected pixels from here isn't built yet."));
         });
     });
     // The Lasso and Polygon Lasso have only the Edge (Fireworks MX), their own and shared.
@@ -344,13 +344,13 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             if live_tool.is_some() {
-                ui.label("Style:");
+                ui.label(tl!("Style:"));
                 crate::theme::combo("marquee_style")
                     .width(90.0)
-                    .selected_text(o.marquee_style.label())
+                    .selected_text(crate::i18n::tr_any(o.marquee_style.label()))
                     .show_ui(ui, |ui| {
                         for st in MarqueeStyle::ALL {
-                            ui.selectable_value(&mut o.marquee_style, st, st.label());
+                            ui.selectable_value(&mut o.marquee_style, st, crate::i18n::tr_any(st.label()));
                         }
                     });
             }
@@ -363,23 +363,23 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 let mut none = (0, 0);
                 let (pair, tip) = match o.marquee_style {
                     MarqueeStyle::Normal => (&mut none, ""),
-                    MarqueeStyle::FixedRatio => (&mut o.marquee_ratio, "ratio"),
-                    MarqueeStyle::FixedSize => (&mut o.marquee_size, "in pixels"),
+                    MarqueeStyle::FixedRatio => (&mut o.marquee_ratio, tl!("ratio")),
+                    MarqueeStyle::FixedSize => (&mut o.marquee_size, tl!("in pixels")),
                 };
                 let on = o.marquee_style != MarqueeStyle::Normal;
                 let max = crate::tool_settings::MARQUEE_MAX;
-                for (glyph, v, what) in [(icons::Glyph::ArrowsH, &mut pair.0, "Width"), (icons::Glyph::ArrowsV, &mut pair.1, "Height")] {
+                for (glyph, v, what) in [(icons::Glyph::ArrowsH, &mut pair.0, tl!("Width")), (icons::Glyph::ArrowsV, &mut pair.1, tl!("Height"))] {
                     icons::glyph(ui, glyph, 16.0);
                     let range = if on { 1..=max } else { 0..=0 };
                     ui.add_enabled(on, DragValue::new(v).range(range).update_while_editing(false))
                         .on_hover_text(format!("{what} ({tip})"));
                 }
                 ui.add_space(8.0);
-                ui.checkbox(&mut o.marquee_live, "Live marquee")
-                    .on_hover_text("Changing the Edge redoes the selection this tool just made");
+                ui.checkbox(&mut o.marquee_live, tl!("Live marquee"))
+                    .on_hover_text(tl!("Changing the Edge redoes the selection this tool just made"));
             });
         }
-        ui.weak("Shift: add to selection   Alt: subtract   Shift+Alt: intersect");
+        ui.weak(tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect"));
     });
     if let Some(t) = live_tool
         && app.session.options.marquee_live
@@ -398,10 +398,10 @@ fn lasso_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             edge_combo(ui, "lasso_edge", &mut o.lasso_edge);
             ui.add_space(8.0);
-            ui.checkbox(&mut o.lasso_live, "Live marquee")
-                .on_hover_text("Changing the Edge redoes the selection this tool just made");
+            ui.checkbox(&mut o.lasso_live, tl!("Live marquee"))
+                .on_hover_text(tl!("Changing the Edge redoes the selection this tool just made"));
         });
-        ui.weak("Shift: add to selection   Alt: subtract   Shift+Alt: intersect");
+        ui.weak(tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect"));
     });
     if app.session.options.lasso_live && app.session.options.lasso_edge != edge {
         live_marquee(app, ui, LiveTool::Lasso);
@@ -459,7 +459,7 @@ fn tool_fill_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
         let o = &app.session.options;
         let label = if o.fill.is_none() {
-            "None"
+            tm!("None")
         } else {
             firecraft_engine::fill_label(&o.fill_category)
         };
@@ -489,7 +489,7 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 o.gradient_tool.kind = kind;
             }
         });
-        ui.weak("Drag across an object to set the gradient's start and direction.");
+        ui.weak(tl!("Drag across an object to set the gradient's start and direction."));
     });
     ui.separator();
     paint_mix(ui, &mut app.session.options.paint);
@@ -498,7 +498,7 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// A selected fill's Edge: Hard Edge, Anti-Alias or Feather and its amount.
 fn fill_edge_row(ui: &mut egui::Ui, d: &mut firecraft_engine::DocState, anti_alias: bool, feather: u16) {
     ui.horizontal(|ui| {
-        ui.label("Edge:");
+        ui.label(tl!("Edge:"));
         let label = if feather > 0 {
             "Feather"
         } else if anti_alias {
@@ -508,16 +508,16 @@ fn fill_edge_row(ui: &mut egui::Ui, d: &mut firecraft_engine::DocState, anti_ali
         };
         crate::theme::combo("fill_edge")
             .width(90.0)
-            .selected_text(label)
+            .selected_text(crate::i18n::tr_any(label))
             .show_ui(ui, |ui| {
-                if ui.selectable_label(label == "Hard Edge", "Hard Edge").clicked() {
+                if ui.selectable_label(label == "Hard Edge", tl!("Hard Edge")).clicked() {
                     d.set_fill_edge(false, 0, false);
                 }
-                if ui.selectable_label(label == "Anti-Alias", "Anti-Alias").clicked() {
+                if ui.selectable_label(label == "Anti-Alias", tl!("Anti-Alias")).clicked() {
                     d.set_fill_edge(true, 0, false);
                 }
                 // A newly feathered edge is 10 pixels wide (Fireworks MX).
-                if ui.selectable_label(label == "Feather", "Feather").clicked() && feather == 0 {
+                if ui.selectable_label(label == "Feather", tl!("Feather")).clicked() && feather == 0 {
                     d.set_fill_edge(true, 10, false);
                 }
             });
@@ -526,7 +526,7 @@ fn fill_edge_row(ui: &mut egui::Ui, d: &mut firecraft_engine::DocState, anti_ali
             feather > 0,
             DragValue::new(&mut amount).range(0.0..=100.0).max_decimals(0),
         );
-        value_drag(d, &resp, "Fill Edge", |d, live| {
+        value_drag(d, &resp, tm!("Fill Edge"), |d, live| {
             d.set_fill_edge(true, amount as u16, live)
         });
     });
@@ -538,7 +538,7 @@ fn shape_tool(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
         if tool == Tool::Rectangle {
             let o = &mut app.session.options;
             ui.horizontal(|ui| {
-                ui.label("Rectangle roundness:");
+                ui.label(tl!("Rectangle roundness:"));
                 let mut pct = o.roundness * 100.0;
                 if ui
                     .add(
@@ -587,25 +587,25 @@ fn mask_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, owner: firecraft_engin
     let Some((mode, flags, bitmap)) = d.mask_settings(owner) else { return };
     ui.vertical(|ui| {
         let mut chosen = mode;
-        ui.label("Mask:");
+        ui.label(tl!("Mask:"));
         let outline = if bitmap { MaskMode::Alpha } else { MaskMode::PathOutline };
-        let outline_name = if bitmap { "Alpha channel" } else { "Path outline" };
+        let outline_name = if bitmap { tl!("Alpha channel") } else { tl!("Path outline") };
         let outline_tip = if bitmap {
-            "The mask shows the objects where it is opaque"
+            tl!("The mask shows the objects where it is opaque")
         } else {
-            "The mask shows the objects inside its path, ignoring its fill and stroke"
+            tl!("The mask shows the objects inside its path, ignoring its fill and stroke")
         };
         ui.radio_value(&mut chosen, outline, outline_name).on_hover_text(outline_tip);
-        ui.radio_value(&mut chosen, MaskMode::Grayscale, "Grayscale")
-            .on_hover_text("The mask shows the objects by its brightness: white shows, black hides");
+        ui.radio_value(&mut chosen, MaskMode::Grayscale, tl!("Grayscale"))
+            .on_hover_text(tl!("The mask shows the objects by its brightness: white shows, black hides"));
         if chosen != mode {
             d.set_mask_mode(owner, chosen);
         }
         if !bitmap {
             let mut show = flags.show_attrs;
             if ui
-                .add_enabled(mode == MaskMode::PathOutline, egui::Checkbox::new(&mut show, "Show fill and stroke"))
-                .on_hover_text("Draw the mask path's fill and stroke under the objects")
+                .add_enabled(mode == MaskMode::PathOutline, egui::Checkbox::new(&mut show, tl!("Show fill and stroke")))
+                .on_hover_text(tl!("Draw the mask path's fill and stroke under the objects"))
                 .changed()
             {
                 d.set_mask_show_attrs(owner, show);
@@ -614,12 +614,12 @@ fn mask_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, owner: firecraft_engin
         // A one-off action, not a setting: the file keeps no "inverted" flag, so it looks the
         // same in Fireworks.
         let tip = if bitmap {
-            "Invert the mask: what it shows is hidden and the rest shows. Press again to invert back"
+            tl!("Invert the mask: what it shows is hidden and the rest shows. Press again to invert back")
         } else {
-            "Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a \
-             bitmap mask (pixels can't invert a path). Press again to invert back"
+            tl!("Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a \
+             bitmap mask (pixels can't invert a path). Press again to invert back")
         };
-        if ui.button("Invert").on_hover_text(tip).clicked() {
+        if ui.button(tl!("Invert")).on_hover_text(tip).clicked() {
             d.invert_mask(owner);
         }
     });
@@ -665,19 +665,19 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         .or_else(|| d.selection_inspector_bounds());
     let mask = count == 1 && d.selection.first().is_some_and(|r| r.is_mask());
     let (title, tool) = match paint.as_ref().map(|e| &e.kind) {
-        _ if count > 1 => (format!("{count} objects"), Some(Tool::Pointer)),
+        _ if count > 1 => (crate::i18n::trn(count as u64, "{n} object", "{n} objects"), Some(Tool::Pointer)),
         // A mask selected from the Layers panel (Fireworks CS's names).
-        Some(ElementKind::Bitmap(_)) if mask => ("Bitmap mask".into(), Some(Tool::Marquee)),
-        Some(_) if mask => ("Vector mask".into(), Some(Tool::Pointer)),
-        Some(ElementKind::Bitmap(_)) => ("Bitmap".into(), Some(Tool::Marquee)),
-        Some(ElementKind::Path(p)) if p.rect.is_some() => ("Rectangle".into(), Some(Tool::Rectangle)),
-        Some(ElementKind::Path(p)) if p.contours.iter().all(|c| c.closed) => ("Path".into(), Some(Tool::Pen)),
-        Some(ElementKind::Path(_)) => ("Path".into(), Some(Tool::Line)),
-        Some(ElementKind::Text(_)) => ("Text".into(), Some(Tool::Text)),
-        Some(ElementKind::Group(_)) => ("Group".into(), Some(Tool::Pointer)),
-        Some(ElementKind::Masked { content, .. }) => (format!("Group: {} objects", content.len()), Some(Tool::Pointer)),
-        Some(ElementKind::Instance { .. }) if animation.is_some() => ("Animation".into(), Some(Tool::Pointer)),
-        Some(ElementKind::Instance { name, .. }) => (format!("Symbol: {name}"), Some(Tool::Pointer)),
+        Some(ElementKind::Bitmap(_)) if mask => (tl!("Bitmap mask").into(), Some(Tool::Marquee)),
+        Some(_) if mask => (tl!("Vector mask").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Bitmap(_)) => (tl!("Bitmap").into(), Some(Tool::Marquee)),
+        Some(ElementKind::Path(p)) if p.rect.is_some() => (tl!("Rectangle").into(), Some(Tool::Rectangle)),
+        Some(ElementKind::Path(p)) if p.contours.iter().all(|c| c.closed) => (tl!("Path").into(), Some(Tool::Pen)),
+        Some(ElementKind::Path(_)) => (tl!("Path").into(), Some(Tool::Line)),
+        Some(ElementKind::Text(_)) => (tl!("Text").into(), Some(Tool::Text)),
+        Some(ElementKind::Group(_)) => (tl!("Group").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Masked { content, .. }) => (crate::i18n::trn(content.len() as u64, "Group: {n} object", "Group: {n} objects"), Some(Tool::Pointer)),
+        Some(ElementKind::Instance { .. }) if animation.is_some() => (tl!("Animation").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Instance { name, .. }) => (crate::i18n::trf("Symbol: {name}", &[("name", name)]), Some(Tool::Pointer)),
         Some(ElementKind::Other { kind, .. }) => (kind.clone(), Some(Tool::Slice)),
         None => ("".into(), None),
     };
@@ -700,13 +700,13 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 Geom::W => {
                     let resp = ui
                         .add_enabled(resizable, DragValue::new(&mut nw).range(1.0..=MAX_SIZE).update_while_editing(false))
-                        .on_hover_text("Width: scales the selection, keeping its left side");
+                        .on_hover_text(tl!("Width: scales the selection, keeping its left side"));
                     sized.push((false, nw, resp));
                 }
                 Geom::H => {
                     let resp = ui
                         .add_enabled(resizable, DragValue::new(&mut nh).range(1.0..=MAX_SIZE).update_while_editing(false))
-                        .on_hover_text("Height: scales the selection, keeping its top");
+                        .on_hover_text(tl!("Height: scales the selection, keeping its top"));
                     sized.push((true, nh, resp));
                 }
                 Geom::X => {
@@ -725,11 +725,11 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         // `from_shown`): a sub-pixel place keeps its look. Fireworks MX names the step
         // "Transform", as for W and H.
         for (dx, dy, resp) in &moved {
-            value_drag(d, resp, "Transform", |d, live| {
+            value_drag(d, resp, tm!("Transform"), |d, live| {
                 if live {
                     d.move_selection_live(*dx, *dy);
                 } else {
-                    d.move_selection(*dx, *dy, "Transform");
+                    d.move_selection(*dx, *dy, tm!("Transform"));
                 }
             });
         }
@@ -743,7 +743,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 let start = std::sync::Arc::new((d.selected_elements(), b));
                 ui.data_mut(|m| m.insert_temp(start_id, start));
             }
-            value_drag(d, resp, "Transform", |d, live| {
+            value_drag(d, resp, tm!("Transform"), |d, live| {
                 let start = if live {
                     ui.data(|m| m.get_temp::<std::sync::Arc<ResizeStart>>(start_id))
                 } else {
@@ -778,8 +778,8 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let id = *symbol;
         ui.vertical(|ui| {
             if ui
-                .button("Edit Symbol...")
-                .on_hover_text("Open the symbol in the Symbol Editor (or double-click the instance)")
+                .button(tl!("Edit Symbol..."))
+                .on_hover_text(tl!("Open the symbol in the Symbol Editor (or double-click the instance)"))
                 .clicked()
             {
                 let i = app.session.active;
@@ -787,8 +787,8 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             let can = app.session.active_doc().is_some_and(firecraft_engine::DocState::can_break_apart);
             if ui
-                .add_enabled(can, egui::Button::new("Break Apart"))
-                .on_hover_text("Replace the instance with the symbol's objects")
+                .add_enabled(can, egui::Button::new(tl!("Break Apart")))
+                .on_hover_text(tl!("Replace the instance with the symbol's objects"))
                 .clicked()
                 && let Some(d) = app.session.active_doc_mut()
             {
@@ -849,7 +849,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 let label = p
                     .fill
                     .as_ref()
-                    .map_or("None", |f| firecraft_engine::fill_label(&f.category));
+                    .map_or(tm!("None"), |f| firecraft_engine::fill_label(&f.category));
                 if let Some(pick) = fill_ui::fill_options(ui, "sel_fill_kind", label, false) {
                     fill_ui::choose(app, Target::Selection, pick);
                 }
@@ -868,7 +868,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 )
             });
             ui.horizontal(|ui| {
-                ui.add_enabled(has, egui::Label::new("Texture:"));
+                ui.add_enabled(has, egui::Label::new(tl!("Texture:")));
                 if let Some(t) = crate::stroke_panel::texture_picker(
                     app,
                     ui,
@@ -877,7 +877,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     has,
                 ) && let Some(d) = app.session.active_doc_mut()
                 {
-                    d.edit_fill("Fill Texture", false, move |f| f.texture = Some(t.clone()));
+                    d.edit_fill(tm!("Fill Texture"), false, move |f| f.texture = Some(t.clone()));
                 }
                 let mut pct = (amount as f64 / 10.0).round();
                 let resp = ui.add_enabled(
@@ -889,24 +889,24 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 );
                 if let Some(d) = app.session.active_doc_mut() {
                     let v = (pct.round() as u16).min(100) * 10;
-                    value_drag(d, &resp, "Fill Texture", |d, live| {
-                        d.edit_fill("Fill Texture", live, move |f| f.texture_amount = v);
+                    value_drag(d, &resp, tm!("Fill Texture"), |d, live| {
+                        d.edit_fill(tm!("Fill Texture"), live, move |f| f.texture_amount = v);
                     });
                 }
                 let mut tr = transparent;
                 if ui
-                    .add_enabled(has, egui::Checkbox::new(&mut tr, "Transparent"))
-                    .on_hover_text("The texture makes the fill transparent instead of lighter")
+                    .add_enabled(has, egui::Checkbox::new(&mut tr, tl!("Transparent")))
+                    .on_hover_text(tl!("The texture makes the fill transparent instead of lighter"))
                     .changed()
                     && let Some(d) = app.session.active_doc_mut()
                 {
-                    d.edit_fill("Fill Texture", false, move |f| f.texture_transparent = tr);
+                    d.edit_fill(tm!("Fill Texture"), false, move |f| f.texture_transparent = tr);
                 }
             });
             // Rectangle roundness (Fireworks: rectangle primitives only).
             if let Some(r) = p.rect {
                 ui.horizontal(|ui| {
-                    ui.label("Rectangle roundness:");
+                    ui.label(tl!("Rectangle roundness:"));
                     let mut pct = (r.roundness * 100.0).round();
                     let resp = ui.add(
                         DragValue::new(&mut pct)
@@ -915,7 +915,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                             .suffix("%"),
                     );
                     if let Some(d) = app.session.active_doc_mut() {
-                        value_drag(d, &resp, "Rectangle Roundness", |d, live| {
+                        value_drag(d, &resp, tm!("Rectangle Roundness"), |d, live| {
                             d.set_roundness(pct / 100.0, live);
                         });
                     }
@@ -947,19 +947,19 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     .suffix("%"),
             );
             if let Some(d) = app.session.active_doc_mut() {
-                value_drag(d, &resp, "Opacity", |d, live| d.set_opacity(opacity, live));
+                value_drag(d, &resp, tm!("Opacity"), |d, live| d.set_opacity(opacity, live));
             }
             let current = first.as_ref().map(|e| e.blend).unwrap_or_default();
             let mut chosen = None;
             crate::theme::combo("blend")
                 .width(90.0)
-                .selected_text(current.label())
+                .selected_text(crate::i18n::tr_any(current.label()))
                 .show_ui(ui, |ui| {
                     for m in firecraft_raster::BlendMode::ALL {
                         if m.starts_group() {
                             ui.separator();
                         }
-                        if ui.selectable_label(m == current, m.label()).clicked() && m != current {
+                        if ui.selectable_label(m == current, crate::i18n::tr_any(m.label())).clicked() && m != current {
                             chosen = Some(m);
                         }
                     }
@@ -981,23 +981,23 @@ fn animation_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, a: firecraft_doc:
     let mut turn: Option<bool> = None;
     ui.vertical(|ui| {
         egui::Grid::new("pi_animation").spacing(vec2(4.0, 2.0)).show(ui, |ui| {
-            ui.label("Frames:");
+            ui.label(tl!("Frames:"));
             resps.push(ui.add(DragValue::new(&mut s.frames).range(1..=10_000).speed(0.2)));
-            ui.label("Opacity:");
+            ui.label(tl!("Opacity:"));
             ui.horizontal(|ui| {
                 resps.push(ui.add(DragValue::new(&mut s.start_opacity).range(0.0..=100.0)));
                 ui.label("to");
                 resps.push(ui.add(DragValue::new(&mut s.end_opacity).range(0.0..=100.0)));
             });
             ui.end_row();
-            ui.label("Scaling:");
+            ui.label(tl!("Scaling:"));
             resps.push(ui.add(DragValue::new(&mut s.scale).range(0.0..=10_000.0)));
-            ui.label("Rotation:");
+            ui.label(tl!("Rotation:"));
             ui.horizontal(|ui| {
                 resps.push(ui.add(DragValue::new(&mut s.rotation).range(0.0..=36_000.0)));
                 for (ccw, glyph, tip) in [
-                    (false, icons::Glyph::TurnCw, "Clockwise"),
-                    (true, icons::Glyph::TurnCcw, "Counter-clockwise"),
+                    (false, icons::Glyph::TurnCw, tl!("Clockwise")),
+                    (true, icons::Glyph::TurnCcw, tl!("Counter-clockwise")),
                 ] {
                     let on = s.ccw == ccw;
                     let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
@@ -1037,7 +1037,7 @@ fn animation_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, a: firecraft_doc:
     }
     for resp in &resps {
         if resp.drag_started() {
-            d.begin_live_edit("Instance Properties");
+            d.begin_live_edit(tm!("Instance Properties"));
         }
         if resp.changed() {
             if resp.dragged() || resp.drag_stopped() {
@@ -1062,9 +1062,9 @@ fn document(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
     let Some(d) = app.session.active_doc() else {
         identity(ui, app.session.tool.label(), Some(app.session.tool), |_| {});
-        ui.weak(format!(
-            "No document open. File > New ({}) or File > Open (Ctrl+O), or drop a PNG here.",
-            crate::menus::NEW_KEY
+        ui.weak(crate::i18n::trf(
+            "No document open. File > New ({new}) or File > Open ({open}), or drop a PNG here.",
+            &[("new", &crate::i18n::shortcut(crate::menus::NEW_KEY)), ("open", &crate::i18n::shortcut("Ctrl+O"))],
         ));
         return;
     };
@@ -1072,7 +1072,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
     let color_math = d.doc.color_math;
     let title = d.doc.title();
     let id = d.id;
-    identity(ui, "Document", None, |ui| {
+    identity(ui, tm!("Document"), None, |ui| {
         ui.label(egui::RichText::new(title).size(11.0));
         if crop {
             crate::crop_tool::geometry(&mut app.crop, id, ui);
@@ -1080,7 +1080,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
     });
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            ui.label("Canvas:");
+            ui.label(tl!("Canvas:"));
             match cp::color_box(ui, "canvas_color", vec2(22.0, 14.0), canvas, Footer::Canvas) {
                 Some(ColorChoice::Color(c)) => {
                     if let Some(d) = app.session.active_doc_mut() {
@@ -1094,15 +1094,15 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
                 }
                 _ => {}
             }
-            if ui.button("Canvas Size...").clicked() {
+            if ui.button(tl!("Canvas Size...")).clicked() {
                 app.dialogs.open_canvas_size(app.session.active_doc());
             }
-            if ui.button("Image Size...").clicked() {
+            if ui.button(tl!("Image Size...")).clicked() {
                 app.dialogs.open_image_size(app.session.active_doc());
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Color math:");
+            ui.label(tl!("Color math:"));
             let mut math = color_math;
             if crate::dialogs::color_math_combo(ui, "doc_color_math", &mut math)
                 && let Some(d) = app.session.active_doc_mut()
@@ -1111,9 +1111,9 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text("FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math.");
+        .on_hover_text(tl!("FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math."));
         ui.horizontal(|ui| {
-            ui.label("Perspective symbols:");
+            ui.label(tl!("Perspective symbols:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_perspective);
             if crate::dialogs::perspective_combo(ui, "doc_perspective", &mut mx)
                 && let Some(d) = app.session.active_doc_mut()
@@ -1122,7 +1122,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text("Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead.");
+        .on_hover_text(tl!("Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead."));
     });
 }
 
@@ -1130,10 +1130,10 @@ fn view_tool(ui: &mut egui::Ui, tool: Tool) {
     identity(ui, tool.label(), Some(tool), |_| {});
     ui.vertical(|ui| {
         if tool == Tool::Zoom {
-            ui.label("Click: zoom in    Right-click or Alt+click: zoom out");
-            ui.label("Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer");
+            ui.label(tl!("Click: zoom in    Right-click or Alt+click: zoom out"));
+            ui.label(tl!("Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer"));
         } else {
-            ui.label("Drag to scroll the view    Mouse wheel: scroll");
+            ui.label(tl!("Drag to scroll the view    Mouse wheel: scroll"));
         }
     });
 }

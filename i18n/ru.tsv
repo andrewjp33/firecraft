@@ -12,3 +12,1122 @@
 # consulted or copied; add entries the same way.
 
 @id	language.name	Русский
+
+# Shared with the other Craft apps (storytold/craft-i18n, locales/ru/common.tsv).
+	Adaptive	Адаптивный
+	Add	Добавить
+	Align	Выровнять
+	Align left	Выровнять по левому краю
+	Align right	Выровнять по правому краю
+	All	Все
+	All files	Все файлы
+	Angle	Угол
+	Angle:	Угол:
+	Animation	Анимация
+	Anti-Alias	Сглаживание
+	Anti-alias	Сглаживание
+	Apply	Применить
+	Arrange	Упорядочить
+	Auto	Авто
+	Basic	Базовый
+	Bicubic	Бикубическая
+	Bitmap	Растр
+	Black & White	Чёрно-белое
+	Blue	Синий
+	Blur	Размытие
+	Bold	Полужирный
+	Bottom	Снизу
+	Brightness	Яркость
+	Bring Forward	Переместить вперёд
+	Bring to Front	На передний план
+	Cancel	Отмена
+	Canvas	Холст
+	Cascade	Каскад
+	Center	По центру
+	Centimeters	Сантиметры
+	Classic	Классическая
+	Clear	Очистить
+	Clear Recent Files	Очистить список недавних файлов
+	Clone	Клонировать
+	Close	Закрыть
+	Color	Цвет
+	Color Burn	Затемнение основы
+	Color Dodge	Осветление основы
+	Colorize	Тонировать
+	Colors:	Цвета:
+	Cone	Конус
+	Contrast	Контраст
+	Copy	Копировать
+	Current	Текущий
+	Curves	Кривые
+	Custom	Другая
+	Cut	Вырезать
+	Darken	Замена тёмным
+	Dashed	Штриховой
+	Default	По умолчанию
+	Delete	Удалить
+	Delete Layer	Удалить слой
+	Delete Mask	Удалить маску
+	Depth	Глубина
+	Deselect	Отменить выделение
+	Diamond	Ромб
+	Difference	Разница
+	Direction	Направление
+	Direction:	Направление:
+	Discard	Отменить
+	Distance	Расстояние
+	Distort	Искажение
+	Document	Документ
+	Done	Готово
+	Dots	Точки
+	Dotted	Пунктирная
+	Down	Вниз
+	Drop Shadow	Тень
+	Duplicate	Дублировать
+	Edge	Край
+	Edit	Редактирование
+	Editing	Редактирование
+	Ellipse	Эллипс
+	Emboss	Приподнятый
+	Erase	Стереть
+	Exact	Точно
+	Exclusion	Исключение
+	Exit	Выйти
+	Feather	Растушёвка
+	File	Файл
+	Fill	Заливка
+	Fill:	Заливка:
+	Flip Horizontal	Отразить слева направо
+	Flip Vertical	Отразить сверху вниз
+	Font	Шрифт
+	Free Transform	Свободное трансформирование
+	Gaussian Blur	Размытие по Гауссу
+	Glow	Свечение
+	Gradient	Градиент
+	Graphic	Графический объект
+	Grayscale	Оттенки серого
+	Green	Зелёный
+	Group	Сгруппировать
+	Guides	Направляющие
+	Hard Light	Жёсткий свет
+	Height	Высота
+	Height:	Высота:
+	Help	Справка
+	Hide All	Скрыть все
+	History	История
+	Hue	Оттенок
+	Image Size	Размер изображения
+	Images	Изображения
+	Inches	Дюймы
+	Input:	Вход:
+	Insert	Вставка
+	Inside	Внутри
+	Interlaced	Чересстрочный
+	Invert	Инверсия
+	Invert Mask	Инвертировать маску
+	Italic	Курсив
+	Justify	По ширине
+	Language	Язык
+	Language:	Язык:
+	Layers	Слои
+	Left	Слева
+	Length	Длина
+	Levels	Уровни
+	Lighten	Замена светлым
+	Lightness	Светлота
+	Line	Линия
+	Linear	Линейный
+	Linear Burn	Линейный затемнитель
+	Locked	Заблокированные
+	Luminance	Яркость
+	Luminosity	Яркость
+	Magic Wand Tool	Инструмент «Волшебная палочка»
+	Magnification	Масштаб
+	Mask	Маска
+	Maximize	Развернуть
+	Minimize	Свернуть
+	Modern	Современная
+	Modify	Изменить
+	Move	Переместить
+	Multiply	Умножение
+	Name:	Имя:
+	New Document	Новый документ
+	New Layer	Новый слой
+	No document	Нет документа
+	Noise	Шум
+	None	Нет
+	Normal	Обычный
+	OK	ОК
+	Off	Выключено
+	Offset	Смещение
+	Opacity	Непрозрачность
+	Opacity:	Непрозрачность:
+	Open Recent	Открыть недавние
+	Options	Параметры
+	Orientation	Ориентация
+	Original	Оригинал
+	Other	Другое
+	Outline	Контур
+	Output:	Вывод:
+	Outside	Снаружи
+	Overlay	Перекрытие
+	Paste	Вставить
+	Path	Контур
+	Pattern	Узор
+	Pen	Перо
+	Pencil	Карандаш
+	Percent	Проценты
+	Pixels	Пиксели
+	Position	Положение
+	Preferences	Настройки
+	Preset:	Набор:
+	Preview	Просмотр
+	Properties	Свойства
+	Radial	Радиальный
+	Radius	Радиус
+	Radius:	Радиус:
+	Random	Случайно
+	Range	Диапазон
+	Rectangle	Прямоугольник
+	Red	Красный
+	Reflected	Зеркальный
+	Rename	Переименовать
+	Replace	Заменить
+	Reset	Сбросить
+	Resolution:	Разрешение:
+	Restore	Восстановить
+	Reverse	Обратить
+	Revert	Восстановить
+	Right	Справа
+	Rotate	Повернуть
+	Rotate:	Поворот:
+	Rotation:	Поворот:
+	Saturation	Насыщенность
+	Save	Сохранить
+	Scale	Масштаб
+	Scale:	Масштаб:
+	Screen	Экран
+	Select	Выделение
+	Select All	Выделить всё
+	Send Backward	Переместить назад
+	Send to Back	На задний план
+	Sensitivity	Чувствительность
+	Settings:	Наборы:
+	Shadow	Тень
+	Shape	Фигура
+	Sharpen	Резкость
+	Size	Размер
+	Size:	Размер:
+	Skew	Скос
+	Smoothness	Сглаживание
+	Soft	Мягкий
+	Soft Light	Мягкий свет
+	Soften	Смягчить
+	Softness	Мягкость
+	Source	Источник
+	Spacing	Интервал
+	Spacing:	Интервал:
+	Square	Квадрат
+	Stretch	Растянуть
+	Stroke	Обводка
+	Style	Стиль
+	Style:	Стиль:
+	Symbol	Символ
+	System	Системные
+	Taper	Сужение
+	Text	Текст
+	Texture	Текстура
+	Theme	Тема
+	Threshold	Порог
+	Tint	Оттенок
+	Tolerance:	Допуск:
+	Tools	Инструменты
+	Top	Сверху
+	Transform	Трансформировать
+	Transparent	Прозрачный
+	Type:	Тип:
+	Underline	Подчёркнутый
+	Ungroup	Разгруппировать
+	Uniform	Равномерный
+	Unsharp Mask	Нерезкая маска
+	Up	Вверх
+	Version {version}	Версия {version}
+	Vertical	Вертикально
+	View	Вид
+	Web	Web
+	Wet	Влага
+	White	Белый
+	Width	Ширина
+	Width:	Ширина:
+	Window	Окно
+	Windows	Windows
+	Workspace	Рабочая среда
+	Zoom In	Увеличить
+	Zoom Out	Уменьшить
+@plural	{n} item|{n} items	{n} элемент|{n} элемента|{n} элементов
+
+# Key names in shortcuts, as this language's keyboards label them.
+key	Up	Вверх
+key	Down	Вниз
+key	Left	Влево
+key	Right	Вправо
+
+# FireCraft's own strings.
+	(custom)	(пользовательские)
+	(Original)	(Исходное)
+	1 (fastest)	1 (быстрее всего)
+	1-Pixel Hard	1 пиксель, жёсткий
+	1-Pixel Soft	1 пиксель, мягкий
+	2-Up	2 вида
+	3D Glow	Объёмное свечение
+	4-Up	4 вида
+	7 (smallest, slow)	7 (меньше всего, медленно)
+	9-slice scaling guides	направляющие масштабирования по 9 фрагментам
+	9-slice Scaling tool	Инструмент «Масштабирование по 9 фрагментам»
+	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	Папка со шрифтами .ttf или .otf, которые используются наряду с установленными, например шрифты из резервных копий.
+	A mask already exists. Do you want to replace the mask or add to the existing mask?	Маска уже существует. Заменить маску или добавить к существующей?
+	About FireCraft	О программе FireCraft
+	Accent color:	Цвет акцента:
+	Add an effect	Добавить эффект
+	Add Color	Добавить цвет
+	Add Color to Transparency	Добавить цвет в прозрачность
+	Add Color...	Добавить цвет...
+	Add Effect	Добавить эффект
+	Add Mask	Добавить маску
+	Add Mask (Reveal All): a white bitmap mask to paint on	Добавить маску (Показать всё): белая растровая маска для рисования
+	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Добавить маску (Показать выделение): растровая маска, показывающая выделенную область
+	Add Point	Добавить точку
+	Adding, removing and timing frames is on the roadmap.	Добавление и удаление кадров и настройка их длительности запланированы.
+	Adjust Color	Коррекция цвета
+	Affected by:	Зависит от:
+	Air Brush	Аэрограф
+	Align bottom	Выровнять по нижнему краю
+	Align bottom edge	Выровнять по нижним краям
+	Align horizontal center	Выровнять центры по горизонтали
+	Align left edge	Выровнять по левым краям
+	Align Points	Выровнять точки
+	Align right edge	Выровнять по правым краям
+	Align stroke inside	Выровнять обводку внутрь
+	Align stroke outside	Выровнять обводку наружу
+	Align top	Выровнять по верхнему краю
+	Align top edge	Выровнять по верхним краям
+	Align vertical center	Выровнять центры по вертикали
+	Align with layer	Выровнять по слою
+	Align:	Выравнивание:
+	Alpha channel	Альфа-канал
+	Alpha Quality:	Качество альфа-канала:
+	Alpha Transparency	Альфа-прозрачность
+	Altitude	Высота
+	An open-source web graphics editor in the spirit of Macromedia Fireworks MX.	Редактор веб-графики с открытым исходным кодом в духе Macromedia Fireworks MX.
+	Anchor {position}	Привязка {position}
+	Anchor:	Привязка:
+	Anchors	Опорные точки
+	Anchors:	Опорные точки:
+	Animate	Анимировать
+	Animate Selection...	Анимировать выделение...
+	Animated GIF	Анимированный GIF
+	Animated GIF WebSnap 128	Анимированный GIF WebSnap 128
+	Anti-alias:	Сглаживание:
+	Anti-Aliased	Со сглаживанием
+	Anti-aliased	Со сглаживанием
+	Apply mask before removing?	Применить маску перед удалением?
+	Apply to selected anchors and control points.	Применить к выбранным опорным и управляющим точкам.
+	Apply to the preceding control points of the selected anchors.	Применить к предшествующим управляющим точкам выбранных опорных точек.
+	Apply to the succeeding control points of the selected anchors.	Применить к последующим управляющим точкам выбранных опорных точек.
+	Applying filters will convert the selection to a bitmap. Continue?	При применении фильтров выделение будет преобразовано в растровое изображение. Продолжить?
+	Asks the browser for permission to use this computer's fonts.	Запрашивает у браузера разрешение на использование шрифтов этого компьютера.
+	Aspect:	Соотношение сторон:
+	Assets (Library)	Ресурсы (Библиотека)
+	Attach to Path	Привязать к контуру
+	Auto Crop	Автокадрирование
+	Auto Difference	Автоматическая разница
+	Auto Erase	Автостирание
+	Auto Kern	Автокернинг
+	Auto Levels	Автоуровни
+	B	Ж
+	Back to 100%: the system's display scaling	Вернуть 100 %: масштаб экрана системы
+	Bamboo	Бамбук
+	Bars	Полосы
+	Baseline:	Базовая линия:
+	Basic Dash	Простой пунктир
+	Bedrock color	Цвет породы
+	Bevel and Emboss	Скос и рельеф
+	Bevel width	Ширина скоса
+	Bilinear	Билинейная
+	Bit-compatible with Fireworks MX: edge strength equals Tolerance	Побитово совместимо с Fireworks MX: сила края равна допуску
+	Bitmap mask	Растровая маска
+	Bitmap Via Copy	Растр копированием
+	Bitmap Via Cut	Растр вырезанием
+	Black, White	Чёрный, белый
+	Blend mode	Режим наложения
+	Blue, Red, Yellow	Синий, красный, жёлтый
+	Blue, Yellow, Blue	Синий, жёлтый, синий
+	Blur More	Сильное размытие
+	Break Apart	Разбить
+	Brightness/Contrast	Яркость/контраст
+	Brightness/Contrast...	Яркость/контраст...
+	Bristle	Щетина
+	Broad Splatter	Широкие брызги
+	Browse...	Обзор...
+	Brush tool	Инструмент «Кисть»
+	Build the color table for the document as it is now	Построить таблицу цветов для документа в его текущем виде
+	Build-up	Накопление
+	Button	Кнопка
+	Button preset	Предустановка кнопки
+	Calligraphy	Каллиграфия
+	Can't paste the clipboard's attributes: {error}	Не удалось вставить атрибуты из буфера обмена: {error}
+	Can't paste the clipboard's image: {error}	Не удалось вставить изображение из буфера обмена: {error}
+	Can't paste the clipboard's picture: {error}	Не удалось вставить картинку из буфера обмена: {error}
+	Can't paste {what}	Не удалось вставить {what}
+	Can't Redo	Нельзя вернуть
+	Can't Undo	Нельзя отменить
+	Canvas Color	Цвет холста
+	Canvas Color...	Цвет холста...
+	Canvas Size	Размер холста
+	Canvas Size...	Размер холста...
+	Canvas:	Холст:
+	CCW	Против часовой
+	Center Horizontal	Центрировать по горизонтали
+	Center stroke on path	Центрировать обводку на контуре
+	Center Vertical	Центрировать по вертикали
+	Center vertically	По центру по вертикали
+	Centered Horizontally	По центру по горизонтали
+	Centered Vertically	По центру по вертикали
+	Chameleon	Хамелеон
+	Changing a color here makes it a two-color, opaque gradient	Изменение цвета здесь превращает его в непрозрачный двухцветный градиент
+	Changing the Edge redoes the selection this tool just made	Изменение края заново создаёт выделение, только что сделанное этим инструментом
+	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Изменение допуска или края заново создаёт выделение, только что сделанное волшебной палочкой
+	Channel:	Канал:
+	Charcoal	Уголь
+	Chisel Hard	Резец жёсткий
+	Chisel Soft	Резец мягкий
+	Choke	Стягивание
+	Classic Dark	Классическая тёмная
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	Классическая: оформление Fireworks MX. Классическая тёмная: то же в тёмно-серых тонах. Современная: скруглённые карточки, мягкие градиенты и тёмная боковая панель инструментов. Современная тёмная: то же в тёмно-серых тонах.
+	Click a swatch, or a color in the Preview (Esc: cancel).	Щёлкните образец или цвет в области просмотра (Esc — отмена).
+	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Щелчок — выбрать этот объект внутри его группы или маски; двойной щелчок — переименовать; перетаскивание — изменить порядок или вынести из группы или маски
+	Click: zoom in    Right-click or Alt+click: zoom out	Щелчок: увеличить    Правый щелчок или Alt+щелчок: уменьшить
+	Clockwise	По часовой стрелке
+	Close mask objects	Свернуть объекты маски
+	Close Path	Замкнуть контур
+	Close {name}	Свернуть {name}
+	Cobalt Blue	Кобальтовый синий
+	Color Fill	Заливка цветом
+	Color math:	Расчёт цвета:
+	Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector.	Расчёт цвета: FireCraft использует формулы Fireworks с двойной точностью; Fireworks MX — побитово точно.\nСимволы в перспективе: «Попиксельно точно» искажает весь символ; Fireworks MX сдвигает его контуры и маркеры градиента.\nФайлы из Fireworks всегда открываются с настройками Fireworks, чтобы выглядеть как при сохранении. Оба параметра можно изменить для каждого документа в инспекторе свойств.
+	Color Overlay	Наложение цвета
+	Color table	Таблица цветов
+	Colored Pencil	Цветной карандаш
+	Coming soon (Preview works)	Скоро (просмотр работает)
+	Commands	Команды
+	Complementary	Дополнительный
+	Cone - Inverted	Конус — обратный
+	Confetti	Конфетти
+	Constrain Proportions	Сохранять пропорции
+	Continue Path	Продолжить контур
+	Contour	Контур
+	Convert Marquee to Path	Преобразовать выделение в контур
+	Convert Marquee to Path...	Преобразовать выделение в контур...
+	Convert Path to Marquee	Преобразовать контур в выделение
+	Convert Path to Marquee...	Преобразовать контур в выделение...
+	Convert Point	Преобразовать точку
+	Convert to Alpha	Преобразовать в альфа-канал
+	Convert to Paths	Преобразовать в контуры
+	Convert to Symbol	Преобразовать в символ
+	Convert to Symbol...	Преобразовать в символ...
+	Copper	Медь
+	Copy HEX value	Копировать значение HEX
+	Copy RGB value	Копировать значение RGB
+	Copy shared data from "{layer}" to the current frame or to all frames?	Скопировать общие данные слоя «{layer}» в текущий кадр или во все кадры?
+	Corner angle:	Угол излома:
+	Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.	Не удалось перетащить.\nСимволы могут содержать другие символы, но символ не может содержать копию самого себя.
+	Could not load the palette {file}: {error}	Не удалось загрузить палитру {file}: {error}
+	Could not open {file}: {error}	Не удалось открыть {file}: {error}
+	Could not read {file}: {error}	Не удалось прочитать {file}: {error}
+	Could not revert to {file}: {error}	Не удалось вернуться к {file}: {error}
+	Could not save the palette: {error}	Не удалось сохранить палитру: {error}
+	Counter-clockwise	Против часовой стрелки
+	Crayon	Восковой мелок
+	Creamy	Сливочный
+	Crisp Anti-Alias	Чёткое сглаживание
+	Crop Document	Кадрировать документ
+	Crop Selected Bitmap	Кадрировать выбранный растр
+	Crop the bitmap	Кадрировать растр
+	Crop the document	Кадрировать документ
+	Crop tool	Инструмент «Рамка»
+	Current Size:	Текущий размер:
+	Curves...	Кривые...
+	Custom...	Настроить...
+	CW	По часовой
+	Dark Marker	Тёмный маркер
+	Darken deep areas	Затемнять глубокие области
+	Dashed:	Пунктир:
+	Defaults	По умолчанию
+	Delete Color	Удалить цвет
+	Delete Effect	Удалить эффект
+	Delete Mask...	Удалить маску...
+	Delete Points	Удалить точки
+	Delete the selected effect	Удалить выбранный эффект
+	Delete the symbol and its instances	Удалить символ и его экземпляры
+	Detach from Path	Отсоединить от контура
+	Disable Mask	Отключить маску
+	Distort tool	Инструмент «Искажение»
+	Distribute bottom edge	Распределить по нижним краям
+	Distribute Heights	Распределить по высоте
+	Distribute horizontal center	Распределить центры по горизонтали
+	Distribute left edge	Распределить по левым краям
+	Distribute right edge	Распределить по правым краям
+	Distribute top edge	Распределить по верхним краям
+	Distribute vertical center	Распределить центры по вертикали
+	Distribute Widths	Распределить по ширине
+	Distribute:	Распределение:
+	Dither:	Дизеринг:
+	Documents in Tabs	Документы во вкладках
+	Don't show again	Больше не показывать
+	Double Dash	Двойной пунктир
+	Double-click to rename	Двойной щелчок — переименовать
+	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Двойной щелчок — переименовать; перетаскивание — переместить (в том числе на другой слой, в группу или маску)
+	Double-click to rename; drag to reorder	Двойной щелчок — переименовать; перетаскивание — изменить порядок
+	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Рамка: увеличить до неё    Ctrl+колесо: масштаб у указателя
+	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Перетащите маркер, чтобы изменить размер (Shift — сохранять пропорции, Alt — от центра, Ctrl — субпиксельные размеры).
+	Drag a side handle to slant; a corner handle to taper (perspective).	Перетащите боковой маркер для наклона, угловой — для сужения (перспектива).
+	Drag across an object to set the gradient's start and direction.	Проведите по объекту, чтобы задать начало и направление градиента.
+	Drag any corner or side handle freely.	Свободно перетаскивайте любой угловой или боковой маркер.
+	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Свободно перетаскивайте любой угловой или боковой маркер.\nВнутри рамки: перемещение (Ctrl — субпиксельно). Снаружи: поворот (Shift — шаг 15 градусов).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Перетаскивание внутри рамки перемещает на целые пиксели (Ctrl — субпиксельно), снаружи — поворачивает вокруг точки поворота (Shift — шаг 15 градусов). Перетащите точку поворота, чтобы переместить её: она привязывается к углам, сторонам и центру рамки (Ctrl — без привязки; Shift — взять маркер под точкой поворота).
+	Drag on the canvas to draw a crop box.	Проведите по холсту, чтобы нарисовать рамку кадрирования.
+	Drag onto the canvas to place an instance; double-click to rename	Перетащите на холст, чтобы разместить экземпляр; двойной щелчок — переименовать
+	Drag to move it up or down the list	Перетащите, чтобы переместить вверх или вниз по списку
+	Drag to scroll the view    Mouse wheel: scroll	Перетаскивание: прокрутка вида    Колесо мыши: прокрутка
+	Draw fill color over stroke	Рисовать цвет заливки поверх обводки
+	Draw only outside selection	Рисовать только вне выделения
+	Draw the mask path's fill and stroke under the objects	Рисовать заливку и обводку контура маски под объектами
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Каждый кадр получает собственную таблицу цветов (не больше заданного числа цветов), построенную для его пикселей, поэтому анимация в целом может показывать более 256 цветов. С автокадрированием и автоматической разницей каждой таблице нужно охватить только изменившееся. При Web 216, Windows или Macintosh и меньшем числе цветов, чем в палитре, каждый кадр берёт из палитры наиболее подходящие ему цвета. Экспорт идёт дольше. С дизерингом области, которые кадр перерисовывает, могут мерцать от кадра к кадру (автоматическая разница не трогает неизменившиеся пиксели).
+	Each frame only covers the area that changed since the previous frame	Каждый кадр охватывает только область, изменившуюся с предыдущего кадра
+	Edge coverage from the image itself, independent of Tolerance	Покрытие края по самому изображению, независимо от допуска
+	Edge effect:	Эффект края:
+	Edge mode	Режим края
+	Edge shape	Форма края
+	Edge texture:	Текстура края:
+	Edge width	Ширина края
+	Edge:	Край:
+	Edit Bitmap	Правка растра
+	Edit Color	Изменить цвет
+	Edit Color...	Изменить цвет...
+	Edit Effect	Изменить эффект
+	Edit Gradient	Изменить градиент
+	Edit Parameter	Изменить параметр
+	Edit settings	Изменить настройки
+	Edit Stroke	Изменить обводку
+	Edit Symbol	Изменить символ
+	Edit Symbol...	Изменить символ...
+	Edit Text	Изменить текст
+	Edit the effect: {where}	Изменить эффект: {where}
+	Edit...	Изменить...
+	Edited (was {color})	Изменён (был {color})
+	Editor...	Редактор...
+	Effect On/Off	Вкл./выкл. эффект
+	Effects:	Эффекты:
+	Ellipse tool	Инструмент «Эллипс»
+	Emerald Green	Изумрудный
+	Empty Bitmap	Пустой растр
+	Enable 9-slice scaling guides	Включить направляющие масштабирования по 9 фрагментам
+	Enable Mask	Включить маску
+	Eraser tool	Инструмент «Ластик»
+	Escape removes the box. Dragging past the canvas makes it bigger.	Esc убирает рамку. Если вытянуть её за пределы холста, холст увеличится.
+	Evenly	Равномерно
+	Exit Bitmap Mode	Выйти из растрового режима
+	Export failed: {error}	Не удалось экспортировать: {error}
+	Export optimizes the PNG further (smaller than shown).	При экспорте PNG оптимизируется сильнее (файл будет меньше показанного).
+	Export...	Экспорт...
+	Exported {file}	Экспортировано: {file}
+	Eyedropper tool	Инструмент «Пипетка»
+	Feather Selection	Растушевать выделение
+	Feather...	Растушёвка...
+	Feature size	Размер узора
+	Felt Tip	Фломастер
+	File > New ({new})   |   File > Open ({open})   |   or drop a PNG here	Файл > Создать ({new})   |   Файл > Открыть ({open})   |   или перетащите сюда PNG
+	Fill Edge	Край заливки
+	Fill Options	Параметры заливки
+	Fill over stroke	Заливка поверх обводки
+	Fill Selection	Залить выделение
+	Fill Texture	Текстура заливки
+	Fill the whole pixel selection instead of the similar pixels in it	Залить всё выделение пикселей, а не только похожие пиксели в нём
+	Filters	Фильтры
+	Find Edges	Выделение краёв
+	Finish editing the symbol and return to the document	Завершить правку символа и вернуться к документу
+	FireCraft (high precision)	FireCraft (высокая точность)
+	FireCraft (smooth)	FireCraft (плавное)
+	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraft не удалось определить светлый или тёмный режим системы, поэтому остаётся выбранная тема.
+	FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math.	FireCraft: формулы Fireworks с двойной точностью (режимы наложения, цветовой тон/насыщенность). Fireworks MX: побитово точные результаты Fireworks. Сам Fireworks MX всегда отображает по своим расчётам.
+	Fireworks (FireCraft's own)	Fireworks (собственные FireCraft)
+	Fireworks compatibility	Совместимость с Fireworks
+	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks — товарный знак Adobe. FireCraft — независимый проект, созданный по методу «чистой комнаты».
+	Fireworks MX (classic)	Fireworks MX (классическое)
+	Fireworks MX (exact)	Fireworks MX (точно)
+	Fireworks PNG	PNG Fireworks
+	Fireworks' blue, #3399FF	Синий Fireworks, #3399FF
+	Fireworks' textures found.	Текстуры Fireworks найдены.
+	Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.	Текстуры Fireworks не найдены: предлагаются встроенные текстуры FireCraft и текстуры из документов.
+	Fireworks' textures: set its folder\nin Edit > Preferences	Текстуры Fireworks: укажите папку\nв меню Правка > Настройки
+	Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.	Fireworks: собственные курсоры FireCraft, одинаковые во всех системах (чёрный указатель, белое частичное выделение, поворот, изменение размера...). Система: курсоры системы, если они есть.
+	First frame	Первый кадр
+	Fit All	Показать всё
+	Fixed Ratio	Фиксированные пропорции
+	Fixed Size	Фиксированный размер
+	Flat	Плоский
+	Flatten Layers	Свести слои
+	Flatten Selection	Свести выделенное
+	Flow rate:	Поток:
+	Fluid Splatter	Жидкие брызги
+	Folders	Папки
+	Folds	Складки
+	Fonts folder:	Папка шрифтов:
+	Frame 1	Рамка 1
+	Frame 2	Рамка 2
+	Frame delay (1/100 s)	Задержка кадра (1/100 с)
+	Frame {n}	Кадр {n}
+	Frames	Кадры
+	Frames and History	Кадры и история
+	Frames:	Кадры:
+	from {width} x {height}  |  result stays Fireworks MX compatible	из {width} x {height}  |  результат остаётся совместимым с Fireworks MX
+	Full-resolution color	Цвет в полном разрешении
+	Fur	Мех
+	Gaussian	Гауссов
+	Gaussian Blur...	Размытие по Гауссу...
+	GIF Adaptive 256	GIF адаптивная 256
+	GIF image	Изображение GIF
+	Gloss contour	Контур глянца
+	Gradient or pattern (kept; drawn as a color)	Градиент или узор (сохраняется; рисуется как цвет)
+	Gradient Overlay	Наложение градиента
+	Gradient tool	Инструмент «Градиент»
+	Graphite	Графит
+	Group as Mask	Сгруппировать как маску
+	Group the pasted objects with the mask	Сгруппировать вставленные объекты с маской
+	H	В
+	Half Round	Полукруглый
+	Halftone Dots	Точки растра
+	Halftone Lines	Линии растра
+	Hand tool	Инструмент «Рука»
+	Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, Ctrl gives sub-pixel sizes.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping).	Маркеры меняют размер на целые пиксели: Shift сохраняет пропорции, Alt масштабирует от центра, Ctrl даёт субпиксельные размеры.\nВнутри рамки: перемещение (Ctrl — субпиксельно). Снаружи: поворот (Shift — шаг 15 градусов). Точка поворота: перетащите, чтобы переместить (Ctrl — без привязки).
+	Hard Dash	Жёсткий пунктир
+	Hard Edge	Жёсткий край
+	Hard Line	Жёсткая линия
+	Hard Rounded	Жёсткая круглая
+	Harsh Wet	Резкий мокрый
+	Heavy	Плотный
+	Heavy Dash	Плотный пунктир
+	Height scale	Масштаб высоты
+	Height: scales the selection, keeping its top	Высота: масштабирует выделение, верхний край остаётся на месте
+	Hide Panels	Скрыть панели
+	Hide Selection	Скрыть выделение
+	Highlight brightness	Яркость блика
+	Highlight color	Цвет блика
+	Highlight mode	Режим блика
+	Highlight opacity	Непрозрачность блика
+	Highlight size	Размер блика
+	Highlighted	Подсвеченный
+	Highlighter	Текстовыделитель
+	Horizontal, left to right	Горизонтально, слева направо
+	Horizontal, right to left	Горизонтально, справа налево
+	Horizontal:	По горизонтали:
+	How far the path may stray from the marquee's edge: less follows it more closely, with more points	Насколько контур может отходить от края выделения: меньшее значение повторяет его точнее, с большим числом точек
+	How large the whole interface is drawn. 100%: as the system's display scaling draws it.	Насколько крупно рисуется весь интерфейс. 100 % — как его рисует масштаб экрана системы.
+	Hue/Saturation	Цветовой тон/насыщенность
+	Hue/Saturation...	Цветовой тон/насыщенность...
+	I	К
+	Ignore specks under:	Игнорировать пятна меньше:
+	Image Size...	Размер изображения...
+	in pixels	в пикселях
+	In the Parameters panel (Shift+click to remove it)	На панели «Параметры» (Shift+щелчок — убрать)
+	Inclination	Наклон
+	Index Transparency	Индексная прозрачность
+	Ink amount	Количество краски
+	Ink amount:	Количество краски:
+	Inner Bevel	Внутренний скос
+	Inner Glow	Внутреннее свечение
+	Inner Shadow	Внутренняя тень
+	Input Levels:	Входные уровни:
+	Insert Empty Bitmap	Вставить пустой растр
+	Insert Instance	Вставить экземпляр
+	Inset	Утопленный
+	Inset Emboss	Вдавленный рельеф
+	Inside marquee	Внутри выделения
+	Installed Fonts	Установленные шрифты
+	Instance Properties	Свойства экземпляра
+	Interpolation:	Интерполяция:
+	Invalid selection. Please try again.	Недопустимое выделение. Попробуйте ещё раз.
+	Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a bitmap mask (pixels can't invert a path). Press again to invert back	Инвертировать маску: то, что она показывает, скрывается, а остальное становится видимым. Векторная маска становится растровой (пиксели не могут инвертировать контур). Нажмите ещё раз, чтобы вернуть
+	Invert the mask: what it shows is hidden and the rest shows. Press again to invert back	Инвертировать маску: то, что она показывает, скрывается, а остальное становится видимым. Нажмите ещё раз, чтобы вернуть
+	Inverted	Инвертированный
+	Islands and holes smaller than this are left out	Островки и дыры меньше этого размера пропускаются
+	It shows the content by its alpha channel.	Она показывает содержимое по своему альфа-каналу.
+	It shows the content by its grayscale.	Она показывает содержимое по своим оттенкам серого.
+	It shows the content inside its path outline.	Она показывает содержимое внутри своего контура.
+	JavaScript commands (Fireworks API) are on the roadmap.	Команды JavaScript (API Fireworks) запланированы.
+	Jitter	Дрожание
+	JPEG - Better Quality	JPEG — лучшее качество
+	JPEG - Smaller File	JPEG — меньший файл
+	JPEG image	Изображение JPEG
+	JPEG XL image	Изображение JPEG XL
+	Justified	По ширине
+	Justified Vertically	По высоте
+	Justify vertically	Выровнять по высоте
+	Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does	Оставить маску и объекты отдельными объектами (несколько объектов — группой), как делает Изменить > Разгруппировать
+	Keep what shows now, as a bitmap	Сохранить видимое сейчас как растр
+	Kept in the file; FireCraft doesn't render this effect yet	Сохраняется в файле; FireCraft пока не отображает этот эффект
+	Kerning:	Кернинг:
+	Knock out	Выбивание
+	Larger	Крупнее
+	Lasso tool	Инструмент «Лассо»
+	Last frame	Последний кадр
+	Layer Change	Смена слоя
+	Layer knocks out drop shadow	Слой вырезает отбрасываемую тень
+	Leading:	Интерлиньяж:
+	Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX does by default. Off: the whole palette is written, e.g. for images that must share one.	Не записывать в файл цвета палитры, которые не использует ни один пиксель (заблокированные цвета остаются), как по умолчанию делает Fireworks MX. Выкл.: записывается вся палитра, например для изображений, которые должны использовать общую.
+	Levels...	Уровни...
+	Light Marker	Светлый маркер
+	Line tool	Инструмент «Линия»
+	Linear Dodge	Линейный осветлитель
+	Link Mask	Связать маску
+	Link with layer	Связать со слоем
+	Linked: the mask moves with the objects. Click to unlink	Связана: маска перемещается вместе с объектами. Щёлкните, чтобы отвязать
+	Live marquee	Динамическое выделение
+	Load a palette: a color table (.act), or the colors of a GIF or PNG 8	Загрузить палитру: таблицу цветов (.act) или цвета GIF либо PNG 8
+	Load Palette...	Загрузить палитру...
+	Lock Color	Заблокировать цвет
+	Lock/Unlock Layer	Заблокировать/разблокировать слой
+	Lock/Unlock Object	Заблокировать/разблокировать объект
+	Loops:	Повторы:
+	Lossless	Без потерь
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Сжатие без потерь при экспорте, как уровни -o в OptiPNG: более высокие уровни перебирают больше фильтров, глубин цвета и сокращений палитры и сжимают сильнее. Уровень 7 добавляет Zopfli и на больших изображениях может работать долго. Пиксели никогда не меняются.
+	Lumpy	Комковатый
+	Magic Wand tool	Инструмент «Волшебная палочка»
+	Maintain Appearance	Сохранить вид
+	Maintain Appearance keeps the text as saved. Text you edit uses a replacement font.	«Сохранить вид» оставляет текст таким, каким он был сохранён. В тексте, который вы редактируете, используется шрифт-замена.
+	Margin	Отступ
+	Marquee tool	Инструмент «Прямоугольная область»
+	Mask Fill and Stroke	Заливка и обводка маски
+	Mask Mode	Режим маски
+	Mask:	Маска:
+	Match height	Выровнять высоту
+	Match Size:	Выравнивание размера:
+	Match width	Выровнять ширину
+	Match width and height	Выровнять ширину и высоту
+	Matte:	Подложка:
+	Maximize colors per frame	Максимум цветов на кадр
+	Merge Down	Объединить с нижним
+	Missing Fonts	Отсутствующие шрифты
+	Modern Dark	Современная тёмная
+	Modify Canvas	Изменить холст
+	Modify Marquee	Изменить выделение
+	Mouse highlight	Подсветка под указателем
+	Move down (applied later)	Вниз (применяется позже)
+	Move Fill Handle	Переместить маркер заливки
+	Move Handle	Переместить маркер
+	Move Parameter	Переместить параметр
+	Move Points	Переместить точки
+	Move up (applied earlier)	Вверх (применяется раньше)
+	Move:	Сдвиг:
+	Nearest Neighbor	Ближайший сосед
+	New Bitmap Image	Новое растровое изображение
+	New Bitmap Via Copy	Новый растр копированием
+	New Bitmap Via Cut	Новый растр вырезанием
+	New documents:	Новые документы:
+	New Image	Новое изображение
+	New Size:	Новый размер:
+	New...	Создать...
+	Next frame (Ctrl+Page Down)	Следующий кадр (Ctrl+Page Down)
+	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Без субдискретизации цветности (так Fireworks MX записывает JPEG); выкл.: файлы 4:2:0 меньшего размера
+	No control for this setting yet	Для этого параметра пока нет элемента управления
+	No document is open.	Нет открытых документов.
+	No document open. File > New ({new}) or File > Open ({open}), or drop a PNG here.	Нет открытого документа. Файл > Создать ({new}) или Файл > Открыть ({open}), либо перетащите сюда PNG.
+	No effects. Click + to add one.	Нет эффектов. Нажмите +, чтобы добавить.
+	No files opened or saved yet	Файлы ещё не открывались и не сохранялись
+	No Fill	Без заливки
+	No Smoothing	Без сглаживания
+	No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).	Нет символов. Выделите объекты и нажмите F8 (Изменить > Символ > Преобразовать в символ).
+	No Transparency	Без прозрачности
+	Not available in the browser version yet	Пока недоступно в браузерной версии
+	Not for Black & White (always the same two colors) or a custom palette (one color table)	Не для «Чёрно-белой» (всегда два одних и тех же цвета) и не для своей палитры (одна таблица цветов)
+	Not implemented yet	Ещё не реализовано
+	Not Transparent	Непрозрачный
+	Numeric Transform	Числовое преобразование
+	Numeric Transform...	Числовое преобразование...
+	Off:	Выкл.:
+	Off: check the box to use it.	Выкл.: установите флажок, чтобы использовать.
+	Offset X	Смещение X
+	Offset Y	Смещение Y
+	Oil	Масло
+	On:	Вкл.:
+	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Вкл.: объекты следуют за указателем при перетаскивании, масштабировании, повороте, наклоне или искажении. Выкл.: двигается только их контур или рамка, а холст перерисовывается, когда вы отпускаете кнопку (легче для медленных компьютеров).
+	Opacity {percent}%	Непрозрачность {percent} %
+	Open a document and select objects to scale.	Откройте документ и выделите объекты для масштабирования.
+	Open documents in tabs (instead of separate document windows)	Открывать документы во вкладках (а не в отдельных окнах)
+	Open mask objects	Развернуть объекты маски
+	Open the symbol in the Symbol Editor	Открыть символ в редакторе символов
+	Open the symbol in the Symbol Editor (or double-click the instance)	Открыть символ в редакторе символов (или дважды щёлкнуть экземпляр)
+	Open {name}	Развернуть {name}
+	Open...	Открыть...
+	Optimize	Оптимизация
+	Optimize and Align	Оптимизация и выравнивание
+	Optimize PNG:	Оптимизация PNG:
+	Options menu	Меню параметров
+	Other...	Другой...
+	Outer Bevel	Внешний скос
+	Outer Glow	Внешнее свечение
+	Outline in red the object the Pointer (or Subselection tool) would select under the mouse.	Обводить красным объект, который выбрал бы указатель (или инструмент частичного выделения) под мышью.
+	Output Levels:	Выходные уровни:
+	Outside marquee	Вне выделения
+	Oval Marquee tool	Инструмент «Овальная область»
+	Overall opacity	Общая непрозрачность
+	Paint Bucket tool	Инструмент «Заливка»
+	Paint Splatter	Брызги краски
+	Palette	Палитра
+	Palette colors this close to a Web 216 color snap to it	Цвета палитры, настолько близкие к цвету Web 216, приводятся к нему
+	Palettes	Палитры
+	Panels (Optimize, Layers, Frames, History...)	Панели (Оптимизация, Слои, Кадры, История...)
+	Parameter	Параметр
+	Parameters	Параметры
+	Part of the Craft family of apps. MIT OR Apache-2.0.	Входит в семейство приложений Craft. MIT OR Apache-2.0.
+	Paste as Mask	Вставить как маску
+	Paste Attributes	Вставить атрибуты
+	Paste Inside	Вставить внутрь
+	Pastel	Пастель
+	Pastels	Пастельные тона
+	Path outline	Очертание контура
+	Pattern Overlay	Наложение узора
+	Pattern:	Узор:
+	Patterns folder:	Папка узоров:
+	Pen tool	Инструмент «Перо»
+	Pencil tool	Инструмент «Карандаш»
+	Perspective symbols:	Символы в перспективе:
+	Pillow Emboss	Рельеф «подушка»
+	Pixel Dimensions:	Размеры в пикселях:
+	Pixel radius	Радиус в пикселях
+	Pixel-correct	Попиксельно точно
+	Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead.	Попиксельно точно: весь символ искажается в настоящей перспективе. Fireworks MX: вместо этого сдвигаются его контуры и маркеры градиента.
+	pixels	пикс.
+	Pixels a frame doesn't change are left transparent, so the file is smaller	Пиксели, которые кадр не меняет, остаются прозрачными, поэтому файл меньше
+	Pixels/cm	Пикс./см
+	Pixels/Inch	Пикс./дюйм
+	Place an instance in the middle of the canvas	Разместить экземпляр в центре холста
+	Placement	Размещение
+	Plain	Обычный
+	Play/Stop	Воспроизвести/остановить
+	Please select an object with a stroke first.	Сначала выделите объект с обводкой.
+	PNG image	Изображение PNG
+	Pointer tool	Инструмент «Указатель»
+	Polygon Lasso tool	Инструмент «Многоугольное лассо»
+	Popularity	Частота
+	Precise	Точный
+	Preferences...	Настройки...
+	Preserve Transparency	Сохранять прозрачность
+	Pressing on a pixel of the stroke color draws in the fill color	Нажатие на пиксель цвета обводки рисует цветом заливки
+	Pressure:	Нажим:
+	Preview shows the export and its file size.	Просмотр показывает результат экспорта и размер файла.
+	Previous frame (Ctrl+Page Up)	Предыдущий кадр (Ctrl+Page Up)
+	Print Size:	Размер печати:
+	Progressive JPEG	Прогрессивный JPEG
+	Quality of the transparency (100 keeps it exact)	Качество прозрачности (100 сохраняет её точно)
+	Quality:	Качество:
+	Quill	Гусиное перо
+	Quit FireCraft	Выйти из FireCraft
+	Quit Without Saving	Выйти без сохранения
+	Raised	Выпуклый
+	Raised Emboss	Выпуклый рельеф
+	Rake	Грабли
+	Random seed	Начальное значение
+	Random:	Случайно:
+	ratio	соотношение
+	Read Dark Mode from System	Брать тёмный режим из системы
+	Read dark mode from system	Брать тёмный режим из системы
+	Rebuild	Перестроить
+	Rebuild Color Table	Перестроить таблицу цветов
+	Rebuild to show the colors	Перестройте, чтобы показать цвета
+	Rectangle Roundness	Скругление прямоугольника
+	Rectangle roundness:	Скругление прямоугольника:
+	Rectangle tool	Инструмент «Прямоугольник»
+	Red, Blue	Красный, синий
+	Red, Green, Blue	Красный, зелёный, синий
+	Redo {step}	Вернуть: {step}
+	Remove All Edits	Удалить все правки
+	Remove Animation	Удалить анимацию
+	Remove Color from Transparency	Убрать цвет из прозрачности
+	Remove Edit	Удалить правку
+	Remove from the Parameters panel (the setting keeps its value)	Убрать с панели «Параметры» (значение параметра сохраняется)
+	Remove Parameter	Убрать параметр
+	Remove the mask; the objects show whole	Удалить маску; объекты видны целиком
+	Remove unused colors	Удалить неиспользуемые цвета
+	Rename Parameter	Переименовать параметр
+	Reorder Effects	Изменить порядок эффектов
+	Repeat Filter	Повторить фильтр
+	Repeat {filter}	Повторить: {filter}
+	Replace Fonts	Заменить шрифты
+	Replace the instance with the symbol's objects	Заменить экземпляр объектами символа
+	Replay	Воспроизвести
+	Replaying steps is on the roadmap	Повтор шагов запланирован
+	Resample Image	Пересчитать изображение
+	Reset Guides	Сбросить направляющие
+	Resize	Изменить размер
+	Resize Text	Изменить размер текста
+	Restore (show documents in windows)	Восстановить (показывать документы в окнах)
+	Reveal All	Показать всё
+	Reveal Selection	Показать выделение
+	Reverse Direction	Обратить направление
+	Revert to the last saved version of "{name}"?	Вернуться к последней сохранённой версии «{name}»?
+	Ribbon	Лента
+	Ring	Кольцо
+	Ripples	Рябь
+	Rotate 180°	Повернуть на 180°
+	Rotate 90° CCW	Повернуть на 90° против часовой
+	Rotate 90° CW	Повернуть на 90° по часовой
+	Rotate Around Path	Вращать вдоль контура
+	Rough	Грубый
+	Round	Круглый
+	Rounds off pixel steps before the curves are fitted	Сглаживает пиксельные ступеньки перед подбором кривых
+	Ruffle	Оборка
+	Satin	Глянец
+	Save As...	Сохранить как...
+	Save failed: {error}	Не удалось сохранить: {error}
+	Save Palette...	Сохранить палитру...
+	Saved the palette as {file}	Палитра сохранена как {file}
+	Scale to:	Масштаб:
+	Scale tool	Инструмент «Масштабирование»
+	Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly.	Масштабированные экземпляры сохраняют размер своих углов (Fireworks CS). Fireworks MX открывает файл и масштабирует символ целиком.
+	Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them.	Масштабированные экземпляры сохраняют размер своих углов (Fireworks CS); перемещайте направляющие в редакторе символов. Fireworks MX их не учитывает.
+	Scaling:	Масштабирование:
+	Scatter	Разброс
+	Seamless tile	Бесшовная плитка
+	Select Behind tool	Инструмент «Выделение позади»
+	Select Inverse	Инвертировать выделение
+	Select one or more objects first.	Сначала выделите один или несколько объектов.
+	Select one or more objects, then drag the guides and the corner handle.	Выделите один или несколько объектов, затем перетащите направляющие и угловой маркер.
+	Select Pixels	Выделить пиксели
+	Select Transparent Color	Выбрать прозрачный цвет
+	Set every setting back to its default	Вернуть всем параметрам значения по умолчанию
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	Задать алгоритм преобразования пикселей по умолчанию: как пересчитываются растры при масштабировании, повороте, наклоне или искажении объектов. У «Размера изображения» свой выбор.
+	Settings...	Настройки...
+	Shade interior	Затенять внутреннюю часть
+	Shadow and Glow	Тень и свечение
+	Shadow color	Цвет тени
+	Shadow mode	Режим тени
+	Shadow opacity	Непрозрачность тени
+	Share This Layer	Сделать слой общим
+	Shared across frames	Общий для всех кадров
+	Sharing layer "{layer}" will delete any objects on that layer in frames other than the current frame. OK to proceed?	Если сделать слой «{layer}» общим, все объекты этого слоя во всех кадрах, кроме текущего, будут удалены. Продолжить?
+	Sharpen amount (%)	Степень резкости (%)
+	Sharpen More	Сильная резкость
+	Shift+click a value's name in an effect's settings to show it here.	Shift+щелчок по названию значения в настройках эффекта — показать его здесь.
+	Shift+click: show in the Parameters panel	Shift+щелчок: показать на панели «Параметры»
+	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: добавить к выделению   Alt: вычесть   Shift+Alt: пересечение
+	Show fill and stroke	Показывать заливку и обводку
+	Show Font	Показывать шрифт
+	Show object	Показывать объект
+	Show objects while moving them	Показывать объекты при перемещении
+	Show or hide the mask and the objects it masks	Показать или скрыть маску и объекты под ней
+	Show or hide the objects in this group	Показать или скрыть объекты этой группы
+	Show or hide the objects the mask is made of	Показать или скрыть объекты, из которых состоит маска
+	Show Panels	Показать панели
+	Show Size & Color	Показывать размер и цвет
+	Show Swatch Feedback	Показывать отклик образцов
+	Show/Hide Layer	Показать/скрыть слой
+	Show/Hide Object	Показать/скрыть объект
+	Show/hide this effect	Показать/скрыть этот эффект
+	Side handle: slant. Corner handle: taper (perspective).\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Боковой маркер: наклон. Угловой маркер: сужение (перспектива).\nВнутри рамки: перемещение (Ctrl — субпиксельно). Снаружи: поворот (Shift — шаг 15 градусов).
+	Silver	Серебро
+	Skew Horizontal	Наклон по горизонтали
+	Skew tool	Инструмент «Наклон»
+	Skew Vertical	Наклон по вертикали
+	Sloped	Наклонный
+	Smaller	Мельче
+	Smear color from edges	Размазывать цвет от краёв
+	Smooth	Плавный
+	Smooth Anti-Alias	Плавное сглаживание
+	Smooth Neon	Мягкий неон
+	Smoother alpha	Более плавная альфа
+	Smoothing:	Сглаживание:
+	Smooths the edges of the lines you draw	Сглаживает края рисуемых линий
+	Snap to Web Safe	Привести к веббезопасному
+	Soft Line	Мягкая линия
+	Soft Rounded	Мягкая круглая
+	Softer	Мягче
+	Solid	Сплошной
+	Sort by Luminance	Сортировать по яркости
+	Sort by Popularity	Сортировать по частоте
+	Sort by:	Сортировка:
+	Source:	Источник:
+	Space between objects: Evenly, or a gap in pixels	Расстояние между объектами: равномерно или промежуток в пикселях
+	Space evenly horizontally	Равномерно распределить по горизонтали
+	Space evenly vertically	Равномерно распределить по вертикали
+	Space:	Интервал:
+	Spectrum	Спектр
+	Speed:	Скорость:
+	Splatter	Брызги
+	Spread	Размах
+	Squares	Квадраты
+	Starburst	Звёздная вспышка
+	Strands	Пряди
+	Stretch each of red, green and blue to the full range	Растянуть каждый из каналов — красный, зелёный и синий — на весь диапазон
+	Stretch vertically	Растянуть по высоте
+	Stretched	Растянуто
+	Stretched Vertically	Растянуто по высоте
+	Stroke centered	Обводка по центру
+	Stroke Edge	Край обводки
+	Stroke Emboss	Рельеф обводки
+	Stroke inside	Обводка внутри
+	Stroke Options...	Параметры обводки...
+	Stroke outside	Обводка снаружи
+	Stroke Placement	Положение обводки
+	Stroke Position	Размещение обводки
+	Stroke property:	Свойство обводки:
+	Stroke Size	Толщина обводки
+	Stroke Texture	Текстура обводки
+	Strong Anti-Alias	Сильное сглаживание
+	Subselect	Выделить вложенные
+	Subselection tool	Инструмент «Частичное выделение»
+	Superselect	Выделить родительский
+	Symbol Properties	Свойства символа
+	Symbol: {name}	Символ: {name}
+	System color picker	Системная палитра цветов
+	System language ({language})	Язык системы ({language})
+	Technique	Метод
+	Text Align	Выравнивание текста
+	Text Anti-Alias	Сглаживание текста
+	Text Baseline	Базовая линия текста
+	Text Change	Изменение текста
+	Text Color	Цвет текста
+	Text Editor	Редактор текста
+	Text Font	Шрифт текста
+	Text Kerning	Кернинг текста
+	Text Leading	Интерлиньяж текста
+	Text Offset	Смещение текста
+	Text offset:	Смещение текста:
+	Text Orientation	Ориентация текста
+	Text Scale	Масштаб текста
+	Text Size	Размер текста
+	Text Style	Стиль текста
+	Text tool	Инструмент «Текст»
+	Texture:	Текстура:
+	Textured	Текстурный
+	Textured Bristle	Текстурная щетина
+	Textures folder:	Папка текстур:
+	The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?	Анимация этого символа выходит за последний кадр документа.\nАвтоматически добавить новые кадры?
+	The browser didn't let FireCraft read the clipboard ({error}). Ctrl+V pastes without asking.	Браузер не разрешил FireCraft прочитать буфер обмена ({error}). Ctrl+V вставляет без запроса.
+	The clipboard has no picture to paste.	В буфере обмена нет изображения для вставки.
+	The clipboard holds a picture, not objects: there are no attributes to paste.	В буфере обмена изображение, а не объекты: атрибутов для вставки нет.
+	The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable.	Цвет выбранных режимов и переключателей (а в классических темах — текущей строки списка и пункта меню). Текст на нём становится чёрным на светлых цветах, чтобы оставаться читаемым.
+	The color semi-transparent edges are blended onto where the format can't keep them (for an image going on that background color). None (as in Fireworks MX): edges keep their own color, and fully transparent areas become the canvas color, or white.	Цвет, с которым смешиваются полупрозрачные края там, где формат не может их сохранить (для изображения, которое будет на этом цвете фона). Нет (как в Fireworks MX): края сохраняют свой цвет, а полностью прозрачные области становятся цвета холста или белыми.
+	The Configuration/Patterns folder of an installed Fireworks (MX to CS6).	Папка Configuration/Patterns установленного Fireworks (от MX до CS6).
+	The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders.	Папка Configuration/Textures установленного Fireworks (от MX до CS6). Пусто: FireCraft ищет в обычных папках установки.
+	The mask shows the objects by its brightness: white shows, black hides	Маска показывает объекты по своей яркости: белое показывает, чёрное скрывает
+	The mask shows the objects inside its path, ignoring its fill and stroke	Маска показывает объекты внутри своего контура, не учитывая заливку и обводку
+	The mask shows the objects where it is opaque	Маска показывает объекты там, где она непрозрачна
+	The objects this mask is made of, grouped by their own mask: click to select them all	Объекты, из которых состоит эта маска, сгруппированные её собственной маской: щёлкните, чтобы выделить все
+	The pasted objects become the mask	Вставленные объекты становятся маской
+	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	Узор рисуется заменой FireCraft: оригинальные узоры нельзя распространять
+	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Границы выделения. Масштабирование и перемещение выделенных пикселей отсюда пока не реализованы.
+	The texture makes the fill transparent instead of lighter	Текстура делает заливку прозрачной, а не светлее
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Веб-слой содержит объекты горячих точек и фрагментов. Его нельзя переименовать, сделать необщим, дублировать или удалить.
+	Theme:	Тема:
+	These documents have unsaved changes:	В этих документах есть несохранённые изменения:
+	Thick	Толстый
+	Thin	Тонкий
+	This document uses fonts that aren't on this computer.	В этом документе используются шрифты, которых нет на этом компьютере.
+	This effect has no settings FireCraft can edit yet.	У этого эффекта пока нет настроек, которые FireCraft может изменить.
+	this file can't be opened again from here	этот файл нельзя снова открыть отсюда
+	This mask's own mask is linked: its objects move together. Click to unlink	Собственная маска этой маски связана: её объекты перемещаются вместе. Щёлкните, чтобы отвязать
+	This mask's own mask is unlinked: its objects move alone. Click to link	Собственная маска этой маски не связана: её объекты перемещаются отдельно. Щёлкните, чтобы связать
+	This session uses {scale}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it.	В этом сеансе используется {scale} % из параметра запуска --ui-scale (сохранённое значение: {saved} %). Выбранный здесь масштаб применяется и сохраняется.
+	Tile Horizontal	Мозаика по горизонтали
+	Tile Vertical	Мозаика по вертикали
+	Times the animation plays; 0 = forever	Сколько раз воспроизводится анимация; 0 — бесконечно
+	Tip spacing:	Интервал кончика:
+	Tips:	Кончики:
+	To Canvas	По холсту
+	To Canvas:	По холсту:
+	To paste text, click in a text block with the Text tool, then paste.	Чтобы вставить текст, щёлкните в текстовом блоке инструментом «Текст», затем вставьте.
+	Tool cursors:	Курсоры инструментов:
+	Toothpaste	Зубная паста
+	Torn Paper	Рваная бумага
+	Toxic Waste	Токсичные отходы
+	Transparent fill	Прозрачная заливка
+	Triple Dash	Тройной пунктир
+	Turn this effect on or off	Включить или выключить этот эффект
+	Turns sharper than this become corners (180°: none)	Изгибы острее этого становятся углами (180° — никакие)
+	U	Ч
+	UI Scale:	Масштаб интерфейса:
+	Undo Steps:	Шагов отмены:
+	Undo {step}	Отменить: {step}
+	Unlink Mask	Отвязать маску
+	Unlinked: the objects move without their mask. Click to link	Не связана: объекты перемещаются без маски. Щёлкните, чтобы связать
+	Unlock All Colors	Разблокировать все цвета
+	Unlock Color	Разблокировать цвет
+	Unnatural	Неестественные
+	Unsharp Mask...	Нерезкая маска...
+	Unsorted	Без сортировки
+	Use global light (120°)	Глобальное освещение (120°)
+	Use Installed Fonts...	Использовать установленные шрифты...
+	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Использовать светлую или тёмную версию темы (Классическая или Классическая тёмная, Современная или Современная тёмная) в зависимости от тёмного режима системы, переключаясь при его изменении.
+	Variation:	Вариация:
+	Vector	Вектор
+	Vector mask	Векторная маска
+	Vector mask (path outline)	Векторная маска (очертание контура)
+	Vein color	Цвет прожилок
+	Vein coverage	Покрытие прожилок
+	Vein roughness	Шероховатость прожилок
+	Vein size	Размер прожилок
+	Vein thickness	Толщина прожилок
+	Vertical, left to right	Вертикально, слева направо
+	Vertical, right to left	Вертикально, справа налево
+	Vertical:	По вертикали:
+	Violet, Orange	Фиолетовый, оранжевый
+	Viscous Alien Paint	Вязкая инопланетная краска
+	W	Ш
+	Watercolor	Акварель
+	Waves	Волны
+	Wavy Gravy	Волнистая подливка
+	Web Dither	Веб-дизеринг
+	Web safe	Веббезопасный
+	WebP image	Изображение WebP
+	WebSnap Adaptive	WebSnap адаптивная
+	WebSnap tolerance:	Допуск WebSnap:
+	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Если цвета и их прозрачность не помещаются в заданное число цветов, сохранять каждый уровень прозрачности (более плавные мягкие края, чуть более грубые цвета), а не округлять до 16 уровней, как делает Fireworks MX. Если всё помещается, прозрачность всегда сохраняется точно.
+	White Neon	Белый неон
+	White Neon Off-Center	Белый неон со смещением
+	White, Black	Белый, чёрный
+	Width: scales the selection, keeping its left side	Ширина: масштабирует выделение, левая сторона остаётся на месте
+	Yarn	Пряжа
+	Zoom tool	Инструмент «Лупа»
+	{action} (click a swatch, or the Preview)	{action} (щёлкните образец или область просмотра)
+	{action}: Enter or double-click.	{action}: Enter или двойной щелчок.
+	{current} of {limit} steps	{current} из {limit} шагов
+	{effect} on {object}	{effect} на объекте {object}
+	{effect} on {object}, in symbol {symbol}	{effect} на объекте {object} в символе {symbol}
+	{mask} ({name}): {mode} Click to select it; double-click to rename it.	{mask} ({name}): {mode} Щёлкните, чтобы выделить; дважды щёлкните, чтобы переименовать.
+	{mask}: click to select the mask	{mask}: щёлкните, чтобы выделить маску
+	{mask}: click to select this mask's mask	{mask}: щёлкните, чтобы выделить маску этой маски
+	{panel} Options	Параметры: {panel}
+	{points} in {contours}	{contours}: {points}
+@plural	Group: {n} object|Group: {n} objects	Группа: {n} объект|Группа: {n} объекта|Группа: {n} объектов
+@plural	{n} byte|{n} bytes	{n} байт|{n} байта|{n} байт
+@plural	{n} color|{n} colors	{n} цвет|{n} цвета|{n} цветов
+@plural	{n} contour|{n} contours	{n} контур|{n} контура|{n} контуров
+@plural	{n} installed font family available.|{n} installed font families available.	Доступно {n} установленное семейство шрифтов.|Доступно {n} установленных семейства шрифтов.|Доступно {n} установленных семейств шрифтов.
+@plural	{n} object|{n} objects	{n} объект|{n} объекта|{n} объектов
+@plural	{n} pixel|{n} pixels	{n} пиксель|{n} пикселя|{n} пикселей
+@plural	{n} point|{n} points	{n} точка|{n} точки|{n} точек
+@plural	{n} stop|{n} stops	{n} контрольная точка|{n} контрольные точки|{n} контрольных точек
+	Brush Tool	Инструмент «Кисть»
+	Colors	Цвета
+	Default stroke/fill colors	Цвета обводки и заливки по умолчанию
+	Eraser Tool	Инструмент «Ластик»
+	No fill	Без заливки
+	Pencil Tool	Инструмент «Карандаш»
+	Press and hold for more tools (right-click: {tool})	Удерживайте, чтобы увидеть другие инструменты (правый щелчок: {tool})
+	Set Default Colors	Цвета по умолчанию
+	Swap Colors	Поменять цвета местами
+	Swap stroke/fill colors	Поменять местами цвета обводки и заливки
+	not yet implemented	ещё не реализовано
+	W:	Ш:
+	H:	В:

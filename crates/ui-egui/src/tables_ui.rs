@@ -34,7 +34,7 @@ struct Drag {
 }
 
 const CHANNELS: [&str; 4] = ["rgb", "red", "green", "blue"];
-const CHANNEL_NAMES: [&str; 4] = ["RGB", "Red", "Green", "Blue"];
+const CHANNEL_NAMES: [&str; 4] = [tm!("RGB"), tm!("Red"), tm!("Green"), tm!("Blue")];
 /// Minimum distance (levels) between neighbouring curve points.
 const GAP: f32 = 4.0;
 /// Hit box half-size of a curve point, in pixels.
@@ -68,12 +68,12 @@ impl TableEditor {
 
 fn channel_choice(ui: &mut Ui, st: &mut TableEditor) {
     ui.horizontal(|ui| {
-        ui.label("Channel:");
+        ui.label(tl!("Channel:"));
         crate::theme::combo("table_channel")
-            .selected_text(CHANNEL_NAMES[st.channel.min(3)])
+            .selected_text(tl!(CHANNEL_NAMES[st.channel.min(3)]))
             .show_ui(ui, |ui| {
                 for (i, n) in CHANNEL_NAMES.iter().enumerate() {
-                    if ui.selectable_label(st.channel == i, *n).clicked() {
+                    if ui.selectable_label(st.channel == i, tl!(*n)).clicked() {
                         st.channel = i;
                         st.selected = None;
                         st.drag = None;
@@ -184,7 +184,7 @@ pub fn levels(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     let mut l = read_levels(e, c);
     let before = (l.low, l.high, l.out_low, l.out_high, l.gamma);
     ui.horizontal(|ui| {
-        ui.label("Input Levels:");
+        ui.label(tl!("Input Levels:"));
         let hi = l.high;
         ui.add(
             egui::DragValue::new(&mut l.low)
@@ -222,7 +222,7 @@ pub fn levels(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.label("Output Levels:");
+        ui.label(tl!("Output Levels:"));
         ui.add(
             egui::DragValue::new(&mut l.out_low)
                 .range(0.0..=255.0)
@@ -252,8 +252,8 @@ pub fn levels(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     }
     ui.add_space(4.0);
     if ui
-        .add_enabled(st.hist.is_some(), egui::Button::new("Auto"))
-        .on_hover_text("Stretch each of red, green and blue to the full range")
+        .add_enabled(st.hist.is_some(), egui::Button::new(tl!("Auto")))
+        .on_hover_text(tl!("Stretch each of red, green and blue to the full range"))
         .clicked()
         && let Some(h) = st.hist.as_ref()
     {
@@ -454,12 +454,12 @@ pub fn curves(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     ui.horizontal(|ui| {
         let sel = st.selected.filter(|&i| i < pts.len());
         let (mut x, mut y) = sel.map_or((0.0, 0.0), |i| pts[i]);
-        ui.label("Input:");
+        ui.label(tl!("Input:"));
         let ix = ui.add_enabled(
             sel.is_some(),
             egui::DragValue::new(&mut x).range(0.0..=255.0).max_decimals(0),
         );
-        ui.label("Output:");
+        ui.label(tl!("Output:"));
         let iy = ui.add_enabled(
             sel.is_some(),
             egui::DragValue::new(&mut y).range(0.0..=255.0).max_decimals(0),
@@ -480,8 +480,8 @@ pub fn curves(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
         e.set_points(&points_key(c), &pts);
     }
     if ui
-        .add_enabled(st.hist.is_some(), egui::Button::new("Auto"))
-        .on_hover_text("Stretch each of red, green and blue to the full range")
+        .add_enabled(st.hist.is_some(), egui::Button::new(tl!("Auto")))
+        .on_hover_text(tl!("Stretch each of red, green and blue to the full range"))
         .clicked()
         && let Some(h) = st.hist.as_ref()
     {

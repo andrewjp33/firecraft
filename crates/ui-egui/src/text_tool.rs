@@ -94,7 +94,7 @@ impl TextTool {
     }
 
     pub(crate) fn begin(&mut self, d: &mut DocState, r: ElementRef, caret: usize) {
-        d.begin_live_edit("Edit Text");
+        d.begin_live_edit(tm!("Edit Text"));
         d.selection = vec![r];
         self.editing = Some(Editing {
             doc: d.id,
@@ -383,7 +383,7 @@ fn follow_undo(state: &mut TextTool, d: &mut DocState) {
                 e.caret = e.caret.min(n);
                 e.anchor = e.anchor.min(n);
                 if !d.in_live_edit() {
-                    d.begin_live_edit("Edit Text");
+                    d.begin_live_edit(tm!("Edit Text"));
                     e.is_new = false;
                     e.changed = false;
                 }
@@ -766,7 +766,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 &fonts,
             ) {
                 app.platform.load_installed_font(&name);
-                apply(app, "Text Font", &move |r| r.font.clone_from(&name));
+                apply(app, tm!("Text Font"), &move |r| r.font.clone_from(&name));
             }
             let mut size = style.size;
             let mut size_field = DragValue::new(&mut size)
@@ -776,8 +776,8 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if mix.size {
                 size_field = size_field.custom_formatter(|_, _| String::new());
             }
-            let field = ui.add(size_field).on_hover_text("Size");
-            apply_value(app, &field, "Text Size", &move |r| r.size = size);
+            let field = ui.add(size_field).on_hover_text(tl!("Size"));
+            apply_value(app, &field, tm!("Text Size"), &move |r| r.size = size);
             // A selected text object's fill: a gradient, pattern or dither shows as a swatch that
             // opens its editor; plain colour is the characters' own.
             let object_fill = app
@@ -806,14 +806,14 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     );
                     if let Some(ColorChoice::Color(c)) = color {
                         let c = cp::to_rgba(c);
-                        apply(app, "Text Color", &move |r| r.color = c);
+                        apply(app, tm!("Text Color"), &move |r| r.color = c);
                     }
                 }
             }
             if let Some(fill) = &object_fill {
                 let label = fill
                     .as_ref()
-                    .map_or("Solid", |f| firecraft_engine::fill_label(&f.category));
+                    .map_or(tm!("Solid"), |f| firecraft_engine::fill_label(&f.category));
                 if let Some(pick) = crate::fill_ui::fill_options(ui, "text_fill_kind", label, false) {
                     crate::fill_ui::choose(app, crate::gradient_ui::Target::Selection, pick);
                 }
@@ -822,18 +822,18 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let bold = style.bold && !mix.bold;
             let italic = style.italic && !mix.italic;
             let underline = style.underline && !mix.underline;
-            if ui.selectable_label(bold, "B").on_hover_text("Bold").clicked() {
-                apply(app, "Text Style", &move |r| r.bold = !bold);
+            if ui.selectable_label(bold, tl!("B")).on_hover_text(tl!("Bold")).clicked() {
+                apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
             }
-            if ui.selectable_label(italic, "I").on_hover_text("Italic").clicked() {
-                apply(app, "Text Style", &move |r| r.italic = !italic);
+            if ui.selectable_label(italic, tl!("I")).on_hover_text(tl!("Italic")).clicked() {
+                apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
             }
             if ui
-                .selectable_label(underline, "U")
-                .on_hover_text("Underline")
+                .selectable_label(underline, tl!("U"))
+                .on_hover_text(tl!("Underline"))
                 .clicked()
             {
-                apply(app, "Text Style", &move |r| r.underline = !underline);
+                apply(app, tm!("Text Style"), &move |r| r.underline = !underline);
             }
         });
         let orientation = app
@@ -844,37 +844,37 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let names: [(u8, &str, &str); 5] = if vertical {
                 [
-                    (0, "Top", "Align top"),
-                    (1, "Center", "Center vertically"),
-                    (2, "Bottom", "Align bottom"),
-                    (3, "Justify", "Justify vertically"),
-                    (4, "Stretch", "Stretch vertically"),
+                    (0, tl!("Top"), tl!("Align top")),
+                    (1, tl!("Center"), tl!("Center vertically")),
+                    (2, tl!("Bottom"), tl!("Align bottom")),
+                    (3, tl!("Justify"), tl!("Justify vertically")),
+                    (4, tl!("Stretch"), tl!("Stretch vertically")),
                 ]
             } else {
                 [
-                    (0, "Left", "Align left"),
-                    (1, "Center", "Center"),
-                    (2, "Right", "Align right"),
-                    (3, "Justify", "Justify"),
-                    (4, "Stretch", "Stretch"),
+                    (0, tl!("Left"), tl!("Align left")),
+                    (1, tl!("Center"), tl!("Center")),
+                    (2, tl!("Right"), tl!("Align right")),
+                    (3, tl!("Justify"), tl!("Justify")),
+                    (4, tl!("Stretch"), tl!("Stretch")),
                 ]
             };
             // Fireworks MX's text orientation (the selected text objects).
             if let Some(o) = orientation {
                 const ORIENTATIONS: [(u8, &str); 4] = [
-                    (0, "Horizontal, left to right"),
-                    (2, "Horizontal, right to left"),
-                    (3, "Vertical, left to right"),
-                    (1, "Vertical, right to left"),
+                    (0, tm!("Horizontal, left to right")),
+                    (2, tm!("Horizontal, right to left")),
+                    (3, tm!("Vertical, left to right")),
+                    (1, tm!("Vertical, right to left")),
                 ];
                 let mut pick = None;
-                let name = ORIENTATIONS.iter().find(|(v, _)| *v == o).map_or("", |(_, n)| n);
+                let name = ORIENTATIONS.iter().find(|(v, _)| *v == o).map_or("", |(_, n)| tl!(n));
                 crate::theme::combo("text_orientation")
                     .width(160.0)
                     .selected_text(name)
                     .show_ui(ui, |ui| {
                         for (v, n) in ORIENTATIONS {
-                            if ui.selectable_label(v == o, n).clicked() {
+                            if ui.selectable_label(v == o, tl!(n)).clicked() {
                                 pick = Some(v);
                             }
                         }
@@ -891,14 +891,14 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     .on_hover_text(tip)
                     .clicked()
                 {
-                    apply(app, "Text Align", &move |r| r.align = value);
+                    apply(app, tm!("Text Align"), &move |r| r.align = value);
                 }
             }
         });
         ui.horizontal(|ui| {
             let mut tracking = style.tracking * 100.0;
-            let field = number(ui, "Kerning:", &mut tracking, -100.0..=100.0, "%", mix.tracking);
-            apply_value(app, &field, "Text Kerning", &move |r| {
+            let field = number(ui, tl!("Kerning:"), &mut tracking, -100.0..=100.0, "%", mix.tracking);
+            apply_value(app, &field, tm!("Text Kerning"), &move |r| {
                 r.tracking = tracking / 100.0
             });
             let mut leading = if style.leading_px {
@@ -907,36 +907,36 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 style.leading * 100.0
             };
             let suffix = if style.leading_px { " px" } else { "%" };
-            let field = number(ui, "Leading:", &mut leading, 0.0..=1000.0, suffix, mix.leading);
+            let field = number(ui, tl!("Leading:"), &mut leading, 0.0..=1000.0, suffix, mix.leading);
             let px = style.leading_px;
-            apply_value(app, &field, "Text Leading", &move |r| {
+            apply_value(app, &field, tm!("Text Leading"), &move |r| {
                 r.leading = if px { leading } else { leading / 100.0 }
             });
             let mut scale = style.h_scale * 100.0;
-            let field = number(ui, "Scale:", &mut scale, 1.0..=1000.0, "%", mix.h_scale);
-            apply_value(app, &field, "Text Scale", &move |r| r.h_scale = scale / 100.0);
+            let field = number(ui, tl!("Scale:"), &mut scale, 1.0..=1000.0, "%", mix.h_scale);
+            apply_value(app, &field, tm!("Text Scale"), &move |r| r.h_scale = scale / 100.0);
             let mut shift = style.baseline_shift;
-            let field = number(ui, "Baseline:", &mut shift, -500.0..=500.0, " px", mix.shift);
-            apply_value(app, &field, "Text Baseline", &move |r| r.baseline_shift = shift);
+            let field = number(ui, tl!("Baseline:"), &mut shift, -500.0..=500.0, " px", mix.shift);
+            apply_value(app, &field, tm!("Text Baseline"), &move |r| r.baseline_shift = shift);
         });
         // Text on a path: how far along the path it starts (Fireworks MX's Text Offset).
         if let Some(d) = app.session.active_doc_mut()
             && let Some((_, offset)) = d.text_path_settings()
         {
             ui.horizontal(|ui| {
-                ui.label("Text offset:");
+                ui.label(tl!("Text offset:"));
                 let mut v = offset;
                 let field = ui.add(DragValue::new(&mut v).max_decimals(0).suffix(" px"));
-                crate::inspector::value_drag(d, &field, "Text Offset", |d, live| {
-                    d.edit_text_path("Text Offset", live, |tp| tp.offset = v);
+                crate::inspector::value_drag(d, &field, tm!("Text Offset"), |d, live| {
+                    d.edit_text_path(tm!("Text Offset"), live, |tp| tp.offset = v);
                 });
             });
         }
         ui.horizontal(|ui| {
             const MODES: [(u8, &str); 3] = [
-                (0, "Smooth Anti-Alias"),
-                (1, "Crisp Anti-Alias"),
-                (2, "Strong Anti-Alias"),
+                (0, tm!("Smooth Anti-Alias")),
+                (1, tm!("Crisp Anti-Alias")),
+                (2, tm!("Strong Anti-Alias")),
             ];
             let mut pick = None;
             let name = MODES
@@ -945,22 +945,22 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .map_or(MODES[0].1, |(_, n)| n);
             crate::theme::combo("text_aa")
                 .width(130.0)
-                .selected_text(name)
+                .selected_text(tl!(name))
                 .show_ui(ui, |ui| {
                     for (v, n) in MODES {
-                        if ui.selectable_label(v == anti_alias, n).clicked() {
+                        if ui.selectable_label(v == anti_alias, tl!(n)).clicked() {
                             pick = Some(v);
                         }
                     }
                 });
             if let Some(v) = pick {
                 app.session.options.text_anti_alias = v;
-                set_object(app, "Text Anti-Alias", &move |t| t.anti_alias = v);
+                set_object(app, tm!("Text Anti-Alias"), &move |t| t.anti_alias = v);
             }
             let mut auto = auto_kern;
-            if ui.checkbox(&mut auto, "Auto Kern").changed() {
+            if ui.checkbox(&mut auto, tl!("Auto Kern")).changed() {
                 app.session.options.text_auto_kern = auto;
-                set_object(app, "Auto Kern", &move |t| t.auto_kern = auto);
+                set_object(app, tm!("Auto Kern"), &move |t| t.auto_kern = auto);
             }
         });
     });

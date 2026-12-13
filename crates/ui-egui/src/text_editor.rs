@@ -91,7 +91,7 @@ fn apply(app: &mut FireCraftApp, ed: &TextEditor) {
         return;
     };
     let target = ed.target;
-    d.edit("Text Editor", |s| {
+    d.edit(tm!("Text Editor"), |s| {
         s.change_text(target, |t| {
             t.runs.clone_from(&runs);
             t.anti_alias = aa;
@@ -120,7 +120,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let options = app.session.options.clone();
     let (mut ok, mut cancel, mut apply_now) = (false, false, false);
     let mut open = true;
-    egui::Window::new("Text Editor")
+    egui::Window::new(tl!("Text Editor"))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
@@ -146,7 +146,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                 let mut size = style.size;
                 if ui
                     .add(DragValue::new(&mut size).range(1.0..=1000.0).max_decimals(1))
-                    .on_hover_text("Size")
+                    .on_hover_text(tl!("Size"))
                     .changed()
                 {
                     change = Some(Box::new(move |r| r.size = size));
@@ -162,26 +162,26 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     change = Some(Box::new(move |r| r.color = c));
                 }
                 let (b, i, u) = (style.bold, style.italic, style.underline);
-                if ui.selectable_label(b, "B").on_hover_text("Bold").clicked() {
+                if ui.selectable_label(b, tl!("B")).on_hover_text(tl!("Bold")).clicked() {
                     change = Some(Box::new(move |r| r.bold = !b));
                 }
-                if ui.selectable_label(i, "I").on_hover_text("Italic").clicked() {
+                if ui.selectable_label(i, tl!("I")).on_hover_text(tl!("Italic")).clicked() {
                     change = Some(Box::new(move |r| r.italic = !i));
                 }
-                if ui.selectable_label(u, "U").on_hover_text("Underline").clicked() {
+                if ui.selectable_label(u, "U").on_hover_text(tl!("Underline")).clicked() {
                     change = Some(Box::new(move |r| r.underline = !u));
                 }
             });
             ui.horizontal(|ui| {
                 let mut tracking = style.tracking * 100.0;
-                if number(ui, "Kerning:", &mut tracking, -100.0..=100.0, "%") {
+                if number(ui, tl!("Kerning:"), &mut tracking, -100.0..=100.0, "%") {
                     change = Some(Box::new(move |r| r.tracking = tracking / 100.0));
                 }
                 let px = style.leading_px;
                 let mut leading = if px { style.leading } else { style.leading * 100.0 };
                 if number(
                     ui,
-                    "Leading:",
+                    tl!("Leading:"),
                     &mut leading,
                     0.0..=1000.0,
                     if px { " px" } else { "%" },
@@ -191,11 +191,11 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     }));
                 }
                 for (value, label) in [
-                    (0u8, "Left"),
-                    (1, "Center"),
-                    (2, "Right"),
-                    (3, "Justify"),
-                    (4, "Stretch"),
+                    (0u8, tl!("Left")),
+                    (1, tl!("Center")),
+                    (2, tl!("Right")),
+                    (3, tl!("Justify")),
+                    (4, tl!("Stretch")),
                 ] {
                     if ui.selectable_label(style.align == value, label).clicked() {
                         change = Some(Box::new(move |r| r.align = value));
@@ -205,17 +205,17 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             let mut object: Option<(u8, bool)> = None;
             ui.horizontal(|ui| {
                 let mut scale = style.h_scale * 100.0;
-                if number(ui, "Scale:", &mut scale, 1.0..=1000.0, "%") {
+                if number(ui, tl!("Scale:"), &mut scale, 1.0..=1000.0, "%") {
                     change = Some(Box::new(move |r| r.h_scale = scale / 100.0));
                 }
                 let mut shift = style.baseline_shift;
-                if number(ui, "Baseline:", &mut shift, -500.0..=500.0, " px") {
+                if number(ui, tl!("Baseline:"), &mut shift, -500.0..=500.0, " px") {
                     change = Some(Box::new(move |r| r.baseline_shift = shift));
                 }
                 const MODES: [(u8, &str); 3] = [
-                    (0, "Smooth Anti-Alias"),
-                    (1, "Crisp Anti-Alias"),
-                    (2, "Strong Anti-Alias"),
+                    (0, tm!("Smooth Anti-Alias")),
+                    (1, tm!("Crisp Anti-Alias")),
+                    (2, tm!("Strong Anti-Alias")),
                 ];
                 let name = MODES
                     .iter()
@@ -223,16 +223,16 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     .map_or(MODES[0].1, |(_, n)| n);
                 crate::theme::combo("editor_aa")
                     .width(130.0)
-                    .selected_text(name)
+                    .selected_text(tl!(name))
                     .show_ui(ui, |ui| {
                         for (v, n) in MODES {
-                            if ui.selectable_label(v == aa, n).clicked() {
+                            if ui.selectable_label(v == aa, tl!(n)).clicked() {
                                 object = Some((v, kern));
                             }
                         }
                     });
                 let mut auto = kern;
-                if ui.checkbox(&mut auto, "Auto Kern").changed() {
+                if ui.checkbox(&mut auto, tl!("Auto Kern")).changed() {
                     object = Some((aa, auto));
                 }
             });
@@ -328,13 +328,13 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             }
             ui.horizontal(|ui| {
                 let mut v = tool.view;
-                ui.checkbox(&mut v.font, "Show Font");
-                ui.checkbox(&mut v.size_color, "Show Size & Color");
+                ui.checkbox(&mut v.font, tl!("Show Font"));
+                ui.checkbox(&mut v.size_color, tl!("Show Size & Color"));
                 tool.view = v;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    apply_now = ui.button("Apply").clicked();
-                    cancel |= ui.button("Cancel").clicked();
-                    ok = ui.button("OK").clicked();
+                    apply_now = ui.button(tl!("Apply")).clicked();
+                    cancel |= ui.button(tl!("Cancel")).clicked();
+                    ok = ui.button(tl!("OK")).clicked();
                 });
             });
         });

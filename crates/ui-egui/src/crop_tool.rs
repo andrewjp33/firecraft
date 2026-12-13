@@ -401,15 +401,15 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.vertical(|ui| {
         let edit = app.crop.as_mut().filter(|c| c.doc == id);
         let Some(edit) = edit.filter(|c| c.rect.is_some()) else {
-            ui.weak("Drag on the canvas to draw a crop box.");
+            ui.weak(tl!("Drag on the canvas to draw a crop box."));
             return;
         };
         let what = match edit.target {
-            CropTarget::Document => "Crop the document",
-            CropTarget::Bitmap(_) => "Crop the bitmap",
+            CropTarget::Document => tl!("Crop the document"),
+            CropTarget::Bitmap(_) => tl!("Crop the bitmap"),
         };
-        ui.weak(format!("{what}: Enter or double-click."))
-            .on_hover_text("Escape removes the box. Dragging past the canvas makes it bigger.");
+        ui.weak(crate::i18n::trf("{action}: Enter or double-click.", &[("action", what)]))
+            .on_hover_text(tl!("Escape removes the box. Dragging past the canvas makes it bigger."));
     });
 }
 

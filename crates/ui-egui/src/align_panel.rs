@@ -64,37 +64,37 @@ pub fn part_from_key(k: &str) -> PointPart {
 fn tooltip(i: Icon) -> &'static str {
     match i {
         Icon::Align(e) => match e {
-            Edge::Left => "Align left edge",
-            Edge::HorizCenter => "Align horizontal center",
-            Edge::Right => "Align right edge",
-            Edge::Top => "Align top edge",
-            Edge::VertCenter => "Align vertical center",
-            Edge::Bottom => "Align bottom edge",
+            Edge::Left => tl!("Align left edge"),
+            Edge::HorizCenter => tl!("Align horizontal center"),
+            Edge::Right => tl!("Align right edge"),
+            Edge::Top => tl!("Align top edge"),
+            Edge::VertCenter => tl!("Align vertical center"),
+            Edge::Bottom => tl!("Align bottom edge"),
         },
         Icon::Distribute(e) => match e {
-            Edge::Left => "Distribute left edge",
-            Edge::HorizCenter => "Distribute horizontal center",
-            Edge::Right => "Distribute right edge",
-            Edge::Top => "Distribute top edge",
-            Edge::VertCenter => "Distribute vertical center",
-            Edge::Bottom => "Distribute bottom edge",
+            Edge::Left => tl!("Distribute left edge"),
+            Edge::HorizCenter => tl!("Distribute horizontal center"),
+            Edge::Right => tl!("Distribute right edge"),
+            Edge::Top => tl!("Distribute top edge"),
+            Edge::VertCenter => tl!("Distribute vertical center"),
+            Edge::Bottom => tl!("Distribute bottom edge"),
         },
-        Icon::Match(MatchSize::Width) => "Match width",
-        Icon::Match(MatchSize::Height) => "Match height",
-        Icon::Match(MatchSize::Both) => "Match width and height",
-        Icon::Space(Space::Vertical) => "Space evenly vertically",
-        Icon::Space(Space::Horizontal) => "Space evenly horizontally",
-        Icon::ToCanvas => "To Canvas",
-        Icon::Anchors => "Anchors",
+        Icon::Match(MatchSize::Width) => tl!("Match width"),
+        Icon::Match(MatchSize::Height) => tl!("Match height"),
+        Icon::Match(MatchSize::Both) => tl!("Match width and height"),
+        Icon::Space(Space::Vertical) => tl!("Space evenly vertically"),
+        Icon::Space(Space::Horizontal) => tl!("Space evenly horizontally"),
+        Icon::ToCanvas => tl!("To Canvas"),
+        Icon::Anchors => tl!("Anchors"),
         Icon::Part(p) => part_description(p),
     }
 }
 
 fn part_description(p: PointPart) -> &'static str {
     match p {
-        PointPart::Anchor => "Apply to selected anchors and control points.",
-        PointPart::Preceding => "Apply to the preceding control points of the selected anchors.",
-        PointPart::Succeeding => "Apply to the succeeding control points of the selected anchors.",
+        PointPart::Anchor => tl!("Apply to selected anchors and control points."),
+        PointPart::Preceding => tl!("Apply to the preceding control points of the selected anchors."),
+        PointPart::Succeeding => tl!("Apply to the succeeding control points of the selected anchors."),
     }
 }
 
@@ -296,6 +296,12 @@ pub fn spacing_text(v: Option<i32>) -> String {
     v.map_or_else(|| "Evenly".to_owned(), |n| n.to_string())
 }
 
+/// [`spacing_text`] as the field shows it ("Evenly" in the interface language; any text that
+/// isn't a number reads back as Evenly).
+fn spacing_shown(v: Option<i32>) -> String {
+    v.map_or_else(|| tl!("Evenly").to_owned(), |n| n.to_string())
+}
+
 /// The gap typed in the spacing field, read as Fireworks CS6 reads it (JavaScript `parseInt`:
 /// leading spaces, a sign and the digits that follow; "12px" is 12, "1.9" is 1); anything
 /// else, "Evenly" included, means Evenly.
@@ -322,7 +328,7 @@ fn digits_only(text: &str) -> String {
 }
 
 /// The spacing field's accessible name and tooltip.
-const SPACING_NAME: &str = "Space between objects: Evenly, or a gap in pixels";
+const SPACING_NAME: &str = tm!("Space between objects: Evenly, or a gap in pixels");
 
 /// The spacing field's menu: the last gap ("12 px") and Evenly. Whether the gap was chosen.
 fn spacing_menu(ui: &mut egui::Ui, value: &mut Option<i32>, last: i32) -> bool {
@@ -332,7 +338,7 @@ fn spacing_menu(ui: &mut egui::Ui, value: &mut Option<i32>, last: i32) -> bool {
         gap = true;
         ui.close();
     }
-    if ui.button("Evenly").clicked() {
+    if ui.button(tl!("Evenly")).clicked() {
         *value = None;
         ui.close();
     }
@@ -351,7 +357,7 @@ fn spacing_field(ui: &mut egui::Ui, value: &mut Option<i32>, last: &mut i32) {
     let field = vec2(58.0, 18.0);
     if value.is_none() {
         let (rect, resp) = ui.allocate_exact_size(vec2(field.x + 15.0, field.y), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, SPACING_NAME));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!(SPACING_NAME)));
         let p = ui.painter();
         let text_rect = Rect::from_min_size(rect.min, field);
         p.rect_filled(text_rect, 0.0, theme::pal().field);
@@ -359,7 +365,7 @@ fn spacing_field(ui: &mut egui::Ui, value: &mut Option<i32>, last: &mut i32) {
         p.text(
             text_rect.left_center() + vec2(4.0, 0.0),
             egui::Align2::LEFT_CENTER,
-            "Evenly",
+            tl!("Evenly"),
             egui::FontId::proportional(12.0),
             ui.visuals().text_color(),
         );
@@ -373,21 +379,21 @@ fn spacing_field(ui: &mut egui::Ui, value: &mut Option<i32>, last: &mut i32) {
             crate::icons::Glyph::TriangleDown,
             theme::pal().ink,
         );
-        let resp = resp.on_hover_text(SPACING_NAME);
+        let resp = resp.on_hover_text(tl!(SPACING_NAME));
         egui::Popup::menu(&resp).style(crate::theme::menu_popup_style()).show(|ui| {
             if spacing_menu(ui, value, *last) {
                 ui.data_mut(|d| d.insert_temp(focus_id, true));
             }
         });
-        ui.data_mut(|d| d.insert_temp(text_id, spacing_text(*value)));
+        ui.data_mut(|d| d.insert_temp(text_id, spacing_shown(*value)));
         return;
     }
     let mut text = ui
         .data(|d| d.get_temp::<String>(text_id))
-        .unwrap_or_else(|| spacing_text(*value));
+        .unwrap_or_else(|| spacing_shown(*value));
     // Just switched from Evenly by the menu: the gap, selected, ready to type over.
     if ui.data_mut(|d| d.remove_temp::<bool>(focus_id)).unwrap_or(false) {
-        text = spacing_text(*value);
+        text = spacing_shown(*value);
         let mut state = egui::text_edit::TextEditState::load(ui.ctx(), edit_id).unwrap_or_default();
         state
             .cursor
@@ -409,7 +415,7 @@ fn spacing_field(ui: &mut egui::Ui, value: &mut Option<i32>, last: &mut i32) {
             )
         })
         .inner
-        .on_hover_text(SPACING_NAME);
+        .on_hover_text(tl!(SPACING_NAME));
     // Typing never switches to Evenly (only the menu does): while the text is empty or just a
     // minus sign the gap stays what it was, and leaving the field puts that gap back.
     if resp.changed() {
@@ -420,10 +426,10 @@ fn spacing_field(ui: &mut egui::Ui, value: &mut Option<i32>, last: &mut i32) {
         }
     }
     if !resp.has_focus() {
-        text = spacing_text(*value);
+        text = spacing_shown(*value);
     }
     let menu = crate::icons::glyph_button(ui, crate::icons::Glyph::TriangleDown, 14.0, true)
-        .on_hover_text("Spacing");
+        .on_hover_text(tl!("Spacing"));
     egui::Popup::menu(&menu).style(crate::theme::menu_popup_style()).show(|ui| {
         if spacing_menu(ui, value, *last) {
             ui.data_mut(|d| d.insert_temp(focus_id, true));
@@ -482,10 +488,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             };
             if !anchors {
                 let left = Rect::from_min_size(top.min + vec2(8.0, 0.0), vec2(80.0, top.height()));
-                toggle(ui, left, "To Canvas:", Icon::ToCanvas, to_canvas, egui::Align::Min);
+                toggle(ui, left, tl!("To Canvas:"), Icon::ToCanvas, to_canvas, egui::Align::Min);
             }
             let right = Rect::from_min_max(pos2(top.right() - 88.0, top.top()), pos2(top.right() - 8.0, top.bottom()));
-            toggle(ui, right, "Anchors:", Icon::Anchors, anchors, egui::Align::Max);
+            toggle(ui, right, tl!("Anchors:"), Icon::Anchors, anchors, egui::Align::Max);
             ui.add_space(4.0);
             egui::Frame::new()
                 .stroke(Stroke::new(1.0, if theme::pal().dark { theme::border() } else { Color32::from_gray(0xCC) }))
@@ -498,7 +504,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .inner_margin(egui::Margin::symmetric(6, 4))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    label(ui, "Align:");
+                    label(ui, tl!("Align:"));
                     ui.horizontal(|ui| {
                         hit = hit.or(row(ui, &aligns));
                         ui.add_space(10.0);
@@ -517,7 +523,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         ui.add(egui::Label::new(egui::RichText::new(part_description(part)).color(theme::pal().text_weak)).wrap());
                         return;
                     }
-                    label(ui, "Distribute:");
+                    label(ui, tl!("Distribute:"));
                     ui.horizontal(|ui| {
                         hit = hit.or(row(
                             ui,
@@ -539,7 +545,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     });
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
-                            label(ui, "Match Size:");
+                            label(ui, tl!("Match Size:"));
                             hit = hit.or(row(
                                 ui,
                                 &[
@@ -558,7 +564,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                             .inner_margin(egui::Margin::symmetric(6, 3))
                             .show(ui, |ui| {
                                 ui.vertical(|ui| {
-                                    label(ui, "Space:");
+                                    label(ui, tl!("Space:"));
                                     hit = hit.or(row(ui, &[Icon::Space(Space::Vertical), Icon::Space(Space::Horizontal)]));
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 1.0;
@@ -609,7 +615,7 @@ fn align_points(app: &mut FireCraftApp, edge: Edge) {
     // As Fireworks MX's panel: only paths can have their points aligned.
     let paths_only = !d.selection.is_empty() && d.selection.iter().all(|r| d.path(*r).is_some());
     if !paths_only {
-        app.error("Invalid selection. Please try again.".into());
+        app.error(tl!("Invalid selection. Please try again.").into());
         return;
     }
     if let Some((r, pts)) = path_tool::selected_points(&mut app.path_edit, d) {

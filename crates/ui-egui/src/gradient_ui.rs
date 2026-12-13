@@ -111,7 +111,7 @@ pub fn open_at(app: &mut FireCraftApp, target: Target, at: Pos2) {
     if target == Target::Selection
         && let Some(d) = app.session.active_doc_mut()
     {
-        d.begin_live_edit("Edit Gradient");
+        d.begin_live_edit(tm!("Edit Gradient"));
     }
     app.gradient_popup = Some(Popup {
         target,
@@ -181,7 +181,7 @@ pub fn popup(app: &mut FireCraftApp, ctx: &egui::Context) {
         match state.target {
             Target::Selection => {
                 if let Some(d) = app.session.active_doc_mut() {
-                    d.edit_gradient("Edit Gradient", true, |x| {
+                    d.edit_gradient(tm!("Edit Gradient"), true, |x| {
                         x.colors.clone_from(&colors);
                         x.opacity.clone_from(&opacity);
                     });
@@ -213,7 +213,7 @@ pub fn popup(app: &mut FireCraftApp, ctx: &egui::Context) {
                     if state.target == Target::Selection
                         && let Some(d) = app.session.active_doc_mut()
                     {
-                        d.begin_live_edit("Edit Gradient");
+                        d.begin_live_edit(tm!("Edit Gradient"));
                     }
                     state.changed = false;
                 }
@@ -277,10 +277,10 @@ fn editor(ui: &mut egui::Ui, g: &mut Gradient, state: &mut Popup, angle: Option<
     let kind = GRADIENT_FILLS
         .iter()
         .find(|(c, _)| GradientKind::from_category(c) == Some(g.kind))
-        .map_or("Linear", |(_, l)| l);
+        .map_or(tm!("Linear"), |(_, l)| l);
     place(ui, Rect::from_min_size(o, vec2(POPUP_SIZE.x, 20.0)), |ui| {
         ui.horizontal(|ui| {
-            ui.label("Fill:");
+            ui.label(tl!("Fill:"));
             let only_gradients = state.target == Target::GradientTool;
             picked.fill = fill_options(ui, "gradient_kind", kind, only_gradients);
         });
@@ -503,7 +503,7 @@ fn editor(ui: &mut egui::Ui, g: &mut Gradient, state: &mut Popup, angle: Option<
             Rect::from_min_size(o + vec2(16.0, 90.0), vec2(176.0, 18.0)),
             |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Opacity:");
+                    ui.label(tl!("Opacity:"));
                     let mut pct = g
                         .opacity
                         .get(index)
@@ -540,15 +540,15 @@ fn lower_controls(
         Rect::from_min_size(o + vec2(0.0, 110.0), vec2(POPUP_SIZE.x, 20.0)),
         |ui| {
             ui.horizontal(|ui| {
-                ui.label("Preset:");
+                ui.label(tl!("Preset:"));
                 let shown = preset_name(g);
                 crate::theme::combo("gradient_preset")
                     .width(150.0)
                     .height(400.0)
-                    .selected_text(shown.unwrap_or(""))
+                    .selected_text(shown.map_or("", crate::i18n::tr_any))
                     .show_ui(ui, |ui| {
                         for (name, stops) in GRADIENT_PRESETS {
-                            if ui.selectable_label(shown == Some(name), name).clicked() {
+                            if ui.selectable_label(shown == Some(name), crate::i18n::tr_any(name)).clicked() {
                                 g.colors = preset_colors(stops);
                                 g.opacity = opaque_ramp();
                                 state.selected = None;
@@ -562,7 +562,7 @@ fn lower_controls(
     // Reverse and the angle.
     let row = o.y + POPUP_SIZE.y - 20.0;
     let reverse = Rect::from_min_size(pos2(o.x, row), vec2(64.0, 20.0));
-    if ui.put(reverse, egui::Button::new("Reverse")).clicked() {
+    if ui.put(reverse, egui::Button::new(tl!("Reverse"))).clicked() {
         reverse_stops(&mut g.colors);
         reverse_stops(&mut g.opacity);
         state.selected = None;
@@ -573,7 +573,7 @@ fn lower_controls(
         |ui| {
             ui.add_enabled_ui(angle.is_some(), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Angle:");
+                    ui.label(tl!("Angle:"));
                     let mut value = angle.unwrap_or(0.0).round();
                     let field = egui::DragValue::new(&mut value)
                         .range(0.0..=360.0)
@@ -895,7 +895,7 @@ pub fn handles(
     {
         let grip = grip_at(s);
         if let Some(grip) = grip {
-            d.begin_live_edit("Move Fill Handle");
+            d.begin_live_edit(tm!("Move Fill Handle"));
             *drag = Some(FillDrag::new(d.id, grip, vp.to_doc(s), (h.start, h.end, h.side)));
         }
     }

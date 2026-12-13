@@ -15,7 +15,7 @@ pub(crate) use table::{TableState, highlight_color, shows};
 pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     table::receive_palette(app);
     let Some(d) = app.session.active_doc_mut() else {
-        ui.weak("No document");
+        ui.weak(tl!("No document"));
         return;
     };
     let id = d.id;
@@ -45,13 +45,13 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     match view.filter(|v| v.preview).and_then(|v| v.optimized.as_ref()) {
         Some(o) => match &o.result {
             Ok((bytes, colors)) => {
-                let mut line = format!("{}  {}", s.format.label(), crate::canvas::file_size(*bytes));
+                let mut line = format!("{}  {}", crate::i18n::tr_any(s.format.label()), crate::canvas::file_size(*bytes));
                 if s.format.indexed() {
-                    line += &format!("  {colors} colors");
+                    line += &format!("  {}", crate::i18n::trn(*colors as u64, "{n} color", "{n} colors"));
                 }
                 ui.label(line);
                 if s.format.png() && s.png_optimize > 0 && firecraft_io::export::png_optimizer_available() {
-                    ui.weak("Export optimizes the PNG further (smaller than shown).");
+                    ui.weak(tl!("Export optimizes the PNG further (smaller than shown)."));
                 }
             }
             Err(e) => {
@@ -59,7 +59,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
             }
         },
         None => {
-            ui.weak("Preview shows the export and its file size.");
+            ui.weak(tl!("Preview shows the export and its file size."));
         }
     }
 }
@@ -68,15 +68,15 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
 fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
-        ui.label("Settings:");
-        let current = s.preset_name().unwrap_or("(custom)");
+        ui.label(tl!("Settings:"));
+        let current = s.preset_name().unwrap_or(tm!("(custom)"));
         crate::theme::combo("opt_preset")
-            .selected_text(current)
+            .selected_text(tl!(current))
             // Narrower in a narrow dock, so the row fits.
             .width(ui.available_width().min(170.0))
             .show_ui(ui, |ui| {
                 for name in PRESETS {
-                    if ui.selectable_label(current == name, name).clicked()
+                    if ui.selectable_label(current == name, tl!(name)).clicked()
                         && let Some(p) = ExportSettings::preset(name)
                     {
                         let raw = s.raw.take();
@@ -89,18 +89,18 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
     });
     ui.horizontal(|ui| {
         crate::theme::combo("opt_format")
-            .selected_text(s.format.label())
+            .selected_text(crate::i18n::tr_any(s.format.label()))
             .width(110.0)
             .show_ui(ui, |ui| {
                 for f in ExportFormat::ALL {
                     let r = ui.add_enabled(
                         firecraft_io::export::available(f),
-                        egui::Button::selectable(s.format == f, f.label()),
+                        egui::Button::selectable(s.format == f, crate::i18n::tr_any(f.label())),
                     );
                     let r = if firecraft_io::export::available(f) {
                         r
                     } else {
-                        r.on_disabled_hover_text("Not available in the browser version yet")
+                        r.on_disabled_hover_text(tl!("Not available in the browser version yet"))
                     };
                     if r.clicked() {
                         s.format = f;
@@ -123,10 +123,10 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
 
 fn matte(ui: &mut Ui, s: &mut ExportSettings) {
     use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
-    ui.label("Matte:").on_hover_text(
-        "The color semi-transparent edges are blended onto where the format can't keep them \
+    ui.label(tl!("Matte:")).on_hover_text(
+        tl!("The color semi-transparent edges are blended onto where the format can't keep them \
          (for an image going on that background color). None (as in Fireworks MX): edges keep \
-         their own color, and fully transparent areas become the canvas color, or white.",
+         their own color, and fully transparent areas become the canvas color, or white."),
     );
     match cp::color_box(ui, "opt_matte", egui::vec2(22.0, 14.0), s.matte, Footer::NoneOnly) {
         Some(ColorChoice::Color(c)) => {
@@ -143,16 +143,16 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
         crate::theme::combo("opt_palette")
-            .selected_text(s.palette.label())
+            .selected_text(crate::i18n::tr_any(s.palette.label()))
             .width(130.0)
             .show_ui(ui, |ui| {
                 for p in PaletteKind::ALL {
-                    ui.selectable_value(&mut s.palette, p, p.label());
+                    ui.selectable_value(&mut s.palette, p, crate::i18n::tr_any(p.label()));
                 }
                 // Fireworks MX's Custom... loads a palette (an .act file or a GIF's colors).
                 if ui
-                    .selectable_label(s.palette == PaletteKind::Custom, "Custom...")
-                    .on_hover_text("Load a palette: a color table (.act), or the colors of a GIF or PNG 8")
+                    .selectable_label(s.palette == PaletteKind::Custom, tl!("Custom..."))
+                    .on_hover_text(tl!("Load a palette: a color table (.act), or the colors of a GIF or PNG 8"))
                     .clicked()
                 {
                     load = true;
@@ -160,7 +160,7 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
             });
     });
     ui.horizontal(|ui| {
-        ui.label("Colors:");
+        ui.label(tl!("Colors:"));
         let fixed = matches!(s.palette, PaletteKind::BlackWhite | PaletteKind::Custom);
         ui.add_enabled_ui(!fixed, |ui| {
             if fixed {
@@ -172,22 +172,22 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
         });
     });
     ui.horizontal(|ui| {
-        ui.label("Dither:");
+        ui.label(tl!("Dither:"));
         deferred_drag(ui, "opt_dither", &mut s.dither, |v| DragValue::new(v).range(0..=100).suffix("%"));
     });
     if s.palette == PaletteKind::WebAdaptive {
         ui.horizontal(|ui| {
-            ui.label("WebSnap tolerance:")
-                .on_hover_text("Palette colors this close to a Web 216 color snap to it");
+            ui.label(tl!("WebSnap tolerance:"))
+                .on_hover_text(tl!("Palette colors this close to a Web 216 color snap to it"));
             ui.add(DragValue::new(&mut s.websnap_tolerance).range(0..=50));
         });
     }
     crate::theme::combo("opt_transparency")
-        .selected_text(s.transparency.label())
+        .selected_text(crate::i18n::tr_any(s.transparency.label()))
         .width(150.0)
         .show_ui(ui, |ui| {
             for t in Transparency::ALL {
-                ui.selectable_value(&mut s.transparency, t, t.label());
+                ui.selectable_value(&mut s.transparency, t, crate::i18n::tr_any(t.label()));
             }
         });
     let alpha_palette = matches!(
@@ -195,25 +195,25 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
         PaletteKind::Adaptive | PaletteKind::WebAdaptive | PaletteKind::Exact
     );
     if s.format == ExportFormat::Png8 && s.transparency == Transparency::Alpha && alpha_palette {
-        ui.checkbox(&mut s.smooth_alpha, "Smoother alpha").on_hover_text(
-            "When the colors and their transparency don't all fit the color count, keep every \
+        ui.checkbox(&mut s.smooth_alpha, tl!("Smoother alpha")).on_hover_text(
+            tl!("When the colors and their transparency don't all fit the color count, keep every \
              transparency level (smoother soft edges, colors a little coarser) instead of \
              rounding it to 16 levels as Fireworks MX does. When everything fits, transparency \
-             is always kept exactly.",
+             is always kept exactly."),
         );
     }
     if s.format != ExportFormat::Png8 {
-        ui.checkbox(&mut s.interlaced, "Interlaced");
+        ui.checkbox(&mut s.interlaced, tl!("Interlaced"));
     }
-    ui.checkbox(&mut s.remove_unused, "Remove unused colors").on_hover_text(
-        "Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX \
-         does by default. Off: the whole palette is written, e.g. for images that must share one.",
+    ui.checkbox(&mut s.remove_unused, tl!("Remove unused colors")).on_hover_text(
+        tl!("Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX \
+         does by default. Off: the whole palette is written, e.g. for images that must share one."),
     );
     if s.format == ExportFormat::AnimatedGif {
-        ui.checkbox(&mut s.auto_crop, "Auto Crop")
-            .on_hover_text("Each frame only covers the area that changed since the previous frame");
-        ui.checkbox(&mut s.auto_difference, "Auto Difference")
-            .on_hover_text("Pixels a frame doesn't change are left transparent, so the file is smaller");
+        ui.checkbox(&mut s.auto_crop, tl!("Auto Crop"))
+            .on_hover_text(tl!("Each frame only covers the area that changed since the previous frame"));
+        ui.checkbox(&mut s.auto_difference, tl!("Auto Difference"))
+            .on_hover_text(tl!("Pixels a frame doesn't change are left transparent, so the file is smaller"));
         let adaptive = matches!(
             s.palette,
             PaletteKind::Adaptive
@@ -225,22 +225,22 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
                 | PaletteKind::Windows
                 | PaletteKind::Macintosh
         );
-        ui.add_enabled(adaptive, egui::Checkbox::new(&mut s.frame_palettes, "Maximize colors per frame"))
+        ui.add_enabled(adaptive, egui::Checkbox::new(&mut s.frame_palettes, tl!("Maximize colors per frame")))
             .on_hover_text(
-                "Each frame gets its own color table (up to the Colors count), made for the pixels \
+                tl!("Each frame gets its own color table (up to the Colors count), made for the pixels \
                  it draws, so the animation can show more than 256 colors in all. With Auto Crop \
                  and Auto Difference each table only has to cover what changed. With Web 216, \
                  Windows or Macintosh and fewer colors than the palette has, each frame takes the \
                  palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames \
-                 (Auto Difference leaves unchanged pixels alone).",
+                 (Auto Difference leaves unchanged pixels alone)."),
             )
             .on_disabled_hover_text(
-                "Not for Black & White (always the same two colors) or a custom palette (one color table)",
+                tl!("Not for Black & White (always the same two colors) or a custom palette (one color table)"),
             );
         ui.horizontal(|ui| {
-            ui.label("Loops:");
+            ui.label(tl!("Loops:"));
             ui.add(DragValue::new(&mut s.loops).range(0..=1000))
-                .on_hover_text("Times the animation plays; 0 = forever");
+                .on_hover_text(tl!("Times the animation plays; 0 = forever"));
             if s.loops == 0 {
                 ui.weak("forever");
             }
@@ -304,16 +304,16 @@ fn number_combo(
 /// The lossless PNG optimizer's level (applied by File > Export, after the Preview).
 fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
     let label = |l: u8| match l {
-        0 => "Off".to_owned(),
-        1 => "1 (fastest)".to_owned(),
-        7 => "7 (smallest, slow)".to_owned(),
+        0 => tl!("Off").to_owned(),
+        1 => tl!("1 (fastest)").to_owned(),
+        7 => tl!("7 (smallest, slow)").to_owned(),
         l => l.to_string(),
     };
     ui.horizontal(|ui| {
-        ui.label("Optimize PNG:").on_hover_text(
-            "Lossless recompression on export, like OptiPNG's -o levels: higher levels try more \
+        ui.label(tl!("Optimize PNG:")).on_hover_text(
+            tl!("Lossless recompression on export, like OptiPNG's -o levels: higher levels try more \
              filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and \
-             can take a long time on large images. The pixels never change.",
+             can take a long time on large images. The pixels never change."),
         );
         crate::theme::combo("opt_png_level")
             .selected_text(label(s.png_optimize))
@@ -328,39 +328,39 @@ fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
 
 fn jpeg(ui: &mut Ui, s: &mut ExportSettings) {
     ui.horizontal(|ui| {
-        ui.label("Quality:");
+        ui.label(tl!("Quality:"));
         crate::theme::slider(ui, crate::theme::precise(Slider::new(&mut s.jpeg_quality, 0..=100)));
     });
     ui.horizontal(|ui| {
-        ui.label("Smoothing:");
+        ui.label(tl!("Smoothing:"));
         crate::theme::combo("opt_smoothing")
             .selected_text(if s.jpeg_smoothing == 0 {
-                "No Smoothing".to_owned()
+                tl!("No Smoothing").to_owned()
             } else {
                 s.jpeg_smoothing.to_string()
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut s.jpeg_smoothing, 0, "No Smoothing");
+                ui.selectable_value(&mut s.jpeg_smoothing, 0, tl!("No Smoothing"));
                 for n in 1..=8u8 {
                     ui.selectable_value(&mut s.jpeg_smoothing, n, n.to_string());
                 }
             });
     });
-    ui.checkbox(&mut s.progressive, "Progressive JPEG");
-    ui.checkbox(&mut s.jpeg_full_color, "Full-resolution color")
-        .on_hover_text("No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files");
+    ui.checkbox(&mut s.progressive, tl!("Progressive JPEG"));
+    ui.checkbox(&mut s.jpeg_full_color, tl!("Full-resolution color"))
+        .on_hover_text(tl!("No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files"));
 }
 
 fn modern(ui: &mut Ui, s: &mut ExportSettings) {
-    ui.checkbox(&mut s.lossless, "Lossless");
+    ui.checkbox(&mut s.lossless, tl!("Lossless"));
     ui.add_enabled_ui(!s.lossless, |ui| {
         ui.horizontal(|ui| {
-            ui.label("Quality:");
+            ui.label(tl!("Quality:"));
             crate::theme::slider(ui, crate::theme::precise(Slider::new(&mut s.quality, 0..=100)));
         });
         ui.horizontal(|ui| {
-            ui.label("Alpha Quality:")
-                .on_hover_text("Quality of the transparency (100 keeps it exact)");
+            ui.label(tl!("Alpha Quality:"))
+                .on_hover_text(tl!("Quality of the transparency (100 keeps it exact)"));
             crate::theme::slider(ui, crate::theme::precise(Slider::new(&mut s.alpha_quality, 0..=100)));
         });
     });

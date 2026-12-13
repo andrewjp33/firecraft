@@ -63,9 +63,9 @@ pub(crate) enum Pick {
 impl Pick {
     fn label(self) -> &'static str {
         match self {
-            Pick::Select => "Select Transparent Color",
-            Pick::Add => "Add Color to Transparency",
-            Pick::Remove => "Remove Color from Transparency",
+            Pick::Select => tl!("Select Transparent Color"),
+            Pick::Add => tl!("Add Color to Transparency"),
+            Pick::Remove => tl!("Remove Color from Transparency"),
         }
     }
 }
@@ -436,7 +436,7 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
         ui.painter().text(
             area.center(),
             egui::Align2::CENTER_CENTER,
-            "Rebuild to show the colors",
+            tl!("Rebuild to show the colors"),
             egui::FontId::proportional(11.0),
             pal.text_weak,
         );
@@ -444,14 +444,14 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
 
     // ---- Sort by, and the count or Rebuild ----
     ui.horizontal(|ui| {
-        ui.label("Sort by:");
+        ui.label(tl!("Sort by:"));
         let mut sort = s.sort;
         crate::theme::combo("opt_sort")
-            .selected_text(sort.label())
+            .selected_text(crate::i18n::tr_any(sort.label()))
             .width(90.0)
             .show_ui(ui, |ui| {
                 for o in Sort::ALL {
-                    ui.selectable_value(&mut sort, o, o.label());
+                    ui.selectable_value(&mut sort, o, crate::i18n::tr_any(o.label()));
                 }
             });
         if sort != s.sort {
@@ -459,10 +459,10 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if current {
-                ui.label(format!("{} colors", rows.len()));
+                ui.label(crate::i18n::trn(rows.len() as u64, "{n} color", "{n} colors"));
             } else if ui
-                .button("Rebuild")
-                .on_hover_text("Build the color table for the document as it is now")
+                .button(tl!("Rebuild"))
+                .on_hover_text(tl!("Build the color table for the document as it is now"))
                 .clicked()
             {
                 actions.push(Action::Rebuild);
@@ -481,25 +481,25 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
             if on {
                 ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, crate::theme::pal().select), egui::StrokeKind::Inside);
             }
-            if r.on_hover_text(format!("{} (click a swatch, or the Preview)", pick.label())).clicked() {
+            if r.on_hover_text(crate::i18n::trf("{action} (click a swatch, or the Preview)", &[("action", pick.label())])).clicked() {
                 st.pick = if on { None } else { Some(pick) };
             }
         }
         ui.add_space(6.0);
-        let r = icons::glyph_button(ui, Glyph::ColorWheel, 20.0, have_sel).on_hover_text("Edit Color");
+        let r = icons::glyph_button(ui, Glyph::ColorWheel, 20.0, have_sel).on_hover_text(tl!("Edit Color"));
         if r.clicked() {
             edit_anchor = Some(r.rect);
             actions.push(Action::Edit);
         }
-        if icons::glyph_button(ui, Glyph::WebCube, 20.0, have_sel).on_hover_text("Snap to Web Safe").clicked() {
+        if icons::glyph_button(ui, Glyph::WebCube, 20.0, have_sel).on_hover_text(tl!("Snap to Web Safe")).clicked() {
             actions.push(Action::SnapWeb);
         }
-        if icons::glyph_button(ui, Glyph::Lock, 20.0, have_sel).on_hover_text("Lock Color").clicked() {
+        if icons::glyph_button(ui, Glyph::Lock, 20.0, have_sel).on_hover_text(tl!("Lock Color")).clicked() {
             actions.push(Action::Lock);
         }
         ui.add_space(6.0);
         let can_add = rows.len() < 256;
-        let r = icons::glyph_button(ui, Glyph::AddSwatch, 20.0, can_add).on_hover_text("Add Color");
+        let r = icons::glyph_button(ui, Glyph::AddSwatch, 20.0, can_add).on_hover_text(tl!("Add Color"));
         if r.clicked() {
             st.editing = Some(Editing {
                 row: None,
@@ -508,12 +508,12 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
             });
         }
         let can_delete = have_sel && (custom || !rows.is_empty()) && rows.len() > st.selected.len();
-        if icons::glyph_button(ui, Glyph::Trash, 20.0, can_delete).on_hover_text("Delete Color").clicked() {
+        if icons::glyph_button(ui, Glyph::Trash, 20.0, can_delete).on_hover_text(tl!("Delete Color")).clicked() {
             actions.push(Action::Delete);
         }
     });
     if st.pick.is_some() {
-        ui.weak("Click a swatch, or a color in the Preview (Esc: cancel).");
+        ui.weak(tl!("Click a swatch, or a color in the Preview (Esc: cancel)."));
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             st.pick = None;
         }
@@ -733,21 +733,21 @@ fn swatch_info(ui: &mut Ui, row: &Row) {
     let c = e.color;
     ui.label(format!("#{:02X}{:02X}{:02X}  R {} G {} B {}", c.r, c.g, c.b, c.r, c.g, c.b));
     if c.a != 255 && c.a != 0 {
-        ui.label(format!("Opacity {}%", (u32::from(c.a) * 100 + 127) / 255));
+        ui.label(crate::i18n::trf("Opacity {percent}%", &[("percent", &((u32::from(c.a) * 100 + 127) / 255).to_string())]));
     }
     if let Some(o) = e.original {
-        ui.label(format!("Edited (was #{:02X}{:02X}{:02X})", o.r, o.g, o.b));
+        ui.label(crate::i18n::trf("Edited (was {color})", &[("color", &format!("#{:02X}{:02X}{:02X}", o.r, o.g, o.b))]));
     }
     if e.locked {
-        ui.label("Locked");
+        ui.label(tl!("Locked"));
     }
     if e.transparent {
-        ui.label("Transparent");
+        ui.label(tl!("Transparent"));
     } else if is_web_safe(c) {
-        ui.label("Web safe");
+        ui.label(tl!("Web safe"));
     }
     if let Some(n) = row.usage {
-        ui.label(format!("{n} pixels"));
+        ui.label(crate::i18n::trn(n as u64, "{n} pixel", "{n} pixels"));
     }
 }
 
@@ -767,31 +767,31 @@ fn menu(ui: &mut Ui, s: &ExportSettings, rows: &[Row], st: &TableState, feedback
         }
     };
     let have = !sel.is_empty();
-    item(ui, "Edit Color...", have, Action::Edit);
-    item(ui, "Add Color...", rows.len() < 256, Action::Add);
-    item(ui, "Delete Color", have && rows.len() > sel.len(), Action::Delete);
+    item(ui, tl!("Edit Color..."), have, Action::Edit);
+    item(ui, tl!("Add Color..."), rows.len() < 256, Action::Add);
+    item(ui, tl!("Delete Color"), have && rows.len() > sel.len(), Action::Delete);
     ui.separator();
     let transparent = have && sel.iter().all(|&i| rows.get(i).is_some_and(|r| r.entry.transparent));
     let locked = have && sel.iter().all(|&i| rows.get(i).is_some_and(|r| r.entry.locked));
-    item(ui, "Snap to Web Safe", have, Action::SnapWeb);
-    item(ui, if transparent { "Not Transparent" } else { "Transparent" }, have, Action::Transparent);
-    item(ui, if locked { "Unlock Color" } else { "Lock Color" }, have, Action::Lock);
-    item(ui, "Unlock All Colors", s.locked().next().is_some(), Action::UnlockAll);
+    item(ui, tl!("Snap to Web Safe"), have, Action::SnapWeb);
+    item(ui, if transparent { tl!("Not Transparent") } else { tl!("Transparent") }, have, Action::Transparent);
+    item(ui, if locked { tl!("Unlock Color") } else { tl!("Lock Color") }, have, Action::Lock);
+    item(ui, tl!("Unlock All Colors"), s.locked().next().is_some(), Action::UnlockAll);
     ui.separator();
-    for (label, o) in [("Sort by Luminance", Sort::Luminance), ("Sort by Popularity", Sort::Popularity), ("Unsorted", Sort::None)] {
+    for (label, o) in [(tl!("Sort by Luminance"), Sort::Luminance), (tl!("Sort by Popularity"), Sort::Popularity), (tl!("Unsorted"), Sort::None)] {
         let label = if sort == o { format!("{label}  \u{2713}") } else { label.to_owned() };
         item(ui, &label, true, Action::Sort(o));
     }
     ui.separator();
-    item(ui, "Remove Edit", any_edit(true), Action::RemoveEdit);
-    item(ui, "Remove All Edits", any_edit(false), Action::RemoveAllEdits);
+    item(ui, tl!("Remove Edit"), any_edit(true), Action::RemoveEdit);
+    item(ui, tl!("Remove All Edits"), any_edit(false), Action::RemoveAllEdits);
     ui.separator();
-    item(ui, "Load Palette...", true, Action::Load);
-    item(ui, "Save Palette...", !rows.is_empty(), Action::Save);
-    item(ui, "Rebuild Color Table", true, Action::Rebuild);
+    item(ui, tl!("Load Palette..."), true, Action::Load);
+    item(ui, tl!("Save Palette..."), !rows.is_empty(), Action::Save);
+    item(ui, tl!("Rebuild Color Table"), true, Action::Rebuild);
     ui.separator();
-    let label = if feedback { "Show Swatch Feedback  \u{2713}" } else { "Show Swatch Feedback" };
-    item(ui, label, true, Action::Feedback);
+    let label = if feedback { format!("{}  \u{2713}", tl!("Show Swatch Feedback")) } else { tl!("Show Swatch Feedback").to_owned() };
+    item(ui, &label, true, Action::Feedback);
 }
 
 /// The color pop-up of Edit Color / Add Color; the color chosen, and for which row.
@@ -938,7 +938,7 @@ fn use_palette(app: &mut FireCraftApp, id: u64, (name, bytes): (String, Vec<u8>)
         Ok(f) => f,
         Err(e) => {
             let shown = app.platform.display_path(&name);
-            return app.error(format!("Could not load the palette {shown}: {e}"));
+            return app.error(crate::i18n::trf("Could not load the palette {file}: {error}", &[("file", &shown), ("error", &e.to_string())]));
         }
     };
     let Some(d) = app.session.docs.iter_mut().find(|d| d.id == id) else { return };
@@ -970,7 +970,7 @@ fn save_palette(app: &mut FireCraftApp, rows: &[Row]) {
     let name = app
         .session
         .active_doc()
-        .map_or_else(|| "Palette".to_owned(), |d| d.doc.title());
+        .map_or_else(|| tl!("Palette").to_owned(), |d| d.doc.title());
     let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s).to_owned();
     let status = app.platform.export_file(&format!("{stem}.act"), &bytes);
     app.save_status(crate::SaveTarget::Palette, status);

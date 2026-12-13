@@ -49,8 +49,8 @@ fn defaults_button(
     tables: &mut crate::tables_ui::TableEditor,
 ) -> bool {
     if !ui
-        .button("Defaults")
-        .on_hover_text("Set every setting back to its default")
+        .button(tl!("Defaults"))
+        .on_hover_text(tl!("Set every setting back to its default"))
         .clicked()
     {
         return false;
@@ -833,11 +833,11 @@ fn edit_field(
     let key = key_for(d, f);
     let marked = clicked.is_some() && e.mark(&key).is_some();
     let glow = if clicked.is_some() { crate::params_ui::glow(ui, &key) } else { 0.0 };
-    let resp = crate::params_ui::label(ui, f.label, marked, clicked.is_some(), glow);
+    let resp = crate::params_ui::label(ui, tl!(f.label), marked, clicked.is_some(), glow);
     if let Some(c) = clicked
         && crate::params_ui::shift_clicked(ui, &resp)
     {
-        *c = Some((key, f.label.to_owned()));
+        *c = Some((key, tl!(f.label).to_owned()));
     }
     let changed = field_widget(ui, d, f, e);
     ui.end_row();
@@ -928,7 +928,7 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
             }
             if alpha {
                 // Fireworks' drop shadow "Opacity" (the colour's alpha, in %).
-                ui.label("Opacity:");
+                ui.label(tl!("Opacity:"));
                 let mut pct = (c.a as f64 * 100.0 / 255.0).round();
                 if ui
                     .add(
@@ -955,13 +955,13 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
             let current = options
                 .iter()
                 .find(|(v, _)| *v == raw.trim())
-                .map_or(raw.as_str(), |(_, l)| l)
+                .map_or(raw.as_str(), |(_, l)| tl!(*l))
                 .to_owned();
             crate::theme::combo(("fx_choice", f.key))
                 .selected_text(current)
                 .show_ui(ui, |ui| {
                     for (v, l) in options {
-                        if ui.selectable_label(raw.trim() == *v, *l).clicked() {
+                        if ui.selectable_label(raw.trim() == *v, tl!(*l)).clicked() {
                             out = Some((*v).to_owned());
                         }
                     }
@@ -1011,13 +1011,13 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
             let label = options
                 .iter()
                 .find(|(v, _)| *v == cur)
-                .map_or(cur.as_str(), |(_, l)| l)
+                .map_or(cur.as_str(), |(_, l)| tl!(*l))
                 .to_owned();
             crate::theme::combo(("fx_enum", f.key))
                 .selected_text(label)
                 .show_ui(ui, |ui| {
                     for (v, l) in options {
-                        if ui.selectable_label(cur == *v, *l).clicked() {
+                        if ui.selectable_label(cur == *v, tl!(*l)).clicked() {
                             out = Some(format!("{} {}", hex(ty), hex(v)));
                         }
                     }
@@ -1070,7 +1070,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     // An effect with settings is added with its popup open: Cancel there removes it again.
     let mut adding = false;
     ui.horizontal(|ui| {
-        ui.label("Effects:");
+        ui.label(tl!("Effects:"));
         egui::containers::menu::MenuButton::new("+").config(theme::menu_config()).ui(ui, |ui| {
             // Fireworks' own categories, then the bundled plug-ins.
             let mut categories: Vec<&str> = Vec::new();
@@ -1092,11 +1092,11 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         open_editor = Some(l.len() - 1);
                         adding = true;
                     }
-                    new_list = Some((l, "Add Effect"));
+                    new_list = Some((l, tm!("Add Effect")));
                 };
-                ui.menu_button(cat, |ui| {
+                ui.menu_button(tl!(cat), |ui| {
                     for d in DEFS.iter().filter(|d| d.category == cat) {
-                        if ui.button(d.name).clicked() {
+                        if ui.button(tl!(d.name)).clicked() {
                             add(d);
                             ui.close();
                         }
@@ -1105,23 +1105,23 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         })
         .0
-        .on_hover_text("Add an effect");
+        .on_hover_text(tl!("Add an effect"));
         let sel = state.selected;
         if ui
             .add_enabled(sel.is_some(), egui::Button::new("-").small())
-            .on_hover_text("Delete the selected effect")
+            .on_hover_text(tl!("Delete the selected effect"))
             .clicked()
             && let Some(i) = sel
         {
             let mut l = list.clone();
             l.remove(i);
-            new_list = Some((l, "Delete Effect"));
+            new_list = Some((l, tm!("Delete Effect")));
             state.selected = None;
         }
         let up = sel.is_some_and(|i| i > 0);
         let down = sel.is_some_and(|i| i + 1 < list.len());
         if crate::icons::glyph_button(ui, crate::icons::Glyph::TriangleUp, 16.0, up)
-            .on_hover_text("Move up (applied earlier)")
+            .on_hover_text(tl!("Move up (applied earlier)"))
             .clicked()
             && up
             && let Some(i) = sel
@@ -1129,10 +1129,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let mut l = list.clone();
             l.swap(i, i - 1);
             state.selected = Some(i - 1);
-            new_list = Some((l, "Reorder Effects"));
+            new_list = Some((l, tm!("Reorder Effects")));
         }
         if crate::icons::glyph_button(ui, crate::icons::Glyph::TriangleDown, 16.0, down)
-            .on_hover_text("Move down (applied later)")
+            .on_hover_text(tl!("Move down (applied later)"))
             .clicked()
             && down
             && let Some(i) = sel
@@ -1140,7 +1140,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let mut l = list.clone();
             l.swap(i, i + 1);
             state.selected = Some(i + 1);
-            new_list = Some((l, "Reorder Effects"));
+            new_list = Some((l, tm!("Reorder Effects")));
         }
     });
     // The list: checkbox (on/off), name, (i) for settings. It fills the room left in the
@@ -1176,19 +1176,19 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                             let mut on = e.visible();
                             if ui
                                 .checkbox(&mut on, "")
-                                .on_hover_text("Show/hide this effect")
+                                .on_hover_text(tl!("Show/hide this effect"))
                                 .changed()
                             {
                                 let mut l = list.clone();
                                 if let Some(x) = l.get_mut(i) {
                                     x.set_visible(on);
                                 }
-                                new_list = Some((l, "Effect On/Off"));
+                                new_list = Some((l, tm!("Effect On/Off")));
                             }
                             let name = if selected {
-                                theme::current_label(ui, e.name(), Sense::click())
+                                theme::current_label(ui, crate::i18n::tr_any(&e.name()), Sense::click())
                             } else {
-                                let mut text = egui::RichText::new(e.name());
+                                let mut text = egui::RichText::new(crate::i18n::tr_any(&e.name()));
                                 if !known {
                                     text = text.color(theme::pal().text_weak);
                                 }
@@ -1198,7 +1198,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                                 name
                             } else {
                                 name.on_hover_text(
-                                    "Kept in the file; FireCraft doesn't render this effect yet",
+                                    tl!("Kept in the file; FireCraft doesn't render this effect yet"),
                                 )
                             };
                             if name.clicked() {
@@ -1210,7 +1210,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                             if editable
                                 && ui
                                     .add(egui::Button::new("i").small())
-                                    .on_hover_text("Edit settings")
+                                    .on_hover_text(tl!("Edit settings"))
                                     .clicked()
                             {
                                 state.selected = Some(i);
@@ -1220,7 +1220,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         let _ = row;
                     }
                     if list.is_empty() {
-                        ui.weak("No effects. Click + to add one.");
+                        ui.weak(tl!("No effects. Click + to add one."));
                     }
                 });
         });
@@ -1240,7 +1240,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     match (new_list, open_editor) {
         (Some((l, _)), Some(i)) if adding => {
-            d.begin_live_edit("Add Effect");
+            d.begin_live_edit(tm!("Add Effect"));
             d.set_effects_live(l);
             app.effects_ui.selected = Some(i);
             app.effects_ui.editing = Some(Editing {
@@ -1257,7 +1257,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             if let Some(i) = open_editor {
                 let original = d.selected_effects().unwrap_or_default();
-                d.begin_live_edit("Edit Effect");
+                d.begin_live_edit(tm!("Edit Effect"));
                 app.effects_ui.selected = Some(i);
                 app.effects_ui.editing = Some(Editing {
                     doc: doc_id,
@@ -1286,7 +1286,7 @@ pub(crate) fn open_editor(app: &mut FireCraftApp, index: usize) -> bool {
     let tables = def.name == LEVELS || def.name == CURVES;
     app.effects_ui.tables =
         crate::tables_ui::TableEditor::new(tables.then(|| d.effect_input(index)).flatten().as_ref());
-    d.begin_live_edit("Edit Effect");
+    d.begin_live_edit(tm!("Edit Effect"));
     app.effects_ui.selected = Some(index);
     app.effects_ui.editing = Some(Editing {
         doc: d.id,
@@ -1303,8 +1303,8 @@ pub(crate) fn open_editor(app: &mut FireCraftApp, index: usize) -> bool {
 pub fn filters_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let can = app.session.active_doc().is_some_and(|d| d.can_filter());
     let repeat = app.effects_ui.last_filter.as_ref().map(EffectEntry::name);
-    let label = repeat.as_deref().map_or("Repeat Filter".to_owned(), |n| {
-        format!("Repeat {}", n.trim_end_matches("..."))
+    let label = repeat.as_deref().map_or(tl!("Repeat Filter").to_owned(), |n| {
+        crate::i18n::trf("Repeat {filter}", &[("filter", crate::i18n::tr_any(n.trim_end_matches("...")))])
     });
     if crate::menus::item(ui, &label, "Ctrl+Alt+Shift+X", can && repeat.is_some()) {
         repeat_filter(app);
@@ -1334,9 +1334,9 @@ pub fn filters_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.separator();
         }
         ui.add_enabled_ui(can, |ui| {
-            ui.menu_button(cat, |ui| {
+            ui.menu_button(tl!(cat), |ui| {
                 for d in DEFS.iter().filter(|d| d.category == cat) {
-                    if crate::menus::item(ui, d.name, "", true) {
+                    if crate::menus::item(ui, tl!(d.name), "", true) {
                         start_filter(app, d);
                     }
                 }
@@ -1418,10 +1418,10 @@ pub fn filter_dialog(app: &mut FireCraftApp, ctx: &egui::Context) {
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
             .show(ctx, |ui| {
-                ui.label("Applying filters will convert the selection to a bitmap. Continue?");
+                ui.label(tl!("Applying filters will convert the selection to a bitmap. Continue?"));
                 ui.horizontal(|ui| {
-                    ok |= ui.button("OK").clicked();
-                    cancel |= ui.button("Cancel").clicked();
+                    ok |= ui.button(tl!("OK")).clicked();
+                    cancel |= ui.button(tl!("Cancel")).clicked();
                 });
             });
         if cancel {
@@ -1481,8 +1481,8 @@ pub fn filter_dialog(app: &mut FireCraftApp, ctx: &egui::Context) {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ok |= ui.button("OK").clicked();
-                cancel |= ui.button("Cancel").clicked();
+                ok |= ui.button(tl!("OK")).clicked();
+                cancel |= ui.button(tl!("Cancel")).clicked();
                 changed |= defaults_button(ui, def, &mut fd.entry, &mut app.effects_ui.tables);
             });
         });
@@ -1529,7 +1529,7 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (mut ok, mut cancel) =
         ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
     let mut open = true;
-    egui::Window::new(e.name().trim_end_matches("...").to_owned())
+    egui::Window::new(crate::i18n::tr_any(&e.name()).trim_end_matches("...").to_owned())
         .id(egui::Id::unique("effect_editor"))
         .open(&mut open)
         .collapsible(false)
@@ -1558,8 +1558,8 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ok |= ui.button("OK").clicked();
-                cancel |= ui.button("Cancel").clicked();
+                ok |= ui.button(tl!("OK")).clicked();
+                cancel |= ui.button(tl!("Cancel")).clicked();
                 changed |= defaults_button(ui, def, &mut e, &mut app.effects_ui.tables);
             });
         });
@@ -1602,6 +1602,24 @@ pub fn editor(app: &mut FireCraftApp, ctx: &egui::Context) {
         // What was confirmed is where this effect starts next time (Cancel forgets it).
         app.effects_ui.memory.remember(def.name, &e);
     }
+}
+
+/// The effects' names, categories, setting labels and choices (for the catalog test).
+#[cfg(test)]
+pub(crate) fn translatable() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for d in DEFS {
+        out.push(d.name.to_owned());
+        out.push(d.name.trim_end_matches("...").to_owned());
+        out.push(d.category.to_owned());
+        for f in d.fields {
+            out.push(f.label.to_owned());
+            if let Kind::Choice(options) | Kind::PluginEnum(_, options) = f.kind {
+                out.extend(options.iter().map(|(_, l)| (*l).to_owned()));
+            }
+        }
+    }
+    out.into_iter().map(|s| (String::new(), s)).collect()
 }
 
 #[cfg(test)]

@@ -185,16 +185,16 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 firecraft_engine::Tool::NineSlice,
                 true,
             );
-            ui.label(egui::RichText::new("9-slice Scaling tool").size(11.0));
+            ui.label(egui::RichText::new(tl!("9-slice Scaling tool")).size(11.0));
         });
     });
     ui.separator();
     let Some(d) = app.session.active_doc_mut() else {
-        ui.weak("Open a document and select objects to scale.");
+        ui.weak(tl!("Open a document and select objects to scale."));
         return;
     };
     let Some((edit, b)) = sync(&mut app.nine, d) else {
-        ui.weak("Select one or more objects, then drag the guides and the corner handle.");
+        ui.weak(tl!("Select one or more objects, then drag the guides and the corner handle."));
         return;
     };
     let mut apply = false;
@@ -214,21 +214,20 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     }
                 });
             };
-            column(ui, [("W:", &mut edit.width, 1.0, 32000.0), ("H:", &mut edit.height, 1.0, 32000.0)]);
+            column(ui, [(tl!("W:"), &mut edit.width, 1.0, 32000.0), (tl!("H:"), &mut edit.height, 1.0, 32000.0)]);
             ui.add_space(6.0);
-            ui.label("Guides");
+            ui.label(tl!("Guides"));
             column(ui, [("L:", &mut edit.insets.left, 0.0, b.2), ("T:", &mut edit.insets.top, 0.0, b.3)]);
             column(ui, [("R:", &mut edit.insets.right, 0.0, b.2), ("B:", &mut edit.insets.bottom, 0.0, b.3)]);
         });
         ui.horizontal(|ui| {
-            apply = ui.button("Apply").clicked();
-            if ui.button("Reset Guides").clicked() {
+            apply = ui.button(tl!("Apply")).clicked();
+            if ui.button(tl!("Reset Guides")).clicked() {
                 edit.insets = Insets::thirds(b.2, b.3);
             }
-            ui.weak(format!(
-                "from {} x {}  |  result stays Fireworks MX compatible",
-                b.2.round(),
-                b.3.round()
+            ui.weak(crate::i18n::trf(
+                "from {width} x {height}  |  result stays Fireworks MX compatible",
+                &[("width", &b.2.round().to_string()), ("height", &b.3.round().to_string())],
             ));
         });
     });

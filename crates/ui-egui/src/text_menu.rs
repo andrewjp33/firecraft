@@ -16,11 +16,11 @@ const SIZES: [f64; 12] = [
 ];
 /// Align: value, label, shortcut key (with Ctrl+Alt+Shift).
 const ALIGN: [(u8, &str, Key); 5] = [
-    (0, "Left", Key::L),
-    (1, "Centered Horizontally", Key::C),
-    (2, "Right", Key::R),
-    (3, "Justified", Key::J),
-    (4, "Stretched", Key::S),
+    (0, tm!("Left"), Key::L),
+    (1, tm!("Centered Horizontally"), Key::C),
+    (2, tm!("Right"), Key::R),
+    (3, tm!("Justified"), Key::J),
+    (4, tm!("Stretched"), Key::S),
 ];
 const BIGGEST: f64 = 1000.0;
 
@@ -36,11 +36,11 @@ fn check(ui: &mut egui::Ui, checked: bool, label: &str, shortcut: &str) -> bool 
 }
 
 fn set_size(app: &mut FireCraftApp, size: f64) {
-    apply(app, "Text Size", &move |r| r.size = size);
+    apply(app, tm!("Text Size"), &move |r| r.size = size);
 }
 
 fn plain(app: &mut FireCraftApp) {
-    apply(app, "Text Style", &|r| {
+    apply(app, tm!("Text Style"), &|r| {
         r.bold = false;
         r.italic = false;
         r.underline = false;
@@ -48,7 +48,7 @@ fn plain(app: &mut FireCraftApp) {
 }
 
 fn align(app: &mut FireCraftApp, value: u8) {
-    apply(app, "Text Align", &move |r| r.align = value);
+    apply(app, tm!("Text Align"), &move |r| r.align = value);
 }
 
 pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -68,7 +68,7 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     style.italic &= !mix.italic;
     style.underline &= !mix.underline;
     let mut font = None;
-    ui.menu_button("Font", |ui| {
+    ui.menu_button(tl!("Font"), |ui| {
         let fonts = app.font_names();
         ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
             for name in fonts.iter() {
@@ -80,17 +80,17 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     });
     if let Some(name) = font {
         app.platform.load_installed_font(&name);
-        apply(app, "Text Font", &move |r| r.font.clone_from(&name));
+        apply(app, tm!("Text Font"), &move |r| r.font.clone_from(&name));
     }
-    ui.menu_button("Size", |ui| {
-        if item(ui, "Other...", "", true) {
+    ui.menu_button(tl!("Size"), |ui| {
+        if item(ui, tl!("Other..."), "", true) {
             app.text_tool.other_size = Some(style.size);
         }
-        if item(ui, "Smaller", "", true) {
-            apply(app, "Text Size", &|r| r.size = (r.size - 1.0).max(1.0));
+        if item(ui, tl!("Smaller"), "", true) {
+            apply(app, tm!("Text Size"), &|r| r.size = (r.size - 1.0).max(1.0));
         }
-        if item(ui, "Larger", "", true) {
-            apply(app, "Text Size", &|r| r.size = (r.size + 1.0).min(BIGGEST));
+        if item(ui, tl!("Larger"), "", true) {
+            apply(app, tm!("Text Size"), &|r| r.size = (r.size + 1.0).min(BIGGEST));
         }
         ui.separator();
         for size in SIZES {
@@ -99,30 +99,30 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         }
     });
-    ui.menu_button("Style", |ui| {
+    ui.menu_button(tl!("Style"), |ui| {
         let none =
             !style.bold && !style.italic && !style.underline && !(mix.bold || mix.italic || mix.underline);
-        if check(ui, none, "Plain", "Ctrl+Alt+Shift+P") {
+        if check(ui, none, tl!("Plain"), "Ctrl+Alt+Shift+P") {
             plain(app);
         }
         ui.separator();
         let (bold, italic, underline) = (style.bold, style.italic, style.underline);
-        if check(ui, bold, "Bold", "Ctrl+Alt+Shift+B") {
-            apply(app, "Text Style", &move |r| r.bold = !bold);
+        if check(ui, bold, tl!("Bold"), "Ctrl+Alt+Shift+B") {
+            apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
         }
-        if check(ui, italic, "Italic", "Ctrl+Alt+Shift+I") {
-            apply(app, "Text Style", &move |r| r.italic = !italic);
+        if check(ui, italic, tl!("Italic"), "Ctrl+Alt+Shift+I") {
+            apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
         }
-        if check(ui, underline, "Underline", "Ctrl+Alt+Shift+U") {
-            apply(app, "Text Style", &move |r| r.underline = !underline);
+        if check(ui, underline, tl!("Underline"), "Ctrl+Alt+Shift+U") {
+            apply(app, tm!("Text Style"), &move |r| r.underline = !underline);
         }
     });
-    ui.menu_button("Align", |ui| {
+    ui.menu_button(tl!("Align"), |ui| {
         for (value, label, key) in ALIGN {
             if check(
                 ui,
                 style.align == value,
-                label,
+                tl!(label),
                 &format!("Ctrl+Alt+Shift+{key:?}"),
             ) {
                 align(app, value);
@@ -137,11 +137,11 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Some(1 | 3)
         );
         for (value, label) in [
-            (0u8, "Top"),
-            (1, "Centered Vertically"),
-            (2, "Bottom"),
-            (3, "Justified Vertically"),
-            (4, "Stretched Vertically"),
+            (0u8, tl!("Top")),
+            (1, tl!("Centered Vertically")),
+            (2, tl!("Bottom")),
+            (3, tl!("Justified Vertically")),
+            (4, tl!("Stretched Vertically")),
         ] {
             let clicked = ui
                 .add_enabled(
@@ -156,7 +156,7 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     });
     ui.separator();
-    if item(ui, "Editor...", "", crate::text_editor::can_open(app)) {
+    if item(ui, tl!("Editor..."), "", crate::text_editor::can_open(app)) {
         crate::text_editor::open(app);
     }
     ui.separator();
@@ -167,18 +167,18 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             d.text_path_settings().map(|(m, _)| m),
         )
     });
-    if item(ui, "Attach to Path", "Ctrl+Shift+Y", can_attach) {
+    if item(ui, tl!("Attach to Path"), "Ctrl+Shift+Y", can_attach) {
         attach(app);
     }
-    if item(ui, "Detach from Path", "", on_path) {
+    if item(ui, tl!("Detach from Path"), "", on_path) {
         with_doc(app, DocState::detach_text_from_path);
     }
-    ui.menu_button("Orientation", |ui| {
+    ui.menu_button(tl!("Orientation"), |ui| {
         for (value, label) in [
-            (0u8, "Rotate Around Path"),
-            (1, "Vertical"),
-            (2, "Skew Vertical"),
-            (3, "Skew Horizontal"),
+            (0u8, tl!("Rotate Around Path")),
+            (1, tl!("Vertical")),
+            (2, tl!("Skew Vertical")),
+            (3, tl!("Skew Horizontal")),
         ] {
             let clicked = ui
                 .add_enabled(on_path, Button::selectable(mode == Some(value), label))
@@ -186,17 +186,17 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if clicked {
                 ui.close();
                 with_doc(app, |d| {
-                    d.edit_text_path("Text Orientation", false, |tp| tp.mode = value)
+                    d.edit_text_path(tm!("Text Orientation"), false, |tp| tp.mode = value)
                 });
             }
         }
     });
-    if item(ui, "Reverse Direction", "", on_path) {
+    if item(ui, tl!("Reverse Direction"), "", on_path) {
         with_doc(app, DocState::reverse_text_path);
     }
     ui.separator();
     let can_convert = app.session.active_doc().is_some_and(|d| d.can_convert_text());
-    if item(ui, "Convert to Paths", "Ctrl+Shift+P", can_convert) {
+    if item(ui, tl!("Convert to Paths"), "Ctrl+Shift+P", can_convert) {
         convert_to_paths(app);
     }
     ui.separator();
@@ -211,13 +211,13 @@ pub fn dialogs(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     };
     let (mut ok, mut cancel) = (false, false);
-    egui::Window::new("Text Size")
+    egui::Window::new(tl!("Text Size"))
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Size:");
+                ui.label(tl!("Size:"));
                 let field = ui.add(
                     egui::DragValue::new(&mut size)
                         .range(1.0..=BIGGEST)
@@ -229,8 +229,8 @@ pub fn dialogs(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ok = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             });
             ui.horizontal(|ui| {
-                ok |= ui.button("OK").clicked();
-                cancel = ui.button("Cancel").clicked();
+                ok |= ui.button(tl!("OK")).clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
             });
         });
     cancel |= ctx.input(|i| i.key_pressed(Key::Escape));
@@ -290,13 +290,13 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     let (bold, italic, underline) = (style.bold, style.italic, style.underline);
     if pressed(all, Key::B) || pressed(Modifiers::NONE, Key::F6) {
-        apply(app, "Text Style", &move |r| r.bold = !bold);
+        apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
     }
     if pressed(all, Key::I) || pressed(Modifiers::NONE, Key::F7) {
-        apply(app, "Text Style", &move |r| r.italic = !italic);
+        apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
     }
     if pressed(all, Key::U) {
-        apply(app, "Text Style", &move |r| r.underline = !underline);
+        apply(app, tm!("Text Style"), &move |r| r.underline = !underline);
     }
     for (value, _, key) in ALIGN {
         if pressed(all, key) {

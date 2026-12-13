@@ -20,33 +20,33 @@ use firecraft_raster::{Rgba, RgbaImage};
 use crate::FireCraftApp;
 
 const SOURCES: [(u8, &str); 5] = [
-    (b'P', "Pressure:"),
-    (b'S', "Speed:"),
-    (b'H', "Horizontal:"),
-    (b'V', "Vertical:"),
-    (b'R', "Random:"),
+    (b'P', tm!("Pressure:")),
+    (b'S', tm!("Speed:")),
+    (b'H', tm!("Horizontal:")),
+    (b'V', tm!("Vertical:")),
+    (b'R', tm!("Random:")),
 ];
 /// "Stroke property" list and its target (Fireworks: "Ink amount" is the opacity target `O`).
 const PROPERTIES: [(&str, u8); 7] = [
-    ("Size", b'Z'),
-    ("Angle", b'A'),
-    ("Ink amount", b'O'),
-    ("Scatter", b'R'),
-    ("Hue", b'H'),
-    ("Lightness", b'L'),
-    ("Saturation", b'S'),
+    (tm!("Size"), b'Z'),
+    (tm!("Angle"), b'A'),
+    (tm!("Ink amount"), b'O'),
+    (tm!("Scatter"), b'R'),
+    (tm!("Hue"), b'H'),
+    (tm!("Lightness"), b'L'),
+    (tm!("Saturation"), b'S'),
 ];
 /// Edge effects in Fireworks' list order and their `BEFi` (alpha remap) values.
 const EFFECTS: [(&str, i32); 6] = [
-    ("None", 0),
-    ("Harsh Wet", 2),
-    ("White Neon", 1),
-    ("Wavy Gravy", 4),
-    ("Smooth Neon", 3),
-    ("White Neon Off-Center", 5),
+    (tm!("None"), 0),
+    (tm!("Harsh Wet"), 2),
+    (tm!("White Neon"), 1),
+    (tm!("Wavy Gravy"), 4),
+    (tm!("Smooth Neon"), 3),
+    (tm!("White Neon Off-Center"), 5),
 ];
-const VARIATIONS: [&str; 5] = ["Random", "Uniform", "Complementary", "Hue", "Shadow"];
-const DASHES: [&str; 4] = ["None", "Basic Dash", "Double Dash", "Triple Dash"];
+const VARIATIONS: [&str; 5] = [tm!("Random"), tm!("Uniform"), tm!("Complementary"), tm!("Hue"), tm!("Shadow")];
+const DASHES: [&str; 4] = [tm!("None"), tm!("Basic Dash"), tm!("Double Dash"), tm!("Triple Dash")];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditStroke {
@@ -78,8 +78,8 @@ pub fn open(app: &mut FireCraftApp, tool: bool) {
         (false, Some(s)) => (false, s),
         (false, None) if !nothing_selected => {
             app.dialogs.message = Some((
-                "Edit Stroke".into(),
-                "Please select an object with a stroke first.".into(),
+                tl!("Edit Stroke").into(),
+                tl!("Please select an object with a stroke first.").into(),
             ));
             return;
         }
@@ -140,10 +140,10 @@ fn combo(ui: &mut egui::Ui, id: &str, items: &[&str], cur: usize, enabled: bool)
     ui.add_enabled_ui(enabled, |ui| {
         crate::theme::combo(("edit_stroke", id))
             .width(150.0)
-            .selected_text(items.get(cur).copied().unwrap_or_default())
+            .selected_text(items.get(cur).copied().map(crate::i18n::tr_any).unwrap_or_default())
             .show_ui(ui, |ui| {
                 for (i, l) in items.iter().enumerate() {
-                    if ui.selectable_label(i == cur, *l).clicked() {
+                    if ui.selectable_label(i == cur, crate::i18n::tr_any(l)).clicked() {
                         out = Some(i);
                     }
                 }
@@ -159,43 +159,43 @@ fn options_page(ui: &mut egui::Ui, b: &mut BrushFields) {
         .num_columns(2)
         .spacing(vec2(8.0, 6.0))
         .show(ui, |ui| {
-            ui.label("Ink amount:");
+            ui.label(tl!("Ink amount:"));
             percent(ui, &mut b.concentration, 100.0, true);
             ui.end_row();
-            ui.label("Spacing:");
+            ui.label(tl!("Spacing:"));
             percent(ui, &mut b.spacing, 1000.0, natural);
             ui.end_row();
-            ui.label("Flow rate:");
+            ui.label(tl!("Flow rate:"));
             percent(ui, &mut b.flow_rate, 100.0, natural);
             ui.end_row();
             ui.label("");
             let mut build = b.feedback == 1;
-            if ui.checkbox(&mut build, "Build-up").changed() {
+            if ui.checkbox(&mut build, tl!("Build-up")).changed() {
                 b.feedback = i32::from(build);
             }
             ui.end_row();
-            ui.label("Texture:");
+            ui.label(tl!("Texture:"));
             percent(ui, &mut b.texture_blend, 100.0, true);
             ui.end_row();
-            ui.label("Edge texture:");
+            ui.label(tl!("Edge texture:"));
             percent(ui, &mut b.texture_edge, 100.0, true);
             ui.end_row();
-            ui.label("Edge effect:");
+            ui.label(tl!("Edge effect:"));
             let names: Vec<&str> = EFFECTS.iter().map(|e| e.0).collect();
             let cur = EFFECTS.iter().position(|e| e.1 == b.alpha_remap).unwrap_or(0);
             if let Some(i) = combo(ui, "effect", &names, cur, true) {
                 b.alpha_remap = EFFECTS[i].1;
             }
             ui.end_row();
-            ui.label("Tips:");
+            ui.label(tl!("Tips:"));
             b.tip_count = b.tip_count.max(1);
             number(ui, &mut b.tip_count, 1..=32, true);
             ui.end_row();
             let multi = b.tip_count > 1;
-            ui.label("Tip spacing:");
+            ui.label(tl!("Tip spacing:"));
             percent(ui, &mut b.tip_spacing, 1000.0, multi);
             ui.end_row();
-            ui.label("Variation:");
+            ui.label(tl!("Variation:"));
             if let Some(i) = combo(
                 ui,
                 "variation",
@@ -206,7 +206,7 @@ fn options_page(ui: &mut egui::Ui, b: &mut BrushFields) {
                 b.tip_coloring_mode = i as i32;
             }
             ui.end_row();
-            ui.label("Dashed:");
+            ui.label(tl!("Dashed:"));
             if let Some(i) = combo(ui, "dashes", &DASHES, b.dash_count.clamp(0, 3) as usize, true) {
                 b.dash_count = i as i32;
                 for k in 0..i {
@@ -223,9 +223,9 @@ fn options_page(ui: &mut egui::Ui, b: &mut BrushFields) {
                 let en = (k as i32) < b.dash_count;
                 ui.label("");
                 ui.horizontal(|ui| {
-                    ui.add_enabled(en, egui::Label::new("On:"));
+                    ui.add_enabled(en, egui::Label::new(tl!("On:")));
                     number(ui, &mut b.dash_on[k], 0..=1000, en);
-                    ui.add_enabled(en, egui::Label::new("Off:"));
+                    ui.add_enabled(en, egui::Label::new(tl!("Off:")));
                     number(ui, &mut b.dash_off[k], 0..=1000, en);
                 });
                 ui.end_row();
@@ -242,7 +242,7 @@ fn shape_page(
 ) {
     preview(ui, base, b, color, tex, vec2(80.0, 80.0), true);
     let mut square = !b.round;
-    if ui.checkbox(&mut square, "Square").changed() {
+    if ui.checkbox(&mut square, tl!("Square")).changed() {
         b.round = !square;
     }
     // Rails long enough for every whole value of 0-100 to have its own point.
@@ -251,7 +251,7 @@ fn shape_page(
         .num_columns(2)
         .spacing(vec2(8.0, 6.0))
         .show(ui, |ui| {
-            ui.label("Size:");
+            ui.label(tl!("Size:"));
             let mut d = b.diameter as f64;
             if crate::theme::slider(
                 ui,
@@ -264,7 +264,7 @@ fn shape_page(
                 b.diameter = (d.round() as i32).clamp(1, 1000);
             }
             ui.end_row();
-            ui.label("Edge:");
+            ui.label(tl!("Edge:"));
             let mut e = pct(b.softness);
             if crate::theme::slider(ui, crate::theme::precise(egui::Slider::new(&mut e, 0.0..=100.0)).max_decimals(0))
                 .changed()
@@ -272,7 +272,7 @@ fn shape_page(
                 b.softness = permille(e);
             }
             ui.end_row();
-            ui.label("Aspect:");
+            ui.label(tl!("Aspect:"));
             let mut a = pct(b.aspect).max(1.0);
             if crate::theme::slider(ui, crate::theme::precise(egui::Slider::new(&mut a, 1.0..=100.0)).max_decimals(0))
                 .changed()
@@ -280,7 +280,7 @@ fn shape_page(
                 b.aspect = permille(a);
             }
             ui.end_row();
-            ui.label("Angle:");
+            ui.label(tl!("Angle:"));
             let mut ang = if b.angle == 0 { 360 } else { b.angle };
             if ui
                 .add(DragValue::new(&mut ang).range(0..=360).suffix("°"))
@@ -293,7 +293,7 @@ fn shape_page(
 }
 
 fn sensitivity_page(ui: &mut egui::Ui, b: &mut BrushFields, property: &mut usize) {
-    ui.label("Stroke property:");
+    ui.label(tl!("Stroke property:"));
     let names: Vec<&str> = PROPERTIES.iter().map(|p| p.0).collect();
     if let Some(i) = combo(
         ui,
@@ -307,13 +307,13 @@ fn sensitivity_page(ui: &mut egui::Ui, b: &mut BrushFields, property: &mut usize
     let target = PROPERTIES[(*property).min(PROPERTIES.len() - 1)].1;
     ui.add_space(6.0);
     egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.label("Affected by:");
+        ui.label(tl!("Affected by:"));
         Grid::new("edit_stroke_sens")
             .num_columns(2)
             .spacing(vec2(8.0, 6.0))
             .show(ui, |ui| {
                 for (src, label) in SOURCES {
-                    ui.label(label);
+                    ui.label(tl!(label));
                     let mut v = b.sensitivity(src, target);
                     if percent(ui, &mut v, 100.0, true) {
                         b.set_sensitivity(src, target, v);
@@ -427,7 +427,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let color = app.session.options.stroke.unwrap_or(Rgba::BLACK);
     let mut result = None;
     let mut open = true;
-    egui::Window::new("Edit Stroke")
+    egui::Window::new(tl!("Edit Stroke"))
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
@@ -435,7 +435,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.set_width(330.0);
             ui.horizontal(|ui| {
-                for (i, t) in ["Options", "Shape", "Sensitivity"].iter().enumerate() {
+                for (i, t) in [tl!("Options"), tl!("Shape"), tl!("Sensitivity")].iter().enumerate() {
                     if ui.selectable_label(d.tab == i, *t).clicked() {
                         d.tab = i;
                     }
@@ -460,10 +460,10 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             );
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Cancel").clicked() {
+                if ui.button(tl!("Cancel")).clicked() {
                     result = Some(false);
                 }
-                if ui.button("OK").clicked() {
+                if ui.button(tl!("OK")).clicked() {
                     result = Some(true);
                 }
             });
@@ -494,7 +494,7 @@ fn apply(app: &mut FireCraftApp, d: &EditStroke) {
         return;
     }
     if let Some(doc) = app.session.active_doc_mut() {
-        doc.edit_stroke("Edit Stroke", false, move |st| {
+        doc.edit_stroke(tm!("Edit Stroke"), false, move |st| {
             st.brush = Some(node.clone());
             st.diameter = b.diameter.clamp(1, 1000) as f64;
             st.softness = (b.softness.clamp(0, 1000) / 10) as u8;

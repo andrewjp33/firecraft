@@ -46,9 +46,9 @@ fn shown(app: &FireCraftApp, target: Target) -> Option<Shown> {
                 softness: o.stroke_softness,
                 placement: o.stroke_placement,
                 label: if o.stroke.is_some() {
-                    p.map(brush_presets::label).unwrap_or_default()
+                    p.map(brush_presets::label).map(|l| crate::i18n::tr_any(&l).to_owned()).unwrap_or_default()
                 } else {
-                    "None".into()
+                    tl!("None").into()
                 },
                 preset: Some(o.stroke_preset),
                 texture: o
@@ -74,8 +74,9 @@ fn shown(app: &FireCraftApp, target: Target) -> Option<Shown> {
                         .brush
                         .as_ref()
                         .map(brush_presets::node_label)
+                        .map(|l| crate::i18n::tr_any(&l).to_owned())
                         .unwrap_or_else(|| s.name.trim_start_matches("bn_").to_owned()),
-                    None => "None".into(),
+                    None => tl!("None").into(),
                 },
                 preset: s.and_then(|s| brush_presets::find(&s.category, &s.name)),
                 texture: s
@@ -154,10 +155,10 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
             if resp.changed() {
                 match target {
                     Target::Tool => app.session.options.stroke_size = size as u32,
-                    Target::Selection => edit(app, "Stroke Size", &resp, move |st| st.diameter = size),
+                    Target::Selection => edit(app, tm!("Stroke Size"), &resp, move |st| st.diameter = size),
                 }
             } else if resp.drag_started() {
-                begin(app, target, "Stroke Size");
+                begin(app, target, tm!("Stroke Size"));
             }
             finish(app, target, &resp);
             category_menu(app, ui, target, &s);
@@ -166,9 +167,9 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
         ui.horizontal(|ui| {
             if sel {
                 for (g, k, tip) in [
-                    (Glyph::StrokeInside, 0u8, "Stroke inside"),
-                    (Glyph::StrokeCenter, 1, "Stroke centered"),
-                    (Glyph::StrokeOutside, 2, "Stroke outside"),
+                    (Glyph::StrokeInside, 0u8, tl!("Stroke inside")),
+                    (Glyph::StrokeCenter, 1, tl!("Stroke centered")),
+                    (Glyph::StrokeOutside, 2, tl!("Stroke outside")),
                 ] {
                     let (r, _) = ui.allocate_exact_size(vec2(22.0, 18.0), Sense::hover());
                     if fields::toggle(ui, id.with(("place", k)), r, g, s.placement == k, s.has, tip) {
@@ -176,7 +177,7 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
                     }
                 }
             }
-            ui.add_enabled(s.has, egui::Label::new("Edge:"));
+            ui.add_enabled(s.has, egui::Label::new(tl!("Edge:")));
             let (pv, _) = ui.allocate_exact_size(vec2(22.0, 18.0), Sense::hover());
             ui.painter().rect_filled(pv, 0.0, Color32::WHITE);
             ui.painter().rect_stroke(
@@ -204,22 +205,22 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
                 let v = soft.round().clamp(0.0, 100.0) as u8;
                 match target {
                     Target::Tool => app.session.options.stroke_softness = v,
-                    Target::Selection => edit(app, "Stroke Edge", &resp, move |st| st.softness = v),
+                    Target::Selection => edit(app, tm!("Stroke Edge"), &resp, move |st| st.softness = v),
                 }
             } else if resp.drag_started() {
-                begin(app, target, "Stroke Edge");
+                begin(app, target, tm!("Stroke Edge"));
             }
             finish(app, target, &resp);
         });
         // Row 3: texture and its amount (Fireworks: "Texture: Grain  0%").
         ui.horizontal(|ui| {
-            ui.add_enabled(s.has, egui::Label::new("Texture:"));
+            ui.add_enabled(s.has, egui::Label::new(tl!("Texture:")));
             if let Some(t) = texture_picker(app, ui, TextureSlot::Stroke, &s.texture, s.has) {
                 match target {
                     Target::Tool => app.session.options.stroke_texture = Some(t),
                     Target::Selection => {
                         if let Some(d) = app.session.active_doc_mut() {
-                            d.edit_stroke("Stroke Texture", false, move |st| st.texture = Some(t.clone()));
+                            d.edit_stroke(tm!("Stroke Texture"), false, move |st| st.texture = Some(t.clone()));
                         }
                     }
                 }
@@ -242,11 +243,11 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
                         app.session.options.stroke_brush = Some(f.to_node(&base));
                     }
                     Target::Selection => {
-                        edit(app, "Stroke Texture", &resp, move |st| st.set_texture_amount(v))
+                        edit(app, tm!("Stroke Texture"), &resp, move |st| st.set_texture_amount(v))
                     }
                 }
             } else if resp.drag_started() {
-                begin(app, target, "Stroke Texture");
+                begin(app, target, tm!("Stroke Texture"));
             }
             finish(app, target, &resp);
         });
@@ -259,8 +260,8 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
         {
             let mut v = on;
             let resp = ui
-                .add_enabled(s.has, egui::Checkbox::new(&mut v, "Fill over stroke"))
-                .on_hover_text("Draw fill color over stroke");
+                .add_enabled(s.has, egui::Checkbox::new(&mut v, tl!("Fill over stroke")))
+                .on_hover_text(tl!("Draw fill color over stroke"));
             if resp.changed()
                 && let Some(d) = app.session.active_doc_mut()
             {
@@ -334,7 +335,7 @@ pub(crate) fn texture_picker(
     let mut pick: Option<String> = None;
     let mut other = false;
     let label = if current.is_empty() {
-        "None".to_owned()
+        tl!("None").to_owned()
     } else {
         current.to_owned()
     };
@@ -349,7 +350,7 @@ pub(crate) fn texture_picker(
                 }
                 let lib = app.texture_library();
                 if !lib.has_fireworks() {
-                    ui.weak("Fireworks' textures: set its folder\nin Edit > Preferences");
+                    ui.weak(tl!("Fireworks' textures: set its folder\nin Edit > Preferences"));
                     ui.separator();
                 }
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -361,7 +362,7 @@ pub(crate) fn texture_picker(
                     }
                 });
                 ui.separator();
-                if ui.button("Other...").clicked() {
+                if ui.button(tl!("Other...")).clicked() {
                     other = true;
                     ui.close();
                 }
@@ -409,12 +410,12 @@ fn load_texture(
     let decoded = file.and_then(|(name, bytes)| {
         firecraft_io::textures::decode_image(&bytes)
             .map(|img| (name.clone(), img))
-            .map_err(|e| format!("Could not read {name}: {e}"))
+            .map_err(|e| crate::i18n::trf("Could not read {file}: {error}", &[("file", &name), ("error", &e.to_string())]))
     });
     let (name, img) = match decoded {
         Ok(ok) => ok,
         Err(message) => {
-            app.dialogs.message = Some(("Texture".into(), message));
+            app.dialogs.message = Some((tl!("Texture").into(), message));
             return None;
         }
     };
@@ -474,7 +475,7 @@ fn set_color(app: &mut FireCraftApp, target: Target, c: Option<firecraft_raster:
 
 fn set_placement(app: &mut FireCraftApp, k: u8) {
     if let Some(d) = app.session.active_doc_mut() {
-        d.edit_stroke("Stroke Position", false, move |st| st.placement = k.min(2));
+        d.edit_stroke(tm!("Stroke Position"), false, move |st| st.placement = k.min(2));
     }
 }
 
@@ -486,20 +487,20 @@ fn category_menu(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, s: &
     let (resp, _) = egui::containers::menu::MenuButton::from_button(button)
                 .config(crate::theme::menu_config())
                 .ui(ui, |ui| {
-        if ui.selectable_label(!s.has, "None").clicked() {
+        if ui.selectable_label(!s.has, tl!("None")).clicked() {
             pick = Some(None);
             ui.close();
         }
         ui.separator();
         for &(cat, cat_label) in brush_presets::CATEGORY_LABELS {
-            ui.menu_button(cat_label, |ui| {
+            ui.menu_button(crate::i18n::tr_any(cat_label), |ui| {
                 for (i, p) in BRUSH_PRESETS
                     .iter()
                     .enumerate()
                     .filter(|(_, p)| p.category == cat)
                 {
                     let on = s.has && s.preset == Some(i);
-                    if ui.selectable_label(on, brush_presets::label(p)).clicked() {
+                    if ui.selectable_label(on, crate::i18n::tr_any(&brush_presets::label(p))).clicked() {
                         pick = Some(Some(i));
                         ui.close();
                     }
@@ -507,7 +508,7 @@ fn category_menu(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, s: &
             });
         }
         ui.separator();
-        if ui.button("Stroke Options...").clicked() {
+        if ui.button(tl!("Stroke Options...")).clicked() {
             pick_options = true;
             ui.close();
         }

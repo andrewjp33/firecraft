@@ -14,15 +14,15 @@ use crate::icons::{self, Glyph};
 use crate::{FireCraftApp, theme};
 
 /// The tooltip of a setting's name that can become a parameter.
-pub const HINT: &str = "Shift+click: show in the Parameters panel";
+pub const HINT: &str = tm!("Shift+click: show in the Parameters panel");
 /// The same for a setting that is one.
-pub const HINT_MARKED: &str = "In the Parameters panel (Shift+click to remove it)";
+pub const HINT_MARKED: &str = tm!("In the Parameters panel (Shift+click to remove it)");
 
 /// How far right a bold label's second pass is drawn (the UI font has no bold face).
 const BOLD_OFFSET: f32 = 0.6;
 
 /// The undo step a panel change is recorded as.
-const EDIT_LABEL: &str = "Edit Parameter";
+const EDIT_LABEL: &str = tm!("Edit Parameter");
 
 /// How long the setting a parameter's Edit Effect button went to is drawn heavier in its popup,
 /// easing back to bold: long enough to outlast the popup's opening animation and be seen.
@@ -113,7 +113,7 @@ pub fn label(ui: &mut egui::Ui, text: &str, bold: bool, markable: bool, glow: f3
     ui.painter().galley(rect.min, galley, color);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), text));
     if markable {
-        resp.on_hover_text(if bold { HINT_MARKED } else { HINT })
+        resp.on_hover_text(if bold { tl!(HINT_MARKED) } else { tl!(HINT) })
     } else {
         resp
     }
@@ -139,7 +139,7 @@ pub fn shift_clicked(ui: &egui::Ui, resp: &egui::Response) -> bool {
 /// A new parameter's name: its setting's label without the colon.
 pub fn default_name(label: &str) -> String {
     let name = label.trim().trim_end_matches(':').trim();
-    if name.is_empty() { "Parameter".to_owned() } else { name.to_owned() }
+    if name.is_empty() { tl!("Parameter").to_owned() } else { name.to_owned() }
 }
 
 /// The panel's state between frames.
@@ -170,12 +170,12 @@ enum Action {
 pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let active = app.session.active;
     let Some(d) = app.session.docs.get(active) else {
-        ui.weak("No document is open.");
+        ui.weak(tl!("No document is open."));
         return;
     };
     let params = d.parameters();
     if params.is_empty() {
-        ui.weak("Shift+click a value's name in an effect's settings to show it here.");
+        ui.weak(tl!("Shift+click a value's name in an effect's settings to show it here."));
         return;
     }
     let symbol_name = |at: &ParamRef| {
@@ -189,8 +189,14 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let pal = theme::pal();
     for (i, p) in params.iter().enumerate() {
         let where_ = match symbol_name(&p.at) {
-            Some(s) => format!("{} on {}, in symbol {s}", p.entry.name().trim_end_matches("..."), p.object_name),
-            None => format!("{} on {}", p.entry.name().trim_end_matches("..."), p.object_name),
+            Some(s) => crate::i18n::trf(
+                "{effect} on {object}, in symbol {symbol}",
+                &[("effect", crate::i18n::tr_any(&p.entry.name()).trim_end_matches("...")), ("object", &p.object_name), ("symbol", &s)],
+            ),
+            None => crate::i18n::trf(
+                "{effect} on {object}",
+                &[("effect", crate::i18n::tr_any(&p.entry.name()).trim_end_matches("...")), ("object", &p.object_name)],
+            ),
         };
         let resp = ui.push_id(p.mark.id, |ui| {
             let dragged_here = st.dragging == Some(p.mark.id);
@@ -212,7 +218,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                             Some(true) => action = Some(Action::Change(i, e)),
                             Some(false) => {}
                             None => {
-                                ui.weak("No control for this setting yet");
+                                ui.weak(tl!("No control for this setting yet"));
                             }
                         }
                     });
@@ -267,7 +273,7 @@ const GRIP_W: f32 = 10.0;
 fn header(ui: &mut egui::Ui, st: &mut ParamsUi, p: &Param, i: usize, where_: &str, action: &mut Option<Action>) {
     ui.horizontal(|ui| {
         let (grip, grip_resp) = ui.allocate_exact_size(vec2(GRIP_W, 16.0), Sense::drag());
-        let grip_resp = grip_resp.on_hover_text("Drag to move it up or down the list");
+        let grip_resp = grip_resp.on_hover_text(tl!("Drag to move it up or down the list"));
         let ink = if grip_resp.hovered() || st.dragging == Some(p.mark.id) {
             ui.visuals().strong_text_color()
         } else {
@@ -282,14 +288,14 @@ fn header(ui: &mut egui::Ui, st: &mut ParamsUi, p: &Param, i: usize, where_: &st
         // Buttons on the right; the name takes the rest.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let remove = icons::glyph_button(ui, Glyph::Trash, 16.0, true)
-                .on_hover_text("Remove from the Parameters panel (the setting keeps its value)");
-            remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Remove Parameter"));
+                .on_hover_text(tl!("Remove from the Parameters panel (the setting keeps its value)"));
+            remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove Parameter")));
             if remove.clicked() {
                 *action = Some(Action::Remove(i));
             }
             let edit = icons::glyph_button(ui, Glyph::Pencil, 16.0, true)
-                .on_hover_text(format!("Edit the effect: {where_}"));
-            edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Edit Effect"));
+                .on_hover_text(crate::i18n::trf("Edit the effect: {where}", &[("where", where_)]));
+            edit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Edit Effect")));
             if edit.clicked() {
                 *action = Some(Action::Reveal(i));
             }
@@ -334,20 +340,20 @@ fn name(ui: &mut egui::Ui, st: &mut ParamsUi, p: &Param, i: usize, where_: &str,
     let shown = if p.mark.name.is_empty() { "(unnamed)" } else { p.mark.name.as_str() };
     let resp = ui
         .add(egui::Label::new(shown).truncate().sense(Sense::click()))
-        .on_hover_text(format!("{where_}\nDouble-click to rename"));
+        .on_hover_text(format!("{where_}\n{}", tl!("Double-click to rename")));
     if resp.double_clicked() {
         st.renaming = Some((p.mark.id, p.mark.name.clone()));
     }
     resp.context_menu(|ui| {
-        if ui.button("Rename").clicked() {
+        if ui.button(tl!("Rename")).clicked() {
             st.renaming = Some((p.mark.id, p.mark.name.clone()));
             ui.close();
         }
-        if ui.button("Edit Effect").clicked() {
+        if ui.button(tl!("Edit Effect")).clicked() {
             *action = Some(Action::Reveal(i));
             ui.close();
         }
-        if ui.button("Remove Parameter").clicked() {
+        if ui.button(tl!("Remove Parameter")).clicked() {
             *action = Some(Action::Remove(i));
             ui.close();
         }
@@ -375,13 +381,13 @@ fn apply(app: &mut FireCraftApp, ctx: &egui::Context, params: &[Param], action: 
             let (Some((h, at)), Some(p)) = (home(app, i), params.get(i)) else { return };
             let mark = Mark { name, ..p.mark.clone() };
             if let Some(d) = app.session.docs.get_mut(h) {
-                d.set_param_marks(&[(at, Some(mark))], "Rename Parameter");
+                d.set_param_marks(&[(at, Some(mark))], tm!("Rename Parameter"));
             }
         }
         Action::Remove(i) => {
             let Some((h, at)) = home(app, i) else { return };
             if let Some(d) = app.session.docs.get_mut(h) {
-                d.set_param_marks(&[(at, None)], "Remove Parameter");
+                d.set_param_marks(&[(at, None)], tm!("Remove Parameter"));
             }
         }
         Action::Move(from, to) => {
@@ -397,7 +403,7 @@ fn apply(app: &mut FireCraftApp, ctx: &egui::Context, params: &[Param], action: 
             }
             for (h, changes) in by_doc {
                 if let Some(d) = app.session.docs.get_mut(h) {
-                    d.set_param_marks(&changes, "Move Parameter");
+                    d.set_param_marks(&changes, tm!("Move Parameter"));
                 }
             }
         }
@@ -436,7 +442,7 @@ fn reveal(app: &mut FireCraftApp, ctx: &egui::Context, params: &[Param], i: usiz
         crate::psfx_ui::show_page(ctx, &at.setting);
         flash(ctx, &at.setting);
     } else {
-        app.info("This effect has no settings FireCraft can edit yet.");
+        app.info(tl!("This effect has no settings FireCraft can edit yet."));
     }
 }
 

@@ -260,7 +260,7 @@ pub fn nudge(edit: &mut PathEdit, d: &mut DocState, dx: f64, dy: f64) -> bool {
         return false;
     };
     let pts = edit.points.clone();
-    d.path_edit(r, "Move Points", |p| {
+    d.path_edit(r, tm!("Move Points"), |p| {
         for q in &pts {
             if let Some(b) = point_mut(p, *q) {
                 b.x += dx;
@@ -470,7 +470,7 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
         }) => {
             if *moved || far(*at) {
                 if !*moved && *live_edit {
-                    d.begin_live_edit("Convert Point");
+                    d.begin_live_edit(tm!("Convert Point"));
                 }
                 *moved = true;
                 let mut v = (cur.0 - at.0, cur.1 - at.1);
@@ -677,7 +677,7 @@ fn pen_press(
             if drawing.is_none() && end && c.points.len() >= 2 {
                 // Continue drawing from this end (the first point: reverse the contour).
                 if pt.index == 0 {
-                    d.path_edit(r, "Continue Path", |p| {
+                    d.path_edit(r, tm!("Continue Path"), |p| {
                         if let Some(c) = p.contours.get_mut(pt.contour) {
                             paths::reverse(c);
                         }
@@ -846,7 +846,7 @@ fn subselect_press(
             let Some(b) = point(&p, pt) else { continue };
             let (h, other) = if succ { (b.succ, b.pred) } else { (b.pred, b.succ) };
             if near((b.x + h.0, b.y + h.1), s) {
-                d.begin_live_edit("Move Handle");
+                d.begin_live_edit(tm!("Move Handle"));
                 edit.drag = Some(Drag::Handle {
                     pt,
                     succ,
@@ -897,7 +897,7 @@ fn subselect_press(
         } else if !edit.points.contains(&pt) {
             edit.points = vec![pt];
         }
-        d.begin_live_edit("Move Points");
+        d.begin_live_edit(tm!("Move Points"));
         edit.drag = Some(Drag::Points {
             start: at,
             orig: p,
@@ -911,7 +911,7 @@ fn subselect_press(
     // without a drag selects what's on top (Fireworks MX).
     let hit = d.hit_sub(at.0, at.1);
     if d.selection_contains(at.0, at.1) {
-        d.begin_live_edit("Move");
+        d.begin_live_edit(tm!("Move"));
         edit.drag = Some(Drag::Object {
             start: at,
             applied: (0.0, 0.0),
@@ -921,7 +921,7 @@ fn subselect_press(
     }
     if let Some(hit) = hit {
         click_select(edit, d, Some(hit), mods.shift);
-        d.begin_live_edit("Move");
+        d.begin_live_edit(tm!("Move"));
         edit.drag = Some(Drag::Object {
             start: at,
             applied: (0.0, 0.0),

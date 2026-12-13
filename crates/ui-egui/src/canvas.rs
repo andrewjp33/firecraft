@@ -17,8 +17,11 @@ pub fn workspace(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.centered_and_justified(|ui| {
             ui.label(
                 egui::RichText::new(format!(
-                    "FireCraft\n\nFile > New ({})   |   File > Open (Ctrl+O)   |   or drop a PNG here",
-                    crate::menus::NEW_KEY
+                    "FireCraft\n\n{}",
+                    crate::i18n::trf(
+                        "File > New ({new})   |   File > Open ({open})   |   or drop a PNG here",
+                        &[("new", &crate::i18n::shortcut(crate::menus::NEW_KEY)), ("open", &crate::i18n::shortcut("Ctrl+O"))],
+                    )
                 ))
                 .color({
                     let p = theme::pal();
@@ -67,7 +70,7 @@ fn tabs(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     }
                     if ui
                         .add(egui::Button::new("x").small().frame(false))
-                        .on_hover_text("Close")
+                        .on_hover_text(tl!("Close"))
                         .clicked()
                     {
                         close = Some(i);
@@ -111,7 +114,7 @@ fn tabs(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 /// The tab strip's Restore button (back to document windows), drawn like a title bar's.
 fn restore_button(ui: &mut egui::Ui) -> egui::Response {
-    let tip = "Restore (show documents in windows)";
+    let tip = tl!("Restore (show documents in windows)");
     let (r, b) = ui.allocate_exact_size(vec2(16.0, 14.0), Sense::click());
     let b = b.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
@@ -175,17 +178,17 @@ fn title_bar(ui: &mut egui::Ui, title: &str, active: bool, state: WinState) -> T
     let mut x = rect.right() - 4.0 - size.x;
     let restore = state != WinState::Normal;
     let buttons: [(&str, u8); 3] = [
-        ("Close", 0),
-        (if restore { "Restore" } else { "Maximize" }, 1),
-        ("Minimize", 2),
+        (tm!("Close"), 0),
+        (if restore { tm!("Restore") } else { tm!("Maximize") }, 1),
+        (tm!("Minimize"), 2),
     ];
     for (tip, kind) in buttons {
         let r = Rect::from_min_size(pos2(x, rect.center().y - size.y / 2.0), size);
         x -= size.x + 2.0;
         let b = ui
             .interact(r, ui.scope_id().with(("win_btn", kind)), Sense::click())
-            .on_hover_text(tip);
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+            .on_hover_text(tl!(tip));
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!(tip)));
         if b.hovered() {
             ui.painter().rect_filled(r, 2.0, if pal.dark { pal.button_hover } else { Color32::from_gray(190) });
         }
@@ -556,12 +559,12 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
         .frame(egui::Frame::new())
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                theme::mode_value(ui, &mut preview, false, "Original");
-                theme::mode_value(ui, &mut preview, true, "Preview");
-                ui.add_enabled(false, egui::Button::new("2-Up"))
-                    .on_disabled_hover_text("Coming soon (Preview works)");
-                ui.add_enabled(false, egui::Button::new("4-Up"))
-                    .on_disabled_hover_text("Coming soon (Preview works)");
+                theme::mode_value(ui, &mut preview, false, tl!("Original"));
+                theme::mode_value(ui, &mut preview, true, tl!("Preview"));
+                ui.add_enabled(false, egui::Button::new(tl!("2-Up")))
+                    .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
+                ui.add_enabled(false, egui::Button::new(tl!("4-Up")))
+                    .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
                 // Preview: the export's format and file size, as Fireworks shows them.
                 if preview
                     && let Some(o) = app.views.get(&id).and_then(|v| v.optimized.as_ref())
@@ -569,7 +572,7 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                 {
                     match &o.result {
                         Ok((bytes, _)) => {
-                            ui.label(format!("{}  {}", d.doc.export.format.label(), file_size(*bytes)));
+                            ui.label(format!("{}  {}", crate::i18n::tr_any(d.doc.export.format.label()), file_size(*bytes)));
                         }
                         Err(e) => {
                             ui.colored_label(theme::pal().error, e);
@@ -585,8 +588,8 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                 if editing_symbol {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .button("Done")
-                            .on_hover_text("Finish editing the symbol and return to the document")
+                            .button(tl!("Done"))
+                            .on_hover_text(tl!("Finish editing the symbol and return to the document"))
                             .clicked()
                         {
                             ui.ctx()
@@ -635,7 +638,7 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                     }
                     let cur = d.doc.current_frame;
                     if crate::icons::glyph_button(ui, crate::icons::Glyph::First, 14.0, multi && cur > 0)
-                        .on_hover_text("First frame")
+                        .on_hover_text(tl!("First frame"))
                         .clicked()
                     {
                         // Going to a frame stops playback.
@@ -648,14 +651,14 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                         crate::icons::Glyph::Play
                     };
                     if crate::icons::glyph_button(ui, play, 14.0, multi)
-                        .on_hover_text("Play/Stop")
+                        .on_hover_text(tl!("Play/Stop"))
                         .clicked()
                     {
                         view.playing = !view.playing;
                         view.last_tick = ui.ctx().input(|i| i.time);
                     }
                     if crate::icons::glyph_button(ui, crate::icons::Glyph::Last, 14.0, multi && cur + 1 < n)
-                        .on_hover_text("Last frame")
+                        .on_hover_text(tl!("Last frame"))
                         .clicked()
                     {
                         view.playing = false;
@@ -664,14 +667,14 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                     frame_number(ui, id, d, n);
                     // One frame back or on, wrapping round (Fireworks MX's footer; Ctrl+Page Up/Down).
                     if crate::icons::glyph_button(ui, crate::icons::Glyph::PrevFrame, 14.0, multi)
-                        .on_hover_text("Previous frame (Ctrl+Page Up)")
+                        .on_hover_text(tl!("Previous frame (Ctrl+Page Up)"))
                         .clicked()
                     {
                         view.playing = false;
                         d.doc.current_frame = (d.doc.current_frame + n - 1) % n;
                     }
                     if crate::icons::glyph_button(ui, crate::icons::Glyph::NextFrame, 14.0, multi)
-                        .on_hover_text("Next frame (Ctrl+Page Down)")
+                        .on_hover_text(tl!("Next frame (Ctrl+Page Down)"))
                         .clicked()
                     {
                         view.playing = false;
@@ -680,8 +683,8 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                     // Exit Bitmap Mode: red while a bitmap is being edited (Fireworks MX's footer).
                     let editing = d.in_bitmap_mode();
                     if exit_bitmap_button(ui, editing)
-                        .on_hover_text("Exit Bitmap Mode")
-                        .on_disabled_hover_text("Exit Bitmap Mode")
+                        .on_hover_text(tl!("Exit Bitmap Mode"))
+                        .on_disabled_hover_text(tl!("Exit Bitmap Mode"))
                         .clicked()
                     {
                         d.exit_bitmap_mode();
@@ -1714,7 +1717,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 }
                 Tool::Pointer | Tool::SelectBehind => {
                     let (dx, dy) = offset((ax, ay), (bx, by));
-                    d.move_selection_exact(dx, dy, "Move")
+                    d.move_selection_exact(dx, dy, tm!("Move"))
                 }
                 // The Lasso closes back to where it began.
                 Tool::Lasso => {
@@ -1829,7 +1832,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         && let Some(pos) = ctx.pointer_interact_pos()
     {
         if d.would_nest_itself(drag.symbol) {
-            app.dialogs.message = Some(("FireCraft".into(), crate::menus::SELF_NEST.into()));
+            app.dialogs.message = Some(("FireCraft".into(), tl!(crate::menus::SELF_NEST).into()));
         } else {
             let (x, y) = vp.to_doc(pos);
             d.insert_instance(drag.symbol, x, y);
@@ -1864,7 +1867,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // A click moves the selected gradient's round handle there.
             Tool::Gradient => {
                 if let Some((sx, sy)) = d.selected_gradient().map(|(_, g)| g.start) {
-                    d.edit_gradient("Move Fill Handle", false, |g| g.translate(x - sx, y - sy));
+                    d.edit_gradient(tm!("Move Fill Handle"), false, |g| g.translate(x - sx, y - sy));
                 }
             }
             // Fixed Size: a click puts the box there, its top-left pixel under the pointer
@@ -2446,7 +2449,7 @@ pub(crate) fn optimized_current(view: &crate::View, d: &firecraft_engine::DocSta
 /// "4.6K" / "820 bytes": a file size as Fireworks shows it.
 pub(crate) fn file_size(bytes: usize) -> String {
     if bytes < 1024 {
-        format!("{bytes} bytes")
+        crate::i18n::trn(bytes as u64, "{n} byte", "{n} bytes")
     } else if bytes < 1024 * 1024 {
         format!("{:.2}K", bytes as f64 / 1024.0)
     } else {

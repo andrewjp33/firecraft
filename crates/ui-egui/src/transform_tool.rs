@@ -538,7 +538,7 @@ fn begin_preview(edit: &mut TransformEdit, d: &mut DocState) {
         None => Preview::Exact,
         Some(baked) => Preview::Warp(baked),
     });
-    d.begin_live_edit("Transform");
+    d.begin_live_edit(tm!("Transform"));
 }
 
 /// Whether a live drag of `originals` (a transform, a Ctrl move with the Pointer) should show
@@ -634,11 +634,11 @@ fn drag_to(
 /// Ends a drag: applies its transform as one undo step, named for what the drag did.
 fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Drag) {
     let label = match (drag.handle, tool) {
-        (Handle::Move, _) => "Move",
-        (Handle::Rotate, _) => "Rotate",
-        (_, Tool::Skew) => "Skew",
-        (_, Tool::Distort) => "Distort",
-        _ => "Scale",
+        (Handle::Move, _) => tm!("Move"),
+        (Handle::Rotate, _) => tm!("Rotate"),
+        (_, Tool::Skew) => tm!("Skew"),
+        (_, Tool::Distort) => tm!("Distort"),
+        _ => tm!("Scale"),
     };
     // The preview goes; the real transform (one undo step) replaces it.
     if edit.preview.take().is_some() {
@@ -738,17 +738,17 @@ pub fn dragged_bounds(edit: &Option<TransformEdit>, d: &DocState) -> Option<(f64
 pub fn keys(tool: Tool) -> Option<&'static str> {
     Some(match tool {
         Tool::Scale => {
-            "Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, \
+            tl!("Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, \
              Ctrl gives sub-pixel sizes.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate \
-             (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping)."
+             (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping).")
         }
         Tool::Skew => {
-            "Side handle: slant. Corner handle: taper (perspective).\nInside the box: move \
-             (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps)."
+            tl!("Side handle: slant. Corner handle: taper (perspective).\nInside the box: move \
+             (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).")
         }
         Tool::Distort => {
-            "Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). \
-             Outside: rotate (Shift: 15 degree steps)."
+            tl!("Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). \
+             Outside: rotate (Shift: 15 degree steps).")
         }
         _ => return None,
     })
@@ -765,20 +765,20 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 tool,
                 true,
             );
-            ui.label(egui::RichText::new(tool.label()).size(11.0));
+            ui.label(egui::RichText::new(crate::i18n::tr_any(tool.label())).size(11.0));
         });
     });
     ui.separator();
     ui.vertical(|ui| {
         ui.label(match tool {
-            Tool::Skew => "Drag a side handle to slant; a corner handle to taper (perspective).",
-            Tool::Distort => "Drag any corner or side handle freely.",
-            _ => "Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).",
+            Tool::Skew => tl!("Drag a side handle to slant; a corner handle to taper (perspective)."),
+            Tool::Distort => tl!("Drag any corner or side handle freely."),
+            _ => tl!("Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes)."),
         });
-        ui.weak("Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).");
+        ui.weak(tl!("Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot)."));
         let has = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
         if !has {
-            ui.weak("Select one or more objects first.");
+            ui.weak(tl!("Select one or more objects first."));
         }
     });
 }

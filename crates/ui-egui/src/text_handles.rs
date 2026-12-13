@@ -110,7 +110,7 @@ pub fn handles(
     {
         let own_step = editing != Some(r);
         if own_step {
-            d.begin_live_edit("Resize Text");
+            d.begin_live_edit(tm!("Resize Text"));
         }
         *drag = Some(TextResize {
             doc: d.id,

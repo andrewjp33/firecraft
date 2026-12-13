@@ -35,25 +35,25 @@ pub(crate) fn fill_options(
     crate::theme::combo(id)
         .width(90.0)
         .height(400.0)
-        .selected_text(label)
+        .selected_text(crate::i18n::tr_any(label))
         .show_ui(ui, |ui| {
             if !gradients_only {
-                if ui.selectable_label(label == "None", "None").clicked() {
+                if ui.selectable_label(label == "None", tl!("None")).clicked() {
                     pick = Some(FillPick::None);
                 }
                 for (category, name) in [
-                    ("fc_Solid", "Solid"),
-                    (firecraft_engine::WEB_DITHER, "Web Dither"),
-                    (PATTERN, "Pattern"),
+                    ("fc_Solid", tm!("Solid")),
+                    (firecraft_engine::WEB_DITHER, tm!("Web Dither")),
+                    (PATTERN, tm!("Pattern")),
                 ] {
-                    if ui.selectable_label(label == name, name).clicked() {
+                    if ui.selectable_label(label == name, tl!(name)).clicked() {
                         pick = Some(FillPick::Category(category));
                     }
                 }
                 ui.separator();
             }
             for (category, name) in firecraft_engine::GRADIENT_FILLS {
-                if ui.selectable_label(label == name, name).clicked() {
+                if ui.selectable_label(label == name, crate::i18n::tr_any(name)).clicked() {
                     pick = Some(FillPick::Category(category));
                 }
             }
@@ -183,7 +183,7 @@ pub(crate) fn tools_fill_box(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let size = vec2(24.0, 14.0);
     let fill = selected.unwrap_or_else(|| app.session.options.new_fill((0.0, 0.0, 64.0, 64.0)));
     if let Some(f) = fill.as_ref().filter(|f| !is_plain(f)) {
-        let resp = swatch(ui, size, f).on_hover_text("Fill");
+        let resp = swatch(ui, size, f).on_hover_text(tl!("Fill"));
         if resp.clicked() {
             open(app, target, f, &resp);
         }
@@ -240,7 +240,7 @@ pub(crate) fn tools_stroke_box(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         Some(ColorChoice::Placement(k)) => {
             app.session.options.stroke_placement = k;
             if on_selection && let Some(d) = app.session.active_doc_mut() {
-                d.edit_stroke("Stroke Placement", false, move |s| s.placement = k);
+                d.edit_stroke(tm!("Stroke Placement"), false, move |s| s.placement = k);
             }
             return;
         }
@@ -396,9 +396,9 @@ fn body(
     act: &mut Actions,
 ) {
     let target = state.target;
-    let label = fill.map_or("None", |f| fill_label(&f.category));
+    let label = fill.map_or(tm!("None"), |f| fill_label(&f.category));
     ui.horizontal(|ui| {
-        ui.label("Fill:");
+        ui.label(tl!("Fill:"));
         act.pick = fill_options(ui, "fill_window_kind", label, false);
     });
     let Some(f) = fill else {
@@ -406,7 +406,7 @@ fn body(
     };
     if let Some(p) = &f.pattern {
         ui.horizontal(|ui| {
-            ui.label("Pattern:");
+            ui.label(tl!("Pattern:"));
             crate::theme::combo("fill_window_pattern")
                 .width(190.0)
                 .height(400.0)
@@ -421,7 +421,7 @@ fn body(
                         }
                     }
                     ui.separator();
-                    if ui.selectable_label(false, "Other...").clicked() {
+                    if ui.selectable_label(false, tl!("Other...")).clicked() {
                         act.other = true;
                     }
                 });
@@ -452,7 +452,7 @@ fn body(
         );
         ui.add_enabled_ui(angle.is_some(), |ui| {
             ui.horizontal(|ui| {
-                ui.label("Angle:");
+                ui.label(tl!("Angle:"));
                 let mut value = angle.unwrap_or(0.0).round();
                 let field = egui::DragValue::new(&mut value)
                     .range(0.0..=360.0)
@@ -466,7 +466,7 @@ fn body(
     if let Some(tile) = f.dither {
         let size = vec2(18.0, 14.0);
         ui.horizontal(|ui| {
-            ui.label("Source:");
+            ui.label(tl!("Source:"));
             if let Some(ColorChoice::Color(c)) =
                 cp::color_box(ui, "web_dither_source", size, Some(f.color), Footer::Plain)
             {
@@ -505,7 +505,7 @@ fn body(
         });
         if target == Target::Selection {
             let mut on = f.dither_transparent;
-            if ui.checkbox(&mut on, "Transparent").changed() {
+            if ui.checkbox(&mut on, tl!("Transparent")).changed() {
                 act.transparent = Some(on);
             }
         }
@@ -526,7 +526,7 @@ fn receive_pattern(app: &mut FireCraftApp, target: Target, file: Result<(String,
     let added = file.and_then(|(name, bytes)| app.patterns_mut().add(&name, bytes));
     match added {
         Ok((name, image)) => set_pattern(app, target, &name, image),
-        Err(message) => app.dialogs.message = Some(("Pattern".into(), message)),
+        Err(message) => app.dialogs.message = Some((tl!("Pattern").into(), message)),
     }
 }
 
@@ -599,7 +599,7 @@ pub(crate) fn window(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
         if let Some((a, resp)) = &act.angle {
             let a = *a;
-            crate::inspector::value_drag(d, resp, "Fill Options", move |d, live| d.set_fill_angle(a, live));
+            crate::inspector::value_drag(d, resp, tm!("Fill Options"), move |d, live| d.set_fill_angle(a, live));
         }
     }
     let area = shown.response.rect;

@@ -59,6 +59,18 @@ Adapted:
 - Licence: Ubuntu Font Licence 1.0 (`crates/ui-egui/fonts/UFL.txt`)
 - Copyright: 2010-2011 Canonical Ltd.
 
+## Interface translations
+
+- `i18n/<locale>.tsv`: FireCraft's interface catalogs (German, Spanish, French, Italian, Russian,
+  Turkish), read with the Craft apps' `craft-i18n` crate (storytold/craft-libs) in the catalog
+  format of storytold/craft-i18n. Clean room: written from the plain meaning of the English; no
+  other product's localisation, string table or translated interface was consulted or copied.
+- The rows under "Shared with the other Craft apps" are taken from storytold/craft-i18n
+  (`locales/<locale>/common.tsv` at commit 623fee1, MIT OR Apache-2.0); a few of them were
+  reworded for FireCraft's terms.
+- FireCraft's own rows were drafted with AI assistance (Claude) on 2026-12-13 and have not yet
+  been reviewed by native speakers. Corrections are welcome.
+
 ## Third-party libraries
 
 FireCraft's dependencies keep their own licences (see `Cargo.lock`). Binary releases must carry

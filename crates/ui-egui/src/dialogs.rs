@@ -179,9 +179,9 @@ fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     };
     let (mut ok, mut cancel) = (false, false);
-    dialog("Symbol Properties").show(ctx, |ui| {
+    dialog(tl!("Symbol Properties")).show(ctx, |ui| {
         ui.horizontal(|ui| {
-            ui.label("Name:");
+            ui.label(tl!("Name:"));
             let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(180.0));
             if !r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none()) {
                 r.request_focus();
@@ -189,18 +189,18 @@ fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
             ok |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         });
         ui.horizontal(|ui| {
-            ui.label("Type:");
+            ui.label(tl!("Type:"));
             for k in [SymbolKind::Graphic, SymbolKind::Animation, SymbolKind::Button] {
-                ui.radio_value(&mut kind, k, k.label());
+                ui.radio_value(&mut kind, k, crate::i18n::tr_any(k.label()));
             }
         });
-        ui.checkbox(&mut nine, "Enable 9-slice scaling guides").on_hover_text(
-            "Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly.",
+        ui.checkbox(&mut nine, tl!("Enable 9-slice scaling guides")).on_hover_text(
+            tl!("Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly."),
         );
         ui.separator();
         ui.horizontal(|ui| {
-            ok |= ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok |= ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
@@ -221,36 +221,36 @@ fn animate(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut dl) = app.dialogs.animate else { return };
     let (mut ok, mut cancel, mut edit) = (false, false, false);
     let s = &mut dl.settings;
-    dialog("Animate").show(ctx, |ui| {
+    dialog(tl!("Animate")).show(ctx, |ui| {
         let row = |ui: &mut egui::Ui, label: &str, v: &mut f64, max: f64, suffix: &str| {
             ui.label(label);
             ui.add(egui::DragValue::new(v).range(0.0..=max).speed(1.0).max_decimals(1).suffix(suffix));
         };
         egui::Grid::new("animate_frames").num_columns(2).show(ui, |ui| {
-            ui.label("Frames:");
+            ui.label(tl!("Frames:"));
             ui.add(egui::DragValue::new(&mut s.frames).range(1..=10_000).speed(0.2));
             ui.end_row();
         });
         ui.separator();
         egui::Grid::new("animate_values").num_columns(2).show(ui, |ui| {
-            row(ui, "Move:", &mut s.movement, 10_000.0, "");
+            row(ui, tl!("Move:"), &mut s.movement, 10_000.0, "");
             ui.end_row();
-            row(ui, "Direction:", &mut s.direction, 360.0, "°");
+            row(ui, tl!("Direction:"), &mut s.direction, 360.0, "°");
             ui.end_row();
-            row(ui, "Scale to:", &mut s.scale, 10_000.0, "%");
+            row(ui, tl!("Scale to:"), &mut s.scale, 10_000.0, "%");
             ui.end_row();
-            ui.label("Opacity:");
+            ui.label(tl!("Opacity:"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut s.start_opacity).range(0.0..=100.0).suffix("%"));
                 ui.label("to");
                 ui.add(egui::DragValue::new(&mut s.end_opacity).range(0.0..=100.0).suffix("%"));
             });
             ui.end_row();
-            ui.label("Rotate:");
+            ui.label(tl!("Rotate:"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut s.rotation).range(0.0..=36_000.0).suffix("°"));
-                ui.radio_value(&mut s.ccw, false, "CW");
-                ui.radio_value(&mut s.ccw, true, "CCW");
+                ui.radio_value(&mut s.ccw, false, tl!("CW"));
+                ui.radio_value(&mut s.ccw, true, tl!("CCW"));
             });
             ui.end_row();
         });
@@ -258,12 +258,12 @@ fn animate(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             if dl.existing.is_some() {
                 edit = ui
-                    .button("Edit...")
-                    .on_hover_text("Open the symbol in the Symbol Editor")
+                    .button(tl!("Edit..."))
+                    .on_hover_text(tl!("Open the symbol in the Symbol Editor"))
                     .clicked();
             }
-            cancel = ui.button("Cancel").clicked();
-            ok = ui.button("OK").clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
+            ok = ui.button(tl!("OK")).clicked();
         });
     });
     cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
@@ -320,14 +320,14 @@ fn add_frames(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (mut ok, mut cancel) = (false, false);
     dialog("FireCraft").show(ctx, |ui| {
         ui.label(
-            "The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?",
+            tl!("The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?"),
         );
         ui.separator();
         ui.horizontal(|ui| {
-            ui.checkbox(&mut p.dont_ask, "Don't show again");
+            ui.checkbox(&mut p.dont_ask, tl!("Don't show again"));
             ui.add_space(24.0);
-            ok = ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
@@ -349,18 +349,18 @@ fn add_frames(app: &mut FireCraftApp, ctx: &egui::Context) {
 fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut n) = app.dialogs.numeric else { return };
     let (mut ok, mut cancel) = (false, false);
-    dialog("Numeric Transform").show(ctx, |ui| {
+    dialog(tl!("Numeric Transform")).show(ctx, |ui| {
         crate::theme::combo("numeric_mode")
             .selected_text(match n.mode {
-                NumericMode::Scale => "Scale",
-                NumericMode::Resize => "Resize",
-                NumericMode::Rotate => "Rotate",
+                NumericMode::Scale => tl!("Scale"),
+                NumericMode::Resize => tl!("Resize"),
+                NumericMode::Rotate => tl!("Rotate"),
             })
             .show_ui(ui, |ui| {
                 let before = n.mode;
-                ui.selectable_value(&mut n.mode, NumericMode::Scale, "Scale");
-                ui.selectable_value(&mut n.mode, NumericMode::Resize, "Resize");
-                ui.selectable_value(&mut n.mode, NumericMode::Rotate, "Rotate");
+                ui.selectable_value(&mut n.mode, NumericMode::Scale, tl!("Scale"));
+                ui.selectable_value(&mut n.mode, NumericMode::Resize, tl!("Resize"));
+                ui.selectable_value(&mut n.mode, NumericMode::Rotate, tl!("Rotate"));
                 if n.mode != before {
                     (n.w, n.h) = match n.mode {
                         NumericMode::Resize => (n.size.0.round(), n.size.1.round()),
@@ -370,7 +370,7 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
             });
         if n.mode == NumericMode::Rotate {
             ui.horizontal(|ui| {
-                ui.label("Angle:");
+                ui.label(tl!("Angle:"));
                 ui.add(
                     DragValue::new(&mut n.degrees)
                         .range(-360.0..=360.0)
@@ -382,14 +382,14 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
             let unit = if n.mode == NumericMode::Scale { "%" } else { " px" };
             let (w0, h0) = (n.w, n.h);
             egui::Grid::new("numeric_size").show(ui, |ui| {
-                ui.label("Width:");
+                ui.label(tl!("Width:"));
                 ui.add(DragValue::new(&mut n.w).range(0.1..=100_000.0).suffix(unit));
                 ui.end_row();
-                ui.label("Height:");
+                ui.label(tl!("Height:"));
                 ui.add(DragValue::new(&mut n.h).range(0.1..=100_000.0).suffix(unit));
                 ui.end_row();
             });
-            ui.checkbox(&mut n.constrain, "Constrain Proportions");
+            ui.checkbox(&mut n.constrain, tl!("Constrain Proportions"));
             // Constrained: the other side follows the one just changed.
             if n.constrain {
                 let ratio = if n.mode == NumericMode::Scale {
@@ -406,8 +406,8 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
         ui.separator();
         ui.horizontal(|ui| {
-            ok = ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
@@ -496,12 +496,12 @@ fn revert(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some((id, name)) = app.dialogs.revert.clone() else { return };
     let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter));
     let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    dialog("Revert").show(ctx, |ui| {
-        ui.label(format!("Revert to the last saved version of \"{name}\"?"));
+    dialog(tl!("Revert")).show(ctx, |ui| {
+        ui.label(crate::i18n::trf("Revert to the last saved version of \"{name}\"?", &[("name", &name)]));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ok |= ui.button("OK").clicked();
-            cancel |= ui.button("Cancel").clicked();
+            ok |= ui.button(tl!("OK")).clicked();
+            cancel |= ui.button(tl!("Cancel")).clicked();
         });
     });
     if ok {
@@ -519,32 +519,32 @@ fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(q) = app.dialogs.share_layer.clone() else { return };
     let mut answer = None;
     let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    dialog("Share This Layer").show(ctx, |ui| {
+    dialog(tl!("Share This Layer")).show(ctx, |ui| {
         if q.unshare {
-            ui.label(format!(
-                "Copy shared data from \"{}\" to the current frame or to all frames?",
-                q.name
+            ui.label(crate::i18n::trf(
+                "Copy shared data from \"{layer}\" to the current frame or to all frames?",
+                &[("layer", &q.name)],
             ));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("Current").clicked() {
+                if ui.button(tl!("Current")).clicked() {
                     answer = Some(false);
                 }
-                if ui.button("All").clicked() {
+                if ui.button(tl!("All")).clicked() {
                     answer = Some(true);
                 }
             });
         } else {
-            ui.label(format!(
-                "Sharing layer \"{}\" will delete any objects on that layer in frames other than the current frame. OK to proceed?",
-                q.name
+            ui.label(crate::i18n::trf(
+                "Sharing layer \"{layer}\" will delete any objects on that layer in frames other than the current frame. OK to proceed?",
+                &[("layer", &q.name)],
             ));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("OK").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if ui.button(tl!("OK")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     answer = Some(true);
                 }
-                cancel |= ui.button("Cancel").clicked();
+                cancel |= ui.button(tl!("Cancel")).clicked();
             });
         }
     });
@@ -576,12 +576,12 @@ fn web_layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut dont_show) = app.dialogs.web_layer_notice else { return };
     let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
     dialog("FireCraft").show(ctx, |ui| {
-        ui.label("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.");
+        ui.label(tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted."));
         ui.separator();
         ui.horizontal(|ui| {
-            ui.checkbox(&mut dont_show, "Don't show again");
+            ui.checkbox(&mut dont_show, tl!("Don't show again"));
             ui.add_space(24.0);
-            ok |= ui.button("OK").clicked();
+            ok |= ui.button(tl!("OK")).clicked();
         });
     });
     app.dialogs.web_layer_notice = Some(dont_show);
@@ -597,25 +597,25 @@ fn delete_mask(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(owner) = app.dialogs.delete_mask else { return };
     let mut how = None;
     let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    dialog("Delete Mask").show(ctx, |ui| {
-        ui.label("Apply mask before removing?");
+    dialog(tl!("Delete Mask")).show(ctx, |ui| {
+        ui.label(tl!("Apply mask before removing?"));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             use firecraft_engine::MaskRemoval as M;
-            if ui.button("Apply").on_hover_text("Keep what shows now, as a bitmap").clicked() {
+            if ui.button(tl!("Apply")).on_hover_text(tl!("Keep what shows now, as a bitmap")).clicked() {
                 how = Some(M::Apply);
             }
-            if ui.button("Discard").on_hover_text("Remove the mask; the objects show whole").clicked() {
+            if ui.button(tl!("Discard")).on_hover_text(tl!("Remove the mask; the objects show whole")).clicked() {
                 how = Some(M::Discard);
             }
             if ui
-                .button("Break Apart")
-                .on_hover_text("Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does")
+                .button(tl!("Break Apart"))
+                .on_hover_text(tl!("Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does"))
                 .clicked()
             {
                 how = Some(M::BreakApart);
             }
-            cancel |= ui.button("Cancel").clicked();
+            cancel |= ui.button(tl!("Cancel")).clicked();
         });
     });
     if let Some(how) = how {
@@ -634,18 +634,18 @@ fn paste_mask(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(clip) = app.dialogs.paste_mask.as_ref() else { return };
     let mut how = None;
     let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    dialog("Paste as Mask").show(ctx, |ui| {
-        ui.label("A mask already exists. Do you want to replace the mask or add to the existing mask?");
+    dialog(tl!("Paste as Mask")).show(ctx, |ui| {
+        ui.label(tl!("A mask already exists. Do you want to replace the mask or add to the existing mask?"));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             use firecraft_engine::MaskPaste as P;
-            if ui.button("Replace").on_hover_text("The pasted objects become the mask").clicked() {
+            if ui.button(tl!("Replace")).on_hover_text(tl!("The pasted objects become the mask")).clicked() {
                 how = Some(P::Replace);
             }
-            if ui.button("Add").on_hover_text("Group the pasted objects with the mask").clicked() {
+            if ui.button(tl!("Add")).on_hover_text(tl!("Group the pasted objects with the mask")).clicked() {
                 how = Some(P::Add);
             }
-            cancel |= ui.button("Cancel").clicked();
+            cancel |= ui.button(tl!("Cancel")).clicked();
         });
     });
     if let Some(how) = how {
@@ -699,12 +699,12 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let can_ask = app.platform.can_request_fonts() && app.platform.installed_fonts().is_empty();
     let mut ask = false;
     let (mut close, mut replace) = (false, false);
-    egui::Window::new("Missing Fonts")
+    egui::Window::new(tl!("Missing Fonts"))
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
         .show(ctx, |ui| {
-            ui.label("This document uses fonts that aren't on this computer.");
+            ui.label(tl!("This document uses fonts that aren't on this computer."));
             ui.add_space(4.0);
             egui::Grid::new("missing_fonts").show(ui, |ui| {
                 for (i, (font, to)) in rows.iter_mut().enumerate() {
@@ -723,14 +723,14 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
                 }
             });
             ui.add_space(4.0);
-            ui.weak("Maintain Appearance keeps the text as saved. Text you edit uses a replacement font.");
+            ui.weak(tl!("Maintain Appearance keeps the text as saved. Text you edit uses a replacement font."));
             ui.horizontal(|ui| {
-                close = ui.button("Maintain Appearance").clicked();
-                replace = ui.button("Replace Fonts").clicked();
+                close = ui.button(tl!("Maintain Appearance")).clicked();
+                replace = ui.button(tl!("Replace Fonts")).clicked();
                 if can_ask {
                     ask = ui
-                        .button("Use Installed Fonts...")
-                        .on_hover_text("Asks the browser for permission to use this computer's fonts.")
+                        .button(tl!("Use Installed Fonts..."))
+                        .on_hover_text(tl!("Asks the browser for permission to use this computer's fonts."))
                         .clicked();
                 }
             });
@@ -753,7 +753,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         let mut close = false;
         dialog(&title).show(ctx, |ui| {
             ui.label(text);
-            close = ui.button("OK").clicked();
+            close = ui.button(tl!("OK")).clicked();
         });
         if close || ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter)) {
             app.dialogs.message = None;
@@ -763,16 +763,16 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     if dl.new_doc {
         let mut create = false;
         let mut cancel = false;
-        dialog("New Document").show(ctx, |ui| {
-            ui.strong("Canvas Size");
+        dialog(tl!("New Document")).show(ctx, |ui| {
+            ui.strong(tl!("Canvas Size"));
             egui::Grid::new("newdoc").show(ui, |ui| {
-                ui.label("Width:");
-                ui.add(DragValue::new(&mut dl.new_w).range(1..=32000).suffix(" Pixels"));
+                ui.label(tl!("Width:"));
+                ui.add(DragValue::new(&mut dl.new_w).range(1..=32000).suffix(format!(" {}", tl!("Pixels"))));
                 ui.end_row();
-                ui.label("Height:");
-                ui.add(DragValue::new(&mut dl.new_h).range(1..=32000).suffix(" Pixels"));
+                ui.label(tl!("Height:"));
+                ui.add(DragValue::new(&mut dl.new_h).range(1..=32000).suffix(format!(" {}", tl!("Pixels"))));
                 ui.end_row();
-                ui.label("Resolution:");
+                ui.label(tl!("Resolution:"));
                 ui.horizontal(|ui| {
                     // 1 to 100000, as Fireworks MX accepts; whole numbers without decimals, others
                     // with at least two (MX shows 37.80).
@@ -793,10 +793,10 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     // Changing the unit converts the number as Fireworks MX does.
                     let was_cm = dl.new_res_cm;
                     crate::theme::combo("new_doc_res_unit")
-                        .selected_text(if dl.new_res_cm { "Pixels/cm" } else { "Pixels/Inch" })
+                        .selected_text(if dl.new_res_cm { tl!("Pixels/cm") } else { tl!("Pixels/Inch") })
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut dl.new_res_cm, false, "Pixels/Inch");
-                            ui.selectable_value(&mut dl.new_res_cm, true, "Pixels/cm");
+                            ui.selectable_value(&mut dl.new_res_cm, false, tl!("Pixels/Inch"));
+                            ui.selectable_value(&mut dl.new_res_cm, true, tl!("Pixels/cm"));
                         });
                     if dl.new_res_cm != was_cm {
                         dl.new_res = firecraft_io::convert_resolution_unit(dl.new_res, dl.new_res_cm);
@@ -805,11 +805,11 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ui.end_row();
             });
             ui.separator();
-            ui.strong("Canvas Color");
-            ui.radio_value(&mut dl.new_canvas, CanvasChoice::White, "White");
-            ui.radio_value(&mut dl.new_canvas, CanvasChoice::Transparent, "Transparent");
+            ui.strong(tl!("Canvas Color"));
+            ui.radio_value(&mut dl.new_canvas, CanvasChoice::White, tl!("White"));
+            ui.radio_value(&mut dl.new_canvas, CanvasChoice::Transparent, tl!("Transparent"));
             ui.horizontal(|ui| {
-                ui.radio_value(&mut dl.new_canvas, CanvasChoice::Custom, "Custom");
+                ui.radio_value(&mut dl.new_canvas, CanvasChoice::Custom, tl!("Custom"));
                 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
                 let [r, g, b] = dl.new_custom;
                 if let Some(ColorChoice::Color(n)) = cp::color_box(
@@ -826,8 +826,8 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             });
             ui.separator();
             ui.horizontal(|ui| {
-                create = ui.button("OK").clicked();
-                cancel = ui.button("Cancel").clicked();
+                create = ui.button(tl!("OK")).clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
             });
         });
         // Enter is OK and Escape Cancel, as in Fireworks (Enter in a number box takes its typed
@@ -871,9 +871,9 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         let mut close = false;
         if let Some(d) = app.session.active_doc_mut() {
             let mut canvas = d.doc.canvas;
-            dialog("Canvas Color").show(ctx, |ui| {
+            dialog(tl!("Canvas Color")).show(ctx, |ui| {
                 let mut transparent = canvas.is_none();
-                ui.checkbox(&mut transparent, "Transparent");
+                ui.checkbox(&mut transparent, tl!("Transparent"));
                 if transparent {
                     canvas = None;
                 } else {
@@ -881,7 +881,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     rgba_edit(ui, &mut c);
                     canvas = Some(Rgba { a: 255, ..c });
                 }
-                close = ui.button("OK").clicked();
+                close = ui.button(tl!("OK")).clicked();
             });
             if canvas != d.doc.canvas {
                 d.set_canvas(canvas);
@@ -897,14 +897,14 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     if let Some(mut r) = dl.feather {
         let mut ok = false;
         let mut cancel = false;
-        dialog("Feather Selection").show(ctx, |ui| {
+        dialog(tl!("Feather Selection")).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Radius:");
-                ui.add(DragValue::new(&mut r).range(0..=250).suffix(" Pixels"));
+                ui.label(tl!("Radius:"));
+                ui.add(DragValue::new(&mut r).range(0..=250).suffix(format!(" {}", tl!("Pixels"))));
             });
             ui.horizontal(|ui| {
-                ok = ui.button("OK").clicked();
-                cancel = ui.button("Cancel").clicked();
+                ok = ui.button(tl!("OK")).clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
             });
         });
         dl.feather = Some(r);
@@ -933,13 +933,13 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     add_frames(app, ctx);
     if app.dialogs.about {
         let mut close = false;
-        dialog("About FireCraft").show(ctx, |ui| {
+        dialog(tl!("About FireCraft")).show(ctx, |ui| {
             ui.heading(egui::RichText::new("FireCraft").color(Color32::from_rgb(220, 90, 20)));
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-            ui.label("An open-source web graphics editor in the spirit of Macromedia Fireworks MX.");
-            ui.label("Part of the Craft family of apps. MIT OR Apache-2.0.");
-            ui.weak("Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.");
-            close = ui.button("OK").clicked();
+            ui.label(crate::i18n::trf("Version {version}", &[("version", env!("CARGO_PKG_VERSION"))]));
+            ui.label(tl!("An open-source web graphics editor in the spirit of Macromedia Fireworks MX."));
+            ui.label(tl!("Part of the Craft family of apps. MIT OR Apache-2.0."));
+            ui.weak(tl!("Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project."));
+            close = ui.button(tl!("OK")).clicked();
         });
         if close {
             app.dialogs.about = false;
@@ -951,10 +951,10 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
 pub fn color_math_combo(ui: &mut egui::Ui, id: &str, value: &mut firecraft_raster::ColorMath) -> bool {
     let mut changed = false;
     crate::theme::combo(id)
-        .selected_text(value.label())
+        .selected_text(crate::i18n::tr_any(value.label()))
         .show_ui(ui, |ui| {
             for m in firecraft_raster::ColorMath::ALL {
-                changed |= ui.selectable_value(value, m, m.label()).changed();
+                changed |= ui.selectable_value(value, m, crate::i18n::tr_any(m.label())).changed();
             }
         });
     changed
@@ -962,7 +962,7 @@ pub fn color_math_combo(ui: &mut egui::Ui, id: &str, value: &mut firecraft_raste
 
 /// How perspective symbols are drawn: `true` as Fireworks MX does. Whether it changed.
 pub fn perspective_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
-    let label = |mx: bool| if mx { "Fireworks MX" } else { "Pixel-correct" };
+    let label = |mx: bool| if mx { "Fireworks MX" } else { tl!("Pixel-correct") };
     let mut changed = false;
     crate::theme::combo(id)
         .selected_text(label(*value))
@@ -989,7 +989,7 @@ fn folder_row(
         let field = egui::TextEdit::singleline(dir).desired_width(260.0);
         ui.add_enabled(!cfg!(target_arch = "wasm32"), field)
             .on_hover_text(hint);
-        if ui.button("Browse...").clicked()
+        if ui.button(tl!("Browse...")).clicked()
             && let Some(picked) = platform.pick_folder(kind)
         {
             *dir = picked;
@@ -1009,21 +1009,21 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
     let prefs = &mut app.prefs;
     let platform = &mut app.platform;
     let system_dark = crate::theme::system_dark(ctx);
-    dialog("Preferences").show(ctx, |ui| {
-        ui.strong("Workspace");
-        ui.checkbox(&mut prefs.tabs, "Open documents in tabs (instead of separate document windows)");
+    dialog(tl!("Preferences")).show(ctx, |ui| {
+        ui.strong(tl!("Workspace"));
+        ui.checkbox(&mut prefs.tabs, tl!("Open documents in tabs (instead of separate document windows)"));
         ui.horizontal(|ui| {
-            ui.label("Tool cursors:");
+            ui.label(tl!("Tool cursors:"));
             crate::theme::combo("prefs_cursor_style")
-                .selected_text(prefs.cursor_style.label())
+                .selected_text(crate::i18n::tr_any(prefs.cursor_style.label()))
                 .show_ui(ui, |ui| {
                     for t in crate::cursors::CursorStyle::ALL {
-                        ui.selectable_value(&mut prefs.cursor_style, t, t.label());
+                        ui.selectable_value(&mut prefs.cursor_style, t, crate::i18n::tr_any(t.label()));
                     }
                 });
         })
         .response
-        .on_hover_text("Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.");
+        .on_hover_text(tl!("Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists."));
         ui.horizontal(|ui| {
             ui.label(tl!("Language:"));
             let shown = crate::i18n::languages()
@@ -1035,29 +1035,29 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
                 .show_ui(ui, |ui| crate::menus::language_items(&mut prefs.language, ui));
         });
         ui.horizontal(|ui| {
-            ui.label("Theme:");
+            ui.label(tl!("Theme:"));
             let shown = prefs.theme.resolve(prefs.theme_follow_system, system_dark);
             crate::theme::combo("prefs_theme")
-                .selected_text(shown.label())
+                .selected_text(crate::i18n::tr_any(shown.label()))
                 .show_ui(ui, |ui| {
                     for t in crate::theme::ThemeKind::ALL {
-                        if ui.selectable_label(shown == t, t.label()).clicked() {
+                        if ui.selectable_label(shown == t, crate::i18n::tr_any(t.label())).clicked() {
                             prefs.choose_theme(t, system_dark);
                         }
                     }
                 });
             ui.add_enabled(
                 system_dark.is_some(),
-                egui::Checkbox::new(&mut prefs.theme_follow_system, "Read dark mode from system"),
+                egui::Checkbox::new(&mut prefs.theme_follow_system, tl!("Read dark mode from system")),
             )
             .on_hover_text(crate::menus::FOLLOW_SYSTEM_TIP)
             .on_disabled_hover_text(crate::menus::FOLLOW_SYSTEM_UNKNOWN);
         })
         .response
-        .on_hover_text("Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.");
+        .on_hover_text(tl!("Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys."));
         ui.horizontal(|ui| {
             use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
-            ui.label("Accent color:");
+            ui.label(tl!("Accent color:"));
             // The default while none is chosen.
             let shown = prefs.accent.unwrap_or_else(|| {
                 let c = crate::theme::ACCENT;
@@ -1069,99 +1069,99 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
                 prefs.accent = Some(firecraft_raster::Rgba { a: 255, ..cp::to_rgba(c) });
             }
             if ui
-                .add_enabled(prefs.accent.is_some(), egui::Button::new("Default"))
-                .on_hover_text("Fireworks' blue, #3399FF")
+                .add_enabled(prefs.accent.is_some(), egui::Button::new(tl!("Default")))
+                .on_hover_text(tl!("Fireworks' blue, #3399FF"))
                 .clicked()
             {
                 prefs.accent = None;
             }
         })
         .response
-        .on_hover_text("The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable.");
+        .on_hover_text(tl!("The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable."));
         scale_commit = ui_scale_row(ui, scale_edit, in_use, saved, overridden);
         ui.separator();
-        ui.strong("Editing");
-        ui.checkbox(&mut prefs.mouse_highlight, "Mouse highlight")
-            .on_hover_text("Outline in red the object the Pointer (or Subselection tool) would select under the mouse.");
-        ui.checkbox(&mut prefs.live_drag, "Show objects while moving them")
-            .on_hover_text("On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).");
+        ui.strong(tl!("Editing"));
+        ui.checkbox(&mut prefs.mouse_highlight, tl!("Mouse highlight"))
+            .on_hover_text(tl!("Outline in red the object the Pointer (or Subselection tool) would select under the mouse."));
+        ui.checkbox(&mut prefs.live_drag, tl!("Show objects while moving them"))
+            .on_hover_text(tl!("On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers)."));
         ui.horizontal(|ui| {
-            ui.label("Undo Steps:");
+            ui.label(tl!("Undo Steps:"));
             ui.add(DragValue::new(&mut prefs.undo_steps).range(1..=firecraft_engine::MAX_UNDO_STEPS));
         });
         ui.horizontal(|ui| {
-            ui.label("Interpolation:");
+            ui.label(tl!("Interpolation:"));
             crate::theme::combo("prefs_interpolation")
-                .selected_text(prefs.interpolation.label())
+                .selected_text(crate::i18n::tr_any(prefs.interpolation.label()))
                 .show_ui(ui, |ui| {
                     for m in firecraft_raster::transform::Resample::ALL {
-                        ui.selectable_value(&mut prefs.interpolation, m, m.label());
+                        ui.selectable_value(&mut prefs.interpolation, m, crate::i18n::tr_any(m.label()));
                     }
                 });
         })
         .response
-        .on_hover_text("Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.");
+        .on_hover_text(tl!("Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice."));
         ui.separator();
-        ui.strong("Fireworks compatibility");
-        ui.label("New documents:");
+        ui.strong(tl!("Fireworks compatibility"));
+        ui.label(tl!("New documents:"));
         ui.horizontal(|ui| {
-            ui.label("Color math:");
+            ui.label(tl!("Color math:"));
             color_math_combo(ui, "prefs_color_math", &mut prefs.color_math);
         });
         ui.horizontal(|ui| {
-            ui.label("Perspective symbols:");
+            ui.label(tl!("Perspective symbols:"));
             perspective_combo(ui, "prefs_perspective", &mut prefs.mx_perspective);
         });
-        ui.weak("Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector.");
+        ui.weak(tl!("Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector."));
         ui.separator();
-        ui.strong("Folders");
+        ui.strong(tl!("Folders"));
         folder_row(
             ui,
             platform.as_mut(),
             FolderKind::Textures,
-            "Textures folder:",
+            tl!("Textures folder:"),
             &mut prefs.textures_dir,
-            "The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders.",
+            tl!("The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders."),
         );
         ui.weak(if found {
-            "Fireworks' textures found."
+            tl!("Fireworks' textures found.")
         } else {
-            "Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered."
+            tl!("Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.")
         });
         folder_row(
             ui,
             platform.as_mut(),
             FolderKind::Patterns,
-            "Patterns folder:",
+            tl!("Patterns folder:"),
             &mut prefs.patterns_dir,
-            "The Configuration/Patterns folder of an installed Fireworks (MX to CS6).",
+            tl!("The Configuration/Patterns folder of an installed Fireworks (MX to CS6)."),
         );
         folder_row(
             ui,
             platform.as_mut(),
             FolderKind::Fonts,
-            "Fonts folder:",
+            tl!("Fonts folder:"),
             &mut prefs.fonts_dir,
-            "A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.",
+            tl!("A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups."),
         );
         if platform.can_request_fonts() {
             ui.horizontal(|ui| {
                 let offered = platform.installed_fonts().len();
                 if offered == 0 {
                     if ui
-                        .button("Use Installed Fonts...")
-                        .on_hover_text("Asks the browser for permission to use this computer's fonts.")
+                        .button(tl!("Use Installed Fonts..."))
+                        .on_hover_text(tl!("Asks the browser for permission to use this computer's fonts."))
                         .clicked()
                     {
                         platform.request_fonts();
                     }
                 } else {
-                    ui.weak(format!("{offered} installed font families available."));
+                    ui.weak(crate::i18n::trn(offered as u64, "{n} installed font family available.", "{n} installed font families available."));
                 }
             });
         }
         ui.separator();
-        close = ui.button("OK").clicked();
+        close = ui.button(tl!("OK")).clicked();
     });
     if let Some(v) = scale_commit {
         app.set_ui_scale(v);
@@ -1186,11 +1186,11 @@ fn ui_scale_row(
     let mut commit = false;
     let mut reset = false;
     ui.horizontal(|ui| {
-        ui.label("UI Scale:");
+        ui.label(tl!("UI Scale:"));
         let v = edit.get_or_insert(in_use as f64);
         ui.spacing_mut().slider_width = 180.0;
         let slider = crate::theme::slider(ui, egui::Slider::new(v, lo..=hi).step_by(1.0).show_value(false))
-            .on_hover_text("How large the whole interface is drawn. 100%: as the system's display scaling draws it.");
+            .on_hover_text(tl!("How large the whole interface is drawn. 100%: as the system's display scaling draws it."));
         let boxed = ui.add(
             DragValue::new(v)
                 .range(lo..=hi)
@@ -1207,13 +1207,14 @@ fn ui_scale_row(
             || boxed.drag_stopped()
             || (boxed.changed() && !boxed.dragged() && !boxed.has_focus());
         reset = ui
-            .add_enabled(in_use != 100 || saved != 100, egui::Button::new("Reset"))
-            .on_hover_text("Back to 100%: the system's display scaling")
+            .add_enabled(in_use != 100 || saved != 100, egui::Button::new(tl!("Reset")))
+            .on_hover_text(tl!("Back to 100%: the system's display scaling"))
             .clicked();
     });
     if let Some(o) = overridden {
-        ui.weak(format!(
-            "This session uses {o}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it."
+        ui.weak(crate::i18n::trf(
+            "This session uses {scale}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it.",
+            &[("scale", &o.to_string()), ("saved", &saved.to_string())],
         ));
     }
     if reset {
@@ -1230,11 +1231,11 @@ fn path_to_marquee(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut edge) = app.dialogs.path_marquee else { return };
     let mut ok = false;
     let mut cancel = false;
-    dialog("Convert Path to Marquee").show(ctx, |ui| {
+    dialog(tl!("Convert Path to Marquee")).show(ctx, |ui| {
         ui.horizontal(|ui| crate::inspector::edge_combo(ui, "path_marquee_edge", &mut edge));
         ui.horizontal(|ui| {
-            ok = ui.button("OK").clicked();
-            cancel = ui.button("Cancel").clicked();
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
         });
     });
     ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
@@ -1298,7 +1299,7 @@ fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
     let points: usize = contours.iter().map(|c| c.points.len()).sum();
     let (mut ok, mut cancel) = (false, false);
     // Movable (unlike the other dialogs), so it can be moved off the preview.
-    egui::Window::new("Convert Marquee to Path")
+    egui::Window::new(tl!("Convert Marquee to Path"))
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
@@ -1306,37 +1307,39 @@ fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let o = &mut dl.opts;
             egui::Grid::new("marquee_path_grid").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-                ui.label("Tolerance:");
+                ui.label(tl!("Tolerance:"));
                 crate::theme::slider(
                     ui,
                     Slider::new(&mut o.tolerance, 0.05..=50.0).logarithmic(true).max_decimals(2).suffix(" px"),
                 )
-                .on_hover_text("How far the path may stray from the marquee's edge: less follows it more closely, with more points");
+                .on_hover_text(tl!("How far the path may stray from the marquee's edge: less follows it more closely, with more points"));
                 ui.end_row();
-                ui.label("Corner angle:");
+                ui.label(tl!("Corner angle:"));
                 crate::theme::slider(ui, Slider::new(&mut o.corner_angle, 1.0..=180.0).max_decimals(0).suffix("°"))
-                    .on_hover_text("Turns sharper than this become corners (180°: none)");
+                    .on_hover_text(tl!("Turns sharper than this become corners (180°: none)"));
                 ui.end_row();
-                ui.label("Smoothing:");
+                ui.label(tl!("Smoothing:"));
                 crate::theme::slider(ui, Slider::new(&mut o.smoothing, 0..=100).logarithmic(true))
-                    .on_hover_text("Rounds off pixel steps before the curves are fitted");
+                    .on_hover_text(tl!("Rounds off pixel steps before the curves are fitted"));
                 ui.end_row();
-                ui.label("Ignore specks under:");
+                ui.label(tl!("Ignore specks under:"));
                 let speed = (o.min_area * 0.02).max(0.1);
                 ui.add(DragValue::new(&mut o.min_area).range(0.0..=100_000.0).speed(speed).max_decimals(1).suffix(" px²"))
-                    .on_hover_text("Islands and holes smaller than this are left out");
+                    .on_hover_text(tl!("Islands and holes smaller than this are left out"));
                 ui.end_row();
             });
             let n = contours.len();
-            ui.label(format!(
-                "{points} point{} in {n} contour{}",
-                if points == 1 { "" } else { "s" },
-                if n == 1 { "" } else { "s" }
+            ui.label(crate::i18n::trf(
+                "{points} in {contours}",
+                &[
+                    ("points", &crate::i18n::trn(points as u64, "{n} point", "{n} points")),
+                    ("contours", &crate::i18n::trn(n as u64, "{n} contour", "{n} contours")),
+                ],
             ));
             ui.horizontal(|ui| {
-                ok = ui.button("OK").clicked();
-                cancel = ui.button("Cancel").clicked();
-                if ui.button("Defaults").clicked() {
+                ok = ui.button(tl!("OK")).clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
+                if ui.button(tl!("Defaults")).clicked() {
                     *o = firecraft_raster::trace::TraceOptions::default();
                 }
             });

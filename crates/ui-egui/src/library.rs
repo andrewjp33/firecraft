@@ -67,7 +67,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         .and_then(|l| app.session.docs.iter().position(|d| d.id == l.parent))
         .unwrap_or(app.session.active);
     let Some(d) = app.session.docs.get(active) else {
-        ui.weak("No document");
+        ui.weak(tl!("No document"));
         return;
     };
     let state_id = egui::Id::unique(("library_ui", d.id));
@@ -128,7 +128,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             );
         }
     }
-    ui.label(format!("{} items", symbols.len()));
+    ui.label(crate::i18n::trn(symbols.len() as u64, "{n} item", "{n} items"));
     let mut rename: Option<(u32, String)> = None;
     let mut edit: Option<u32> = None;
     for (id, name, kind) in &symbols {
@@ -163,7 +163,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     },
                     |ui| {
                         ui.horizontal(|ui| {
-                            kind_icon(ui, *kind).on_hover_text(kind.label());
+                            kind_icon(ui, *kind).on_hover_text(crate::i18n::tr_any(kind.label()));
                             if selected {
                                 theme::current_label(ui, name.as_str(), Sense::hover());
                             } else {
@@ -180,7 +180,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             egui::Id::unique(("library_click", doc_id, *id)),
             Sense::click(),
         );
-        let click = click.on_hover_text("Drag onto the canvas to place an instance; double-click to rename");
+        let click = click.on_hover_text(tl!("Drag onto the canvas to place an instance; double-click to rename"));
         if click.clicked() {
             st.selected = Some(*id);
         }
@@ -189,7 +189,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     }
     if symbols.is_empty() {
-        ui.weak("No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).");
+        ui.weak(tl!("No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol)."));
     }
     ui.separator();
     let sel = st.selected;
@@ -200,8 +200,8 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if let Some(id) = sel {
         let mut on = nines.contains(&id);
         if ui
-            .checkbox(&mut on, "9-slice scaling guides")
-            .on_hover_text("Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them.")
+            .checkbox(&mut on, tl!("9-slice scaling guides"))
+            .on_hover_text(tl!("Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them."))
             .changed()
         {
             nine = Some(on);
@@ -209,19 +209,19 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     ui.horizontal(|ui| {
         insert = icons::glyph_button(ui, Glyph::Plus, 16.0, sel.is_some())
-            .on_hover_text("Place an instance in the middle of the canvas")
+            .on_hover_text(tl!("Place an instance in the middle of the canvas"))
             .clicked();
         if icons::glyph_button(ui, Glyph::Pencil, 16.0, sel.is_some())
-            .on_hover_text("Edit Symbol")
+            .on_hover_text(tl!("Edit Symbol"))
             .clicked()
         {
             edit = sel;
         }
         duplicate = ui
-            .add_enabled(sel.is_some(), egui::Button::new("Duplicate").small())
+            .add_enabled(sel.is_some(), egui::Button::new(tl!("Duplicate")).small())
             .clicked();
         delete = icons::glyph_button(ui, Glyph::Trash, 16.0, sel.is_some())
-            .on_hover_text("Delete the symbol and its instances")
+            .on_hover_text(tl!("Delete the symbol and its instances"))
             .clicked();
     });
     ui.ctx().data_mut(|m| m.insert_temp(state_id, st.clone()));

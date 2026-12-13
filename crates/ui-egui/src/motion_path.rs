@@ -97,7 +97,7 @@ pub fn handles(
             && let Some(orig) = d.element(r).cloned()
         {
             // Fireworks MX names the step after the instance's properties.
-            d.begin_live_edit("Instance Properties");
+            d.begin_live_edit(tm!("Instance Properties"));
             *drag = Some(PathDrag {
                 doc: d.id,
                 point,

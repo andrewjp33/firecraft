@@ -39,10 +39,10 @@ impl ThemeKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Classic => "Classic",
-            Self::Dark => "Classic Dark",
-            Self::Modern => "Modern",
-            Self::ModernDark => "Modern Dark",
+            Self::Classic => tl!("Classic"),
+            Self::Dark => tl!("Classic Dark"),
+            Self::Modern => tl!("Modern"),
+            Self::ModernDark => tl!("Modern Dark"),
         }
     }
 

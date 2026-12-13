@@ -8,11 +8,11 @@ use crate::{FireCraftApp, icons, theme};
 
 const SECTIONS: &[(&str, &[Tool])] = &[
     (
-        "Select",
+        tm!("Select"),
         &[Tool::Pointer, Tool::Subselect, Tool::Scale, Tool::Crop],
     ),
     (
-        "Bitmap",
+        tm!("Bitmap"),
         &[
             Tool::Marquee,
             Tool::Lasso,
@@ -27,7 +27,7 @@ const SECTIONS: &[(&str, &[Tool])] = &[
         ],
     ),
     (
-        "Vector",
+        tm!("Vector"),
         &[
             Tool::Line,
             Tool::Pen,
@@ -37,8 +37,18 @@ const SECTIONS: &[(&str, &[Tool])] = &[
             Tool::Knife,
         ],
     ),
-    ("Web", &[Tool::Hotspot, Tool::Slice]),
+    (tm!("Web"), &[Tool::Hotspot, Tool::Slice]),
 ];
+
+/// Every tool of the panel, flyout alternatives included (for the catalog test).
+#[cfg(test)]
+pub(crate) fn all_tools() -> Vec<Tool> {
+    let mut out: Vec<Tool> = SECTIONS.iter().flat_map(|(_, t)| t.iter().copied()).collect();
+    let alts: Vec<Tool> = out.iter().flat_map(|t| slot_alternatives(*t).iter().copied()).collect();
+    out.extend(alts);
+    out.extend([Tool::Hand, Tool::Zoom]);
+    out
+}
 
 /// Tools that share a slot with a flyout alternative (shown when the slot's tool is active).
 fn slot_alternatives(t: Tool) -> &'static [Tool] {
@@ -53,32 +63,35 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
     }
 }
 
+/// A caption's font: `size`, or smaller for text wider than `width` (a long word in another
+/// language on the narrow sidebar), down to 7 points.
+fn fitted(ui: &egui::Ui, text: &str, size: f32, width: f32) -> egui::FontId {
+    let font = egui::FontId::proportional(size);
+    let w = ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE).size().x);
+    if w <= width {
+        font
+    } else {
+        egui::FontId::proportional((size * width / w).max(7.0))
+    }
+}
+
 fn section_title(ui: &mut egui::Ui, title: &str) {
+    let title = crate::i18n::tr_any(title);
     let p = theme::pal();
     if p.modern {
         // A small caption on the sidebar, with room above it.
         ui.add_space(4.0);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 13.0), Sense::hover());
-        ui.painter().text(
-            r.left_center() + vec2(7.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            title,
-            egui::FontId::proportional(10.0),
-            p.section_text,
-        );
+        let font = fitted(ui, title, 10.0, r.width() - 9.0);
+        ui.painter().text(r.left_center() + vec2(7.0, 0.0), egui::Align2::LEFT_CENTER, title, font, p.section_text);
         return;
     }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 13.0), Sense::hover());
     ui.painter().rect_filled(r, 0.0, p.section);
     ui.painter()
         .rect_stroke(r, 0.0, Stroke::new(1.0, p.border), StrokeKind::Inside);
-    ui.painter().text(
-        r.center(),
-        egui::Align2::CENTER_CENTER,
-        title,
-        egui::FontId::proportional(10.0),
-        p.section_text,
-    );
+    let font = fitted(ui, title, 10.0, r.width() - 4.0);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, title, font, p.section_text);
 }
 
 fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
@@ -158,12 +171,12 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
             Stroke::NONE,
         ));
     }
-    let mut tip = shown.label().to_owned();
+    let mut tip = crate::i18n::tr_any(shown.label()).to_owned();
     if let Some(k) = shown.shortcut() {
         tip += &format!(" ({k})");
     }
     if !shown.implemented() {
-        tip += " (not yet implemented)";
+        tip += &format!(" ({})", tl!("not yet implemented"));
     }
     // The transform tools' keys (their Property inspector shows the objects' settings instead).
     if let Some(keys) = crate::transform_tool::keys(shown) {
@@ -171,7 +184,8 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
         tip += keys;
     }
     if let (false, Some(n)) = (alts.is_empty(), next) {
-        tip += &format!("\nPress and hold for more tools (right-click: {})", n.label());
+        tip += "\n";
+        tip += &crate::i18n::trf("Press and hold for more tools (right-click: {tool})", &[("tool", crate::i18n::tr_any(n.label()))]);
     }
     let flyout_id = egui::Id::unique("tool_flyout");
     let open: Option<Tool> = ui.ctx().data(|d| d.get_temp(flyout_id)).flatten();
@@ -234,8 +248,8 @@ fn flyout(
             ui.spacing_mut().item_spacing = vec2(2.0, 1.0);
             for &t in group {
                 let label = match t.shortcut() {
-                    Some(k) => format!("{}  ({k})", t.label()),
-                    None => t.label().to_owned(),
+                    Some(k) => format!("{}  ({k})", crate::i18n::tr_any(t.label())),
+                    None => crate::i18n::tr_any(t.label()).to_owned(),
                 };
                 let (row, resp) = ui.allocate_exact_size(vec2(190.0, 22.0), Sense::click());
                 let p = theme::pal();
@@ -306,24 +320,14 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 15.0), Sense::hover());
         // Centred over the two columns of tool tiles (5 px in, 26 + 2 + 26 wide).
-        ui.painter().text(
-            pos2(r.left() + 5.0 + 27.0, r.center().y),
-            egui::Align2::CENTER_CENTER,
-            "Tools",
-            egui::FontId::proportional(12.0),
-            p.tools_ink,
-        );
+        let font = fitted(ui, tl!("Tools"), 12.0, 56.0);
+        ui.painter().text(pos2(r.left() + 5.0 + 27.0, r.center().y), egui::Align2::CENTER_CENTER, tl!("Tools"), font, p.tools_ink);
     } else {
         // Panel title strip.
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 15.0), Sense::hover());
         ui.painter().rect_filled(r, 0.0, p.header);
-        ui.painter().text(
-            r.left_center() + vec2(12.0, 0.0),
-            egui::Align2::LEFT_CENTER,
-            "Tools",
-            egui::FontId::proportional(11.0),
-            p.header_text,
-        );
+        let font = fitted(ui, tl!("Tools"), 11.0, r.width() - 14.0);
+        ui.painter().text(r.left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, tl!("Tools"), font, p.header_text);
     }
     for (title, tools) in SECTIONS {
         section_title(ui, title);
@@ -336,9 +340,9 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             });
         }
     }
-    section_title(ui, "Colors");
+    section_title(ui, tm!("Colors"));
     colors(app, ui);
-    section_title(ui, "View");
+    section_title(ui, tm!("View"));
     ui.horizontal(|ui| {
         ui.add_space(if theme::pal().modern { 5.0 } else { 3.0 });
         tool_button(app, ui, Tool::Hand);
@@ -403,24 +407,24 @@ fn colors(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         if icons::glyph_button(ui, icons::Glyph::Defaults, 16.0, true)
-            .on_hover_text("Default stroke/fill colors")
+            .on_hover_text(tl!("Default stroke/fill colors"))
             .clicked()
         {
             let fill = Some(Rgba::new(0x99, 0x99, 0x99, 255));
-            crate::fill_ui::set_tool_colors(app, "Set Default Colors", Some(Rgba::BLACK), fill);
+            crate::fill_ui::set_tool_colors(app, tm!("Set Default Colors"), Some(Rgba::BLACK), fill);
         }
         if icons::glyph_button(ui, icons::Glyph::NoColor, 16.0, true)
-            .on_hover_text("No fill")
+            .on_hover_text(tl!("No fill"))
             .clicked()
         {
             crate::fill_ui::tools_no_fill(app);
         }
         if icons::glyph_button(ui, icons::Glyph::Swap, 16.0, true)
-            .on_hover_text("Swap stroke/fill colors")
+            .on_hover_text(tl!("Swap stroke/fill colors"))
             .clicked()
         {
             let (stroke, fill) = (app.session.options.fill, app.session.options.stroke);
-            crate::fill_ui::set_tool_colors(app, "Swap Colors", stroke, fill);
+            crate::fill_ui::set_tool_colors(app, tm!("Swap Colors"), stroke, fill);
         }
     });
 }
