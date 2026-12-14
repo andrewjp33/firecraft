@@ -46,6 +46,8 @@ pub struct FontNames {
     pub full_name: String,
     /// Familie nach Name-ID 1 (Windows-kompatible Familie, z. B. „Arial Black“).
     pub legacy_family: String,
+    /// Stil nach Name-ID 2 (Regular, Bold, Italic oder Bold Italic in der Windows-Familie).
+    pub legacy_subfamily: String,
 }
 
 /// Liest die `name`-Tabelle.
@@ -105,6 +107,7 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
         ps_name: names.get(&6).cloned().unwrap_or_default(),
         full_name: names.get(&4).cloned().unwrap_or_default(),
         legacy_family: names.get(&1).cloned().unwrap_or_default(),
+        legacy_subfamily: names.get(&2).cloned().unwrap_or_default(),
     }
 }
 

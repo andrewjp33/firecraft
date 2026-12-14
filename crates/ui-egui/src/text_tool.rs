@@ -580,11 +580,7 @@ pub(crate) fn current_style(app: &FireCraftApp) -> (TextRun, u8, bool) {
     d.selection
         .iter()
         .find_map(|r| d.text_at(*r))
-        .map_or(tool_style, |t| {
-            let style = engine::style_at(t, 0);
-            let font = engine::family_of(&style.font);
-            (TextRun { font, ..style }, t.anti_alias, t.auto_kern)
-        })
+        .map_or(tool_style, |t| (engine::style_at(t, 0), t.anti_alias, t.auto_kern))
 }
 
 /// Apply a formatting change to the text being edited: its selection, or what's typed next.
@@ -613,9 +609,7 @@ pub(crate) fn apply_editing(e: &mut Editing, d: &mut DocState, f: &dyn Fn(&mut T
 /// The formatting the controls show for text being edited.
 pub(crate) fn editing_style(e: &Editing, t: &firecraft_doc::Text) -> TextRun {
     let at = e.range().start + usize::from(!e.range().is_empty());
-    let style = e.typing.clone().unwrap_or_else(|| engine::style_at(t, at));
-    let font = engine::family_of(&style.font);
-    TextRun { font, ..style }
+    e.typing.clone().unwrap_or_else(|| engine::style_at(t, at))
 }
 
 /// Apply a formatting change to whatever the controls show.
@@ -695,6 +689,7 @@ fn number(
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Mixed {
     pub font: bool,
+    pub style: bool,
     pub size: bool,
     pub bold: bool,
     pub italic: bool,
@@ -734,9 +729,10 @@ pub(crate) fn mixed(app: &FireCraftApp) -> Mixed {
         return Mixed::default();
     };
     let differs = |f: &dyn Fn(&TextRun) -> bool| runs.iter().any(|r| !f(r));
-    let family = engine::family_of(&first.font);
+    let (family, style) = engine::font_label(first);
     Mixed {
-        font: differs(&|r| engine::family_of(&r.font) == family),
+        font: differs(&|r| engine::font_label(r).0 == family),
+        style: differs(&|r| engine::font_label(r) == (family.clone(), style.clone())),
         size: differs(&|r| r.size == first.size),
         bold: differs(&|r| r.bold == first.bold),
         italic: differs(&|r| r.italic == first.italic),
@@ -753,7 +749,8 @@ pub(crate) fn mixed(app: &FireCraftApp) -> Mixed {
 pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (style, anti_alias, auto_kern) = current_style(app);
     let mix = mixed(app);
-    app.platform.load_installed_font(&style.font);
+    let (family, face_style) = engine::font_label(&style);
+    app.platform.load_installed_font(&family);
     let fonts = app.font_names();
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
@@ -762,11 +759,32 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 "text_font",
                 170.0,
                 400.0,
-                if mix.font { "" } else { &style.font },
+                if mix.font { "" } else { &family },
                 &fonts,
             ) {
                 app.platform.load_installed_font(&name);
-                apply(app, tm!("Text Font"), &move |r| r.font.clone_from(&name));
+                apply(app, tm!("Text Font"), &move |r| engine::set_family(r, &name));
+            }
+            // The family's styles (Fireworks CS's second font list): Thin .. Black.
+            let styles = if mix.font { Vec::new() } else { engine::family_styles(&family) };
+            if !styles.is_empty() {
+                let shown = if mix.style { "" } else { face_style.as_deref().unwrap_or("") };
+                let mut picked = None;
+                crate::theme::combo("text_font_style")
+                    .width(90.0)
+                    .selected_text(shown)
+                    .show_ui(ui, |ui| {
+                        for s in &styles {
+                            if ui.selectable_label(s.as_str() == shown, s.as_str()).clicked() {
+                                picked = Some(s.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tl!("Style"));
+                if let Some(s) = picked {
+                    apply(app, tm!("Text Style"), &move |r| engine::set_style(r, &s));
+                }
             }
             let mut size = style.size;
             let mut size_field = DragValue::new(&mut size)

@@ -823,19 +823,25 @@ fn text_attrs(nodes: &[&Node], base: &TextRun, cs: bool) -> TextRun {
 /// How far Fireworks MX has moved a text object since it was typed: it leaves the block where it
 /// was and keeps the move in the matrix. Only plain moves (a scaled or rotated object keeps its
 /// matrix), and only MX's records: no Fireworks CS file here has shown what its block does.
+/// Whether a text record is laid out by Fireworks CS's rules: it has CS's own block (`LFAf`..)
+/// and isn't one FireCraft wrote with Fireworks MX's layout (`FMLb`, see `write_text`).
+pub(crate) fn cs_text(n: &Node) -> bool {
+    n.child("LFA").is_some() && n.child("FML").is_none()
+}
+
 pub(crate) fn text_move(n: &Node) -> Option<(f64, f64)> {
     let m = matrix_of(n.child("MTX"));
     let plain = [m.a - 1.0, m.b, m.g, m.c, m.d - 1.0, m.h, m.i - 1.0]
         .iter()
         .all(|v| v.abs() < 1e-9);
-    (plain && n.child("LFA").is_none() && (m.e != 0.0 || m.f != 0.0)).then_some((m.e, m.f))
+    (plain && !cs_text(n) && (m.e != 0.0 || m.f != 0.0)).then_some((m.e, m.f))
 }
 
 /// A text object's matrix in canvas space: a scale, rotation, skew or distortion (a plain move
 /// goes into the block, see [`text_move`]). Fireworks MX's records only, like `text_move`.
 fn text_matrix(n: &Node, ctx: &Ctx) -> Affine {
     let m = matrix_of(n.child("MTX"));
-    if n.child("LFA").is_some() || firecraft_doc::element::plain_move(&m).is_some() {
+    if cs_text(n) || firecraft_doc::element::plain_move(&m).is_some() {
         return Affine::IDENTITY;
     }
     let (ox, oy) = ctx.origin;
@@ -868,7 +874,7 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
         space_after: 0.0,
     };
     let own: Vec<&Node> = n.children.iter().collect();
-    let cs = n.child("LFA").is_some();
+    let cs = cs_text(n);
     let initial = text_attrs(&own, &base, cs);
     // `TFSv`: attribute changes, then the characters they apply to.
     let mut runs = Vec::new();
@@ -886,20 +892,16 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
             pending.push(c);
         }
     }
-    // Fireworks CS: the runs name the PostScript font (`CFTs`), the object its family (`FONs`).
-    if let (Some(ps), Some(family)) = (n.str_of("CFT"), n.str_of("FON")) {
-        for r in &mut runs {
-            if r.font == ps {
-                r.font = family.to_owned();
-            }
-        }
-    }
+    // Fireworks CS's runs name the PostScript font ("Akrobat-Black"; the object's `FONs` is only
+    // the family): kept, since the family alone would lose the weight.
     let (ox, oy) = ctx.origin;
     let edge = |t: &str| n.float_of(t).unwrap_or(0.0);
     // Fireworks CS: `TFTi` says what kind of block it is, and `LFAf`.. where.
     let kind = n.int_of("TFT");
-    let anchor = (kind == Some(0)).then(|| (edge("LFA") - ox, edge("TOA") - oy));
-    let frame = (kind == Some(1)).then(|| {
+    // FireCraft's own records (laid out as Fireworks MX does) keep their block in `LFT`..`BOT`.
+    let cs_kind = kind.filter(|_| cs);
+    let anchor = (cs_kind == Some(0)).then(|| (edge("LFA") - ox, edge("TOA") - oy));
+    let frame = (cs_kind == Some(1)).then(|| {
         (
             edge("LFA") - ox,
             edge("TOA") - oy,
@@ -939,7 +941,7 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
         anti_alias: n.int_of("TAA").unwrap_or(0).clamp(0, 2) as u8,
         // FireCraft extension (Fireworks MX ignores unknown nodes).
         auto_width: n.int_of("FAW") == Some(1),
-        cs_layout: n.child("LFA").is_some(),
+        cs_layout: cs,
         matrix: text_matrix(n, ctx),
         stroke: read_stroke(n, ctx),
         orientation: n.int_of("ORI").unwrap_or(0).clamp(0, 3) as u8,

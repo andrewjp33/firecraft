@@ -1248,6 +1248,7 @@ dependencies = [
  "firecraft-doc",
  "firecraft-fwpng",
  "firecraft-raster",
+ "firecraft-text",
  "gif",
  "image",
  "jixel",

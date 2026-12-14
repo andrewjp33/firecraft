@@ -967,26 +967,83 @@ fn text_with_effects(el: &Element, t: &firecraft_doc::Text, math: ColorMath) -> 
     Some(baked)
 }
 
+/// The block Fireworks CS reads (`TFTi`, `LFAf`..`BOAf`) for a text FireCraft lays out as
+/// Fireworks MX does, marked FireCraft's (`FMLb`) so FireCraft keeps that layout when it opens the
+/// file again. Without the block Fireworks CS treats the text as legacy text: it asks to update
+/// it on opening, and updating looks the font up by family alone (Akrobat Black came out
+/// Regular). Text that grows with its typing (made with a click) is CS's point text, anchored at
+/// its alignment point on the first baseline (Fireworks MX's: 80% of the first line's size below
+/// the top); a dragged block is CS's box. Vertical text and text on a path keep Fireworks MX's
+/// record alone (how CS stores them is unmeasured).
+fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64)) {
+    const TAGS: [&str; 6] = ["TFT", "LFA", "TOA", "RIA", "BOA", "FML"];
+    n.children.retain(|c| !TAGS.iter().any(|tag| c.is(tag)));
+    if t.orientation != 0 || t.on_path || t.path.is_some() {
+        return;
+    }
+    let (l, top, r, b) = t.rect;
+    let (kind, block) = if t.auto_width {
+        // The largest size on the first line.
+        let mut size: f64 = 0.0;
+        for run in &t.runs {
+            let before_break = run.text.split(['\n', '\r']).next().unwrap_or("");
+            if !before_break.is_empty() || size == 0.0 {
+                size = size.max(run.size);
+            }
+            if before_break.len() < run.text.len() {
+                break;
+            }
+        }
+        let size = if size > 0.0 { size } else { t.size };
+        let x = match t.runs.first().map_or(0, |r| r.align) {
+            1 => (l + r) / 2.0,
+            2 => r,
+            _ => l,
+        };
+        (0, [x + ox, top + 0.8 * size + oy, 0.0, 0.0])
+    } else {
+        (1, [l + ox, top + oy, r + ox, b + oy])
+    };
+    let mut fields = vec![];
+    for (tag, v) in ["LFA", "TOA", "RIA", "BOA"].into_iter().zip(block) {
+        fields.push(Node::float(tag, v));
+    }
+    fields.push(Node::int("TFT", kind));
+    // After the block, where Fireworks CS writes them.
+    let at = n.children.iter().position(|c| c.is("BOT")).map_or(n.children.len(), |i| i + 1);
+    n.children.splice(at..at, fields);
+    n.children.push(Node::bool("FML", true));
+}
+
 fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> Node {
     let mut n = raw.cloned().unwrap_or_else(|| Node::vector("TXT", vec![]));
     let (ox, oy) = w.origin;
-    for (tag, v) in [
-        ("LFT", t.rect.0 + ox),
-        ("TOP", t.rect.1 + oy),
-        ("RIT", t.rect.2 + ox),
-        ("BOT", t.rect.3 + oy),
-    ] {
+    let cs = crate::read::cs_text(&n);
+    // Fireworks CS's `LFT`..`BOT` is where its text came out (`BOT` its last line, below or above
+    // the box it was given in `LFAf`..), which FireCraft doesn't lay out until the text changes:
+    // an unchanged text keeps Fireworks CS's, moved with it.
+    let cs_extent = raw.filter(|r| cs && !t.edited && r.int_of("TFT") == Some(1)).and_then(|r| {
+        let (dx, dy) = (t.rect.0 + ox - r.float_of("LFA")?, t.rect.1 + oy - r.float_of("TOA")?);
+        Some([
+            r.float_of("LFT")? + dx,
+            r.float_of("TOP")? + dy,
+            r.float_of("RIT")? + dx,
+            r.float_of("BOT")? + dy,
+        ])
+    });
+    let block = cs_extent.unwrap_or([t.rect.0 + ox, t.rect.1 + oy, t.rect.2 + ox, t.rect.3 + oy]);
+    for (tag, v) in ["LFT", "TOP", "RIT", "BOT"].into_iter().zip(block) {
         put(&mut n, Node::float(tag, v));
     }
     // The matrix, in document space (a move read from it is already in the block above).
-    if n.child("LFA").is_none() && (t.matrix != Affine::IDENTITY || n.child("MTX").is_some()) {
+    if !cs && (t.matrix != Affine::IDENTITY || n.child("MTX").is_some()) {
         let m = Affine::translate(ox, oy)
             .then(&t.matrix)
             .then(&Affine::translate(-ox, -oy));
         put(&mut n, matrix_node(&m));
     }
-    // Fireworks CS's own record of where the block is.
-    if n.child("LFA").is_some() {
+    if cs {
+        // Fireworks CS's own record of where the block is.
         let (x, y, r, b) = match t.anchor {
             Some((ax, ay)) => (ax, ay, -ox, -oy),
             None => t.rect,
@@ -994,10 +1051,12 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         for (tag, v) in [("LFA", x + ox), ("TOA", y + oy), ("RIA", r + ox), ("BOA", b + oy)] {
             put(&mut n, Node::float(tag, v));
         }
+    } else if t.edited || raw.is_none() || n.child("FML").is_some() {
+        cs_block(&mut n, t, (ox, oy));
     }
     if t.edited || raw.is_none() {
-        // Fireworks CS would prefer its own stored story and font name to the edited text.
-        n.children.retain(|c| !c.is("DTA") && !c.is("CFT"));
+        // Fireworks CS's stored story would no longer match the text.
+        n.children.retain(|c| !c.is("DTA"));
         let first = t.runs.first();
         let color = to_argb(first.map_or(t.color, |r| r.color));
         match n.children.iter_mut().find(|c| c.is("PAT")) {
@@ -1040,20 +1099,53 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         put(&mut n, Node::int("ORI", i64::from(t.orientation)));
         put(&mut n, Node::int("XFM", 0));
         put(&mut n, Node::int("TAA", i64::from(t.anti_alias)));
-        put(&mut n, Node::bool("ATE", false));
+        // Fireworks CS's point text grows with its text (`ATEb`, 1 on every one it writes; 0
+        // and CS wraps it at the width it had, cutting off the lines below). Fireworks MX writes 0.
+        let point = n.int_of("TFT") == Some(0);
+        put(&mut n, Node::bool("ATE", point));
         put(&mut n, Node::bool("ATK", t.auto_kern));
         if t.auto_width {
             put(&mut n, Node::int("FAW", 1));
         } else {
             n.children.retain(|c| !c.is("FAW"));
         }
-        let start = first.cloned().unwrap_or_else(|| default_run(t));
+        // Fonts named as the program whose layout the text has names them. Fireworks MX finds
+        // fonts through Windows ("Akrobat Black", bold "Arial"), and Fireworks CS reads those
+        // names too, but draws `BOLb` as bold added to the face, so bold Arial comes out too
+        // heavy once it's edited there; Fireworks CS's own text keeps CS's PostScript names
+        // ("Arial-BoldMT"), which Fireworks MX can't find. Plus the first font's PostScript name
+        // (`CFTs`), as CS writes it.
+        let fonts = firecraft_text::FontDb::shared();
+        let windows = |r: &firecraft_doc::TextRun| {
+            let mut r = r.clone();
+            if t.cs_layout {
+                if let Some((ps, bold, italic)) = fonts.postscript_name(&r.font, r.bold, r.italic) {
+                    (r.font, r.bold, r.italic) = (ps, bold, italic);
+                }
+            } else if let Some(name) = fonts.windows_name(&r.font, r.bold, r.italic) {
+                (r.font, r.bold, r.italic) = (name.family, name.bold, name.italic);
+            }
+            r
+        };
+        let runs: Vec<firecraft_doc::TextRun> = t.runs.iter().map(windows).collect();
+        let start = runs.first().cloned().unwrap_or_else(|| windows(&default_run(t)));
         for a in run_nodes(&start, None, t.cs_layout) {
             put(&mut n, a);
         }
+        let ps = t
+            .runs
+            .first()
+            .and_then(|r| fonts.windows_name(&r.font, r.bold, r.italic))
+            .map(|name| name.ps_name)
+            .filter(|p| !p.is_empty());
+        n.children.retain(|c| !c.is("CFT"));
+        if let Some(ps) = ps {
+            let at = n.children.iter().position(|c| c.is("FON")).map_or(n.children.len(), |i| i + 1);
+            n.children.insert(at, Node::string("CFT", &ps));
+        }
         let mut stream = Vec::new();
         let mut before = start;
-        for run in &t.runs {
+        for run in &runs {
             stream.extend(run_nodes(run, Some(&before), t.cs_layout));
             stream.push(Node::string("TRN", &run.text));
             before = run.clone();
@@ -2397,6 +2489,107 @@ mod primitive_tests {
             panic!("text")
         };
         assert_eq!((b.rect, b.matrix), (t.rect, t.matrix));
+    }
+
+    /// The document's first text record as written.
+    fn written_text(doc: &Document) -> Node {
+        fn find(n: &Node) -> Option<Node> {
+            if n.is("TXT") {
+                return Some(n.clone());
+            }
+            n.children.iter().find_map(find)
+        }
+        find(&super::fireworks_tree(doc).0).expect("a text record")
+    }
+
+    fn doc_with_text(t: firecraft_doc::Text, raw: Option<Node>) -> Document {
+        let mut e = rect_path(0.0);
+        e.kind = ElementKind::Text(t);
+        e.raw = raw;
+        let mut doc = Document::new(800, 600, 72.0, Some(Rgba::WHITE));
+        if let Some(cell) = doc.layers[0].elements_mut(0) {
+            cell.push(e);
+        }
+        doc
+    }
+
+    #[test]
+    fn a_text_block_written_by_firecraft_is_one_fireworks_cs_reads_as_its_own() {
+        // A dragged block, edited: Fireworks CS's box, marked as laid out by Fireworks MX's rules.
+        let raw = text_record([0.69, 0.0, 0.0, 0.69, 392.0, 344.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.edited = true;
+        let doc = doc_with_text(t.clone(), Some(raw));
+        let n = written_text(&doc);
+        assert_eq!(n.int_of("TFT"), Some(1));
+        let block = ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag));
+        assert_eq!(block, [Some(111.0), Some(87.0), Some(518.5), Some(429.0)]);
+        assert_eq!(n.bool_of("FML"), Some(true));
+        assert!(n.child("MTX").is_some(), "the scale is still written");
+        let back = round_trip(&doc);
+        let ElementKind::Text(b) = &first(&back).kind else {
+            panic!("text")
+        };
+        assert!(!b.cs_layout, "FireCraft keeps laying it out as Fireworks MX does");
+        assert_eq!((b.rect, b.matrix, b.anchor), (t.rect, t.matrix, None));
+    }
+
+    #[test]
+    fn text_made_with_a_click_is_fireworks_cs_point_text_on_its_first_baseline() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.auto_width = true;
+        let run = |text: &str, size: f64| firecraft_doc::TextRun {
+            text: text.into(),
+            size,
+            align: 1,
+            ..super::default_run(&t)
+        };
+        t.runs = vec![run("first line", 40.0), run("\nbig second line", 90.0)];
+        let n = written_text(&doc_with_text(t, None));
+        assert_eq!(n.int_of("TFT"), Some(0));
+        // Centred: the middle of 111..518.5; the baseline 80% of 40 below the top.
+        let anchor = ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag));
+        assert_eq!(anchor, [Some(314.75), Some(87.0 + 32.0), Some(0.0), Some(0.0)]);
+    }
+
+    #[test]
+    fn vertical_text_keeps_fireworks_mx_record_alone() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.orientation = 1;
+        t.edited = true;
+        let n = written_text(&doc_with_text(t, Some(raw)));
+        assert!(n.child("LFA").is_none() && n.child("TFT").is_none() && n.child("FML").is_none());
+    }
+
+    #[test]
+    fn an_unchanged_fireworks_cs_text_keeps_where_its_text_came_out() {
+        // Fireworks CS's box is 100 px tall, its two lines came out 231 px tall (LFT..BOT).
+        let m = |t: &str, v: f64| Node::float(t, v);
+        let raw = Node::vector(
+            "TXT",
+            vec![
+                m("LFT", 80.0),
+                m("TOP", 1520.0),
+                m("RIT", 820.0),
+                m("BOT", 1751.0),
+                m("LFA", 80.0),
+                m("TOA", 1520.0),
+                m("RIA", 820.0),
+                m("BOA", 1620.0),
+                Node::int("TFT", 1),
+            ],
+        );
+        let mut t = crate::read::text_from_node(&raw);
+        assert_eq!(t.rect, (80.0, 1520.0, 820.0, 1620.0));
+        // Moved 10 px right and 5 px down.
+        t.rect = (90.0, 1525.0, 830.0, 1625.0);
+        let n = written_text(&doc_with_text(t, Some(raw)));
+        let block = ["LFT", "TOP", "RIT", "BOT"].map(|tag| n.float_of(tag));
+        assert_eq!(block, [Some(90.0), Some(1525.0), Some(830.0), Some(1756.0)]);
+        assert_eq!(n.float_of("BOA"), Some(1625.0));
+        assert!(n.child("FML").is_none(), "still Fireworks CS's text");
     }
 
     #[test]

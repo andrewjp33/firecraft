@@ -215,6 +215,60 @@ While the font list is open, typing finds a font by name, as in Fireworks: a let
 it (pressing it again steps on), and letters typed within a second narrow the search. Arrows, Page Up/Down, Home, End and
 Enter work too. The list opens at the current font.
 
+A second list beside it, **Style**, lists the family's styles (Fireworks CS's second font list): Thin to Black for
+Akrobat, Regular, Italic, Bold, Bold Italic and Black for Arial, lightest first. It shows the selection's style, blank
+when the selection has several; picking a family keeps the style where the new family has it.
+
+## Font names in the file
+
+Measured 2026-12-14 with Open Sans (Extrabold and Light are Windows families of their own, as Akrobat's weights are)
+and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Documents/work/probes/text_fonts`.
+
+* **Fireworks MX finds fonts through Windows**, by the family of four styles (`name` ID 1) plus `BOLb`/`ITLb`:
+  "Open Sans Extrabold" draws Extrabold, bold "DejaVu Sans" DejaVu Sans Bold; a PostScript name (`OpenSans-Extrabold`)
+  is not found and a replacement font draws it. Under Wine it also finds a face's full name ("DejaVu Sans Bold",
+  no `BOLb`); whether Windows' Fireworks MX does is unchecked.
+* **Fireworks CS** writes its runs' PostScript names (`TFSv/FONs`), the family in the record's own `FONs` and the first
+  run's PostScript name in `CFTs`. It reads Windows' family names too and ignores `CFTs` when it lays the text out,
+  but draws `BOLb` as bold added to whatever face it found, even a bold one: bold "DejaVu Sans" came out 208 px wide
+  where `DejaVuSans-Bold` is 198. Its legacy-text Update is worse: bold "DejaVu Sans" became DejaVu Sans Book.
+* So FireCraft keeps each run's face (a Fireworks CS file's "Akrobat-Black" is no longer cut down to "Akrobat", which
+  drew Regular after an edit; editing renames a run to Windows' name, "Akrobat Black"), and writes each text in the
+  names of the program whose layout it has: its own and Fireworks MX's texts in Windows' names, Fireworks CS's in
+  PostScript names (bold and italic only where the face lacks them), plus `CFTs`. The one compromise: a FireCraft text
+  in the bold or italic of a four-style family (Arial Bold) gets bold added in Fireworks CS once it is edited there.
+* A family whose name is also its regular face's PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold on means the
+  family's bold face, as Windows finds it; FireCraft drew the regular face emboldened before (191 px wide for 206).
+
+## Fireworks CS's legacy text
+
+Fireworks CS (CS4 on) lays text out with a different engine. Its text reader (CS6 `Fireworks.exe`, read 2026-12-14)
+marks a text **legacy** unless its record has any of `LFAf`, `TOAf`, `RIAf`, `BOAf`; on opening, any legacy text with
+no fonts missing brings up the dialog in `<language>/Resources/Fireworks Resources.dll`, DIALOG 19177 ("This file contains
+text that was created in a previous version of Fireworks...": OK, Update, Cancel); with fonts missing too it is
+DIALOG 19178, the Replace Fonts dialog with the same sentence added. OK keeps legacy texts drawn from their stored image
+until edited (as missing fonts do); Update lays them out again in CS's engine from the old record (Akrobat Black, stored
+as "Akrobat", came out Regular). Every Fireworks MX file with text and its fonts installed shows the dialog. (String
+12273, "Due to significant improvements done to our text engine...", has no reference in CS6's code: a CS4 leftover.)
+
+FireCraft therefore writes its own texts with Fireworks CS's block as well, derived from Fireworks MX's layout, which it
+keeps: a click-made text (growing with its typing) as CS point text, `TFTi` 0, `LFAf`/`TOAf` its alignment point (left,
+centre or right edge) on the first baseline (80% of the first line's largest size below the top), `RIAf`/`BOAf` 0 and
+`ATEb` 1 (without it Fireworks CS wraps the text at its width and cuts off the lines below); a dragged block as CS's box,
+`TFTi` 1, `LFAf`..`BOAf` the block; and `FMLb` 1, FireCraft's mark that the layout is Fireworks MX's (`cs_text` in
+`crates/io/src/read.rs`), which Fireworks MX and CS ignore and drop on re-saving (tested; Fireworks MX drops CS's block too). A rotated or scaled text keeps its
+`MTX`, as Fireworks CS writes its own. Vertical text and text on a path stay legacy (CS's record of them is
+unmeasured). Checked 2026-12-14: no dialog in Fireworks CS6, which shows the right family and style (Open Sans,
+Extrabold) and, laying the texts out itself, puts them within 2 to 3 px of FireCraft's; Fireworks MX opens the file
+and draws it the same as FireCraft (141 px apart at 10% tolerance, glyph edges).
+
+Fireworks CS's `LFT`..`BOT` is where its text came out, which can be well below its box (`BOAf`): a 100 px box holding
+two 110 pt lines ends 231 px down. When Fireworks CS lays a text out itself (no stored image, or once edited) it
+**clips it to `LFT`..`BOT`**. FireCraft wrote the box there for every Fireworks CS text until 2026-12-14, so such a
+text, without its stored image, came out cut off after its first line, or blank (GitHub issue #2's missing labels may
+be this; unconfirmed). An unchanged Fireworks CS text now keeps CS's `LFT`..`BOT`, moved with it; an edited one gets
+FireCraft's layout's (Fireworks CS6 then lays the poster probe out identically to its own, 0 px apart).
+
 ## Missing fonts
 
 Opening a document whose fonts aren't here offers Fireworks MX's choice: **Maintain Appearance** keeps the stored

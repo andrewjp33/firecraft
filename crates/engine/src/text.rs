@@ -445,15 +445,55 @@ pub fn default_style() -> TextRun {
     }
 }
 
-/// The name to show and save for a font: its family, where `name` is a regular face's PostScript
-/// name (`ArialMT` is Arial). Bold and italic faces keep theirs, which also says the style.
-pub fn family_of(name: &str) -> String {
+/// A run's font as Fireworks MX (through Windows) names it: the family of four styles plus bold
+/// and italic, so "Akrobat-Black" becomes "Akrobat Black" and "Arial-BoldMT" bold "Arial". Fireworks
+/// CS finds fonts by these names too. A font that isn't installed keeps its name.
+pub fn windows_font(r: &mut TextRun) {
+    if let Some(w) = FontDb::shared().windows_name(&r.font, r.bold, r.italic) {
+        r.font = w.family;
+        r.bold = w.bold;
+        r.italic = w.italic;
+    }
+}
+
+/// The family and style a run's font shows as in the Property inspector ("Akrobat", "Black");
+/// a font that isn't installed shows its name and no style.
+pub fn font_label(r: &TextRun) -> (String, Option<String>) {
+    FontDb::shared()
+        .family_and_style(&r.font, r.bold, r.italic)
+        .map_or_else(|| (r.font.clone(), None), |(f, s)| (f, Some(s)))
+}
+
+/// The styles of a font family, lightest first ("Thin" .. "Black").
+pub fn family_styles(family: &str) -> Vec<String> {
+    FontDb::shared().styles(family).into_iter().map(|s| s.name).collect()
+}
+
+/// Give a run font `family`, keeping its style when the family has one of that name.
+pub fn set_family(r: &mut TextRun, family: &str) {
+    let (_, style) = font_label(r);
+    r.font = family.to_owned();
+    match style {
+        Some(style) if family_styles(family).contains(&style) => set_style(r, &style),
+        _ => windows_font(r),
+    }
+}
+
+/// Give a run style `style` ("Black") of its family.
+pub fn set_style(r: &mut TextRun, style: &str) {
     let fonts = FontDb::shared();
-    fonts
-        .find_ps(name)
-        .and_then(|id| fonts.faces().get(id))
-        .filter(|f| !f.bold && !f.italic && !f.names.family.is_empty())
-        .map_or_else(|| name.to_owned(), |f| f.names.family.clone())
+    let (family, _) = font_label(r);
+    let Some(face) = fonts.styles(&family).into_iter().find(|s| s.name == style) else {
+        return;
+    };
+    let Some(ps) = fonts.face(face.id).map(|f| f.names.ps_name.clone()) else {
+        return;
+    };
+    if let Some(w) = fonts.windows_name(&ps, false, false) {
+        r.font = w.family;
+        r.bold = w.bold;
+        r.italic = w.italic;
+    }
 }
 
 /// How many characters the text has.
@@ -573,7 +613,7 @@ pub fn format(t: &mut Text, range: std::ops::Range<usize>, f: &dyn Fn(&mut TextR
 /// Redraw a text object after a change, and size its block to it.
 pub fn refresh(t: &mut Text) {
     for run in &mut t.runs {
-        run.font = family_of(&run.font);
+        windows_font(run);
     }
     normalize(t);
     t.edited = true;

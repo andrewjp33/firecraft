@@ -188,6 +188,11 @@ impl Font {
         Face::parse(&self.data, self.index).ok()
     }
 
+    /// All the names the font gives itself (`name` table).
+    pub fn names(&self) -> &FontNames {
+        &self.names
+    }
+
     /// Rohdaten der Schriftdatei (für rustybuzz).
     pub fn data(&self) -> &[u8] {
         &self.data

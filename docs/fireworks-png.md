@@ -139,6 +139,10 @@ document again, CS's own copy). FireCraft reads `MKBv` and writes only it; it re
 CS-only root fields, since with them CS expects the `PDCv` and opens an empty canvas (seen on
 a re-saved CS5 file). Without them CS reads the file like one from MX.
 
+Text records: CS4 and later mark a text without `LFAf`..`BOAf` as legacy text (a dialog on opening), so FireCraft writes
+them on its own texts too, and keeps CS's own `LFT`..`BOT` (CS clips text it lays out to it) and font names; see
+`docs/behavior/text.md` ("Font names in the file", "Fireworks CS's legacy text").
+
 9-slice guides (`NGSv` in a symbol, see `docs/behavior/symbols.md`) are read by CS. CS never
 skews or distorts a 9-slice instance (it asks to remove the slices) and hangs opening a file
 that has one; for a symbol with such an instance FireCraft writes the guides in its own node
@@ -193,6 +197,7 @@ where it is (next section).
 | root `MKBv` | `FCPi` | `1` = perspective symbol instances use the pixel-correct warp. Absent = Fireworks MX's. | lost (tested) |
 | `EXPv` | `FCFi` `FCQi` `FCAi` `FCLb` `FCJb` `FCMi` `FCOi` `FCXb` | Export: WebP/JPEG XL format, quality, alpha quality, lossless, full-resolution JPEG color, matte, PNG optimizer level, Smoother alpha ([behavior/export.md](behavior/export.md)) | lost (tested) |
 | `TXTv` | `FAWi` | `1` = the text block grows with its text (made with a click, not a drag) | untested; probably lost (Fireworks MX rewrites text records) |
+| `TXTv` | `FMLb` | `1` = the text is laid out by Fireworks MX's rules although it has Fireworks CS's block (`TFTi`, `LFAf`..`BOAf`, written so CS doesn't treat it as legacy text; [behavior/text.md](behavior/text.md#fireworks-css-legacy-text)). Fireworks CS ignores it. | lost (tested 2026-12-14, MX and CS6; MX drops the CS block too); after a CS6 re-save the text is CS's, as CS laid it out |
 | `ALSv` (instance) | `FCIi` | The Interpolation the instance is drawn with, numbered as Fireworks' `EditTransformMode`: 1 Bicubic, 2 Bilinear, 3 Soft, 4 Nearest Neighbor. FireCraft writes it on every instance (its own setting, else the document's from Preferences), so the file reopens looking as saved on any computer; absent (Fireworks' files) = Preferences > Interpolation, as Fireworks draws them. Fireworks MX and CS6 open such files normally (2026-12-07, bolBadge.png re-saved by FireCraft: MX's render identical to the original's). | lost (tested, MX and CS6) |
 | `MSTv` | `FNGv` | 9-slice guides of a symbol that has a skewed or perspective instance, in place of `NGSv` (same `NGCf` values), because such an instance hangs Fireworks CS5. CS and MX ignore it; FireCraft reads either. | untested |
 | effect `EPSv` | `firecraft_effect` key | A FireCraft effect stored as a Fireworks one (`grayscale`: Hue/Saturation at −100, [behavior/effects.md](behavior/effects.md)) | **kept** (tested), even when the effect is edited |

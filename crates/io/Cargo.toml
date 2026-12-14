@@ -22,6 +22,8 @@ jpeg-encoder = "0.7"
 jixel = { version = "0.5", default-features = false, features = ["avx", "neon", "sse", "wasm", "splines"] }
 firecraft-raster = { workspace = true }
 firecraft-doc = { workspace = true }
+# Font names: what Fireworks MX (Windows) and CS call the fonts of the text written.
+firecraft-text = { workspace = true }
 png = { workspace = true }
 weezl = { workspace = true }
 thiserror = { workspace = true }

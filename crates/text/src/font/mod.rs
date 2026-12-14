@@ -82,6 +82,26 @@ pub(crate) fn style_flags(style: &str) -> (bool, bool) {
     (bold, italic)
 }
 
+/// How Windows names a face, which is how Fireworks MX finds fonts: the family of four styles it
+/// belongs to (`name` ID 1, e.g. "Akrobat Black" or "Arial") and whether it is that family's bold
+/// and italic member; plus its PostScript name, which Fireworks CS records too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowsName {
+    pub family: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub ps_name: String,
+}
+
+/// One style of a font family, as a style list shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FamilyStyle {
+    /// The face's index entry.
+    pub id: usize,
+    /// Its style name (`name` ID 17, else 2): "Black", "Bold Italic".
+    pub name: String,
+}
+
 /// Index der verfügbaren Schriften mit Ladecache. Thread-sicher (`Send + Sync`).
 #[derive(Default)]
 pub struct FontDb {
@@ -267,12 +287,7 @@ impl FontDb {
         let info = FaceInfo {
             path: PathBuf::new(),
             index: font.index(),
-            names: FontNames {
-                family: font.family().to_string(),
-                subfamily: font.subfamily().to_string(),
-                ps_name: font.ps_name().to_string(),
-                ..FontNames::default()
-            },
+            names: font.names().clone(),
             weight: if bold { 700 } else { 400 },
             bold,
             italic,
@@ -372,6 +387,7 @@ impl FontDb {
     /// Familiensuche den Stil; Faux-Fett/-Kursiv aus den Laufattributen bleiben davon unberührt.
     pub fn resolve(&self, name: &str, bold: bool, italic: bool) -> Option<ResolvedFont> {
         if let Some(id) = self.find_ps(name)
+            && (self.has_style(id, bold, italic) || self.find_family(name, bold, italic).is_none())
             && let Some(font) = self.load(id)
         {
             return Some(ResolvedFont {
@@ -408,6 +424,102 @@ impl FontDb {
         })
     }
 
+    /// Whether face `id` is bold and italic where asked. A family that is also a regular face's
+    /// PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold asked for means the family's bold
+    /// face, as Windows (and Fireworks MX through it) finds it, not the regular one made bold.
+    fn has_style(&self, id: usize, bold: bool, italic: bool) -> bool {
+        self.faces.get(id).is_some_and(|f| {
+            let (sb, si) = style_flags(&f.names.subfamily);
+            (!bold || f.bold || sb || f.weight >= 600) && (!italic || f.italic || si)
+        })
+    }
+
+    /// The face [`FontDb::resolve`] would use for a name, without falling back to another font.
+    pub fn find(&self, name: &str, bold: bool, italic: bool) -> Option<usize> {
+        // A family that is also a regular face's PostScript name ("DejaVu Sans", `DejaVuSans`)
+        // with bold or italic asked for means that style of the family.
+        if let Some(id) = self.find_ps(name)
+            && (self.has_style(id, bold, italic) || self.find_family(name, bold, italic).is_none())
+        {
+            return Some(id);
+        }
+        if let Some((id, _)) = self.find_family(name, bold, italic) {
+            return Some(id);
+        }
+        let (fam, style) = name.split_once('-')?;
+        let (b, i) = style_flags(style);
+        self.find_family(fam, b || bold, i || italic).map(|(id, _)| id)
+    }
+
+    /// A run's font (any name [`FontDb::resolve`] takes, with its bold and italic) as Windows
+    /// names it; `None` when it isn't installed. Bold or italic the face doesn't have stays asked
+    /// for (drawn slanted or thickened).
+    pub fn windows_name(&self, name: &str, bold: bool, italic: bool) -> Option<WindowsName> {
+        let f = self.faces.get(self.find(name, bold, italic)?)?;
+        let n = &f.names;
+        let (fb, fi) = if n.legacy_subfamily.is_empty() {
+            (f.bold, f.italic)
+        } else {
+            let s = n.legacy_subfamily.to_lowercase();
+            (s.contains("bold"), s.contains("italic") || s.contains("oblique"))
+        };
+        // Asked-for bold or italic the face already has (Akrobat's Bold is the Regular of the
+        // Windows family "Akrobat Bold") isn't asked for again.
+        let (sb, si) = style_flags(&n.subfamily);
+        let (face_bold, face_italic) = (fb || sb || f.bold || f.weight >= 600, fi || si || f.italic);
+        let family = if n.legacy_family.is_empty() { &n.family } else { &n.legacy_family };
+        (!family.is_empty()).then(|| WindowsName {
+            family: family.clone(),
+            bold: fb || (bold && !face_bold),
+            italic: fi || (italic && !face_italic),
+            ps_name: n.ps_name.clone(),
+        })
+    }
+
+    /// A run's font as Fireworks CS names it in its runs: the face's PostScript name, with bold
+    /// and italic left only where the face lacks them (Fireworks CS draws `BOLb` as added bold,
+    /// even over a bold face). `None` when it isn't installed.
+    pub fn postscript_name(&self, name: &str, bold: bool, italic: bool) -> Option<(String, bool, bool)> {
+        let id = self.find(name, bold, italic)?;
+        let ps = &self.faces.get(id)?.names.ps_name;
+        (!ps.is_empty()).then(|| {
+            (
+                ps.clone(),
+                bold && !self.has_style(id, true, false),
+                italic && !self.has_style(id, false, true),
+            )
+        })
+    }
+
+    /// The family (`name` ID 16, else 1) and style a run's font shows as: ("Akrobat", "Black").
+    pub fn family_and_style(&self, name: &str, bold: bool, italic: bool) -> Option<(String, String)> {
+        let f = self.faces.get(self.find(name, bold, italic)?)?;
+        (!f.names.family.is_empty()).then(|| (f.names.family.clone(), f.names.subfamily.clone()))
+    }
+
+    /// The styles of a family (as [`FontDb::families`] names it), lightest first, each upright
+    /// style before its italic.
+    pub fn styles(&self, family: &str) -> Vec<FamilyStyle> {
+        let k = key(family);
+        let mut found: Vec<(u16, bool, FamilyStyle)> = Vec::new();
+        for (id, f) in self.faces.iter().enumerate() {
+            if key(&f.names.family) != k || found.iter().any(|(_, _, s)| s.name == f.names.subfamily) {
+                continue;
+            }
+            found.push((f.weight, f.italic, FamilyStyle {
+                id,
+                name: f.names.subfamily.clone(),
+            }));
+        }
+        found.sort_by_key(|(w, i, _)| (*w, *i));
+        found.into_iter().map(|(_, _, s)| s).collect()
+    }
+
+    /// Index entry `id`.
+    pub fn face(&self, id: usize) -> Option<&FaceInfo> {
+        self.faces.get(id)
+    }
+
     /// Die Rückfall-Schrift (erste vorhandene der Rückfallnamen, sonst die erste ladbare Schrift).
     pub fn fallback(&self) -> Option<Arc<Font>> {
         for n in &self.fallback_names {
@@ -420,5 +532,90 @@ impl FontDb {
             }
         }
         (0..self.faces.len()).find_map(|i| self.load(i))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An index entry with these names (no file: only names are looked up).
+    fn face(db: &mut FontDb, family: &str, sub: &str, legacy: (&str, &str), ps: &str, weight: u16) {
+        let (bold, italic) = (legacy.1.contains("Bold"), legacy.1.contains("Italic"));
+        db.push(FaceInfo {
+            path: PathBuf::new(),
+            index: 0,
+            names: FontNames {
+                family: family.into(),
+                subfamily: sub.into(),
+                ps_name: ps.into(),
+                full_name: String::new(),
+                legacy_family: legacy.0.into(),
+                legacy_subfamily: legacy.1.into(),
+            },
+            weight,
+            bold,
+            italic,
+        });
+    }
+
+    /// Akrobat (each weight its own Windows family, as the real font names them) and Arial
+    /// (Regular, Bold, Italic and Bold Italic one Windows family, Black another).
+    fn fonts() -> FontDb {
+        let mut db = FontDb::new();
+        face(&mut db, "Akrobat", "Black", ("Akrobat Black", "Regular"), "Akrobat-Black", 900);
+        face(&mut db, "Akrobat", "Regular", ("Akrobat", "Regular"), "Akrobat-Regular", 400);
+        face(&mut db, "Akrobat", "Thin", ("Akrobat Thin", "Regular"), "Akrobat-Thin", 100);
+        face(&mut db, "Akrobat", "Bold", ("Akrobat Bold", "Regular"), "Akrobat-Bold", 700);
+        face(&mut db, "Arial", "Regular", ("Arial", "Regular"), "ArialMT", 400);
+        face(&mut db, "Arial", "Bold", ("Arial", "Bold"), "Arial-BoldMT", 700);
+        face(&mut db, "Arial", "Italic", ("Arial", "Italic"), "Arial-ItalicMT", 400);
+        face(&mut db, "Arial", "Black", ("Arial Black", "Regular"), "Arial-Black", 900);
+        face(&mut db, "DejaVu Sans", "Book", ("DejaVu Sans", "Book"), "DejaVuSans", 400);
+        face(&mut db, "DejaVu Sans", "Bold", ("DejaVu Sans", "Bold"), "DejaVuSans-Bold", 700);
+        db
+    }
+
+    fn windows(db: &FontDb, name: &str, bold: bool, italic: bool) -> Option<(String, bool, bool, String)> {
+        db.windows_name(name, bold, italic)
+            .map(|w| (w.family, w.bold, w.italic, w.ps_name))
+    }
+
+    #[test]
+    fn fonts_are_named_as_windows_and_fireworks_mx_name_them() {
+        let db = fonts();
+        let w = |name, bold, italic| windows(&db, name, bold, italic);
+        let name = |family: &str, bold, italic, ps: &str| Some((family.into(), bold, italic, ps.into()));
+        // Fireworks CS's PostScript names.
+        assert_eq!(w("Akrobat-Black", false, false), name("Akrobat Black", false, false, "Akrobat-Black"));
+        assert_eq!(w("Arial-BoldMT", false, false), name("Arial", true, false, "Arial-BoldMT"));
+        // A family with Bold asked for: Akrobat's Bold is a family of its own, not bold Akrobat.
+        assert_eq!(w("Akrobat", true, false), name("Akrobat Bold", false, false, "Akrobat-Bold"));
+        assert_eq!(w("Arial", true, false), name("Arial", true, false, "Arial-BoldMT"));
+        // Windows' own names come back unchanged.
+        assert_eq!(w("Akrobat Black", false, false), name("Akrobat Black", false, false, "Akrobat-Black"));
+        assert_eq!(w("Arial Black", false, false), name("Arial Black", false, false, "Arial-Black"));
+        // Italic the face doesn't have stays asked for (drawn slanted).
+        assert_eq!(w("Akrobat-Black", false, true), name("Akrobat Black", false, true, "Akrobat-Black"));
+        assert_eq!(w("Missing Font", false, false), None);
+        // A family named like its regular face's PostScript name, with Bold on.
+        assert_eq!(w("DejaVu Sans", true, false), name("DejaVu Sans", true, false, "DejaVuSans-Bold"));
+        assert_eq!(w("DejaVu Sans", false, false), name("DejaVu Sans", false, false, "DejaVuSans"));
+        // Fireworks CS's names: the bold face itself, no added bold.
+        let ps = |n, b| db.postscript_name(n, b, false);
+        assert_eq!(ps("Arial", true), Some(("Arial-BoldMT".into(), false, false)));
+        assert_eq!(ps("Akrobat Black", false), Some(("Akrobat-Black".into(), false, false)));
+        assert_eq!(ps("Akrobat Thin", true), Some(("Akrobat-Thin".into(), true, false)));
+    }
+
+    #[test]
+    fn a_family_lists_its_styles_lightest_first() {
+        let db = fonts();
+        let names = |family| db.styles(family).into_iter().map(|s| s.name).collect::<Vec<_>>();
+        assert_eq!(names("Akrobat"), ["Thin", "Regular", "Bold", "Black"]);
+        assert_eq!(names("Arial"), ["Regular", "Italic", "Bold", "Black"]);
+        let style = |name, bold| db.family_and_style(name, bold, false);
+        assert_eq!(style("Akrobat Black", false), Some(("Akrobat".into(), "Black".into())));
+        assert_eq!(style("Arial", true), Some(("Arial".into(), "Bold".into())));
     }
 }
