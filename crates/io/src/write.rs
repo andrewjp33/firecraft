@@ -1109,21 +1109,22 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         } else {
             n.children.retain(|c| !c.is("FAW"));
         }
-        // Fonts named as the program whose layout the text has names them. Fireworks MX finds
-        // fonts through Windows ("Akrobat Black", bold "Arial"), and Fireworks CS reads those
-        // names too, but draws `BOLb` as bold added to the face, so bold Arial comes out too
-        // heavy once it's edited there; Fireworks CS's own text keeps CS's PostScript names
-        // ("Arial-BoldMT"), which Fireworks MX can't find. Plus the first font's PostScript name
-        // (`CFTs`), as CS writes it.
+        // Fonts named so Fireworks CS draws them exactly, and Fireworks MX where it can: Windows'
+        // families ("Akrobat Black", "Arial") for FireCraft's and Fireworks MX's texts, but a
+        // four-style family's bold or italic by its PostScript name (`Arial-BoldMT`), since CS
+        // draws "Arial" + `BOLb` too heavy (see `FontDb::fireworks_name`); Fireworks CS's own text
+        // keeps its PostScript names throughout. Plus the first font's PostScript name (`CFTs`),
+        // as CS writes it.
         let fonts = firecraft_text::FontDb::shared();
         let windows = |r: &firecraft_doc::TextRun| {
             let mut r = r.clone();
-            if t.cs_layout {
-                if let Some((ps, bold, italic)) = fonts.postscript_name(&r.font, r.bold, r.italic) {
-                    (r.font, r.bold, r.italic) = (ps, bold, italic);
-                }
-            } else if let Some(name) = fonts.windows_name(&r.font, r.bold, r.italic) {
-                (r.font, r.bold, r.italic) = (name.family, name.bold, name.italic);
+            let named = if t.cs_layout {
+                fonts.postscript_name(&r.font, r.bold, r.italic)
+            } else {
+                fonts.fireworks_name(&r.font, r.bold, r.italic)
+            };
+            if let Some((font, bold, italic)) = named {
+                (r.font, r.bold, r.italic) = (font, bold, italic);
             }
             r
         };

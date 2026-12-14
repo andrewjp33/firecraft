@@ -224,19 +224,24 @@ when the selection has several; picking a family keeps the style where the new f
 Measured 2026-12-14 with Open Sans (Extrabold and Light are Windows families of their own, as Akrobat's weights are)
 and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Documents/work/probes/text_fonts`.
 
-* **Fireworks MX finds fonts through Windows**, by the family of four styles (`name` ID 1) plus `BOLb`/`ITLb`:
-  "Open Sans Extrabold" draws Extrabold, bold "DejaVu Sans" DejaVu Sans Bold; a PostScript name (`OpenSans-Extrabold`)
-  is not found and a replacement font draws it. Under Wine it also finds a face's full name ("DejaVu Sans Bold",
-  no `BOLb`); whether Windows' Fireworks MX does is unchecked.
+* **Fireworks MX finds fonts through Windows' families** (`name` ID 1) plus `BOLb`/`ITLb`: "Open Sans Extrabold"
+  draws Extrabold, bold "Arial" Arial Bold. Any other name is a missing font (the Missing Fonts dialog on opening, a
+  blank font box): measured on Windows with `crates/engine/examples/font_name_probe.rs` (probe and Windows re-save in
+  `~/Documents/work/probes/text_fonts`): a PostScript name (`Arial-BoldMT`) draws a replacement font even once
+  edited; a full name ("Arial Bold") draws regular until the text is edited, then the right face.
 * **Fireworks CS** writes its runs' PostScript names (`TFSv/FONs`), the family in the record's own `FONs` and the first
   run's PostScript name in `CFTs`. It reads Windows' family names too and ignores `CFTs` when it lays the text out,
   but draws `BOLb` as bold added to whatever face it found, even a bold one: bold "DejaVu Sans" came out 208 px wide
-  where `DejaVuSans-Bold` is 198. Its legacy-text Update is worse: bold "DejaVu Sans" became DejaVu Sans Book.
+  where `DejaVuSans-Bold` is 198. It doesn't find "Arial Bold", "Arial Italic" or "Arial Bold Italic" (its replacement,
+  Myriad, draws them; "DejaVu Sans Bold" it did find). Its legacy-text Update is worse still: bold "DejaVu Sans" became
+  DejaVu Sans Book.
 * So FireCraft keeps each run's face (a Fireworks CS file's "Akrobat-Black" is no longer cut down to "Akrobat", which
-  drew Regular after an edit; editing renames a run to Windows' name, "Akrobat Black"), and writes each text in the
-  names of the program whose layout it has: its own and Fireworks MX's texts in Windows' names, Fireworks CS's in
-  PostScript names (bold and italic only where the face lacks them), plus `CFTs`. The one compromise: a FireCraft text
-  in the bold or italic of a four-style family (Arial Bold) gets bold added in Fireworks CS once it is edited there.
+  drew Regular after an edit; editing renames a run to Windows' name, "Akrobat Black") and saves it so Fireworks CS
+  draws it exactly (the user's priority, 2026-12-14), Fireworks MX where it can (`FontDb::fireworks_name`): Windows'
+  family for regular faces and weights that are a family of their own ("Arial", "Akrobat Black", "Arial Black"),
+  added bold or italic flagged; the bold or italic member of a four-style family by its PostScript name
+  (`Arial-BoldMT`, no `BOLb`), which Fireworks MX treats as a missing font (shown as stored until edited). Fireworks
+  CS's own texts keep PostScript names throughout. Plus `CFTs`.
 * A family whose name is also its regular face's PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold on means the
   family's bold face, as Windows finds it; FireCraft drew the regular face emboldened before (191 px wide for 206).
 
