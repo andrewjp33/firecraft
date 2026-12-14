@@ -109,6 +109,8 @@ pub struct FontDb {
     memory: HashMap<usize, Arc<Font>>,
     by_ps: HashMap<String, usize>,
     by_family: HashMap<String, Vec<usize>>,
+    /// Full names (`name` ID 4, "Arial Bold"), which Windows finds fonts by too.
+    by_full: HashMap<String, usize>,
     loaded: Mutex<HashMap<usize, Option<Arc<Font>>>>,
     fallback_names: Vec<String>,
 }
@@ -302,6 +304,9 @@ impl FontDb {
         if !info.names.ps_name.is_empty() {
             self.by_ps.entry(ps_key(&info.names.ps_name)).or_insert(id);
         }
+        if !info.names.full_name.is_empty() {
+            self.by_full.entry(key(&info.names.full_name)).or_insert(id);
+        }
         for fam in [&info.names.family, &info.names.legacy_family] {
             if !fam.is_empty() {
                 let v = self.by_family.entry(key(fam)).or_default();
@@ -405,6 +410,16 @@ impl FontDb {
                 substituted: false,
             });
         }
+        // A full name ("Arial Bold"), as Windows finds it for Fireworks MX.
+        if let Some(&id) = self.by_full.get(&key(name))
+            && let Some(font) = self.load(id)
+        {
+            return Some(ResolvedFont {
+                font,
+                exact: true,
+                substituted: false,
+            });
+        }
         if let Some((fam, style)) = name.split_once('-') {
             let (b, i) = style_flags(style);
             if let Some((id, exact)) = self.find_family(fam, b || bold, i || italic)
@@ -444,6 +459,9 @@ impl FontDb {
             return Some(id);
         }
         if let Some((id, _)) = self.find_family(name, bold, italic) {
+            return Some(id);
+        }
+        if let Some(&id) = self.by_full.get(&key(name)) {
             return Some(id);
         }
         let (fam, style) = name.split_once('-')?;
@@ -563,7 +581,7 @@ mod tests {
                 family: family.into(),
                 subfamily: sub.into(),
                 ps_name: ps.into(),
-                full_name: String::new(),
+                full_name: format!("{family} {sub}").replace(" Regular", ""),
                 legacy_family: legacy.0.into(),
                 legacy_subfamily: legacy.1.into(),
             },
@@ -584,6 +602,7 @@ mod tests {
         face(&mut db, "Arial", "Regular", ("Arial", "Regular"), "ArialMT", 400);
         face(&mut db, "Arial", "Bold", ("Arial", "Bold"), "Arial-BoldMT", 700);
         face(&mut db, "Arial", "Italic", ("Arial", "Italic"), "Arial-ItalicMT", 400);
+        face(&mut db, "Arial", "Bold Italic", ("Arial", "Bold Italic"), "Arial-BoldItalicMT", 700);
         face(&mut db, "Arial", "Black", ("Arial Black", "Regular"), "Arial-Black", 900);
         face(&mut db, "DejaVu Sans", "Book", ("DejaVu Sans", "Book"), "DejaVuSans", 400);
         face(&mut db, "DejaVu Sans", "Bold", ("DejaVu Sans", "Bold"), "DejaVuSans-Bold", 700);
@@ -612,6 +631,8 @@ mod tests {
         // Italic the face doesn't have stays asked for (drawn slanted).
         assert_eq!(w("Akrobat-Black", false, true), name("Akrobat Black", false, true, "Akrobat-Black"));
         assert_eq!(w("Missing Font", false, false), None);
+        // A full name, as Windows finds it.
+        assert_eq!(w("Arial Bold Italic", false, false), name("Arial", true, true, "Arial-BoldItalicMT"));
         // A family named like its regular face's PostScript name, with Bold on.
         assert_eq!(w("DejaVu Sans", true, false), name("DejaVu Sans", true, false, "DejaVuSans-Bold"));
         assert_eq!(w("DejaVu Sans", false, false), name("DejaVu Sans", false, false, "DejaVuSans"));
@@ -637,7 +658,7 @@ mod tests {
         let db = fonts();
         let names = |family| db.styles(family).into_iter().map(|s| s.name).collect::<Vec<_>>();
         assert_eq!(names("Akrobat"), ["Thin", "Regular", "Bold", "Black"]);
-        assert_eq!(names("Arial"), ["Regular", "Italic", "Bold", "Black"]);
+        assert_eq!(names("Arial"), ["Regular", "Italic", "Bold", "Bold Italic", "Black"]);
         let style = |name, bold| db.family_and_style(name, bold, false);
         assert_eq!(style("Akrobat Black", false), Some(("Akrobat".into(), "Black".into())));
         assert_eq!(style("Arial", true), Some(("Arial".into(), "Bold".into())));

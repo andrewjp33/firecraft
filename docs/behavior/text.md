@@ -32,6 +32,11 @@ An unedited object keeps Fireworks' record on save, apart from its position. The
 Effects (Fireworks draws them into it), so they aren't applied again until the text is drawn afresh; changing
 its effects does that ([effects.md](effects.md)).
 
+A text saved without its image (Fireworks always writes one; probes and other programs may not) is drawn when the
+document opens, where the file puts it and in a replacement font if its own is missing; that isn't an edit. Until
+2026-12-14 such text didn't show at all, and couldn't be selected, until something laid it out again (Replace Fonts
+drew only the texts it changed). Fonts are also found by their full name ("Arial Bold"), as Windows finds them.
+
 ## Fill and spacing
 
 A text object can have any fill a path has (Property inspector: the fill kind beside the colour box; a gradient, pattern

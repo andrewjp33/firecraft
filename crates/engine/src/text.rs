@@ -870,6 +870,17 @@ impl DocState {
         self.mark_changed();
     }
 
+    /// Draw the texts a file has no stored image for (Fireworks shows a text's stored image, and
+    /// FireCraft draws only that): laid out where the file puts them, in a replacement font where
+    /// theirs is missing. Not an edit; the document doesn't count as changed.
+    pub(crate) fn draw_unstored_text(&mut self) {
+        self.for_each_text(&mut |t| {
+            if t.cached.is_none() && !t.text.is_empty() {
+                t.cached = rasterize(t);
+            }
+        });
+    }
+
     /// Draw edited text again because more fonts have arrived. Text that hasn't been edited keeps
     /// its stored image, and the document doesn't count as changed.
     pub fn redraw_edited_text(&mut self) {
@@ -1546,6 +1557,29 @@ mod tests {
         assert_eq!(d.selected_fill_over_stroke(), None);
         d.set_fill_color(Some(Rgba::new(255, 0, 0, 255)));
         assert_eq!(d.selected_fill_over_stroke(), Some(true));
+    }
+
+    #[test]
+    fn text_saved_without_its_image_is_drawn_when_the_document_opens() {
+        let mut d = DocState::new(firecraft_doc::Document::new(300, 200, 72.0, None));
+        let r = d.start_new_text(new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default()));
+        d.change_text(r, |t| insert(t, 0, "Hi", None));
+        d.commit_live_edit();
+        let mut doc = d.doc.clone();
+        for l in &mut doc.layers {
+            for cell in &mut l.cells {
+                for e in cell {
+                    if let ElementKind::Text(t) = &mut e.kind {
+                        t.cached = None;
+                        t.edited = false;
+                    }
+                }
+            }
+        }
+        let opened = DocState::new(doc);
+        let t = opened.text_at(r).expect("the text");
+        assert!(t.cached.is_some(), "drawn");
+        assert!(!t.edited && !opened.dirty, "not an edit");
     }
 
     #[test]

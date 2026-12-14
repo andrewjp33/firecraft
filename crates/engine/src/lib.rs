@@ -459,7 +459,7 @@ struct LiveEdit {
 impl DocState {
     pub fn new(doc: Document) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self {
+        let mut d = Self {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             doc,
             history: History::default(),
@@ -480,7 +480,9 @@ impl DocState {
             revision: 0,
             paint_damage: None,
             interpolation: firecraft_raster::transform::Resample::Bicubic,
-        }
+        };
+        d.draw_unstored_text();
+        d
     }
 
     pub fn frame(&self) -> usize {
