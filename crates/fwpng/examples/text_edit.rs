@@ -3,7 +3,8 @@
 //!
 //! OPs, applied in order to each text: `run-font:OLD=NEW` (the runs' `TFSv/FONs`), `font:NEW`
 //! (the record's own `FONs`), `cft:NEW` (`CFTs`), `bold:0|1` (every `BOLb`), `add-dta` (an empty `DTAv`), `add:TAGi=HEX` / `add:TAGb=0|1` (when missing), `unique-rnd` (a
-//! different `RNDi` each), `tfs-full` (the run attributes repeated at the start of `TFSv`), `no-cft`,
+//! different `RNDi` each), `tfs-full` (the run attributes repeated at the start of `TFSv`), `shift:TAG=DELTA` (a
+//! point text's float field moved; `shift-box:` a box's), `no-cft`,
 //! `no-image` (drop the stored `IMGv`, so Fireworks lays the text out itself), `no-anchor` (drop `TFTi` and `LFAf`..`BOAf`).
 use firecraft_fwpng::{FwPng, Node};
 use std::io::Write;
@@ -66,6 +67,17 @@ fn edit(n: &mut Node, ops: &[String]) {
                     }
                     if let Some(t) = n.children.iter_mut().find(|c| c.is("TFS")) {
                         t.children.splice(0..0, head);
+                    }
+                }
+                "shift" | "shift-box" => {
+                    // shift:TAG=DELTA on point text (`TFTi` 0) only, e.g. shift:TOA=10.
+                    let (tag, v) = arg.split_once('=').unwrap_or((arg, "0"));
+                    let d: f64 = v.parse().unwrap_or(0.0);
+                    if n.int_of("TFT") == Some(if name == "shift" { 0 } else { 1 })
+                        && let Some(c) = n.children.iter_mut().find(|c| c.is(&tag[..3]))
+                        && let Some(x) = c.as_float()
+                    {
+                        *c = Node::float(&tag[..3], x + d);
                     }
                 }
                 "no-cft" => n.children.retain(|c| !c.is("CFT")),

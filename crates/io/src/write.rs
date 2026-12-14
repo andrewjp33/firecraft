@@ -985,7 +985,7 @@ fn text_with_effects(el: &Element, t: &firecraft_doc::Text, math: ColorMath) -> 
 /// the top); a dragged block is CS's box. Vertical text and text on a path keep Fireworks MX's
 /// record alone (how CS stores them is unmeasured).
 fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_block: bool) {
-    const TAGS: [&str; 6] = ["TFT", "LFA", "TOA", "RIA", "BOA", "FML"];
+    const TAGS: [&str; 7] = ["TFT", "LFA", "TOA", "RIA", "BOA", "FML", "FMY"];
     n.children.retain(|c| !TAGS.iter().any(|tag| c.is(tag)));
     if t.orientation != 0 || t.on_path || t.path.is_some() {
         return;
@@ -996,27 +996,48 @@ fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_bl
         return;
     }
     let (l, top, r, b) = t.rect;
-    let (kind, block) = if t.auto_width {
-        // The largest size on the first line.
-        let mut size: f64 = 0.0;
-        for run in &t.runs {
-            let before_break = run.text.split(['\n', '\r']).next().unwrap_or("");
-            if !before_break.is_empty() || size == 0.0 {
-                size = size.max(run.size);
-            }
-            if before_break.len() < run.text.len() {
-                break;
-            }
+    // The first line: its largest size, and the largest Latin ascent ("d" high) of its fonts.
+    let fonts = firecraft_text::FontDb::shared();
+    let (mut size, mut ascent): (f64, f64) = (0.0, 0.0);
+    for run in &t.runs {
+        let before_break = run.text.split(['\n', '\r']).next().unwrap_or("");
+        if !before_break.is_empty() || size == 0.0 {
+            size = size.max(run.size);
+            let font = fonts.resolve(&run.font, run.bold, run.italic).filter(|f| !f.substituted);
+            ascent = ascent.max(font.map_or(0.8, |f| f.font.roman_ascent()) * run.size);
         }
-        let size = if size > 0.0 { size } else { t.size };
+        if before_break.len() < run.text.len() {
+            break;
+        }
+    }
+    let size = if size > 0.0 { size } else { t.size };
+    let ascent = if ascent > 0.0 { ascent } else { 0.8 * size };
+    // Fireworks MX (and FireCraft) put the first baseline 0.8 em below the block's top (`TOPf`).
+    // Fireworks CS lays text out from `TOPf` too (not `TOAf`: measured 2026-12-14, moving it moved
+    // nothing), its point text's baseline 0.88 em below, its box's the font's Latin ascent below.
+    // So the block is written moved by the difference, and FireCraft's own top kept in `FMYf`.
+    // Fireworks CS takes the top in whole pixels, cut down (a box 0.96 px lower came out 1 px
+    // high), so the moved top is written whole.
+    let baseline = top + 0.8 * size;
+    let cs_top = if t.auto_width { baseline - 0.88 * size } else { baseline - ascent };
+    let shift = ((cs_top + oy).round() - oy - top) * 1000.0;
+    let shift = shift.round() / 1000.0;
+    for tag in ["TOP", "BOT"] {
+        if let Some(c) = n.children.iter_mut().find(|c| c.is(tag))
+            && let Some(v) = c.as_float()
+        {
+            *c = Node::float(tag, v + shift);
+        }
+    }
+    let (kind, block) = if t.auto_width {
         let x = match t.runs.first().map_or(0, |r| r.align) {
             1 => (l + r) / 2.0,
             2 => r,
             _ => l,
         };
-        (0, [x + ox, top + 0.8 * size + oy, 0.0, 0.0])
+        (0, [x + ox, baseline + oy, 0.0, 0.0])
     } else {
-        (1, [l + ox, top + oy, r + ox, b + oy])
+        (1, [l + ox, top + shift + oy, r + ox, b + shift + oy])
     };
     let mut fields = vec![];
     for (tag, v) in ["LFA", "TOA", "RIA", "BOA"].into_iter().zip(block) {
@@ -1027,6 +1048,9 @@ fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_bl
     let at = n.children.iter().position(|c| c.is("BOT")).map_or(n.children.len(), |i| i + 1);
     n.children.splice(at..at, fields);
     n.children.push(Node::bool("FML", true));
+    if shift != 0.0 {
+        n.children.push(Node::float("FMY", shift));
+    }
 }
 
 fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> Node {
@@ -2571,8 +2595,12 @@ mod primitive_tests {
         let doc = doc_with_text(t.clone(), Some(raw));
         let n = written_text(&doc);
         assert_eq!(n.int_of("TFT"), Some(1));
-        let block = ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag));
-        assert_eq!(block, [Some(111.0), Some(87.0), Some(518.5), Some(429.0)]);
+        // Moved by `FMYf` (where Fireworks CS's first baseline meets FireCraft's; 0 when the
+        // font isn't installed), FireCraft's own block otherwise.
+        let shift = n.float_of("FMY").unwrap_or(0.0);
+        let block = ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag).unwrap_or(f64::NAN));
+        assert_eq!(block, [111.0, 87.0 + shift, 518.5, 429.0 + shift]);
+        assert_eq!(n.float_of("TOP"), Some(87.0 + shift), "Fireworks CS lays it out from TOPf");
         assert_eq!(n.bool_of("FML"), Some(true));
         assert!(n.child("MTX").is_some(), "the scale is still written");
         let first_in_stream = |n: &Node| n.child("TFS").and_then(|s| s.children.first()).map(|c| c.tag_str().to_owned());
@@ -2668,6 +2696,11 @@ mod primitive_tests {
         // Centred: the middle of 111..518.5; the baseline 80% of 40 below the top.
         let anchor = ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag));
         assert_eq!(anchor, [Some(314.75), Some(87.0 + 32.0), Some(0.0), Some(0.0)]);
+        // Fireworks CS lays point text out from TOPf, its baseline 0.88 em below: TOPf moved up
+        // 0.08 em, to a whole pixel (83.8 -> 84), FireCraft's own top kept.
+        assert_eq!((n.float_of("TOP"), n.float_of("FMY")), (Some(84.0), Some(-3.0)));
+        let t = crate::read::text_from_node(&n);
+        assert!((t.rect.1 - 87.0).abs() < 1e-9, "FireCraft reads its own top back: {}", t.rect.1);
     }
 
     #[test]

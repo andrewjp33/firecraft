@@ -922,7 +922,11 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
         underline: initial.underline,
         runs,
         rect: frame.unwrap_or_else(|| {
-            let (dx, dy) = text_move(n).unwrap_or_default();
+            let (dx, mut dy) = text_move(n).unwrap_or_default();
+            // FireCraft's own block, where it moved it for Fireworks CS (`FMYf`, see `cs_block`).
+            if n.child("FML").is_some() {
+                dy -= n.float_of("FMY").unwrap_or(0.0);
+            }
             (
                 edge("LFT") - ox + dx,
                 edge("TOP") - oy + dy,

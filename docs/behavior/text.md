@@ -281,16 +281,26 @@ until edited (as missing fonts do); Update lays them out again in CS's engine fr
 as "Akrobat", came out Regular). Every Fireworks MX file with text and its fonts installed shows the dialog. (String
 12273, "Due to significant improvements done to our text engine...", has no reference in CS6's code: a CS4 leftover.)
 
-FireCraft therefore writes its own texts with Fireworks CS's block as well, derived from Fireworks MX's layout, which it
-keeps: a click-made text (growing with its typing) as CS point text, `TFTi` 0, `LFAf`/`TOAf` its alignment point (left,
-centre or right edge) on the first baseline (80% of the first line's largest size below the top), `RIAf`/`BOAf` 0 and
-`ATEb` 1 (without it Fireworks CS wraps the text at its width and cuts off the lines below); a dragged block as CS's box,
-`TFTi` 1, `LFAf`..`BOAf` the block; and `FMLb` 1, FireCraft's mark that the layout is Fireworks MX's (`cs_text` in
-`crates/io/src/read.rs`), which Fireworks MX and CS ignore and drop on re-saving (tested; Fireworks MX drops CS's block too). A rotated or scaled text keeps its
-`MTX`, as Fireworks CS writes its own. Vertical text and text on a path stay legacy (CS's record of them is
-unmeasured). Checked 2026-12-14: no dialog in Fireworks CS6, which shows the right family and style (Open Sans,
-Extrabold) and, laying the texts out itself, puts them within 2 to 3 px of FireCraft's; Fireworks MX opens the file
-and draws it the same as FireCraft (141 px apart at 10% tolerance, glyph edges).
+FireCraft therefore writes its own texts with Fireworks CS's block as well (when the document's Text is Fireworks CS),
+keeping Fireworks MX's layout: a click-made text (growing with its typing) as CS point text, `TFTi` 0, `LFAf`/`TOAf` its
+alignment point (left, centre or right edge) on the first baseline, `RIAf`/`BOAf` 0 and `ATEb` 1 (without it Fireworks
+CS wraps the text at its width and cuts off the lines below); a dragged block as CS's box, `TFTi` 1, `LFAf`..`BOAf` the
+block; and `FMLb` 1, FireCraft's mark that the layout is Fireworks MX's (`cs_text` in `crates/io/src/read.rs`), which
+Fireworks MX and CS ignore and drop on re-saving (tested; Fireworks MX drops CS's block too). A rotated or scaled text
+keeps its `MTX`, as Fireworks CS writes its own. Vertical text and text on a path stay legacy (CS's record of them is
+unmeasured).
+
+**Where Fireworks CS puts the text.** Laying FireCraft's text out itself (an edit, or no stored image), Fireworks CS6
+places it from `TOPf` (moving `TOAf` by 10 px moved nothing, moving `TOPf` did, `BOTf` didn't; measured 2026-12-14 with
+`crates/engine/examples/anchor_probe.rs`, Arial, DejaVu Sans and Open Sans at 48 and 96 px, leading 100 to 150%): point
+text's first baseline 0.88 em below it (font-independent; Adobe's em box), a box's the font's Latin ascent below (the
+height of "d": 0.716 em in Arial, 0.76 in DejaVu Sans and Open Sans), with `TOPf` cut to a whole pixel. Fireworks MX
+puts it 0.8 em below. Written unchanged, the text moved in Fireworks CS: point text 0.08 em down, Arial boxes 0.084 em
+up (2 px at 24 px). So FireCraft writes `TOPf`/`BOTf` (and a box's `TOAf`/`BOAf`) moved, to a whole pixel, so CS's first
+baseline falls on FireCraft's, and keeps the amount in `FMYf` to read its own block back. Checked with
+`crates/engine/examples/baseline_probe.rs` (one and two lines, leading 100 and 120%): every text's ink at the same rows
+in Fireworks CS6's re-layout as in FireCraft, widths within a pixel. Fireworks MX, which lays text out from `TOPf` too,
+then draws such text up to that amount off (2 px at 24 px); with Text set to Fireworks MX nothing is moved.
 
 Fireworks CS's `LFT`..`BOT` is where its text came out, which can be well below its box (`BOAf`): a 100 px box holding
 two 110 pt lines ends 231 px down. When Fireworks CS lays a text out itself (no stored image, or once edited) it
