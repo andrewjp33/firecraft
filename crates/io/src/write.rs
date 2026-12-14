@@ -30,6 +30,8 @@ struct Writer<'a> {
     texture_tiles: Vec<(std::sync::Arc<Vec<u8>>, u32, Vec<u32>)>,
     /// The document's colour math (text effects are drawn into the text's stored image).
     math: ColorMath,
+    /// Text saved exactly as Fireworks MX writes it (`Document::mx_text`).
+    mx_text: bool,
     /// How instances resample bitmaps (the document's Interpolation).
     interpolation: firecraft_raster::transform::Resample,
     /// The document's symbols (mask caches are drawn with them).
@@ -76,6 +78,7 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
         symbol_frames: doc.symbols.iter().map(|s| (s.id, s.frames)).collect(),
         texture_tiles: Vec::new(),
         math: doc.color_math,
+        mx_text: doc.mx_text,
         interpolation: doc.interpolation,
         symbols: &doc.symbols,
         outline_mask: None,
@@ -99,6 +102,11 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
     root.children.retain(|c| !c.is("FCP"));
     if !doc.mx_perspective {
         root.children.push(Node::int("FCP", 1));
+    }
+    // FireCraft extension: FCTi 1 = text saved as Fireworks CS writes it.
+    root.children.retain(|c| !c.is("FCT"));
+    if !doc.mx_text {
+        root.children.push(Node::int("FCT", 1));
     }
     let frames = doc.frames.len().max(1);
     let layers = doc
@@ -968,17 +976,23 @@ fn text_with_effects(el: &Element, t: &firecraft_doc::Text, math: ColorMath) -> 
 }
 
 /// The block Fireworks CS reads (`TFTi`, `LFAf`..`BOAf`) for a text FireCraft lays out as
-/// Fireworks MX does, marked FireCraft's (`FMLb`) so FireCraft keeps that layout when it opens the
-/// file again. Without the block Fireworks CS treats the text as legacy text: it asks to update
+/// Fireworks MX does (unless `with_block` is off: the document's Text is Fireworks MX), marked
+/// FireCraft's (`FMLb`) so FireCraft keeps that layout when it opens the file again, and writes the
+/// text in full at every save. Without the block Fireworks CS treats the text as legacy text: it asks to update
 /// it on opening, and updating looks the font up by family alone (Akrobat Black came out
 /// Regular). Text that grows with its typing (made with a click) is CS's point text, anchored at
 /// its alignment point on the first baseline (Fireworks MX's: 80% of the first line's size below
 /// the top); a dragged block is CS's box. Vertical text and text on a path keep Fireworks MX's
 /// record alone (how CS stores them is unmeasured).
-fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64)) {
+fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_block: bool) {
     const TAGS: [&str; 6] = ["TFT", "LFA", "TOA", "RIA", "BOA", "FML"];
     n.children.retain(|c| !TAGS.iter().any(|tag| c.is(tag)));
     if t.orientation != 0 || t.on_path || t.path.is_some() {
+        return;
+    }
+    // Saved exactly as Fireworks MX writes text: no block (still marked FireCraft's).
+    if !with_block {
+        n.children.push(Node::bool("FML", true));
         return;
     }
     let (l, top, r, b) = t.rect;
@@ -1051,10 +1065,14 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         for (tag, v) in [("LFA", x + ox), ("TOA", y + oy), ("RIA", r + ox), ("BOA", b + oy)] {
             put(&mut n, Node::float(tag, v));
         }
-    } else if t.edited || raw.is_none() || n.child("FML").is_some() {
-        cs_block(&mut n, t, (ox, oy));
     }
-    if t.edited || raw.is_none() {
+    // A text FireCraft wrote (`FMLb`) is written in full again, so a change of the document's
+    // Text setting reaches it too.
+    let rewrite = t.edited || raw.is_none() || n.child("FML").is_some();
+    if !cs && rewrite {
+        cs_block(&mut n, t, (ox, oy), !w.mx_text);
+    }
+    if rewrite {
         // Fireworks CS's stored story would no longer match the text.
         n.children.retain(|c| !c.is("DTA"));
         let first = t.runs.first();
@@ -1118,7 +1136,11 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         let fonts = firecraft_text::FontDb::shared();
         let windows = |r: &firecraft_doc::TextRun| {
             let mut r = r.clone();
-            let named = if t.cs_layout {
+            let named = if w.mx_text {
+                fonts
+                    .windows_name(&r.font, r.bold, r.italic)
+                    .map(|name| (name.family, name.bold, name.italic))
+            } else if t.cs_layout {
                 fonts.postscript_name(&r.font, r.bold, r.italic)
             } else {
                 fonts.fireworks_name(&r.font, r.bold, r.italic)
@@ -1140,7 +1162,7 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
             .map(|name| name.ps_name)
             .filter(|p| !p.is_empty());
         n.children.retain(|c| !c.is("CFT"));
-        if let Some(ps) = ps {
+        if let Some(ps) = ps.filter(|_| !w.mx_text) {
             let at = n.children.iter().position(|c| c.is("FON")).map_or(n.children.len(), |i| i + 1);
             n.children.insert(at, Node::string("CFT", &ps));
         }
@@ -2533,6 +2555,66 @@ mod primitive_tests {
         };
         assert!(!b.cs_layout, "FireCraft keeps laying it out as Fireworks MX does");
         assert_eq!((b.rect, b.matrix, b.anchor), (t.rect, t.matrix, None));
+    }
+
+    #[test]
+    fn a_document_set_to_fireworks_mx_text_saves_text_as_fireworks_mx_does() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.edited = true;
+        t.auto_width = true;
+        let mut doc = doc_with_text(t, Some(raw));
+        doc.mx_text = true;
+        let n = written_text(&doc);
+        for tag in ["TFT", "LFA", "TOA", "RIA", "BOA", "CFT"] {
+            assert!(n.child(tag).is_none(), "{tag}: no Fireworks CS fields");
+        }
+        assert_eq!(n.bool_of("ATE"), Some(false));
+        assert_eq!(n.bool_of("FML"), Some(true), "still marked FireCraft's");
+        let back = round_trip(&doc);
+        assert!(back.mx_text, "reopens set to Fireworks MX");
+        // Switched to Fireworks CS: FireCraft's text gets CS's block at the next save, edited or not.
+        let mut cs = back.clone();
+        cs.mx_text = false;
+        let n = written_text(&cs);
+        assert_eq!(n.int_of("TFT"), Some(0));
+        assert!(!round_trip(&cs).mx_text);
+    }
+
+    #[test]
+    fn files_open_with_the_text_setting_of_the_program_that_wrote_them() {
+        let root = |extra: Vec<Node>| {
+            let mut doc = Document::new(100, 100, 72.0, None);
+            let (mut r, _) = super::fireworks_tree(&doc);
+            r.children.retain(|c| !c.is("FCT"));
+            r.children.extend(extra);
+            doc.raw = Some(r);
+            doc
+        };
+        // Fireworks MX's file: no FireCraft mark, no Fireworks CS version.
+        let mx = root(vec![]);
+        let read = |d: &Document| crate::open(&crate::save_fireworks_png(d).expect("saves"), None).expect("opens");
+        let mut mx_doc = mx.clone();
+        mx_doc.mx_text = true;
+        assert!(read(&mx_doc).mx_text);
+        // Fireworks CS's file (its version field, dropped on saving) and FireCraft's new documents.
+        let cs_root = root(vec![Node::int("VRS", 10)]);
+        let (tree, _) = super::fireworks_tree(&cs_root);
+        assert!(tree.child("VRS").is_none() && tree.int_of("FCT") == Some(1));
+        assert!(!read(&Document::new(100, 100, 72.0, None)).mx_text);
+        // A Fireworks CS file as CS writes it (version field, no FireCraft mark): CS's text.
+        let bytes = crate::save_fireworks_png(&mx_doc).expect("saves");
+        let mut fw = firecraft_fwpng::FwPng::read(&bytes).expect("reads");
+        let mut tree = fw.tree().expect("tree").expect("a document");
+        tree.children.retain(|c| !c.is("FCT"));
+        tree.children.push(Node::int("VRS", 10));
+        let rebuilt = firecraft_fwpng::FwPng::assemble(&bytes, &tree, None, &[], &[]).expect("assembles");
+        fw.chunks.retain(|c| !c.is(b"mkTS"));
+        if let Some(ts) = rebuilt.chunks.into_iter().rev().find(|c| c.is(b"mkTS")) {
+            let at = fw.chunks.iter().position(|c| c.is(b"mkBF")).map_or(1, |i| i + 1);
+            fw.chunks.insert(at, ts);
+        }
+        assert!(!crate::open(&fw.to_bytes(), None).expect("opens").mx_text);
     }
 
     #[test]

@@ -401,6 +401,11 @@ pub struct Document {
     /// maps its paths and fill handles instead, as Fireworks MX draws them. Per document, like
     /// `color_math`: files from Fireworks open with `true` (docs/behavior/symbols.md).
     pub mx_perspective: bool,
+    /// How text is saved: `false` as Fireworks CS writes it (CS's block, so CS doesn't ask to
+    /// update it as legacy text, and fonts named so CS draws their exact style), `true` exactly as
+    /// Fireworks MX writes it (no missing fonts there; CS asks to update it). Per document, like
+    /// `mx_perspective`: files from Fireworks MX open with `true` (docs/behavior/text.md).
+    pub mx_text: bool,
     /// The symbol library (shared: undo snapshots don't copy it).
     pub symbols: std::sync::Arc<Vec<Symbol>>,
     /// Absolute path or display name; `None` for "Untitled".
@@ -421,6 +426,7 @@ impl Document {
     pub fn new(width: u32, height: u32, resolution: f64, canvas: CanvasColor) -> Self {
         Self {
             mx_perspective: false,
+            mx_text: false,
             width,
             height,
             resolution,

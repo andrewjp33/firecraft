@@ -1123,6 +1123,17 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
         })
         .response
         .on_hover_text(tl!("Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead."));
+        ui.horizontal(|ui| {
+            ui.label(tl!("Text:"));
+            let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_text);
+            if crate::dialogs::text_combo(ui, "doc_text", &mut mx)
+                && let Some(d) = app.session.active_doc_mut()
+            {
+                d.set_mx_text(mx);
+            }
+        })
+        .response
+        .on_hover_text(crate::dialogs::text_setting_help());
     });
 }
 

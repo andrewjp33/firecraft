@@ -857,6 +857,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                 d.doc.resolution_cm = cm;
                 d.doc.color_math = app.prefs.color_math;
                 d.doc.mx_perspective = app.prefs.mx_perspective;
+                d.doc.mx_text = app.prefs.mx_text;
             }
             return;
         }
@@ -972,6 +973,25 @@ pub fn perspective_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool 
             }
         });
     changed
+}
+
+/// How a document's text is saved: as Fireworks CS writes it, or exactly as Fireworks MX does.
+pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
+    let label = |mx: bool| if mx { "Fireworks MX" } else { "Fireworks CS" };
+    let mut changed = false;
+    crate::theme::combo(id)
+        .selected_text(label(*value))
+        .show_ui(ui, |ui| {
+            for mx in [false, true] {
+                changed |= ui.selectable_value(value, mx, label(mx)).changed();
+            }
+        });
+    changed
+}
+
+/// What the Text setting's choices do (Preferences and the Property inspector).
+pub(crate) fn text_setting_help() -> &'static str {
+    tl!("Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.")
 }
 
 /// A folder setting: its path and a Browse button.
@@ -1112,7 +1132,12 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             ui.label(tl!("Perspective symbols:"));
             perspective_combo(ui, "prefs_perspective", &mut prefs.mx_perspective);
         });
+        ui.horizontal(|ui| {
+            ui.label(tl!("Text:"));
+            text_combo(ui, "prefs_text", &mut prefs.mx_text);
+        });
         ui.weak(tl!("Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector."));
+        ui.weak(text_setting_help());
         ui.separator();
         ui.strong(tl!("Folders"));
         folder_row(

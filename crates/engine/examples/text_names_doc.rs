@@ -7,7 +7,7 @@
 //!
 //! Open Sans Extrabold and Light are Windows families of their own ("Open Sans Extrabold"), as
 //! Akrobat's weights are. With NO_IMAGES set the texts are saved without their stored images, so
-//! Fireworks lays them out itself.
+//! Fireworks lays them out itself; with MX_TEXT set the document's Text is Fireworks MX.
 use firecraft_doc::Document;
 use firecraft_engine::text::{self, new_text};
 use firecraft_engine::{DocState, ToolOptions};
@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     o.text_style.size = 30.0;
     block(&mut d, &o, (400.0, 300.0, 401.0, 330.0), true, "DejaVu Bold", |_| {});
     let mut doc = d.doc.clone();
+    doc.mx_text = std::env::var_os("MX_TEXT").is_some();
     if std::env::var_os("NO_IMAGES").is_some() {
         for l in &mut doc.layers {
             for cell in &mut l.cells {

@@ -271,6 +271,8 @@ pub struct Prefs {
     pub cursor_style: cursors::CursorStyle,
     /// New documents draw perspective symbols as Fireworks MX does (else a pixel-correct warp).
     pub mx_perspective: bool,
+    /// New documents save text exactly as Fireworks MX writes it (`Document::mx_text`).
+    pub mx_text: bool,
     /// Show objects while moving them: dragged with the Pointer, or scaled, rotated, skewed or
     /// distorted (off: only their outline or box moves, and the canvas redraws once on release,
     /// for slower computers).
@@ -365,7 +367,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nmx_text={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -384,6 +386,7 @@ impl Prefs {
             self.textures_dir.replace(['\n', '\r'], ""),
             self.patterns_dir.replace(['\n', '\r'], ""),
             self.mx_perspective,
+            self.mx_text,
             self.fonts_dir.replace(['\n', '\r'], ""),
             self.ui_scale,
             match self.add_frames {
@@ -452,6 +455,7 @@ impl Prefs {
                 }
                 "cursor_style" => p.cursor_style = cursors::CursorStyle::from_key(v.trim()),
                 "mx_perspective" => p.mx_perspective = v.trim() == "true",
+                "mx_text" => p.mx_text = v.trim() == "true",
                 "live_drag" => p.live_drag = flag,
                 "mouse_highlight" => p.mouse_highlight = flag,
                 "swatch_feedback" => p.swatch_feedback = flag,
@@ -559,6 +563,7 @@ impl Default for Prefs {
             new_doc_cm: false,
             cursor_style: cursors::CursorStyle::Fireworks,
             mx_perspective: false,
+            mx_text: false,
             live_drag: true,
             mouse_highlight: true,
             swatch_feedback: true,

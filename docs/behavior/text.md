@@ -245,6 +245,17 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
 * A family whose name is also its regular face's PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold on means the
   family's bold face, as Windows finds it; FireCraft drew the regular face emboldened before (191 px wide for 206).
 
+### The Text setting
+
+Neither way suits both programs for a four-style family's bold or italic, so each document has a **Text** setting (the
+document's Property inspector; Preferences > Fireworks compatibility for new documents), like Color math and
+Perspective symbols: **Fireworks CS** (new documents, Fireworks CS's files, FireCraft's files saved so: root `FCTi` 1)
+saves as described above and below; **Fireworks MX** (files from Fireworks MX, and FireCraft's from before 2026-12-14)
+saves text exactly as Fireworks MX writes it: Windows' names and `BOLb`/`ITLb` for every face, no `CFTs`, no Fireworks
+CS block, `ATEb` 0, so Fireworks MX finds every font (checked: bold DejaVu Sans opens with no Missing Fonts dialog and
+draws as FireCraft) and Fireworks CS asks to update the text, as for any Fireworks MX file. FireCraft's own texts
+(`FMLb`) are written in full at every save, so a change of the setting reaches texts that weren't edited.
+
 ## Fireworks CS's legacy text
 
 Fireworks CS (CS4 on) lays text out with a different engine. Its text reader (CS6 `Fireworks.exe`, read 2026-12-14)

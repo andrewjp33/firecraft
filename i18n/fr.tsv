@@ -236,6 +236,8 @@
 	System	Système
 	Taper	Effilement
 	Text	Texte
+	Text:	Texte :
+	Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.	Texte : « Fireworks CS » enregistre le style exact de chaque police pour Fireworks CS, qui ne demande alors pas de mettre le texte à jour ; Fireworks MX affiche le gras ou l'italique d'une famille comme Arial comme une police manquante. « Fireworks MX » enregistre le texte exactement comme Fireworks MX ; Fireworks CS demande alors de le mettre à jour.
 	Texture	Texture
 	Theme	Thème
 	Threshold	Seuil

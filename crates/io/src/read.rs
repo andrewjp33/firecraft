@@ -87,6 +87,9 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     };
     // Files from Fireworks keep its perspective; FireCraft marks its pixel-correct warp (FCPi).
     doc.mx_perspective = root.int_of("FCP") != Some(1);
+    // Text is saved as Fireworks MX writes it for files from Fireworks MX (and FireCraft's before
+    // 2026-12-14), as Fireworks CS writes it for CS's files and FireCraft's marked so (FCTi).
+    doc.mx_text = root.int_of("FCT") != Some(1) && root.child("VRS").is_none();
     if let Some(exp) = root.child("EXP") {
         doc.export = crate::export::expv::read(exp);
     }

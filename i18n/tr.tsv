@@ -237,6 +237,8 @@
 	System	Sistem
 	Taper	Konik
 	Text	Metin
+	Text:	Metin:
+	Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.	Metin: Fireworks CS, her yazı tipinin tam stilini Fireworks CS için kaydeder; Fireworks CS de metni güncellemeyi istemez. Fireworks MX ise Arial gibi bir ailenin kalın veya italik stilini eksik yazı tipi olarak gösterir. Fireworks MX, metni tam olarak Fireworks MX'in kaydettiği gibi kaydeder; Fireworks CS metni güncellemeyi ister.
 	Texture	Doku
 	Theme	Tema
 	Threshold	Eşik

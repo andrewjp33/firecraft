@@ -236,6 +236,8 @@
 	System	Системные
 	Taper	Сужение
 	Text	Текст
+	Text:	Текст:
+	Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.	Текст: «Fireworks CS» сохраняет точное начертание каждого шрифта для Fireworks CS, и тот не предлагает обновить текст; Fireworks MX показывает полужирное или курсивное начертание семейства вроде Arial как отсутствующий шрифт. «Fireworks MX» сохраняет текст точно так же, как Fireworks MX; Fireworks CS предложит его обновить.
 	Texture	Текстура
 	Theme	Тема
 	Threshold	Порог

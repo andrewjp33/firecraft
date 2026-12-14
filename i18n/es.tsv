@@ -236,6 +236,8 @@
 	System	Sistema
 	Taper	Estrechamiento
 	Text	Texto
+	Text:	Texto:
+	Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.	Texto: «Fireworks CS» guarda el estilo exacto de cada fuente para Fireworks CS, que así no pide actualizar el texto; Fireworks MX muestra la negrita o la cursiva de una familia como Arial como una fuente que falta. «Fireworks MX» guarda el texto exactamente como lo hace Fireworks MX; Fireworks CS pide actualizarlo.
 	Texture	Textura
 	Theme	Tema
 	Threshold	Umbral

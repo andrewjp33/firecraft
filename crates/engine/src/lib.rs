@@ -2422,6 +2422,13 @@ impl DocState {
         }
     }
 
+    /// Save this document's text exactly as Fireworks MX writes it, or as Fireworks CS does.
+    pub fn set_mx_text(&mut self, on: bool) {
+        if self.doc.mx_text != on {
+            self.edit("Text Compatibility", |s| s.doc.mx_text = on);
+        }
+    }
+
     pub fn set_color_math(&mut self, math: firecraft_raster::ColorMath) {
         if self.doc.color_math != math {
             self.edit("Color Math", |s| s.doc.color_math = math);

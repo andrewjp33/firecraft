@@ -233,6 +233,8 @@
 	System	System
 	Taper	Verjüngung
 	Text	Text
+	Text:	Text:
+	Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.	Text: „Fireworks CS“ speichert für jede Schrift genau ihren Schnitt für Fireworks CS, das dann nicht nach einer Aktualisierung des Textes fragt; Fireworks MX zeigt den fetten oder kursiven Schnitt einer Familie wie Arial als fehlende Schrift. „Fireworks MX“ speichert Text genau so wie Fireworks MX; Fireworks CS fragt dann, ob er aktualisiert werden soll.
 	Texture	Textur
 	Theme	Design
 	Threshold	Schwellenwert
