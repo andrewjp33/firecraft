@@ -1127,12 +1127,11 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         } else {
             n.children.retain(|c| !c.is("FAW"));
         }
-        // Fonts named so Fireworks CS draws them exactly, and Fireworks MX where it can: Windows'
-        // families ("Akrobat Black", "Arial") for FireCraft's and Fireworks MX's texts, but a
-        // four-style family's bold or italic by its PostScript name (`Arial-BoldMT`), since CS
-        // draws "Arial" + `BOLb` too heavy (see `FontDb::fireworks_name`); Fireworks CS's own text
-        // keeps its PostScript names throughout. Plus the first font's PostScript name (`CFTs`),
-        // as CS writes it.
+        // Fonts named by the document's Text setting: as Fireworks MX finds them (Windows'
+        // families, "Akrobat Black", bold "Arial"), or as Fireworks CS's text engine does (a regular
+        // face by its family, others by PostScript name, see `FontDb::fireworks_name`; Fireworks
+        // CS's own text keeps its PostScript names throughout), plus the first font's PostScript
+        // name (`CFTs`), as CS writes it.
         let fonts = firecraft_text::FontDb::shared();
         let windows = |r: &firecraft_doc::TextRun| {
             let mut r = r.clone();
@@ -1155,6 +1154,15 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         for a in run_nodes(&start, None, t.cs_layout) {
             put(&mut n, a);
         }
+        // Fireworks CS's record names the first font's family (its runs and `CFTs` the face).
+        if !w.mx_text
+            && let Some((family, _)) = t
+                .runs
+                .first()
+                .and_then(|r| fonts.family_and_style(&r.font, r.bold, r.italic))
+        {
+            put(&mut n, Node::string("FON", &family));
+        }
         let ps = t
             .runs
             .first()
@@ -1167,7 +1175,21 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
             n.children.insert(at, Node::string("CFT", &ps));
         }
         let mut stream = Vec::new();
-        let mut before = start;
+        // Fireworks CS starts the stream with every run attribute (FONs .. PSAf, FCLi before PINf);
+        // without them it can't hand the text to its scripts (`textRuns` fails), though it draws
+        // it. Fireworks MX writes the text alone.
+        if (!w.mx_text || t.cs_layout)
+            && let Some(first) = runs.first()
+        {
+            let mut head: Vec<Node> = run_nodes(first, None, t.cs_layout)
+                .into_iter()
+                .filter(|c| !c.is("KRN"))
+                .collect();
+            let at = head.iter().position(|c| c.is("PIN")).unwrap_or(head.len());
+            head.insert(at, Node::int("FCL", to_argb(first.color)));
+            stream.extend(head);
+        }
+        let mut before = runs.first().cloned().unwrap_or(start);
         for run in &runs {
             stream.extend(run_nodes(run, Some(&before), t.cs_layout));
             stream.push(Node::string("TRN", &run.text));
@@ -2542,6 +2564,10 @@ mod primitive_tests {
         let raw = text_record([0.69, 0.0, 0.0, 0.69, 392.0, 344.0]);
         let mut t = crate::read::text_from_node(&raw);
         t.edited = true;
+        t.runs = vec![firecraft_doc::TextRun {
+            text: "Block".into(),
+            ..super::default_run(&t)
+        }];
         let doc = doc_with_text(t.clone(), Some(raw));
         let n = written_text(&doc);
         assert_eq!(n.int_of("TFT"), Some(1));
@@ -2549,6 +2575,8 @@ mod primitive_tests {
         assert_eq!(block, [Some(111.0), Some(87.0), Some(518.5), Some(429.0)]);
         assert_eq!(n.bool_of("FML"), Some(true));
         assert!(n.child("MTX").is_some(), "the scale is still written");
+        let first_in_stream = |n: &Node| n.child("TFS").and_then(|s| s.children.first()).map(|c| c.tag_str().to_owned());
+        assert_eq!(first_in_stream(&n).as_deref(), Some("FON"), "Fireworks CS's run attributes first");
         let back = round_trip(&doc);
         let ElementKind::Text(b) = &first(&back).kind else {
             panic!("text")
@@ -2563,6 +2591,10 @@ mod primitive_tests {
         let mut t = crate::read::text_from_node(&raw);
         t.edited = true;
         t.auto_width = true;
+        t.runs = vec![firecraft_doc::TextRun {
+            text: "Point".into(),
+            ..super::default_run(&t)
+        }];
         let mut doc = doc_with_text(t, Some(raw));
         doc.mx_text = true;
         let n = written_text(&doc);
@@ -2571,6 +2603,8 @@ mod primitive_tests {
         }
         assert_eq!(n.bool_of("ATE"), Some(false));
         assert_eq!(n.bool_of("FML"), Some(true), "still marked FireCraft's");
+        let first = n.child("TFS").and_then(|s| s.children.first()).map(|c| c.tag_str().to_owned());
+        assert_eq!(first.as_deref(), Some("TRN"), "the text alone, as Fireworks MX writes it");
         let back = round_trip(&doc);
         assert!(back.mx_text, "reopens set to Fireworks MX");
         // Switched to Fireworks CS: FireCraft's text gets CS's block at the next save, edited or not.

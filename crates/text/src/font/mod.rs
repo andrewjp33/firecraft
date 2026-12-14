@@ -509,18 +509,21 @@ impl FontDb {
         })
     }
 
-    /// The name, bold and italic a run's font is saved under in a FireCraft text: Windows' family
-    /// ("Akrobat Black", "Arial"), which Fireworks MX and CS both find, except for the bold or italic
-    /// member of a four-style family (Arial Bold), saved under its PostScript name (`Arial-BoldMT`).
-    /// Fireworks CS draws "Arial" + `BOLb` with bold added over Arial Bold, and doesn't find full
-    /// names ("Arial Bold"); Fireworks MX finds only Windows' families (measured on Windows
-    /// 2026-12-14), so such text there is a missing font: shown as stored, a replacement once edited.
+    /// The name, bold and italic a run's font is saved under in a FireCraft text set to Fireworks
+    /// CS: a family's regular face by the family's name ("Arial", "Akrobat"), which both programs
+    /// find; any other face by its PostScript name (`Akrobat-Black`, `Arial-BoldMT`), with bold
+    /// and italic only where added to it. Fireworks CS's text engine (its Property inspector,
+    /// scripts and editing) knows fonts by PostScript or family name only: "Akrobat Black" or
+    /// "Arial" + `BOLb` it doesn't find, or draws with bold added. Fireworks MX finds only Windows'
+    /// families, so such a face is a missing font there (measured on Windows 2026-12-14): shown as
+    /// stored, a replacement once edited; the Fireworks MX setting saves Windows' names instead.
     pub fn fireworks_name(&self, name: &str, bold: bool, italic: bool) -> Option<(String, bool, bool)> {
-        let w = self.windows_name(name, bold, italic)?;
-        match self.postscript_name(name, bold, italic) {
-            Some(ps) if (ps.1, ps.2) != (w.bold, w.italic) => Some(ps),
-            _ => Some((w.family, w.bold, w.italic)),
-        }
+        let id = self.find(name, bold, italic)?;
+        let f = self.faces.get(id)?;
+        let (ps, b, i) = self.postscript_name(name, bold, italic)?;
+        let regular = !f.names.family.is_empty()
+            && self.find_family(&f.names.family, false, false).is_some_and(|(r, _)| r == id);
+        Some(if regular { (f.names.family.clone(), b, i) } else { (ps, b, i) })
     }
 
     /// The family (`name` ID 16, else 1) and style a run's font shows as: ("Akrobat", "Black").
@@ -641,16 +644,17 @@ mod tests {
         assert_eq!(ps("Arial", true), Some(("Arial-BoldMT".into(), false, false)));
         assert_eq!(ps("Akrobat Black", false), Some(("Akrobat-Black".into(), false, false)));
         assert_eq!(ps("Akrobat Thin", true), Some(("Akrobat-Thin".into(), true, false)));
-        // Saved by FireCraft: Windows' family, but a four-style family's bold or italic by its
+        // Saved by FireCraft set to Fireworks CS: a regular face by its family, others by
         // PostScript name.
         let saved = |n, b, i| db.fireworks_name(n, b, i);
         assert_eq!(saved("Arial", true, false), Some(("Arial-BoldMT".into(), false, false)));
         assert_eq!(saved("Arial", false, true), Some(("Arial-ItalicMT".into(), false, false)));
         assert_eq!(saved("Arial", false, false), Some(("Arial".into(), false, false)));
-        assert_eq!(saved("Akrobat-Black", false, false), Some(("Akrobat Black".into(), false, false)));
-        assert_eq!(saved("Akrobat", true, false), Some(("Akrobat Bold".into(), false, false)));
-        assert_eq!(saved("Akrobat Thin", true, false), Some(("Akrobat Thin".into(), true, false)));
-        assert_eq!(saved("Arial Black", false, false), Some(("Arial Black".into(), false, false)));
+        assert_eq!(saved("ArialMT", false, false), Some(("Arial".into(), false, false)));
+        assert_eq!(saved("Akrobat Black", false, false), Some(("Akrobat-Black".into(), false, false)));
+        assert_eq!(saved("Akrobat", false, false), Some(("Akrobat".into(), false, false)));
+        assert_eq!(saved("Akrobat Thin", true, false), Some(("Akrobat-Thin".into(), true, false)));
+        assert_eq!(saved("Arial Black", false, false), Some(("Arial-Black".into(), false, false)));
     }
 
     #[test]

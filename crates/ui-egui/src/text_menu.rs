@@ -5,6 +5,7 @@
 use egui::{Button, Key, KeyboardShortcut, Modifiers, ScrollArea};
 
 use firecraft_engine::DocState;
+use firecraft_engine::text as engine;
 
 use crate::FireCraftApp;
 use crate::menus::{item, todo};
@@ -40,9 +41,10 @@ fn set_size(app: &mut FireCraftApp, size: f64) {
 }
 
 fn plain(app: &mut FireCraftApp) {
-    apply(app, tm!("Text Style"), &|r| {
-        r.bold = false;
-        r.italic = false;
+    let mx = crate::text_tool::mx_text(app);
+    apply(app, tm!("Text Style"), &move |r| {
+        engine::set_bold(r, false, mx);
+        engine::set_italic(r, false, mx);
         r.underline = false;
     });
 }
@@ -52,7 +54,8 @@ fn align(app: &mut FireCraftApp, value: u8) {
 }
 
 pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
-    let (mut style, _, _) = current_style(app);
+    let mx = crate::text_tool::mx_text(app);
+    let mut style = engine::shown_run(&current_style(app).0, mx);
     // Nothing is checked for a value the selection has several of.
     let mix = crate::text_tool::mixed(app);
     if mix.font {
@@ -80,7 +83,7 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     });
     if let Some(name) = font {
         app.platform.load_installed_font(&name);
-        apply(app, tm!("Text Font"), &move |r| r.font.clone_from(&name));
+        apply(app, tm!("Text Font"), &move |r| engine::set_family(r, &name));
     }
     ui.menu_button(tl!("Size"), |ui| {
         if item(ui, tl!("Other..."), "", true) {
@@ -108,10 +111,10 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.separator();
         let (bold, italic, underline) = (style.bold, style.italic, style.underline);
         if check(ui, bold, tl!("Bold"), "Ctrl+Alt+Shift+B") {
-            apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
+            apply(app, tm!("Text Style"), &move |r| engine::set_bold(r, !bold, mx));
         }
         if check(ui, italic, tl!("Italic"), "Ctrl+Alt+Shift+I") {
-            apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
+            apply(app, tm!("Text Style"), &move |r| engine::set_italic(r, !italic, mx));
         }
         if check(ui, underline, tl!("Underline"), "Ctrl+Alt+Shift+U") {
             apply(app, tm!("Text Style"), &move |r| r.underline = !underline);
@@ -284,16 +287,17 @@ pub fn command_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
 pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let all = Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT;
     let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
-    let (style, _, _) = current_style(app);
+    let mx = crate::text_tool::mx_text(app);
+    let style = engine::shown_run(&current_style(app).0, mx);
     if pressed(all, Key::P) || pressed(Modifiers::NONE, Key::F5) {
         plain(app);
     }
     let (bold, italic, underline) = (style.bold, style.italic, style.underline);
     if pressed(all, Key::B) || pressed(Modifiers::NONE, Key::F6) {
-        apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
+        apply(app, tm!("Text Style"), &move |r| engine::set_bold(r, !bold, mx));
     }
     if pressed(all, Key::I) || pressed(Modifiers::NONE, Key::F7) {
-        apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
+        apply(app, tm!("Text Style"), &move |r| engine::set_italic(r, !italic, mx));
     }
     if pressed(all, Key::U) {
         apply(app, tm!("Text Style"), &move |r| r.underline = !underline);

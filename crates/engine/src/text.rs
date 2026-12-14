@@ -464,6 +464,56 @@ pub fn font_label(r: &TextRun) -> (String, Option<String>) {
         .map_or_else(|| (r.font.clone(), None), |(f, s)| (f, Some(s)))
 }
 
+/// Bold and italic as the controls show them, by the document's Text setting: Fireworks MX's
+/// (`mx`: a four-style family's bold or italic member counts, as Windows names it: Arial Italic is
+/// Arial with Italic on) or Fireworks CS's (only bold or slant added to a face that lacks it:
+/// Arial Italic is the style Italic, Italic off). Whatever the file named the font.
+pub fn shown_style(r: &TextRun, mx: bool) -> (bool, bool) {
+    let fonts = FontDb::shared();
+    let named = if mx {
+        fonts.windows_name(&r.font, r.bold, r.italic).map(|w| (w.bold, w.italic))
+    } else {
+        fonts.postscript_name(&r.font, r.bold, r.italic).map(|(_, b, i)| (b, i))
+    };
+    named.unwrap_or((r.bold, r.italic))
+}
+
+/// A run as the controls show it: its family's name ("Arial", not `Arial-ItalicMT`) and
+/// [`shown_style`]'s bold and italic.
+pub fn shown_run(r: &TextRun, mx: bool) -> TextRun {
+    let (bold, italic) = shown_style(r, mx);
+    TextRun {
+        font: font_label(r).0,
+        bold,
+        italic,
+        ..r.clone()
+    }
+}
+
+/// Name a run's face as the document's Text setting does, so bold and italic mean what
+/// [`shown_style`] shows.
+fn pin_face(r: &mut TextRun, mx: bool) {
+    let fonts = FontDb::shared();
+    if mx {
+        windows_font(r);
+    } else if let Some((ps, bold, italic)) = fonts.postscript_name(&r.font, r.bold, r.italic) {
+        (r.font, r.bold, r.italic) = (ps, bold, italic);
+    }
+}
+
+/// The B button: Fireworks MX's (`mx`) picks the family's bold or regular member; Fireworks CS's
+/// adds bold to the face (none to a face that is bold already) or takes it away.
+pub fn set_bold(r: &mut TextRun, on: bool, mx: bool) {
+    pin_face(r, mx);
+    r.bold = on;
+}
+
+/// The I button, as [`set_bold`].
+pub fn set_italic(r: &mut TextRun, on: bool, mx: bool) {
+    pin_face(r, mx);
+    r.italic = on;
+}
+
 /// The styles of a font family, lightest first ("Thin" .. "Black").
 pub fn family_styles(family: &str) -> Vec<String> {
     FontDb::shared().styles(family).into_iter().map(|s| s.name).collect()

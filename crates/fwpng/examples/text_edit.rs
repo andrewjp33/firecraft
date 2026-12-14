@@ -2,12 +2,14 @@
 //! text_edit IN.png OUT.png OP...
 //!
 //! OPs, applied in order to each text: `run-font:OLD=NEW` (the runs' `TFSv/FONs`), `font:NEW`
-//! (the record's own `FONs`), `cft:NEW` (`CFTs`), `bold:0|1` (every `BOLb`), `no-cft`,
+//! (the record's own `FONs`), `cft:NEW` (`CFTs`), `bold:0|1` (every `BOLb`), `add-dta` (an empty `DTAv`), `add:TAGi=HEX` / `add:TAGb=0|1` (when missing), `unique-rnd` (a
+//! different `RNDi` each), `tfs-full` (the run attributes repeated at the start of `TFSv`), `no-cft`,
 //! `no-image` (drop the stored `IMGv`, so Fireworks lays the text out itself), `no-anchor` (drop `TFTi` and `LFAf`..`BOAf`).
 use firecraft_fwpng::{FwPng, Node};
 use std::io::Write;
 
 fn edit(n: &mut Node, ops: &[String]) {
+    static NEXT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0x0070_0000);
     if n.is("TXT") {
         for op in ops {
             let (name, arg) = op.split_once(':').unwrap_or((op.as_str(), ""));
@@ -31,6 +33,39 @@ fn edit(n: &mut Node, ops: &[String]) {
                     n.children.iter_mut().for_each(set);
                     for t in n.children.iter_mut().filter(|c| c.is("TFS")) {
                         t.children.iter_mut().for_each(set);
+                    }
+                }
+                "add-dta" => {
+                    if n.child("DTA").is_none() {
+                        n.children.push(Node::vector("DTA", vec![]));
+                    }
+                }
+                "add" => {
+                    // add:TAG=VALUE, an int (`i`) or bool (`b`) node, when missing.
+                    let (tag, v) = arg.split_once('=').unwrap_or((arg, "0"));
+                    if n.child(&tag[..3]).is_none() {
+                        let node = match &tag[3..] {
+                            "b" => Node::bool(&tag[..3], v == "1"),
+                            _ => Node::int(&tag[..3], i64::from_str_radix(v, 16).unwrap_or(0)),
+                        };
+                        n.children.push(node);
+                    }
+                }
+                "unique-rnd" => {
+                    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    n.children.iter_mut().filter(|c| c.is("RND")).for_each(|c| *c = Node::int("RND", id));
+                }
+                "tfs-full" => {
+                    // The record's own run attributes again at the start of `TFSv`, as CS writes.
+                    const ATTRS: [&str; 14] =
+                        ["FON", "PTS", "BOL", "ITL", "UND", "HSC", "RKN", "BLS", "LED", "LDM", "JST", "PIN", "PSB", "PSA"];
+                    let mut head: Vec<Node> = ATTRS.iter().filter_map(|t| n.child(t).cloned()).collect();
+                    if let Some(fcl) = n.child("PAT").and_then(|p| p.child("FCL")).cloned() {
+                        let at = head.iter().position(|c| c.is("PIN")).unwrap_or(head.len());
+                        head.insert(at, fcl);
+                    }
+                    if let Some(t) = n.children.iter_mut().find(|c| c.is("TFS")) {
+                        t.children.splice(0..0, head);
                     }
                 }
                 "no-cft" => n.children.retain(|c| !c.is("CFT")),

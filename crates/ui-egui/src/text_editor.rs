@@ -133,7 +133,8 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             } = &mut ed;
             let Some(e) = tool.editing.as_mut() else { return };
             let Some(t) = work.text_at(e.r) else { return };
-            let style = editing_style(e, t);
+            let mx = work.doc.mx_text;
+            let style = engine::shown_run(&editing_style(e, t), mx);
             let (aa, kern) = (t.anti_alias, t.auto_kern);
             let mut change: Option<RunChange> = None;
             ui.horizontal(|ui| {
@@ -141,7 +142,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts)
                 {
                     app.platform.load_installed_font(&name);
-                    change = Some(Box::new(move |r| r.font.clone_from(&name)));
+                    change = Some(Box::new(move |r| engine::set_family(r, &name)));
                 }
                 let mut size = style.size;
                 if ui
@@ -163,10 +164,10 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                 }
                 let (b, i, u) = (style.bold, style.italic, style.underline);
                 if ui.selectable_label(b, tl!("B")).on_hover_text(tl!("Bold")).clicked() {
-                    change = Some(Box::new(move |r| r.bold = !b));
+                    change = Some(Box::new(move |r| engine::set_bold(r, !b, mx)));
                 }
                 if ui.selectable_label(i, tl!("I")).on_hover_text(tl!("Italic")).clicked() {
-                    change = Some(Box::new(move |r| r.italic = !i));
+                    change = Some(Box::new(move |r| engine::set_italic(r, !i, mx)));
                 }
                 if ui.selectable_label(u, "U").on_hover_text(tl!("Underline")).clicked() {
                     change = Some(Box::new(move |r| r.underline = !u));

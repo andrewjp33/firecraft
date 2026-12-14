@@ -234,19 +234,28 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
   blank font box): measured on Windows with `crates/engine/examples/font_name_probe.rs` (probe and Windows re-save in
   `~/Documents/work/probes/text_fonts`): a PostScript name (`Arial-BoldMT`) draws a replacement font even once
   edited; a full name ("Arial Bold") draws regular until the text is edited, then the right face.
-* **Fireworks CS** writes its runs' PostScript names (`TFSv/FONs`), the family in the record's own `FONs` and the first
-  run's PostScript name in `CFTs`. It reads Windows' family names too and ignores `CFTs` when it lays the text out,
-  but draws `BOLb` as bold added to whatever face it found, even a bold one: bold "DejaVu Sans" came out 208 px wide
-  where `DejaVuSans-Bold` is 198. It doesn't find "Arial Bold", "Arial Italic" or "Arial Bold Italic" (its replacement,
-  Myriad, draws them; "DejaVu Sans Bold" it did find). Its legacy-text Update is worse still: bold "DejaVu Sans" became
-  DejaVu Sans Book.
+* **Fireworks CS** writes its runs' PostScript names (`TFSv/FONs`), the first run's family in the record's own `FONs`
+  and its PostScript name in `CFTs`, and starts `TFSv` with every run attribute (`FONs` .. `PSAf`, `FCLi` before `PINf`;
+  Fireworks MX writes the text alone). Without that start, Fireworks CS draws the text but can't hand it to its scripts
+  (`textRuns` fails with -2147221503, so JavaScript commands can't touch it). Its text engine (Property inspector,
+  scripts, editing) knows fonts by PostScript name or by family name for the regular face only: with Windows' names in
+  the runs ("Open Sans Extrabold", "Arial Black") its Property inspector shows no font and a re-layout falls back to
+  Myriad Pro, though its renderer alone found them. It draws `BOLb` as bold added to whatever face it found, even a
+  bold one (bold "DejaVu Sans" 208 px wide where `DejaVuSans-Bold` is 198), and doesn't find full names ("Arial Bold").
+  Its legacy-text Update is worse still: bold "DejaVu Sans" became DejaVu Sans Book.
 * So FireCraft keeps each run's face (a Fireworks CS file's "Akrobat-Black" is no longer cut down to "Akrobat", which
-  drew Regular after an edit; editing renames a run to Windows' name, "Akrobat Black") and saves it so Fireworks CS
-  draws it exactly (the user's priority, 2026-12-14), Fireworks MX where it can (`FontDb::fireworks_name`): Windows'
-  family for regular faces and weights that are a family of their own ("Arial", "Akrobat Black", "Arial Black"),
-  added bold or italic flagged; the bold or italic member of a four-style family by its PostScript name
-  (`Arial-BoldMT`, no `BOLb`), which Fireworks MX treats as a missing font (shown as stored until edited). Fireworks
-  CS's own texts keep PostScript names throughout. Plus `CFTs`.
+  drew Regular after an edit) and saves it by the document's Text setting ([below](#the-text-setting)). Set to
+  Fireworks CS (`FontDb::fireworks_name`): a family's regular face by the family's name ("Arial", "Akrobat"), which
+  both programs find, any other face by its PostScript name (`Akrobat-Black`, `Arial-BoldMT`), with bold and italic
+  only where added to it, the record's `FONs`/`CFTs` and the start of `TFSv` as Fireworks CS writes them. Such a face is a
+  missing font in Fireworks MX (shown as stored until edited). Set to Fireworks MX: Windows' names and flags throughout,
+  as Fireworks MX writes them. Fireworks CS's own texts keep PostScript names in either.
+* **B and I** follow the setting too, whatever the file named the font: set to Fireworks MX they are on for a family's
+  bold or italic member (Arial Italic: Arial with I on, as in Fireworks MX); set to Fireworks CS only for bold or slant
+  added to a face that lacks it (Arial Italic: the style Italic, I off, as in Fireworks CS). Clicking them follows the
+  same rule (`engine::text::set_bold`). Measured 2026-12-14: Fireworks CS6 re-laying out FireCraft's texts reports and
+  draws the right faces; their boxes grow a few pixels (CS's line is the font's ascent and descent, Fireworks MX's
+  the em), the glyphs stay within 2 to 3 px.
 * A family whose name is also its regular face's PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold on means the
   family's bold face, as Windows finds it; FireCraft drew the regular face emboldened before (191 px wide for 206).
 
@@ -255,7 +264,7 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
 Neither way suits both programs for a four-style family's bold or italic, so each document has a **Text** setting (the
 document's Property inspector; Preferences > Fireworks compatibility for new documents), like Color math and
 Perspective symbols: **Fireworks CS** (new documents, Fireworks CS's files, FireCraft's files saved so: root `FCTi` 1)
-saves as described above and below; **Fireworks MX** (files from Fireworks MX, and FireCraft's from before 2026-12-14)
+saves as described above and below; **Fireworks MX** (files from Fireworks MX, and FireCraft's saved before the setting existed)
 saves text exactly as Fireworks MX writes it: Windows' names and `BOLb`/`ITLb` for every face, no `CFTs`, no Fireworks
 CS block, `ATEb` 0, so Fireworks MX finds every font (checked: bold DejaVu Sans opens with no Missing Fonts dialog and
 draws as FireCraft) and Fireworks CS asks to update the text, as for any Fireworks MX file. FireCraft's own texts

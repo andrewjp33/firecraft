@@ -583,6 +583,12 @@ pub(crate) fn current_style(app: &FireCraftApp) -> (TextRun, u8, bool) {
         .map_or(tool_style, |t| (engine::style_at(t, 0), t.anti_alias, t.auto_kern))
 }
 
+/// Whether bold and italic follow Fireworks MX's rules here: the active document's Text setting,
+/// else the one for new documents.
+pub(crate) fn mx_text(app: &FireCraftApp) -> bool {
+    app.session.active_doc().map_or(app.prefs.mx_text, |d| d.doc.mx_text)
+}
+
 /// Apply a formatting change to the text being edited: its selection, or what's typed next.
 pub(crate) fn apply_editing(e: &mut Editing, d: &mut DocState, f: &dyn Fn(&mut TextRun)) {
     let range = e.range();
@@ -730,12 +736,14 @@ pub(crate) fn mixed(app: &FireCraftApp) -> Mixed {
     };
     let differs = |f: &dyn Fn(&TextRun) -> bool| runs.iter().any(|r| !f(r));
     let (family, style) = engine::font_label(first);
+    let mx = mx_text(app);
+    let shown = engine::shown_style(first, mx);
     Mixed {
         font: differs(&|r| engine::font_label(r).0 == family),
         style: differs(&|r| engine::font_label(r) == (family.clone(), style.clone())),
         size: differs(&|r| r.size == first.size),
-        bold: differs(&|r| r.bold == first.bold),
-        italic: differs(&|r| r.italic == first.italic),
+        bold: differs(&|r| engine::shown_style(r, mx).0 == shown.0),
+        italic: differs(&|r| engine::shown_style(r, mx).1 == shown.1),
         underline: differs(&|r| r.underline == first.underline),
         tracking: differs(&|r| r.tracking == first.tracking),
         leading: differs(&|r| r.leading == first.leading && r.leading_px == first.leading_px),
@@ -837,14 +845,16 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             // Mixed: shown off, and a click turns it on for all.
-            let bold = style.bold && !mix.bold;
-            let italic = style.italic && !mix.italic;
+            let mx = mx_text(app);
+            let (shown_bold, shown_italic) = engine::shown_style(&style, mx);
+            let bold = shown_bold && !mix.bold;
+            let italic = shown_italic && !mix.italic;
             let underline = style.underline && !mix.underline;
             if ui.selectable_label(bold, tl!("B")).on_hover_text(tl!("Bold")).clicked() {
-                apply(app, tm!("Text Style"), &move |r| r.bold = !bold);
+                apply(app, tm!("Text Style"), &move |r| engine::set_bold(r, !bold, mx));
             }
             if ui.selectable_label(italic, tl!("I")).on_hover_text(tl!("Italic")).clicked() {
-                apply(app, tm!("Text Style"), &move |r| r.italic = !italic);
+                apply(app, tm!("Text Style"), &move |r| engine::set_italic(r, !italic, mx));
             }
             if ui
                 .selectable_label(underline, tl!("U"))
