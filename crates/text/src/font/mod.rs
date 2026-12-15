@@ -223,7 +223,39 @@ impl FontDb {
 
     fn slot() -> &'static std::sync::RwLock<Arc<FontDb>> {
         static DB: std::sync::OnceLock<std::sync::RwLock<Arc<FontDb>>> = std::sync::OnceLock::new();
-        DB.get_or_init(|| std::sync::RwLock::new(Arc::new(FontDb::system())))
+        DB.get_or_init(|| {
+            let mut db = FontDb::system();
+            db.add_bundled();
+            std::sync::RwLock::new(Arc::new(db))
+        })
+    }
+
+    fn bundled() -> &'static Mutex<Vec<&'static [u8]>> {
+        static BUNDLED: std::sync::OnceLock<Mutex<Vec<&'static [u8]>>> = std::sync::OnceLock::new();
+        BUNDLED.get_or_init(|| Mutex::new(Vec::new()))
+    }
+
+    /// A font the app ships (FireCraft's interface font, Ubuntu), offered for text everywhere,
+    /// like its built-in textures. Call before the fonts are first used; [`FontDb::add_bundled`]
+    /// adds it to a font list built afterwards.
+    pub fn register_bundled(data: &'static [u8]) {
+        let mut list = Self::bundled().lock().unwrap_or_else(|e| e.into_inner());
+        if !list.iter().any(|d| std::ptr::eq(*d, data)) {
+            list.push(data);
+        }
+    }
+
+    /// Add the app's own fonts ([`FontDb::register_bundled`]), last and only where no font of
+    /// their family is here already: an installed copy (with its other styles) wins.
+    pub fn add_bundled(&mut self) {
+        let list = Self::bundled().lock().unwrap_or_else(|e| e.into_inner()).clone();
+        for data in list {
+            if let Ok(font) = Font::from_data(data.to_vec(), 0)
+                && !self.by_family.contains_key(&key(font.family()))
+            {
+                self.add_font(font);
+            }
+        }
     }
 
     /// The fonts everything uses (the system's, indexed on first use).
@@ -655,6 +687,20 @@ mod tests {
         assert_eq!(saved("Akrobat", false, false), Some(("Akrobat".into(), false, false)));
         assert_eq!(saved("Akrobat Thin", true, false), Some(("Akrobat-Thin".into(), true, false)));
         assert_eq!(saved("Arial Black", false, false), Some(("Arial-Black".into(), false, false)));
+    }
+
+    #[test]
+    fn the_apps_own_font_is_offered_unless_its_family_is_installed() {
+        static UBUNTU: &[u8] = include_bytes!("../../../ui-egui/fonts/Ubuntu-Regular.ttf");
+        FontDb::register_bundled(UBUNTU);
+        let mut db = FontDb::new();
+        db.add_bundled();
+        assert!(db.families().iter().any(|f| f == "Ubuntu"), "offered: {:?}", db.families());
+        // An installed Ubuntu (with its other styles) is used instead.
+        let mut installed = FontDb::new();
+        face(&mut installed, "Ubuntu", "Bold", ("Ubuntu", "Bold"), "Ubuntu-Bold", 700);
+        installed.add_bundled();
+        assert_eq!(installed.len(), 1);
     }
 
     #[test]

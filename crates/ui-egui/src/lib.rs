@@ -785,6 +785,8 @@ impl FireCraftApp {
     pub fn new(platform: Box<dyn Platform>) -> Self {
         // What FireCraft names (Layer 1, Frame 2, Symbol) in the interface language.
         firecraft_doc::names::set_translator(|s| crate::i18n::tr_any(s).to_owned());
+        // The interface's font is offered for text too, wherever FireCraft runs.
+        firecraft_text::FontDb::register_bundled(theme::UI_FONT);
         Self {
             session: Session::default(),
             prefs: Prefs::default(),
@@ -911,8 +913,8 @@ impl FireCraftApp {
         self.adopted = Some(owned);
     }
 
-    /// Pick up the Fonts folder when it changes. The browser has no system fonts, so there
-    /// egui's own stand in until a folder is chosen.
+    /// Pick up the Fonts folder when it changes. FireCraft's own font (Ubuntu) is always there
+    /// too, after the others.
     fn refresh_fonts(&mut self) {
         use firecraft_text::{Font, FontDb};
         let source = (self.prefs.fonts_dir.clone(), self.platform.folder_revision());
@@ -936,12 +938,8 @@ impl FireCraftApp {
                 db.add_font(font);
             }
         }
-        // No fonts at all (the browser): the interface's own, so text can be typed.
-        if db.is_empty()
-            && let Ok(font) = Font::from_data(theme::UI_FONT.to_vec(), 0)
-        {
-            db.add_font(font);
-        }
+        // The app's own (Ubuntu), last: an installed copy wins.
+        db.add_bundled();
         FontDb::set_shared(db);
         self.fonts = Default::default();
         // Text that was edited before its font arrived.

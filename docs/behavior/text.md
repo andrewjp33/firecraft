@@ -323,7 +323,7 @@ adds a folder of `.ttf`/`.otf` files, such as fonts recovered from backups. The 
 text picks the real font up again once it is available. In the browser, **Use Installed Fonts...** (Preferences and
 Missing Fonts) asks for permission to use the computer's fonts, in browsers that offer it (Chrome and Edge). Names
 are listed at once and each font's data is fetched when something needs it; the permission lasts between visits. The
-Fonts folder works everywhere, and egui's own fonts stand in until there is something else.
+Fonts folder works everywhere. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
 
 ## Using the tool
 
