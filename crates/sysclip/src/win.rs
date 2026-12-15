@@ -81,6 +81,15 @@ pub fn copied_files() -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// `CF_UNICODETEXT` (Windows also offers it as `CF_TEXT`).
+pub fn set_text(text: &str) -> bool {
+    let ok = clipboard_win::set_clipboard_string(text).is_ok();
+    if ok {
+        OURS.store(raw::seq_num().map_or(0, |n| n.get()), Ordering::Relaxed);
+    }
+    ok
+}
+
 pub fn get_text() -> Option<String> {
     clipboard_win::get_clipboard_string().ok()
 }

@@ -248,7 +248,7 @@ text mode	Legacy	Прежний
 	Uppercase	Прописные
 	Lowercase	Строчные
 	Use Language for Text Case	Учитывать язык при смене регистра
-	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Меняет регистр по правилам языка интерфейса (турецкие İ и ı, нидерландское IJ, греческие прописные). Выключено: как в Fireworks CS6.
+	Changes case by the selected language's rules (Turkish İ and ı, for example). Off: as Fireworks CS6 does.	Меняет регистр по правилам выбранного языка (например, турецкие İ и ı). Выключено: как в Fireworks CS6.
 	Text:	Текст:
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Современный: для Fireworks CS4 и новее, а также FireCraft. Шрифты сохраняют точное начертание. Прежний: для файлов, которые ещё открывают в старых версиях Fireworks, например MX; Fireworks CS4 и новее предлагают обновить такой текст. Файлы из старых версий открываются как «Прежний», все остальные — как «Современный».
 	Texture	Текстура

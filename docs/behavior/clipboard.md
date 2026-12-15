@@ -278,3 +278,11 @@ Not matched or not measured:
   rotated text (FireCraft uses its drawn bounds), a picture from another application on the
   clipboard, and Fireworks MX's History label.
 
+## Copying text
+
+Text copied from a text field, or from text being edited on the canvas (Ctrl+C, Edit > Copy), goes to the system
+clipboard as plain text (`firecraft_sysclip::set_text`: X11 `UTF8_STRING`, `text/plain;charset=utf-8`, `STRING` and
+`TEXT`; Windows `CF_UNICODETEXT`; macOS `public.utf8-plain-text`). The native app has egui's own clipboard turned off
+(FireCraft's handles objects and pictures), so until 2026-12-15 such a copy went nowhere. The clipboard then holds the
+text, not FireCraft's last copied objects, so Paste on the canvas doesn't bring those back. The browser's text copies go
+through egui, as before.

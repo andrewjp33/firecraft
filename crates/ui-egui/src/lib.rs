@@ -1396,6 +1396,35 @@ impl FireCraftApp {
         params_ui::end_gesture(self, &ctx);
         self.escape(escape_free, &ctx);
         self.status_toast(&ctx);
+        self.send_copied_text(&ctx);
+    }
+
+    /// Text copied this frame (a text field, text being edited) onto the system clipboard:
+    /// the native app has egui's own clipboard turned off (FireCraft's handles objects and
+    /// pictures), so egui's copy would otherwise go nowhere. The browser's goes through egui.
+    /// The clipboard then holds text, not FireCraft's copied objects, so Paste doesn't bring
+    /// those back.
+    fn send_copied_text(&mut self, ctx: &egui::Context) {
+        if !self.clipboard_keys || !firecraft_sysclip::available() {
+            return;
+        }
+        let copied: Vec<String> = ctx.output_mut(|o| {
+            let mut texts = Vec::new();
+            o.commands.retain(|c| match c {
+                egui::OutputCommand::CopyText(t) => {
+                    texts.push(t.clone());
+                    false
+                }
+                _ => true,
+            });
+            texts
+        });
+        if let Some(text) = copied.last()
+            && firecraft_sysclip::set_text(text)
+        {
+            self.clipboard = None;
+            self.clipboard_picture = None;
+        }
     }
 
     /// UI Scale: egui's zoom on top of the system's display scaling (1.0 = as the system

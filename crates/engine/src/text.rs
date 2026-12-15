@@ -747,6 +747,15 @@ pub fn change_case(t: &mut Text, range: std::ops::Range<usize>, case: TextCase, 
                 out
             }
         };
+        // "İ" lowercases to "i" with a combining dot above (U+0307) by Unicode's default rules
+        // (JavaScript's too), keeping the dot: an "i" has one already, and fonts that lack the
+        // combining mark draw a box after it. Only Lithuanian keeps it on purpose; Turkish and
+        // Azerbaijani give a plain "i" themselves.
+        let mapped = if case != TextCase::Upper && run.text.contains('İ') && language != Some("lt") {
+            mapped.replace("i\u{307}", "i")
+        } else {
+            mapped
+        };
         new_len += mapped.chars().count();
         run.text = mapped;
     }
@@ -1794,7 +1803,11 @@ mod tests {
     fn case_commands_without_a_language_do_what_fireworks_cs6_does() {
         // Unicode's default mapping, as JavaScript's toUpperCase / toLowerCase.
         assert_eq!(cased("lavabo seti", TextCase::Upper, None), "LAVABO SETI");
-        assert_eq!(cased("SETİ", TextCase::Lower, None), "seti\u{307}");
+        // Except "İ": Unicode's default (and JavaScript's) gives "i" with a combining dot above,
+        // which fonts without the mark draw as a box after it; a plain "i" instead.
+        assert_eq!(cased("SETİ", TextCase::Lower, None), "seti");
+        assert_eq!(cased("SETİ", TextCase::Lower, Some("en")), "seti");
+        assert_eq!(cased("SETİ", TextCase::Title, Some("en")), "Seti");
         assert_eq!(cased("straße", TextCase::Upper, None), "STRASSE");
         // The character after white space, punctuation not skipped; the rest lowercased (CS6's
         // leaves it: "HELLO WORLD").

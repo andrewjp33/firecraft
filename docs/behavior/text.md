@@ -228,8 +228,10 @@ so FireCraft doesn't copy it.
 `icu_casemap`, the same on the desktop and the web: Turkish and Azerbaijani "i"/"İ" and "ı"/"I", Lithuanian dots, Greek
 capitals without accents, Dutch "IJ" at a word's start, and Title Case past punctuation before a word ("«merhaba" to
 "«Merhaba"). Off, the commands do exactly what CS6's do: Unicode's default mapping, as JavaScript's `toUpperCase` and
-`toLowerCase` ("seti" to "SETI", "SETİ" to "seti̇" with a combining dot), and Title Case on the character after white
-space, punctuation included (the rest still lowercased). Either way "ß" becomes "SS" (`engine::text::change_case`, tests beside it).
+`toLowerCase` ("seti" to "SETI"), and Title Case on the character after white space, punctuation included (the rest
+still lowercased). In every language but Lithuanian (and Turkish and Azerbaijani, whose rules give it anyway) "İ"
+lowercases to a plain "i": Unicode's default (and CS6's JavaScript) gives "i" plus a combining dot above (U+0307),
+which a font without the mark draws as a box after the "i" (seen with English, 2026-12-15). Either way "ß" becomes "SS" (`engine::text::change_case`, tests beside it).
 
 ## Font list
 

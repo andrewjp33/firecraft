@@ -37,6 +37,9 @@ use mac as platform;
     all(unix, not(target_os = "macos"), not(target_arch = "wasm32"))
 )))]
 mod platform {
+    pub fn set_text(_text: &str) -> bool {
+        false
+    }
     pub fn available() -> bool {
         false
     }
@@ -92,6 +95,12 @@ pub fn get_image() -> Option<Vec<u8>> {
 /// Nautilus, Dolphin, Wine..., the Finder's file URLs), if that's what the clipboard holds.
 pub fn copied_files() -> Vec<std::path::PathBuf> {
     platform::copied_files()
+}
+
+/// Put text on the system clipboard (what text fields and text being edited copy: egui's own
+/// clipboard is off in the native app). False if that wasn't possible.
+pub fn set_text(text: &str) -> bool {
+    platform::set_text(text)
 }
 
 /// The text on the system clipboard (for text fields: FireCraft handles Ctrl+V itself).

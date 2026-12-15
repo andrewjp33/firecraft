@@ -326,7 +326,7 @@ pub fn case_commands(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut v = app.prefs.text_case_language;
     if ui
         .checkbox(&mut v, tl!("Use Language for Text Case"))
-        .on_hover_text(tl!("Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does."))
+        .on_hover_text(tl!("Changes case by the selected language's rules (Turkish İ and ı, for example). Off: as Fireworks CS6 does."))
         .changed()
     {
         app.prefs.text_case_language = v;

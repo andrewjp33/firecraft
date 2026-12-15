@@ -1,5 +1,5 @@
 //! macOS: the general pasteboard (NSPasteboard). FireCraft writes `public.png` (a Fireworks
-//! PNG, which other applications read as an ordinary picture); it reads `public.png`, else
+//! PNG, which other applications read as an ordinary picture) or copied text; it reads `public.png`, else
 //! `public.tiff` (what many Mac applications copy pictures as), else `public.jpeg`; text as
 //! `public.utf8-plain-text`; files copied in the Finder as `public.file-url` items.
 //!
@@ -47,6 +47,17 @@ pub fn get_image() -> Option<Vec<u8>> {
 pub fn owns() -> bool {
     let ours = OURS.load(Ordering::Relaxed);
     ours >= 0 && NSPasteboard::generalPasteboard().changeCount() == ours
+}
+
+/// `public.utf8-plain-text`.
+pub fn set_text(text: &str) -> bool {
+    let pb = NSPasteboard::generalPasteboard();
+    pb.clearContents();
+    let ok = pb.setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT));
+    if ok {
+        OURS.store(pb.changeCount(), Ordering::Relaxed);
+    }
+    ok
 }
 
 pub fn get_text() -> Option<String> {

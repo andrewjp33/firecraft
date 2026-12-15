@@ -1,5 +1,6 @@
 //! X11 (also under Wayland through XWayland): the CLIPBOARD selection. FireCraft offers
-//! `image/png`; it reads `image/png`, `image/bmp` or `image/jpeg`.
+//! `image/png`, or copied text as `UTF8_STRING`, `text/plain;charset=utf-8`, `STRING` and
+//! `TEXT`; it reads `image/png`, `image/bmp` or `image/jpeg`.
 //!
 //! A background thread owns the selection while FireCraft holds the clipboard and answers
 //! requests (TARGETS, TIMESTAMP, image/png; large data with the INCR protocol). Reading uses a
@@ -26,6 +27,9 @@ struct Atoms {
     timestamp: u32,
     incr: u32,
     png: u32,
+    utf8: u32,
+    text_plain: u32,
+    text: u32,
     property: u32,
 }
 
@@ -39,8 +43,18 @@ fn atoms(conn: &RustConnection) -> Option<Atoms> {
         timestamp: get("TIMESTAMP")?,
         incr: get("INCR")?,
         png: get("image/png")?,
+        utf8: get("UTF8_STRING")?,
+        text_plain: get("text/plain;charset=utf-8")?,
+        text: get("TEXT")?,
         property: get("FIRECRAFT_CLIPBOARD")?,
     })
+}
+
+/// What FireCraft has on the clipboard: the same bytes under each of these targets.
+#[derive(Clone)]
+struct Offer {
+    targets: Vec<u32>,
+    data: Arc<Vec<u8>>,
 }
 
 /// The selection owner: its connection, window and the data it serves.
@@ -48,7 +62,7 @@ struct Owner {
     conn: Arc<RustConnection>,
     window: Window,
     atoms: Atoms,
-    data: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
+    data: Arc<Mutex<Option<Offer>>>,
 }
 
 static OWNER: OnceLock<Option<Owner>> = OnceLock::new();
@@ -77,7 +91,7 @@ fn owner() -> Option<&'static Owner> {
             .ok()?;
             let atoms = atoms(&conn)?;
             conn.flush().ok()?;
-            let data: Arc<Mutex<Option<Arc<Vec<u8>>>>> = Arc::default();
+            let data: Arc<Mutex<Option<Offer>>> = Arc::default();
             let (c, d) = (conn.clone(), data.clone());
             std::thread::Builder::new()
                 .name("firecraft-clipboard".into())
@@ -93,14 +107,15 @@ fn owner() -> Option<&'static Owner> {
         .as_ref()
 }
 
-/// An INCR transfer in progress: the data and how much was sent.
+/// An INCR transfer in progress: the data, its type and how much was sent.
 struct Transfer {
     property: u32,
+    target: u32,
     data: Arc<Vec<u8>>,
     sent: usize,
 }
 
-fn serve(conn: &RustConnection, window: Window, a: Atoms, data: &Mutex<Option<Arc<Vec<u8>>>>) {
+fn serve(conn: &RustConnection, window: Window, a: Atoms, data: &Mutex<Option<Offer>>) {
     // Larger replies go in pieces (INCR).
     let chunk = (conn.maximum_request_bytes() / 4).clamp(4096, 256 * 1024);
     let mut transfers: HashMap<Window, Transfer> = HashMap::new();
@@ -136,7 +151,7 @@ fn serve(conn: &RustConnection, window: Window, a: Atoms, data: &Mutex<Option<Ar
                 }
                 let end = (t.sent + chunk).min(t.data.len());
                 let piece = t.data.get(t.sent..end).unwrap_or(&[]);
-                let _ = conn.change_property8(PropMode::REPLACE, e.window, t.property, a.png, piece);
+                let _ = conn.change_property8(PropMode::REPLACE, e.window, t.property, t.target, piece);
                 if piece.is_empty() {
                     transfers.remove(&e.window);
                 } else {
@@ -155,7 +170,7 @@ fn answer(
     conn: &RustConnection,
     req: &SelectionRequestEvent,
     a: Atoms,
-    data: Option<Arc<Vec<u8>>>,
+    offer: Option<Offer>,
     chunk: usize,
     transfers: &mut HashMap<Window, Transfer>,
 ) -> u32 {
@@ -165,18 +180,14 @@ fn answer(
     } else {
         req.property
     };
-    let Some(data) = data.filter(|_| req.selection == a.clipboard) else {
+    let Some(offer) = offer.filter(|_| req.selection == a.clipboard) else {
         return NONE;
     };
     let ok = if req.target == a.targets {
-        conn.change_property32(
-            PropMode::REPLACE,
-            req.requestor,
-            property,
-            AtomEnum::ATOM,
-            &[a.targets, a.timestamp, a.png],
-        )
-        .is_ok()
+        let mut targets = vec![a.targets, a.timestamp];
+        targets.extend(&offer.targets);
+        conn.change_property32(PropMode::REPLACE, req.requestor, property, AtomEnum::ATOM, &targets)
+            .is_ok()
     } else if req.target == a.timestamp {
         conn.change_property32(
             PropMode::REPLACE,
@@ -186,9 +197,10 @@ fn answer(
             &[CURRENT_TIME],
         )
         .is_ok()
-    } else if req.target == a.png {
+    } else if offer.targets.contains(&req.target) {
+        let data = offer.data;
         if data.len() <= chunk {
-            conn.change_property8(PropMode::REPLACE, req.requestor, property, a.png, &data)
+            conn.change_property8(PropMode::REPLACE, req.requestor, property, req.target, &data)
                 .is_ok()
         } else {
             // INCR: announce the size, then send pieces as the requestor deletes the property.
@@ -199,6 +211,7 @@ fn answer(
                 req.requestor,
                 Transfer {
                     property,
+                    target: req.target,
                     data,
                     sent: 0,
                 },
@@ -218,8 +231,24 @@ pub fn available() -> bool {
 
 pub fn set_png(data: Vec<u8>) -> bool {
     let Some(o) = owner() else { return false };
+    offer(o, vec![o.atoms.png], data)
+}
+
+/// Copied text, as UTF-8 under every text target (`STRING` too: modern clients ask for
+/// `UTF8_STRING` first).
+pub fn set_text(text: &str) -> bool {
+    let Some(o) = owner() else { return false };
+    let a = o.atoms;
+    offer(o, vec![a.utf8, a.text_plain, AtomEnum::STRING.into(), a.text], text.as_bytes().to_vec())
+}
+
+/// Take the CLIPBOARD selection, serving `data` under `targets`.
+fn offer(o: &Owner, targets: Vec<u32>, data: Vec<u8>) -> bool {
     if let Ok(mut d) = o.data.lock() {
-        *d = Some(Arc::new(data));
+        *d = Some(Offer {
+            targets,
+            data: Arc::new(data),
+        });
     }
     let set = o
         .conn
