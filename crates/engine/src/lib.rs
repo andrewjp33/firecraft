@@ -235,6 +235,11 @@ fn element_hit(el: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> 
             x >= bx - t && y >= by - t && x < bx + bw.max(1.0) + t && y < by + bh.max(1.0) + t
         })
     };
+    // Text is picked on its lines, gaps between words included (Fireworks MX), in groups too.
+    // (A group's other members still go by their pixels below.)
+    if near() && on_text_line(el, x, y) {
+        return true;
+    }
     match &el.kind {
         // Symbols, groups and anything with effects can be slow to draw (a blur draws its whole
         // source for any one pixel): test a kept rendering of the whole object.
@@ -247,6 +252,16 @@ fn element_hit(el: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> 
         ElementKind::Bitmap(b) => b.image.get(px - b.x, py - b.y).is_some_and(|p| p.a > 0),
         // Plain paths and text: render the object alone around the point.
         _ => solo_probe(el, px, py, TOL, ctx),
+    }
+}
+
+/// Whether canvas point (`x`, `y`) is on a line of text `el` is or holds in a group. (Masked
+/// text keeps its pixel test: its mask can hide part of a line.)
+fn on_text_line(el: &Element, x: f64, y: f64) -> bool {
+    match &el.kind {
+        ElementKind::Text(t) => text::lines_hit(t, x, y),
+        ElementKind::Group(c) => c.iter().any(|m| m.visible && !m.locked && on_text_line(m, x, y)),
+        _ => false,
     }
 }
 

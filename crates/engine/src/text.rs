@@ -144,6 +144,22 @@ pub fn to_block(t: &Text, x: f64, y: f64) -> (f64, f64) {
     t.matrix.invert().map_or((x, y), |m| m.apply(x, y))
 }
 
+/// Whether canvas point (`x`, `y`) is on one of the text's laid-out lines: from its first
+/// character to its last, its tallest letter's top to its deepest one's bottom. Fireworks MX picks
+/// text there, between words and inside letters too, but not in the empty rest of its block
+/// (measured 2026-12-15: a double-click in the space of "In a group" edited it, a click right of
+/// "Top level" inside its block selected nothing). Horizontal text not on a path; others go by
+/// their pixels.
+pub fn lines_hit(t: &Text, x: f64, y: f64) -> bool {
+    if t.text.is_empty() || t.orientation != 0 || t.on_path || t.path.is_some() {
+        return false;
+    }
+    let (bx, by) = to_block(t, x, y);
+    layout_of(t).lines.iter().any(|l| {
+        bx >= l.start && bx <= l.start + l.width && by >= l.baseline - l.ascent && by <= l.baseline + l.descent
+    })
+}
+
 /// A point in the text block's own space on the canvas.
 pub fn from_block(t: &Text, x: f64, y: f64) -> (f64, f64) {
     t.matrix.apply(x, y)
@@ -1607,6 +1623,27 @@ mod tests {
         assert_eq!(d.selected_fill_over_stroke(), None);
         d.set_fill_color(Some(Rgba::new(255, 0, 0, 255)));
         assert_eq!(d.selected_fill_over_stroke(), Some(true));
+    }
+
+    #[test]
+    fn text_is_picked_between_its_words_but_not_in_the_empty_rest_of_its_block() {
+        let mut d = DocState::new(firecraft_doc::Document::new(400, 200, 72.0, None));
+        let o = ToolOptions {
+            text_style: TextRun { size: 30.0, ..default_style() },
+            ..ToolOptions::default()
+        };
+        // A fixed block 300 wide holding two short words.
+        let r = d.start_new_text(new_text((20.0, 20.0, 320.0, 50.0), false, &o));
+        d.change_text(r, |t| insert(t, 0, "In    a", None));
+        d.commit_live_edit();
+        let t = d.text_at(r).expect("the text").clone();
+        let line = layout_of(&t).lines[0].clone();
+        let mid_y = line.baseline - line.ascent / 3.0;
+        // In the run of spaces: on the line, no ink.
+        let gap_x = line.start + line.width * 0.5;
+        assert_eq!(d.hit_test(gap_x, mid_y), Some(r), "between the words");
+        // Right of the last letter, inside the block.
+        assert_eq!(d.hit_test(line.start + line.width + 40.0, mid_y), None, "the empty rest of the block");
     }
 
     #[test]

@@ -108,6 +108,14 @@ impl TextTool {
         });
     }
 
+    /// Edit the text object at `r` with the caret at canvas point `at` (a double-click with the
+    /// Subselection tool, which reaches text inside groups: Fireworks MX and CS6, measured
+    /// 2026-12-15, nothing selected).
+    pub fn edit_at(&mut self, d: &mut DocState, r: ElementRef, at: (f64, f64)) {
+        let caret = caret_at(d, r, at, View::default());
+        self.begin(d, r, caret);
+    }
+
     /// Edit the text object at `r`, all of it selected (a double-click with the Pointer).
     pub fn edit_all(&mut self, d: &mut DocState, r: ElementRef) {
         self.begin(d, r, 0);

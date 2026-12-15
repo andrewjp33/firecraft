@@ -1431,13 +1431,20 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     {
         pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
     }
-    // The Subselection tool's double-click opens a symbol inside groups and masks too
-    // (Fireworks MX): the instance it reaches is the one under the pointer, however deep.
+    // The Subselection tool's double-click edits the text it reaches, inside groups too, with
+    // the caret where it was clicked (Fireworks MX and CS6: the way to edit a grouped label),
+    // and opens a symbol inside groups and masks too (Fireworks MX): the instance it reaches is
+    // the one under the pointer, however deep.
     if resp.double_clicked()
         && tool == Tool::Subselect
         && let Some(pos) = resp.interact_pointer_pos()
     {
         let (x, y) = vp.to_doc(pos);
+        if let Some(r) = d.hit_sub(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
+            app.session.tool = Tool::Text;
+            app.text_tool.edit_at(d, r, (x, y));
+            return;
+        }
         // A selected symbol under the pointer first (chosen in the Layers panel, inside masks
         // too; a masked one counts as its symbol), then the deepest one there.
         let selected = d
