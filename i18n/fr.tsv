@@ -147,6 +147,10 @@
 	Maximize	Agrandir
 	Minimize	Réduire
 	Modern	Moderne
+color math	High precision	Haute précision
+color math	Legacy	Hérité
+perspective	Legacy	Hérité
+	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Legacy: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Haute précision : les formules de Fireworks (modes de fusion, Teinte/saturation) calculées plus précisément, pour des couleurs plus douces. Hérité : exactement les couleurs que calcule Fireworks MX. Fireworks lui-même dessine toujours avec ses propres formules.
 text mode	Modern	Moderne
 text mode	Legacy	Hérité
 	Modify	Modifier
@@ -421,7 +425,7 @@ key	Right	Droite
 	Cobalt Blue	Bleu de cobalt
 	Color Fill	Remplissage de couleur
 	Color math:	Calcul des couleurs :
-	Color math: FireCraft uses Fireworks' formulas in double precision; Fireworks MX is bit-exact.\nPerspective symbols: Pixel-correct warps the whole symbol; Fireworks MX moves its paths and gradient handles.\nFiles from Fireworks always open with Fireworks' settings, so they look as saved. Either can be changed per document in the Property inspector.	Calcul des couleurs : FireCraft utilise les formules de Fireworks en double précision ; Fireworks MX est exact au bit près.\nSymboles en perspective : « Correct au pixel » déforme tout le symbole ; Fireworks MX déplace ses tracés et les poignées de dégradé.\nLes fichiers de Fireworks s'ouvrent toujours avec les réglages de Fireworks, afin d'apparaître tels qu'ils ont été enregistrés. Les deux se modifient pour chaque document dans l'inspecteur des propriétés.
+	Color math: High precision computes Fireworks' formulas more precisely; Legacy gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Legacy moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Legacy color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Calcul des couleurs : « Haute précision » calcule les formules de Fireworks plus précisément ; « Hérité » donne exactement les couleurs de Fireworks MX.\nSymboles en perspective : « Correct au pixel » déforme tout le symbole ; « Hérité » déplace ses tracés et poignées de dégradé, comme Fireworks MX.\nLes fichiers de Fireworks s'ouvrent avec le calcul des couleurs et les symboles en perspective en « Hérité », afin d'apparaître tels qu'ils ont été enregistrés. Chaque réglage se modifie pour chaque document dans l'inspecteur des propriétés.
 	Color Overlay	Incrustation de couleur
 	Color table	Table des couleurs
 	Colored Pencil	Crayon de couleur
@@ -563,15 +567,12 @@ key	Right	Droite
 	Filters	Filtres
 	Find Edges	Rechercher les bords
 	Finish editing the symbol and return to the document	Terminer la modification du symbole et revenir au document
-	FireCraft (high precision)	FireCraft (haute précision)
 	FireCraft (smooth)	FireCraft (doux)
 	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraft n'a pas pu détecter le mode clair ou sombre du système ; le thème reste tel que choisi.
-	FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math.	FireCraft : les formules de Fireworks en double précision (modes de fusion, Teinte/saturation). Fireworks MX : résultats de Fireworks exacts au bit près. Fireworks MX lui-même calcule toujours le rendu avec ses propres formules.
 	Fireworks (FireCraft's own)	Fireworks (ceux de FireCraft)
 	Fireworks compatibility	Compatibilité avec Fireworks
 	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks est une marque d'Adobe. FireCraft est un projet indépendant, développé en salle blanche.
 	Fireworks MX (classic)	Fireworks MX (classique)
-	Fireworks MX (exact)	Fireworks MX (exact)
 	Fireworks PNG	PNG Fireworks
 	Fireworks' blue, #3399FF	Bleu de Fireworks, #3399FF
 	Fireworks' textures found.	Textures de Fireworks trouvées.
@@ -812,8 +813,8 @@ key	Right	Droite
 	Pillow Emboss	Estampage en coussin
 	Pixel Dimensions:	Dimensions en pixels :
 	Pixel radius	Rayon en pixels
-	Pixel-correct	Correct au pixel
-	Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead.	Correct au pixel : tout le symbole est déformé en vraie perspective. Fireworks MX : ses tracés et poignées de dégradé sont déplacés à la place.
+	Pixel correct	Correct au pixel
+	Pixel correct: the whole symbol is warped in true perspective. Legacy: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Correct au pixel : tout le symbole est déformé en vraie perspective. Hérité : ses tracés et poignées de dégradé sont déplacés à la place, comme Fireworks MX le dessine.
 	pixels	pixels
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Les pixels qu'une image ne modifie pas restent transparents, ce qui réduit le fichier
 	Pixels/cm	Pixels/cm

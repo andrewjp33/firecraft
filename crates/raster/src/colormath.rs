@@ -19,13 +19,6 @@ pub enum ColorMath {
 impl ColorMath {
     /// FireCraft's improved formulas first (the default for new documents).
     pub const ALL: [ColorMath; 2] = [ColorMath::Precise, ColorMath::Classic];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            ColorMath::Classic => "Fireworks MX (exact)",
-            ColorMath::Precise => "FireCraft (high precision)",
-        }
-    }
 }
 
 /// Rec. 709 luma weights (Fireworks' integer version: 109/366/37 over 512).

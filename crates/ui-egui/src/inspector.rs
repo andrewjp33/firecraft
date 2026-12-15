@@ -1111,7 +1111,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("FireCraft: Fireworks' formulas in double precision (blend modes, Hue/Saturation). Fireworks MX: bit-exact Fireworks results. Fireworks MX itself always renders with its own math."));
+        .on_hover_text(tl!("High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Legacy: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math."));
         ui.horizontal(|ui| {
             ui.label(tl!("Perspective symbols:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_perspective);
@@ -1122,7 +1122,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("Pixel-correct: the whole symbol is warped in true perspective. Fireworks MX: its paths and gradient handles are moved instead."));
+        .on_hover_text(tl!("Pixel correct: the whole symbol is warped in true perspective. Legacy: its paths and gradient handles are moved instead, as Fireworks MX draws it."));
         ui.horizontal(|ui| {
             ui.label(tl!("Text:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_text);
