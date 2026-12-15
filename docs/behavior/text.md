@@ -245,13 +245,13 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
   Its legacy-text Update is worse still: bold "DejaVu Sans" became DejaVu Sans Book.
 * So FireCraft keeps each run's face (a Fireworks CS file's "Akrobat-Black" is no longer cut down to "Akrobat", which
   drew Regular after an edit) and saves it by the document's Text setting ([below](#the-text-setting)). Set to
-  Fireworks CS (`FontDb::fireworks_name`): a family's regular face by the family's name ("Arial", "Akrobat"), which
+  Modern (`FontDb::fireworks_name`): a family's regular face by the family's name ("Arial", "Akrobat"), which
   both programs find, any other face by its PostScript name (`Akrobat-Black`, `Arial-BoldMT`), with bold and italic
   only where added to it, the record's `FONs`/`CFTs` and the start of `TFSv` as Fireworks CS writes them. Such a face is a
-  missing font in Fireworks MX (shown as stored until edited). Set to Fireworks MX: Windows' names and flags throughout,
+  missing font in Fireworks MX (shown as stored until edited). Set to Legacy: Windows' names and flags throughout,
   as Fireworks MX writes them. Fireworks CS's own texts keep PostScript names in either.
-* **B and I** follow the setting too, whatever the file named the font: set to Fireworks MX they are on for a family's
-  bold or italic member (Arial Italic: Arial with I on, as in Fireworks MX); set to Fireworks CS only for bold or slant
+* **B and I** follow the setting too, whatever the file named the font: set to Legacy they are on for a family's
+  bold or italic member (Arial Italic: Arial with I on, as in Fireworks MX); set to Modern only for bold or slant
   added to a face that lacks it (Arial Italic: the style Italic, I off, as in Fireworks CS). Clicking them follows the
   same rule (`engine::text::set_bold`). Measured 2026-12-14: Fireworks CS6 re-laying out FireCraft's texts reports and
   draws the right faces; their boxes grow a few pixels (CS's line is the font's ascent and descent, Fireworks MX's
@@ -263,12 +263,15 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
 
 Neither way suits both programs for a four-style family's bold or italic, so each document has a **Text** setting (the
 document's Property inspector; Preferences > Fireworks compatibility for new documents), like Color math and
-Perspective symbols: **Fireworks CS** (new documents, Fireworks CS's files, FireCraft's files saved so: root `FCTi` 1)
-saves as described above and below; **Fireworks MX** (files from Fireworks MX, and FireCraft's saved before the setting existed)
-saves text exactly as Fireworks MX writes it: Windows' names and `BOLb`/`ITLb` for every face, no `CFTs`, no Fireworks
-CS block, `ATEb` 0, so Fireworks MX finds every font (checked: bold DejaVu Sans opens with no Missing Fonts dialog and
-draws as FireCraft) and Fireworks CS asks to update the text, as for any Fireworks MX file. FireCraft's own texts
-(`FMLb`) are written in full at every save, so a change of the setting reaches texts that weren't edited.
+Perspective symbols. The choices are named for the user, not the program version (user's wording, 2026-12-15):
+**Modern** (new documents, Fireworks CS's files, FireCraft's files saved so: root `FCTi` 1) saves text as Fireworks
+CS4 and later write it, as described above and below; **Legacy** (files from Fireworks MX and other versions before
+CS4, and FireCraft's saved before the setting existed) saves text exactly as Fireworks MX writes it: Windows' names and
+`BOLb`/`ITLb` for every face, no `CFTs`, no Fireworks CS block, `ATEb` 0, so Fireworks MX finds every font (checked:
+bold DejaVu Sans opens with no Missing Fonts dialog and draws as FireCraft) and Fireworks CS asks to update the text, as
+for any Fireworks MX file. The tooltip says which to choose: Modern for Fireworks CS4 and later and FireCraft, Legacy for
+files still opened in older versions. FireCraft's own texts (`FMLb`) are written in full at every save, so a change of
+the setting reaches texts that weren't edited. In code the setting is `Document::mx_text` (Legacy = `true`).
 
 ## Fireworks CS's legacy text
 
@@ -281,7 +284,7 @@ until edited (as missing fonts do); Update lays them out again in CS's engine fr
 as "Akrobat", came out Regular). Every Fireworks MX file with text and its fonts installed shows the dialog. (String
 12273, "Due to significant improvements done to our text engine...", has no reference in CS6's code: a CS4 leftover.)
 
-FireCraft therefore writes its own texts with Fireworks CS's block as well (when the document's Text is Fireworks CS),
+FireCraft therefore writes its own texts with Fireworks CS's block as well (when the document's Text is Modern),
 keeping Fireworks MX's layout: a click-made text (growing with its typing) as CS point text, `TFTi` 0, `LFAf`/`TOAf` its
 alignment point (left, centre or right edge) on the first baseline, `RIAf`/`BOAf` 0 and `ATEb` 1 (without it Fireworks
 CS wraps the text at its width and cuts off the lines below); a dragged block as CS's box, `TFTi` 1, `LFAf`..`BOAf` the
@@ -300,7 +303,7 @@ up (2 px at 24 px). So FireCraft writes `TOPf`/`BOTf` (and a box's `TOAf`/`BOAf`
 baseline falls on FireCraft's, and keeps the amount in `FMYf` to read its own block back. Checked with
 `crates/engine/examples/baseline_probe.rs` (one and two lines, leading 100 and 120%): every text's ink at the same rows
 in Fireworks CS6's re-layout as in FireCraft, widths within a pixel. Fireworks MX, which lays text out from `TOPf` too,
-then draws such text up to that amount off (2 px at 24 px); with Text set to Fireworks MX nothing is moved.
+then draws such text up to that amount off (2 px at 24 px); with Text set to Legacy nothing is moved.
 
 Fireworks CS's `LFT`..`BOT` is where its text came out, which can be well below its box (`BOAf`): a 100 px box holding
 two 110 pt lines ends 231 px down. When Fireworks CS lays a text out itself (no stored image, or once edited) it

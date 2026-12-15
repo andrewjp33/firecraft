@@ -977,7 +977,8 @@ pub fn perspective_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool 
 
 /// How a document's text is saved: as Fireworks CS writes it, or exactly as Fireworks MX does.
 pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
-    let label = |mx: bool| if mx { "Fireworks MX" } else { "Fireworks CS" };
+    // Modern: as Fireworks CS4 and later write text; Legacy: exactly as Fireworks MX does.
+    let label = |mx: bool| if mx { tl!("text mode", "Legacy") } else { tl!("text mode", "Modern") };
     let mut changed = false;
     crate::theme::combo(id)
         .selected_text(label(*value))
@@ -991,7 +992,7 @@ pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
 
 /// What the Text setting's choices do (Preferences and the Property inspector).
 pub(crate) fn text_setting_help() -> &'static str {
-    tl!("Text: Fireworks CS saves each font's exact style for Fireworks CS, which then doesn't ask to update the text; Fireworks MX shows the bold or italic of a family like Arial as a missing font. Fireworks MX saves text exactly as Fireworks MX does; Fireworks CS asks to update it.")
+    tl!("Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.")
 }
 
 /// A folder setting: its path and a Browse button.
