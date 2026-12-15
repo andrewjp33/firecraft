@@ -984,6 +984,17 @@ pub fn precise(s: egui::Slider<'_>) -> egui::Slider<'_> {
     s.smart_aim(false).drag_value_speed(0.5)
 }
 
+/// A dropdown's width that fits the widest of `choices` and its arrow, in the language shown.
+pub fn combo_width(ui: &egui::Ui, choices: &[&str]) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = choices
+        .iter()
+        .map(|c| ui.fonts_mut(|f| f.layout_no_wrap((*c).to_owned(), font.clone(), egui::Color32::WHITE).size().x))
+        .fold(0.0, f32::max);
+    let s = ui.spacing();
+    widest + s.icon_width + s.icon_spacing + 2.0 * s.button_padding.x
+}
+
 /// A dropdown list styled for the theme.
 pub fn combo<'a>(id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'a> {
     egui::ComboBox::from_id_salt(id_salt).popup_style(popup_style())

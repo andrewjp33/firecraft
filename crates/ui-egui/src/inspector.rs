@@ -167,8 +167,9 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             // FireCraft addition (see docs/behavior/magic-wand.md): Fireworks MX ties the
             // anti-alias strength to Tolerance; "Smooth" computes real edge coverage instead.
             ui.label(tl!("Anti-alias:"));
+            let (smooth, classic) = (tl!("anti-alias", "Smooth"), tl!("anti-alias", "Classic"));
             crate::theme::combo("aa_style")
-                .width(140.0)
+                .width(crate::theme::combo_width(ui, &[smooth, classic]))
                 .selected_text(match o.aa_style {
                     AntiAliasStyle::Smooth => tl!("anti-alias", "Smooth"),
                     AntiAliasStyle::Classic => tl!("anti-alias", "Classic"),
@@ -1111,7 +1112,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math."));
+        .on_hover_text(crate::dialogs::color_math_help());
         ui.horizontal(|ui| {
             ui.label(tl!("Perspective symbols:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_perspective);
@@ -1122,7 +1123,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it."));
+        .on_hover_text(crate::dialogs::perspective_help());
         ui.horizontal(|ui| {
             ui.label(tl!("Text:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_text);

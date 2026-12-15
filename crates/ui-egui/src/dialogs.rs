@@ -995,6 +995,16 @@ pub fn text_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
     changed
 }
 
+/// What the Color math setting's choices do (Preferences and the Property inspector).
+pub(crate) fn color_math_help() -> &'static str {
+    tl!("High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.")
+}
+
+/// What the Perspective symbols setting's choices do (Preferences and the Property inspector).
+pub(crate) fn perspective_help() -> &'static str {
+    tl!("Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.")
+}
+
 /// What the Text setting's choices do (Preferences and the Property inspector).
 pub(crate) fn text_setting_help() -> &'static str {
     tl!("Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.")
@@ -1129,21 +1139,25 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
         .on_hover_text(tl!("Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice."));
         ui.separator();
         ui.strong(tl!("Fireworks compatibility"));
-        ui.label(tl!("New documents:"));
+        ui.label(tl!("New documents:")).on_hover_text(tl!("Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector."));
         ui.horizontal(|ui| {
             ui.label(tl!("Color math:"));
             color_math_combo(ui, "prefs_color_math", &mut prefs.color_math);
-        });
+        })
+        .response
+        .on_hover_text(color_math_help());
         ui.horizontal(|ui| {
             ui.label(tl!("Perspective symbols:"));
             perspective_combo(ui, "prefs_perspective", &mut prefs.mx_perspective);
-        });
+        })
+        .response
+        .on_hover_text(perspective_help());
         ui.horizontal(|ui| {
             ui.label(tl!("Text:"));
             text_combo(ui, "prefs_text", &mut prefs.mx_text);
-        });
-        ui.weak(tl!("Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector."));
-        ui.weak(text_setting_help());
+        })
+        .response
+        .on_hover_text(text_setting_help());
         ui.separator();
         ui.strong(tl!("Folders"));
         folder_row(

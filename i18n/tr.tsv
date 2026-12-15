@@ -423,7 +423,7 @@ key	Right	Sağ
 	Cobalt Blue	Kobalt Mavisi
 	Color Fill	Renk Dolgusu
 	Color math:	Renk hesaplaması:
-	Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Renk hesaplaması: Yüksek duyarlık, Fireworks formüllerini daha duyarlı hesaplar; Klasik, tam olarak Fireworks MX'in renklerini verir.\nPerspektif semboller: Piksel Doğru, sembolün tamamını çarpıtır; Klasik ise Fireworks MX gibi yollarını ve degrade tutamaçlarını taşır.\nFireworks dosyaları, kaydedildikleri gibi görünmeleri için Klasik renk hesaplaması ve perspektif sembollerle açılır. Her ayar, Özellik denetçisinde belge başına değiştirilebilir.
+	Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Fireworks dosyaları, kaydedildikleri gibi görünmeleri için Klasik renk hesaplaması ve perspektif sembollerle açılır. Her ayar, Özellik denetçisinde belge başına değiştirilebilir.
 	Color Overlay	Renk Kaplaması
 	Color table	Renk tablosu
 	Colored Pencil	Renkli Kalem

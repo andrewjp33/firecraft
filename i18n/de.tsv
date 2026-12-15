@@ -423,7 +423,7 @@ key	Right	Nach-rechts
 	Cobalt Blue	Kobaltblau
 	Color Fill	Farbfüllung
 	Color math:	Farbberechnung:
-	Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Farbberechnung: „Hohe Genauigkeit“ berechnet die Formeln von Fireworks genauer; „Klassisch“ ergibt genau die Farben von Fireworks MX.\nPerspektivische Symbole: „Pixelgenau“ verzerrt das ganze Symbol; „Klassisch“ verschiebt seine Pfade und Verlaufsgriffe wie Fireworks MX.\nDateien aus Fireworks werden mit klassischer Farbberechnung und klassischen perspektivischen Symbolen geöffnet, damit sie wie gespeichert aussehen. Jede Einstellung lässt sich im Eigenschafteninspektor für jedes Dokument ändern.
+	Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Dateien aus Fireworks werden mit klassischer Farbberechnung und klassischen perspektivischen Symbolen geöffnet, damit sie wie gespeichert aussehen. Jede Einstellung lässt sich im Eigenschafteninspektor für jedes Dokument ändern.
 	Color Overlay	Farbüberlagerung
 	Color table	Farbtabelle
 	Colored Pencil	Buntstift

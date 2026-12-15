@@ -422,7 +422,7 @@ key	Right	Вправо
 	Cobalt Blue	Кобальтовый синий
 	Color Fill	Заливка цветом
 	Color math:	Расчёт цвета:
-	Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Расчёт цвета: «Высокая точность» рассчитывает формулы Fireworks точнее; «Классический» даёт в точности цвета Fireworks MX.\nСимволы в перспективе: «Попиксельно точно» искажает весь символ; «Классический» сдвигает его контуры и маркеры градиента, как Fireworks MX.\nФайлы из Fireworks открываются с классическим расчётом цвета и классическими символами в перспективе, чтобы выглядеть как при сохранении. Каждый параметр можно изменить для каждого документа в инспекторе свойств.
+	Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Файлы из Fireworks открываются с классическим расчётом цвета и классическими символами в перспективе, чтобы выглядеть как при сохранении. Каждый параметр можно изменить для каждого документа в инспекторе свойств.
 	Color Overlay	Наложение цвета
 	Color table	Таблица цветов
 	Colored Pencil	Цветной карандаш
