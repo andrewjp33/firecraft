@@ -674,7 +674,7 @@ pub enum TextCase {
     Upper,
     /// lowercase.
     Lower,
-    /// Title Case: each word's first letter capitalized, the rest left as it is.
+    /// Title Case: each word's first letter capitalized, the rest lowercased.
     Title,
 }
 
@@ -682,11 +682,13 @@ pub enum TextCase {
 /// new end (a mapping can change the number of characters: "ß" becomes "SS").
 ///
 /// Without `language`, as Fireworks CS6's Commands > Text > Case scripts do (JavaScript's
-/// `toUpperCase`/`toLowerCase`: Unicode's default mapping; Case Uppercase First capitalizes the
-/// character after white space and leaves the rest). With an ICU language tag ("tr"), by that
-/// language's rules (ICU4X): Turkish and Azerbaijani "i" to "İ" and "I" to "ı", Lithuanian dots,
-/// Greek capitals without accents, Dutch "IJ"; Title Case capitalizes each word's first letter,
-/// past punctuation before it ("«merhaba" to "«Merhaba"; Fireworks CS6 capitalizes the "«").
+/// `toUpperCase`/`toLowerCase`: Unicode's default mapping), Title Case capitalizing the character
+/// after white space. With an ICU language tag ("tr"), by that language's rules (ICU4X): Turkish
+/// and Azerbaijani "i" to "İ" and "I" to "ı", Lithuanian dots, Greek capitals without accents,
+/// Dutch "IJ"; Title Case capitalizes each word's first letter past punctuation before it
+/// ("«merhaba" to "«Merhaba"; Fireworks CS6 capitalizes the "«"). Title Case lowercases the rest
+/// of each word either way ("hELLO" to "Hello"; CS6's leaves it, "HELLO", which the user counts
+/// a bug, 2026-12-15).
 pub fn change_case(t: &mut Text, range: std::ops::Range<usize>, case: TextCase, language: Option<&str>) -> usize {
     use icu_casemap::options::{LeadingAdjustment, TitlecaseOptions, TrailingCase};
     let lang = language.and_then(|l| l.parse::<icu_locale_core::LanguageIdentifier>().ok());
@@ -702,26 +704,11 @@ pub fn change_case(t: &mut Text, range: std::ops::Range<usize>, case: TextCase, 
             (TextCase::Lower, None) => run.text.to_lowercase(),
             (TextCase::Upper, Some(l)) => icu_casemap::CaseMapper::new().uppercase_to_string(&run.text, l).into_owned(),
             (TextCase::Lower, Some(l)) => icu_casemap::CaseMapper::new().lowercase_to_string(&run.text, l).into_owned(),
-            (TextCase::Title, None) => {
-                let mut out = String::with_capacity(run.text.len());
-                for c in run.text.chars() {
-                    if c.is_whitespace() {
-                        word_start = true;
-                        out.push(c);
-                    } else if word_start {
-                        word_start = false;
-                        out.extend(c.to_uppercase());
-                    } else {
-                        out.push(c);
-                    }
-                }
-                out
-            }
-            (TextCase::Title, Some(l)) => {
-                let mut options = TitlecaseOptions::default();
-                options.trailing_case = Some(TrailingCase::Unchanged);
-                options.leading_adjustment = Some(LeadingAdjustment::Auto);
+            (TextCase::Title, _) => {
                 let mapper = icu_casemap::TitlecaseMapper::new();
+                let mut options = TitlecaseOptions::default();
+                options.trailing_case = Some(TrailingCase::Lower);
+                options.leading_adjustment = Some(LeadingAdjustment::Auto);
                 let mut out = String::with_capacity(run.text.len());
                 let mut rest = run.text.as_str();
                 while !rest.is_empty() {
@@ -734,12 +721,26 @@ pub fn change_case(t: &mut Text, range: std::ops::Range<usize>, case: TextCase, 
                     rest = &rest[blank..];
                     let word = rest.find(char::is_whitespace).unwrap_or(rest.len());
                     let (w, tail) = rest.split_at(word);
+                    match (&lang, word_start && !w.is_empty()) {
+                        // The word's start: its first letter capitalized, the rest lowercased.
+                        (Some(l), true) => out.push_str(&mapper.titlecase_segment_to_string(w, l, options)),
+                        (None, true) => {
+                            let mut chars = w.chars();
+                            if let Some(first) = chars.next() {
+                                out.extend(first.to_uppercase());
+                                out.push_str(&chars.as_str().to_lowercase());
+                            }
+                        }
+                        // The rest of a word begun in an earlier run.
+                        (Some(l), false) => {
+                            out.push_str(&icu_casemap::CaseMapper::new().lowercase_to_string(w, l));
+                        }
+                        (None, false) => out.push_str(&w.to_lowercase()),
+                    }
                     if word_start && !w.is_empty() {
-                        out.push_str(&mapper.titlecase_segment_to_string(w, l, options));
-                        // Punctuation alone (the word's letters in the next run) leaves it open.
-                        word_start = !w.chars().any(char::is_alphanumeric);
-                    } else {
-                        out.push_str(w);
+                        // Punctuation alone (the word's letters in the next run) leaves it open,
+                        // by the language's rules; CS6's capitalizes the punctuation and closes it.
+                        word_start = lang.is_some() && !w.chars().any(char::is_alphanumeric);
                     }
                     rest = tail;
                 }
@@ -1795,11 +1796,13 @@ mod tests {
         assert_eq!(cased("lavabo seti", TextCase::Upper, None), "LAVABO SETI");
         assert_eq!(cased("SETİ", TextCase::Lower, None), "seti\u{307}");
         assert_eq!(cased("straße", TextCase::Upper, None), "STRASSE");
-        // The character after white space, the rest left alone, punctuation not skipped.
-        assert_eq!(cased("hELLO wORLD «merhaba", TextCase::Title, None), "HELLO WORLD «merhaba");
+        // The character after white space, punctuation not skipped; the rest lowercased (CS6's
+        // leaves it: "HELLO WORLD").
+        assert_eq!(cased("hELLO wORLD «merhaba", TextCase::Title, None), "Hello World «merhaba");
         // Formatting kept, a word going on across runs capitalized once.
         assert_eq!(cased("ab|cd ef", TextCase::Upper, None), "AB|CD EF");
         assert_eq!(cased("ab|cd ef", TextCase::Title, None), "Ab|cd Ef");
+        assert_eq!(cased("AB|CD EF", TextCase::Title, None), "Ab|cd Ef");
     }
 
     #[test]
@@ -1809,7 +1812,9 @@ mod tests {
         assert_eq!(cased("istanbul", TextCase::Title, Some("tr")), "İstanbul");
         assert_eq!(cased("ijsselmeer", TextCase::Title, Some("nl")), "IJsselmeer");
         assert_eq!(cased("«merhaba dünya", TextCase::Title, Some("tr")), "«Merhaba Dünya");
-        assert_eq!(cased("hELLO", TextCase::Title, Some("en")), "HELLO");
+        assert_eq!(cased("hELLO", TextCase::Title, Some("en")), "Hello");
+        assert_eq!(cased("LAVABO SETİ", TextCase::Title, Some("tr")), "Lavabo Seti");
+        assert_eq!(cased("IJSSELMEER", TextCase::Title, Some("nl")), "IJsselmeer");
         assert_eq!(cased("όλα", TextCase::Upper, Some("el")), "ΟΛΑ");
     }
 

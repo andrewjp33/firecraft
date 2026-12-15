@@ -220,15 +220,16 @@ Orientation and Reverse Direction are for vertical text and text on a path.
 Case Uppercase First (JavaScript commands in its `Configuration/Commands/Text`; Fireworks MX has none). They change the
 characters themselves, each run keeping its formatting, as one History step: the selected text objects whole, and,
 unlike CS6's, the text inside selected groups (where labels often are); while text is edited, its selected characters
-(all of it with only a caret). Title Case capitalizes each word's first letter and leaves the rest as it is, as CS6's
-does ("hELLO" becomes "HELLO").
+(all of it with only a caret). Title Case capitalizes each word's first letter and lowercases the rest ("hELLO" and
+"HELLO" become "Hello"); CS6's leaves the rest as it is ("hELLO" to "HELLO"), which the user counts a bug (2026-12-15),
+so FireCraft doesn't copy it.
 
 **Use Language for Text Case** (on by default; a preference) applies the interface language's rules through ICU4X's
 `icu_casemap`, the same on the desktop and the web: Turkish and Azerbaijani "i"/"İ" and "ı"/"I", Lithuanian dots, Greek
 capitals without accents, Dutch "IJ" at a word's start, and Title Case past punctuation before a word ("«merhaba" to
 "«Merhaba"). Off, the commands do exactly what CS6's do: Unicode's default mapping, as JavaScript's `toUpperCase` and
 `toLowerCase` ("seti" to "SETI", "SETİ" to "seti̇" with a combining dot), and Title Case on the character after white
-space, punctuation included. Either way "ß" becomes "SS" (`engine::text::change_case`, tests beside it).
+space, punctuation included (the rest still lowercased). Either way "ß" becomes "SS" (`engine::text::change_case`, tests beside it).
 
 ## Font list
 
