@@ -402,7 +402,7 @@ fn follow_undo(state: &mut TextTool, d: &mut DocState) {
 }
 
 /// A press on the canvas at (x, y): moves the caret inside the text being edited, else ends
-/// that edit and starts editing the text there, or a new block.
+/// that edit and starts editing the text there (inside a group too), or a new block.
 fn press(state: &mut TextTool, d: &mut DocState, (x, y): (f64, f64), ctx: &egui::Context) {
     let view = state.view;
     let inside = state.contained
@@ -410,7 +410,7 @@ fn press(state: &mut TextTool, d: &mut DocState, (x, y): (f64, f64), ctx: &egui:
             d.text_at(e.r).is_some_and(|t| {
                 // Text on a path: anywhere on its characters.
                 if t.path.is_some() {
-                    return d.hit_test(x, y) == Some(e.r);
+                    return d.hit_sub(x, y) == Some(e.r);
                 }
                 let (x, y) = engine::to_block(t, x, y);
                 x >= t.rect.0 - 3.0 && x <= t.rect.2 + 3.0 && y >= t.rect.1 - 3.0 && y <= t.rect.3 + 3.0
@@ -425,7 +425,9 @@ fn press(state: &mut TextTool, d: &mut DocState, (x, y): (f64, f64), ctx: &egui:
         }
     } else {
         state.finish(d);
-        match d.hit_test(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
+        // Text inside a group too, where it's under the press; a press anywhere else (a group's
+        // other members included) starts new text, at the top (Fireworks MX, measured 2026-12-15).
+        match d.hit_sub(x, y).filter(|r| d.editable_text_at(*r).is_some()) {
             Some(r) => {
                 let at = caret_at(d, r, (x, y), view);
                 state.begin(d, r, at);

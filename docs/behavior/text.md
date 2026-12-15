@@ -330,7 +330,9 @@ Fonts folder works everywhere. FireCraft's interface font, Ubuntu (Regular, Ubun
 A click starts a block that grows with its text; a drag sets a width to wrap to. Clicking text edits it; double-clicking
 it with the Pointer edits it with all of it selected. Double-clicking text with the Subselection tool edits it with the
 caret where it was clicked, nothing selected, text inside a group included: the way to edit a grouped label, since the
-Pointer's double-click on a group only selects it (measured in Fireworks MX and CS6, 2026-12-15, GitHub issue #2).
+Pointer's double-click on a group only selects it (measured in Fireworks MX and CS6, 2026-12-15, GitHub issue #2). The
+Text tool's click edits text inside a group as well, caret where it was clicked; a click anywhere else, a group's other
+members included, starts new text at the top, outside the group (Fireworks MX, measured the same day).
 
 Text is picked on its laid-out lines, from the first character to the last and from the tallest letter's top to the
 deepest one's bottom, so the space between words and the inside of an "o" count, but not the empty rest of its block
