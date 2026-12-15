@@ -283,6 +283,9 @@ pub struct Prefs {
     /// The Optimize panel's Show Swatch Feedback: the color table's swatch of the Preview pixel
     /// under the pointer is outlined (Fireworks MX's `XPDPaletteFeedback`, on).
     pub swatch_feedback: bool,
+    /// Commands > Text's case changes follow the interface language's rules (Turkish İ and ı...);
+    /// off, they do what Fireworks CS6's do.
+    pub text_case_language: bool,
     /// Show the notice that the Web Layer can't be renamed, unshared, duplicated or deleted
     /// (off once its "Don't show again" was ticked; Fireworks MX's `DisableNotice 3132`).
     pub web_layer_notice: bool,
@@ -367,7 +370,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nmx_text={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nmx_text={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\ntext_case_language={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -407,6 +410,7 @@ impl Prefs {
             self.theme_follow_system,
             self.accent.map(|c| c.to_hex()).unwrap_or_default(),
             self.swatch_feedback,
+            self.text_case_language,
             self.web_layer_notice,
             self.dock_open.join(","),
             dock_tabs_text(self.align_tab, self.history_tab),
@@ -459,6 +463,7 @@ impl Prefs {
                 "live_drag" => p.live_drag = flag,
                 "mouse_highlight" => p.mouse_highlight = flag,
                 "swatch_feedback" => p.swatch_feedback = flag,
+                "text_case_language" => p.text_case_language = flag,
                 "web_layer_notice" => p.web_layer_notice = flag,
                 "dock_open" => {
                     p.dock_open = v
@@ -567,6 +572,7 @@ impl Default for Prefs {
             live_drag: true,
             mouse_highlight: true,
             swatch_feedback: true,
+            text_case_language: true,
             web_layer_notice: true,
             dock_open: vec!["layers".to_owned(), "parameters".to_owned()],
             align_tab: false,

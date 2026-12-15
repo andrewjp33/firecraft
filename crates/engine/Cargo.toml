@@ -10,6 +10,10 @@ description = "FireCraft session: open documents, tools, selection, history and 
 workspace = true
 
 [dependencies]
+# Commands > Text case changes by the interface language's rules (Turkish dotted i...):
+# ICU4X, which the interface's translations (craft-i18n) already use.
+icu_casemap = "~2.3"
+icu_locale_core = "~2.3"
 firecraft-text = { workspace = true }
 firecraft-raster = { workspace = true }
 firecraft-doc = { workspace = true }

@@ -17,14 +17,14 @@ pub struct Editing {
     pub caret: usize,
     pub anchor: usize,
     is_new: bool,
-    changed: bool,
+    pub(crate) changed: bool,
     selecting: bool,
     /// Formatting chosen with nothing selected: what typing uses next.
     typing: Option<TextRun>,
 }
 
 impl Editing {
-    fn range(&self) -> std::ops::Range<usize> {
+    pub(crate) fn range(&self) -> std::ops::Range<usize> {
         self.caret.min(self.anchor)..self.caret.max(self.anchor)
     }
 }

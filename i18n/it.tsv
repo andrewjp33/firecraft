@@ -242,6 +242,13 @@ text mode	Legacy	Tradizionale
 	System	Sistema
 	Taper	Rastremazione
 	Text	Testo
+	UPPERCASE	MAIUSCOLO
+	lowercase	minuscolo
+	Title Case	Iniziali Maiuscole
+	Uppercase	Maiuscolo
+	Lowercase	Minuscolo
+	Use Language for Text Case	Usa la lingua per maiuscole e minuscole
+	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Cambia maiuscole e minuscole secondo le regole della lingua dell'interfaccia (İ e ı del turco, IJ dell'olandese, maiuscole greche). Disattivato: come Fireworks CS6.
 	Text:	Testo:
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Moderno: per Fireworks CS4 e versioni successive, e per FireCraft. I caratteri mantengono il loro stile esatto. Tradizionale: per i file che si aprono ancora in versioni precedenti di Fireworks come MX; Fireworks CS4 e versioni successive chiedono di aggiornare questo testo. I file delle versioni precedenti si aprono come «Tradizionale», tutti gli altri come «Moderno».
 	Texture	Texture

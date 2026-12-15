@@ -667,6 +667,92 @@ pub fn delete(t: &mut Text, range: std::ops::Range<usize>) {
     }
 }
 
+/// Commands > Text: a change of case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextCase {
+    /// UPPERCASE.
+    Upper,
+    /// lowercase.
+    Lower,
+    /// Title Case: each word's first letter capitalized, the rest left as it is.
+    Title,
+}
+
+/// Change the case of characters `range`, each run keeping its formatting. Returns the range's
+/// new end (a mapping can change the number of characters: "ß" becomes "SS").
+///
+/// Without `language`, as Fireworks CS6's Commands > Text > Case scripts do (JavaScript's
+/// `toUpperCase`/`toLowerCase`: Unicode's default mapping; Case Uppercase First capitalizes the
+/// character after white space and leaves the rest). With an ICU language tag ("tr"), by that
+/// language's rules (ICU4X): Turkish and Azerbaijani "i" to "İ" and "I" to "ı", Lithuanian dots,
+/// Greek capitals without accents, Dutch "IJ"; Title Case capitalizes each word's first letter,
+/// past punctuation before it ("«merhaba" to "«Merhaba"; Fireworks CS6 capitalizes the "«").
+pub fn change_case(t: &mut Text, range: std::ops::Range<usize>, case: TextCase, language: Option<&str>) -> usize {
+    use icu_casemap::options::{LeadingAdjustment, TitlecaseOptions, TrailingCase};
+    let lang = language.and_then(|l| l.parse::<icu_locale_core::LanguageIdentifier>().ok());
+    // A word starts after white space, or where the text does.
+    let mut word_start = range.start == 0
+        || t.text.chars().nth(range.start - 1).is_some_and(char::is_whitespace);
+    let start = split_at(t, range.start);
+    let end = split_at(t, range.end).max(start);
+    let mut new_len = 0;
+    for run in t.runs.iter_mut().take(end).skip(start) {
+        let mapped = match (case, &lang) {
+            (TextCase::Upper, None) => run.text.to_uppercase(),
+            (TextCase::Lower, None) => run.text.to_lowercase(),
+            (TextCase::Upper, Some(l)) => icu_casemap::CaseMapper::new().uppercase_to_string(&run.text, l).into_owned(),
+            (TextCase::Lower, Some(l)) => icu_casemap::CaseMapper::new().lowercase_to_string(&run.text, l).into_owned(),
+            (TextCase::Title, None) => {
+                let mut out = String::with_capacity(run.text.len());
+                for c in run.text.chars() {
+                    if c.is_whitespace() {
+                        word_start = true;
+                        out.push(c);
+                    } else if word_start {
+                        word_start = false;
+                        out.extend(c.to_uppercase());
+                    } else {
+                        out.push(c);
+                    }
+                }
+                out
+            }
+            (TextCase::Title, Some(l)) => {
+                let mut options = TitlecaseOptions::default();
+                options.trailing_case = Some(TrailingCase::Unchanged);
+                options.leading_adjustment = Some(LeadingAdjustment::Auto);
+                let mapper = icu_casemap::TitlecaseMapper::new();
+                let mut out = String::with_capacity(run.text.len());
+                let mut rest = run.text.as_str();
+                while !rest.is_empty() {
+                    // White space, then a word (to the next white space).
+                    let blank = rest.find(|c: char| !c.is_whitespace()).unwrap_or(rest.len());
+                    if blank > 0 {
+                        word_start = true;
+                    }
+                    out.push_str(&rest[..blank]);
+                    rest = &rest[blank..];
+                    let word = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                    let (w, tail) = rest.split_at(word);
+                    if word_start && !w.is_empty() {
+                        out.push_str(&mapper.titlecase_segment_to_string(w, l, options));
+                        // Punctuation alone (the word's letters in the next run) leaves it open.
+                        word_start = !w.chars().any(char::is_alphanumeric);
+                    } else {
+                        out.push_str(w);
+                    }
+                    rest = tail;
+                }
+                out
+            }
+        };
+        new_len += mapped.chars().count();
+        run.text = mapped;
+    }
+    normalize(t);
+    range.start + new_len
+}
+
 /// Format characters `range`.
 pub fn format(t: &mut Text, range: std::ops::Range<usize>, f: &dyn Fn(&mut TextRun)) {
     let start = split_at(t, range.start);
@@ -987,6 +1073,40 @@ impl DocState {
     }
 
     /// Change the selected text objects' own settings, one History step.
+    /// Commands > Text: change the case of the selected text objects, whole, and of the text
+    /// inside selected groups (Fireworks CS6's commands skip groups; FireCraft goes into them,
+    /// where labels often are), as one History step `label`.
+    pub fn change_case_of_selection(&mut self, label: &str, case: TextCase, language: Option<&str>) {
+        fn texts(d: &DocState, r: ElementRef, out: &mut Vec<ElementRef>) {
+            match d.element(r).map(|e| &e.kind) {
+                Some(ElementKind::Text(_)) if d.editable_text_at(r).is_some() => out.push(r),
+                Some(ElementKind::Group(children)) => {
+                    for i in 0..children.len() {
+                        if let Some(c) = r.child(i) {
+                            texts(d, c, out);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut refs = Vec::new();
+        for r in self.paint_refs() {
+            texts(self, r, &mut refs);
+        }
+        if refs.is_empty() {
+            return;
+        }
+        self.edit(label, |s| {
+            for r in refs {
+                s.change_text(r, |t| {
+                    let n = char_count(t);
+                    change_case(t, 0..n, case, language);
+                });
+            }
+        });
+    }
+
     pub fn change_selected_text_objects(&mut self, label: &str, f: &dyn Fn(&mut Text)) {
         let refs = self.paint_refs();
         self.edit(label, |s| {
@@ -1644,6 +1764,74 @@ mod tests {
         assert_eq!(d.hit_test(gap_x, mid_y), Some(r), "between the words");
         // Right of the last letter, inside the block.
         assert_eq!(d.hit_test(line.start + line.width + 40.0, mid_y), None, "the empty rest of the block");
+    }
+
+    /// A text of `s`, its runs split at "|" (the second run bold).
+    fn case_text(s: &str) -> Text {
+        let mut t = new_text((0.0, 0.0, 300.0, 20.0), false, &ToolOptions::default());
+        t.runs = s
+            .split('|')
+            .enumerate()
+            .map(|(i, part)| TextRun {
+                text: part.into(),
+                bold: i == 1,
+                ..default_style()
+            })
+            .collect();
+        normalize(&mut t);
+        t
+    }
+
+    fn cased(s: &str, case: TextCase, language: Option<&str>) -> String {
+        let mut t = case_text(s);
+        let n = char_count(&t);
+        change_case(&mut t, 0..n, case, language);
+        t.runs.iter().map(|r| r.text.as_str()).collect::<Vec<_>>().join("|")
+    }
+
+    #[test]
+    fn case_commands_without_a_language_do_what_fireworks_cs6_does() {
+        // Unicode's default mapping, as JavaScript's toUpperCase / toLowerCase.
+        assert_eq!(cased("lavabo seti", TextCase::Upper, None), "LAVABO SETI");
+        assert_eq!(cased("SETİ", TextCase::Lower, None), "seti\u{307}");
+        assert_eq!(cased("straße", TextCase::Upper, None), "STRASSE");
+        // The character after white space, the rest left alone, punctuation not skipped.
+        assert_eq!(cased("hELLO wORLD «merhaba", TextCase::Title, None), "HELLO WORLD «merhaba");
+        // Formatting kept, a word going on across runs capitalized once.
+        assert_eq!(cased("ab|cd ef", TextCase::Upper, None), "AB|CD EF");
+        assert_eq!(cased("ab|cd ef", TextCase::Title, None), "Ab|cd Ef");
+    }
+
+    #[test]
+    fn case_commands_follow_the_languages_rules() {
+        assert_eq!(cased("lavabo seti ılık", TextCase::Upper, Some("tr")), "LAVABO SETİ ILIK");
+        assert_eq!(cased("SETİ ILIK", TextCase::Lower, Some("tr")), "seti ılık");
+        assert_eq!(cased("istanbul", TextCase::Title, Some("tr")), "İstanbul");
+        assert_eq!(cased("ijsselmeer", TextCase::Title, Some("nl")), "IJsselmeer");
+        assert_eq!(cased("«merhaba dünya", TextCase::Title, Some("tr")), "«Merhaba Dünya");
+        assert_eq!(cased("hELLO", TextCase::Title, Some("en")), "HELLO");
+        assert_eq!(cased("όλα", TextCase::Upper, Some("el")), "ΟΛΑ");
+    }
+
+    #[test]
+    fn a_case_change_of_part_of_a_text_reports_where_it_ends() {
+        let mut t = case_text("straße und mehr");
+        let end = change_case(&mut t, 0..6, TextCase::Upper, None);
+        assert_eq!((t.text.as_str(), end), ("STRASSE und mehr", 7));
+    }
+
+    #[test]
+    fn case_commands_reach_text_inside_selected_groups() {
+        let mut d = DocState::new(firecraft_doc::Document::new(300, 200, 72.0, None));
+        let r = d.start_new_text(new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default()));
+        d.change_text(r, |t| insert(t, 0, "seti", None));
+        d.commit_live_edit();
+        d.selection = vec![r];
+        d.group();
+        d.change_case_of_selection("Uppercase", TextCase::Upper, Some("tr"));
+        let group = d.selection.first().copied().expect("the group");
+        let inner = group.child(0).expect("its text");
+        assert_eq!(d.text_at(inner).map(|t| t.text.as_str()), Some("SETİ"));
     }
 
     #[test]

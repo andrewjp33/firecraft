@@ -242,6 +242,13 @@ text mode	Legacy	Hérité
 	System	Système
 	Taper	Effilement
 	Text	Texte
+	UPPERCASE	MAJUSCULES
+	lowercase	minuscules
+	Title Case	Initiales En Majuscules
+	Uppercase	Majuscules
+	Lowercase	Minuscules
+	Use Language for Text Case	Utiliser la langue pour la casse
+	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Change la casse selon les règles de la langue de l'interface (İ et ı du turc, IJ du néerlandais, majuscules grecques). Désactivé : comme Fireworks CS6.
 	Text:	Texte :
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Moderne : pour Fireworks CS4 et versions ultérieures, ainsi que FireCraft. Les polices gardent leur style exact. Hérité : pour les fichiers encore ouverts dans d'anciennes versions de Fireworks comme MX ; Fireworks CS4 et versions ultérieures demandent alors de mettre ce texte à jour. Les fichiers d'anciennes versions s'ouvrent en « Hérité », tous les autres en « Moderne ».
 	Texture	Texture

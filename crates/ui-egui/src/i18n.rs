@@ -345,7 +345,6 @@ pub(crate) mod sources {
             ("raster", "psfx.rs", &["pub const BLEND_MODES", "pub const CONTOURS"][..]),
             ("raster", "blend.rs", &["pub fn label(self)"][..]),
             ("raster", "transform.rs", &["pub fn label(self)"][..]),
-            ("raster", "colormath.rs", &["pub fn label(self)"][..]),
             ("doc", "export.rs", &["pub fn label(self)", "pub const PRESETS"][..]),
             ("doc", "lib.rs", &["pub fn label(self)"][..]),
             ("doc", "brush_presets.rs", &["pub const CATEGORY_LABELS", "const PRESET_LABELS"][..]),

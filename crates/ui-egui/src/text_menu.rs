@@ -308,3 +308,58 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     }
 }
+
+/// Commands > Text: the case commands (Fireworks CS6's three, as one section; commands added
+/// later go below it) and whether they follow the interface language's rules.
+pub fn case_commands(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let editing = app.text_tool.editing.is_some();
+    let any = editing || app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
+    for (case, label, step) in [
+        (engine::TextCase::Upper, tl!("UPPERCASE"), tm!("Uppercase")),
+        (engine::TextCase::Lower, tl!("lowercase"), tm!("Lowercase")),
+        (engine::TextCase::Title, tl!("Title Case"), tm!("Title Case")),
+    ] {
+        if item(ui, label, "", any) {
+            change_case(app, case, step);
+        }
+    }
+    let mut v = app.prefs.text_case_language;
+    if ui
+        .checkbox(&mut v, tl!("Use Language for Text Case"))
+        .on_hover_text(tl!("Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does."))
+        .changed()
+    {
+        app.prefs.text_case_language = v;
+    }
+    // Commands added later (Lorem ipsum...) go below this section, after a separator.
+}
+
+/// Change the case of the characters selected in the text being edited (all of it with only a
+/// caret), else of the selected text objects and the text in selected groups.
+fn change_case(app: &mut FireCraftApp, case: engine::TextCase, step: &'static str) {
+    let language = app
+        .prefs
+        .text_case_language
+        .then(|| crate::i18n::code(crate::i18n::current()));
+    let FireCraftApp {
+        session, text_tool, ..
+    } = app;
+    let Some(d) = session.active_doc_mut() else {
+        return;
+    };
+    if let Some(e) = text_tool.editing.as_mut()
+        && d.text_at(e.r).is_some()
+    {
+        let mut range = e.range();
+        if range.is_empty() {
+            range = 0..d.text_at(e.r).map_or(0, engine::char_count);
+        }
+        let mut end = range.end;
+        d.change_text(e.r, |t| end = engine::change_case(t, range.clone(), case, language));
+        e.anchor = range.start;
+        e.caret = end;
+        e.changed = true;
+        return;
+    }
+    d.change_case_of_selection(step, case, language);
+}

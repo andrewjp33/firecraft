@@ -239,6 +239,13 @@ text mode	Legacy	Herkömmlich
 	System	System
 	Taper	Verjüngung
 	Text	Text
+	UPPERCASE	GROSSBUCHSTABEN
+	lowercase	kleinbuchstaben
+	Title Case	Wortanfänge Groß
+	Uppercase	Großbuchstaben
+	Lowercase	Kleinbuchstaben
+	Use Language for Text Case	Sprache für Groß-/Kleinschreibung verwenden
+	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Ändert die Groß-/Kleinschreibung nach den Regeln der Oberflächensprache (türkisches İ und ı, niederländisches IJ, griechische Großbuchstaben). Aus: wie Fireworks CS6.
 	Text:	Text:
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Modern: für Fireworks CS4 und neuer sowie FireCraft. Schriften behalten ihren genauen Schnitt. Herkömmlich: für Dateien, die noch in älteren Fireworks-Versionen wie MX geöffnet werden; Fireworks CS4 und neuer fragen dann, ob solcher Text aktualisiert werden soll. Dateien aus älteren Versionen werden als „Herkömmlich“ geöffnet, alle anderen als „Modern“.
 	Texture	Textur

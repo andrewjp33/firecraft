@@ -242,6 +242,13 @@ text mode	Legacy	Heredado
 	System	Sistema
 	Taper	Estrechamiento
 	Text	Texto
+	UPPERCASE	MAYÚSCULAS
+	lowercase	minúsculas
+	Title Case	Tipo Título
+	Uppercase	Mayúsculas
+	Lowercase	Minúsculas
+	Use Language for Text Case	Usar el idioma para mayúsculas y minúsculas
+	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Cambia mayúsculas y minúsculas según las reglas del idioma de la interfaz (İ e ı del turco, IJ del neerlandés, mayúsculas griegas). Desactivado: como Fireworks CS6.
 	Text:	Texto:
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Moderno: para Fireworks CS4 y posteriores, y FireCraft. Las fuentes conservan su estilo exacto. Heredado: para archivos que aún se abren en versiones anteriores de Fireworks, como MX; Fireworks CS4 y posteriores piden actualizar ese texto. Los archivos de versiones anteriores se abren como «Heredado»; todos los demás, como «Moderno».
 	Texture	Textura

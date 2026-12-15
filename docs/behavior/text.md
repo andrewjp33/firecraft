@@ -214,6 +214,22 @@ Ctrl+Alt+Shift+L/C/R/J/S; they work while editing too. Editor... and Convert to 
 text and a path (Ctrl+Shift+Y), Convert to Paths is Ctrl+Shift+P, Check Spelling Shift+F7. The vertical Align items,
 Orientation and Reverse Direction are for vertical text and text on a path.
 
+## Commands > Text
+
+**UPPERCASE**, **lowercase** and **Title Case**, Fireworks CS6's Commands > Text > Case Uppercase, Case Lowercase and
+Case Uppercase First (JavaScript commands in its `Configuration/Commands/Text`; Fireworks MX has none). They change the
+characters themselves, each run keeping its formatting, as one History step: the selected text objects whole, and,
+unlike CS6's, the text inside selected groups (where labels often are); while text is edited, its selected characters
+(all of it with only a caret). Title Case capitalizes each word's first letter and leaves the rest as it is, as CS6's
+does ("hELLO" becomes "HELLO").
+
+**Use Language for Text Case** (on by default; a preference) applies the interface language's rules through ICU4X's
+`icu_casemap`, the same on the desktop and the web: Turkish and Azerbaijani "i"/"İ" and "ı"/"I", Lithuanian dots, Greek
+capitals without accents, Dutch "IJ" at a word's start, and Title Case past punctuation before a word ("«merhaba" to
+"«Merhaba"). Off, the commands do exactly what CS6's do: Unicode's default mapping, as JavaScript's `toUpperCase` and
+`toLowerCase` ("seti" to "SETI", "SETİ" to "seti̇" with a combining dot), and Title Case on the character after white
+space, punctuation included. Either way "ß" becomes "SS" (`engine::text::change_case`, tests beside it).
+
 ## Font list
 
 While the font list is open, typing finds a font by name, as in Fireworks: a letter goes to the next font starting with

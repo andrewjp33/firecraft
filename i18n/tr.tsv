@@ -243,6 +243,13 @@ text mode	Legacy	Eski
 	System	Sistem
 	Taper	Konik
 	Text	Metin
+	UPPERCASE	BÜYÜK HARF
+	lowercase	küçük harf
+	Title Case	Her Kelimenin İlk Harfi Büyük
+	Uppercase	Büyük harf
+	Lowercase	Küçük harf
+	Use Language for Text Case	Büyük/küçük harf için dili kullan
+	Changes case by the interface language's rules (Turkish İ and ı, Dutch IJ, Greek capitals). Off: as Fireworks CS6 does.	Büyük/küçük harfi arayüz dilinin kurallarına göre değiştirir (Türkçe İ ve ı, Felemenkçe IJ, Yunanca büyük harfler). Kapalı: Fireworks CS6 gibi.
 	Text:	Metin:
 	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Modern: Fireworks CS4 ve sonrası ile FireCraft için. Yazı tipleri tam stillerini korur. Eski: hâlâ MX gibi eski Fireworks sürümlerinde açılan dosyalar için; Fireworks CS4 ve sonrası bu metni güncellemeyi ister. Eski sürümlerden gelen dosyalar Eski, diğerleri Modern olarak açılır.
 	Texture	Doku

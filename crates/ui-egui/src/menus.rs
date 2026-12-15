@@ -297,6 +297,8 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         crate::theme::bar_menu(ui, tl!("Commands"), |ui| {
             todo(ui, tl!("Manage Saved Commands..."), "");
             todo(ui, tl!("Run Script..."), "");
+            ui.separator();
+            ui.menu_button(tl!("Text"), |ui| crate::text_menu::case_commands(app, ui));
             ui.weak(tl!("JavaScript commands (Fireworks API) are on the roadmap."));
         });
         crate::theme::bar_menu(ui, tl!("Filters"), |ui| crate::effects_ui::filters_menu(app, ui));
