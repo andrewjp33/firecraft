@@ -950,10 +950,10 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
 
 /// Fireworks MX / High precision picker (Preferences and the document Property inspector).
 pub fn color_math_combo(ui: &mut egui::Ui, id: &str, value: &mut firecraft_raster::ColorMath) -> bool {
-    // High precision: Fireworks' formulas in double precision; Legacy: Fireworks MX's exact results.
+    // High precision: Fireworks' formulas in double precision; Classic: Fireworks MX's exact results.
     let label = |m: firecraft_raster::ColorMath| match m {
         firecraft_raster::ColorMath::Precise => tl!("color math", "High precision"),
-        firecraft_raster::ColorMath::Classic => tl!("color math", "Legacy"),
+        firecraft_raster::ColorMath::Classic => tl!("color math", "Classic"),
     };
     let mut changed = false;
     crate::theme::combo(id)
@@ -968,7 +968,7 @@ pub fn color_math_combo(ui: &mut egui::Ui, id: &str, value: &mut firecraft_raste
 
 /// How perspective symbols are drawn: `true` as Fireworks MX does. Whether it changed.
 pub fn perspective_combo(ui: &mut egui::Ui, id: &str, value: &mut bool) -> bool {
-    let label = |mx: bool| if mx { tl!("perspective", "Legacy") } else { tl!("Pixel correct") };
+    let label = |mx: bool| if mx { tl!("perspective", "Classic") } else { tl!("Pixel correct") };
     let mut changed = false;
     crate::theme::combo(id)
         .selected_text(label(*value))
@@ -1142,7 +1142,7 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             ui.label(tl!("Text:"));
             text_combo(ui, "prefs_text", &mut prefs.mx_text);
         });
-        ui.weak(tl!("Color math: High precision computes Fireworks' formulas more precisely; Legacy gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Legacy moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Legacy color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector."));
+        ui.weak(tl!("Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector."));
         ui.weak(text_setting_help());
         ui.separator();
         ui.strong(tl!("Folders"));

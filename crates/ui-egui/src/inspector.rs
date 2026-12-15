@@ -170,13 +170,13 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             crate::theme::combo("aa_style")
                 .width(140.0)
                 .selected_text(match o.aa_style {
-                    AntiAliasStyle::Smooth => tl!("FireCraft (smooth)"),
-                    AntiAliasStyle::Classic => tl!("Fireworks MX (classic)"),
+                    AntiAliasStyle::Smooth => tl!("anti-alias", "Smooth"),
+                    AntiAliasStyle::Classic => tl!("anti-alias", "Classic"),
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Smooth, tl!("FireCraft (smooth)"))
+                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Smooth, tl!("anti-alias", "Smooth"))
                         .on_hover_text(tl!("Edge coverage from the image itself, independent of Tolerance"));
-                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Classic, tl!("Fireworks MX (classic)"))
+                    ui.selectable_value(&mut o.aa_style, AntiAliasStyle::Classic, tl!("anti-alias", "Classic"))
                         .on_hover_text(tl!("Bit-compatible with Fireworks MX: edge strength equals Tolerance"));
                 });
             ui.add_space(8.0);
@@ -1111,7 +1111,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Legacy: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math."));
+        .on_hover_text(tl!("High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math."));
         ui.horizontal(|ui| {
             ui.label(tl!("Perspective symbols:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_perspective);
@@ -1122,7 +1122,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             }
         })
         .response
-        .on_hover_text(tl!("Pixel correct: the whole symbol is warped in true perspective. Legacy: its paths and gradient handles are moved instead, as Fireworks MX draws it."));
+        .on_hover_text(tl!("Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it."));
         ui.horizontal(|ui| {
             ui.label(tl!("Text:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_text);

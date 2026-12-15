@@ -149,9 +149,9 @@
 	Minimize	Küçült
 	Modern	Modern
 color math	High precision	Yüksek duyarlık
-color math	Legacy	Eski
-perspective	Legacy	Eski
-	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Legacy: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Yüksek duyarlık: Fireworks formülleri (karışım modları, Ton/Doygunluk) daha duyarlı hesaplanır, renkler daha yumuşak olur. Eski: tam olarak Fireworks MX'in hesapladığı renkler. Fireworks'ün kendisi her zaman kendi hesaplamasıyla çizer.
+color math	Classic	Klasik
+perspective	Classic	Klasik
+	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Yüksek duyarlık: Fireworks formülleri (karışım modları, Ton/Doygunluk) daha duyarlı hesaplanır, renkler daha yumuşak olur. Klasik: tam olarak Fireworks MX'in hesapladığı renkler. Fireworks'ün kendisi her zaman kendi hesaplamasıyla çizer.
 text mode	Modern	Modern
 text mode	Legacy	Eski
 	Modify	Değiştir
@@ -423,7 +423,7 @@ key	Right	Sağ
 	Cobalt Blue	Kobalt Mavisi
 	Color Fill	Renk Dolgusu
 	Color math:	Renk hesaplaması:
-	Color math: High precision computes Fireworks' formulas more precisely; Legacy gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Legacy moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Legacy color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Renk hesaplaması: Yüksek duyarlık, Fireworks formüllerini daha duyarlı hesaplar; Eski, tam olarak Fireworks MX'in renklerini verir.\nPerspektif semboller: Piksel Doğru, sembolün tamamını çarpıtır; Eski ise Fireworks MX gibi yollarını ve degrade tutamaçlarını taşır.\nFireworks dosyaları, kaydedildikleri gibi görünmeleri için Eski renk hesaplaması ve perspektif sembollerle açılır. Her ayar, Özellik denetçisinde belge başına değiştirilebilir.
+	Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Renk hesaplaması: Yüksek duyarlık, Fireworks formüllerini daha duyarlı hesaplar; Klasik, tam olarak Fireworks MX'in renklerini verir.\nPerspektif semboller: Piksel Doğru, sembolün tamamını çarpıtır; Klasik ise Fireworks MX gibi yollarını ve degrade tutamaçlarını taşır.\nFireworks dosyaları, kaydedildikleri gibi görünmeleri için Klasik renk hesaplaması ve perspektif sembollerle açılır. Her ayar, Özellik denetçisinde belge başına değiştirilebilir.
 	Color Overlay	Renk Kaplaması
 	Color table	Renk tablosu
 	Colored Pencil	Renkli Kalem
@@ -566,12 +566,12 @@ key	Right	Sağ
 	Filters	Filtreler
 	Find Edges	Kenarları Bul
 	Finish editing the symbol and return to the document	Sembolü düzenlemeyi bitir ve belgeye dön
-	FireCraft (smooth)	FireCraft (yumuşak)
+anti-alias	Smooth	Yumuşak
 	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraft sistemin açık veya koyu modunu algılayamadı; bu yüzden tema seçildiği gibi kalıyor.
 	Fireworks (FireCraft's own)	Fireworks (FireCraft'ın kendi imleçleri)
 	Fireworks compatibility	Fireworks uyumluluğu
 	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks, Adobe'nin ticari markasıdır. FireCraft, temiz oda yöntemiyle geliştirilmiş bağımsız bir projedir.
-	Fireworks MX (classic)	Fireworks MX (klasik)
+anti-alias	Classic	Klasik
 	Fireworks PNG	Fireworks PNG'si
 	Fireworks' blue, #3399FF	Fireworks mavisi, #3399FF
 	Fireworks' textures found.	Fireworks dokuları bulundu.
@@ -813,7 +813,7 @@ key	Right	Sağ
 	Pixel Dimensions:	Piksel Boyutları:
 	Pixel radius	Piksel yarıçapı
 	Pixel correct	Piksel Doğru
-	Pixel correct: the whole symbol is warped in true perspective. Legacy: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Piksel Doğru: sembolün tamamı gerçek perspektifle çarpıtılır. Eski: bunun yerine, Fireworks MX'in çizdiği gibi yolları ve degrade tutamaçları taşınır.
+	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Piksel Doğru: sembolün tamamı gerçek perspektifle çarpıtılır. Klasik: bunun yerine, Fireworks MX'in çizdiği gibi yolları ve degrade tutamaçları taşınır.
 	pixels	piksel
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Bir karenin değiştirmediği pikseller saydam bırakılır, böylece dosya küçülür
 	Pixels/cm	Piksel/cm

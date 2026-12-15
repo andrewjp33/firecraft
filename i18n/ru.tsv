@@ -148,9 +148,9 @@
 	Minimize	Свернуть
 	Modern	Современная
 color math	High precision	Высокая точность
-color math	Legacy	Прежний
-perspective	Legacy	Прежний
-	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Legacy: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Высокая точность: формулы Fireworks (режимы наложения, цветовой тон/насыщенность) рассчитываются точнее, цвета получаются мягче. Прежний: в точности те цвета, что рассчитывает Fireworks MX. Сам Fireworks всегда отображает по своим расчётам.
+color math	Classic	Классический
+perspective	Classic	Классический
+	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Высокая точность: формулы Fireworks (режимы наложения, цветовой тон/насыщенность) рассчитываются точнее, цвета получаются мягче. Классический: в точности те цвета, что рассчитывает Fireworks MX. Сам Fireworks всегда отображает по своим расчётам.
 text mode	Modern	Современный
 text mode	Legacy	Прежний
 	Modify	Изменить
@@ -422,7 +422,7 @@ key	Right	Вправо
 	Cobalt Blue	Кобальтовый синий
 	Color Fill	Заливка цветом
 	Color math:	Расчёт цвета:
-	Color math: High precision computes Fireworks' formulas more precisely; Legacy gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Legacy moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Legacy color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Расчёт цвета: «Высокая точность» рассчитывает формулы Fireworks точнее; «Прежний» даёт в точности цвета Fireworks MX.\nСимволы в перспективе: «Попиксельно точно» искажает весь символ; «Прежний» сдвигает его контуры и маркеры градиента, как Fireworks MX.\nФайлы из Fireworks открываются с прежним расчётом цвета и прежними символами в перспективе, чтобы выглядеть как при сохранении. Каждый параметр можно изменить для каждого документа в инспекторе свойств.
+	Color math: High precision computes Fireworks' formulas more precisely; Classic gives exactly the colors Fireworks MX computes.\nPerspective symbols: Pixel correct warps the whole symbol; Classic moves its paths and gradient handles, as Fireworks MX does.\nFiles from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Расчёт цвета: «Высокая точность» рассчитывает формулы Fireworks точнее; «Классический» даёт в точности цвета Fireworks MX.\nСимволы в перспективе: «Попиксельно точно» искажает весь символ; «Классический» сдвигает его контуры и маркеры градиента, как Fireworks MX.\nФайлы из Fireworks открываются с классическим расчётом цвета и классическими символами в перспективе, чтобы выглядеть как при сохранении. Каждый параметр можно изменить для каждого документа в инспекторе свойств.
 	Color Overlay	Наложение цвета
 	Color table	Таблица цветов
 	Colored Pencil	Цветной карандаш
@@ -564,12 +564,12 @@ key	Right	Вправо
 	Filters	Фильтры
 	Find Edges	Выделение краёв
 	Finish editing the symbol and return to the document	Завершить правку символа и вернуться к документу
-	FireCraft (smooth)	FireCraft (плавное)
+anti-alias	Smooth	Плавное
 	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraft не удалось определить светлый или тёмный режим системы, поэтому остаётся выбранная тема.
 	Fireworks (FireCraft's own)	Fireworks (собственные FireCraft)
 	Fireworks compatibility	Совместимость с Fireworks
 	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks — товарный знак Adobe. FireCraft — независимый проект, созданный по методу «чистой комнаты».
-	Fireworks MX (classic)	Fireworks MX (классическое)
+anti-alias	Classic	Классическое
 	Fireworks PNG	PNG Fireworks
 	Fireworks' blue, #3399FF	Синий Fireworks, #3399FF
 	Fireworks' textures found.	Текстуры Fireworks найдены.
@@ -811,7 +811,7 @@ key	Right	Вправо
 	Pixel Dimensions:	Размеры в пикселях:
 	Pixel radius	Радиус в пикселях
 	Pixel correct	Попиксельно точно
-	Pixel correct: the whole symbol is warped in true perspective. Legacy: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Попиксельно точно: весь символ искажается в настоящей перспективе. Прежний: вместо этого сдвигаются его контуры и маркеры градиента, как это делает Fireworks MX.
+	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Попиксельно точно: весь символ искажается в настоящей перспективе. Классический: вместо этого сдвигаются его контуры и маркеры градиента, как это делает Fireworks MX.
 	pixels	пикс.
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Пиксели, которые кадр не меняет, остаются прозрачными, поэтому файл меньше
 	Pixels/cm	Пикс./см

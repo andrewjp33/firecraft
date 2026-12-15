@@ -142,8 +142,8 @@ sub-pixel offset:
   are lost; enabling 9-slice again in FireCraft puts them at the thirds.
 
 **Perspective instances.** A per-document setting, *Perspective symbols* in the Property inspector and in
-Preferences for new documents, like Color math: *Pixel correct* or *Legacy* (as Fireworks MX draws them). Files
-from Fireworks open as Legacy, so they look as saved; FireCraft files keep what they were saved with (`FCPi` 1 =
+Preferences for new documents, like Color math: *Pixel correct* or *Classic* (as Fireworks MX draws them). Files
+from Fireworks open as Classic, so they look as saved; FireCraft files keep what they were saved with (`FCPi` 1 =
 Pixel correct).
 
 *Pixel correct* warps the symbol as a whole, in true perspective. Symbols of plain paths are drawn at the size
