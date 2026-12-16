@@ -468,7 +468,7 @@ fn transform_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool)
     }
     ui.separator();
     if item(ui, tl!("Numeric Transform..."), "Ctrl+Shift+T", has_objects) {
-        app.dialogs.open_numeric(app.session.active_doc());
+        app.dialogs.open_numeric(app.session.active_doc(), app.prefs.scale_textures);
     }
     ui.separator();
     for (label, key, how) in TURNS {
@@ -1036,7 +1036,7 @@ fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         with_doc(app, |d| d.group());
     }
     if pressed(shift, Key::T) {
-        app.dialogs.open_numeric(app.session.active_doc());
+        app.dialogs.open_numeric(app.session.active_doc(), app.prefs.scale_textures);
     } else if (pressed(cmd | Modifiers::ALT, Key::T) || pressed(cmd, Key::T))
         && app.session.active_doc().is_some_and(|d| !d.selection.is_empty())
     {

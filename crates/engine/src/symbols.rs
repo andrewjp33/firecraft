@@ -1201,14 +1201,14 @@ mod tests {
         let two = (Some("2".to_owned()), Some("2".to_owned()));
 
         let mut alone = glow_doc();
-        alone.numeric_transform(0.5, 0.5, 0.0, true);
+        alone.numeric_transform(0.5, 0.5, 0.0, true, false);
         let e = alone.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no rectangle"));
         assert_eq!(glow(&e), two);
         let picture = alone.doc.render(0);
 
         let mut grouped = glow_doc();
         grouped.group();
-        grouped.numeric_transform(0.5, 0.5, 0.0, true);
+        grouped.numeric_transform(0.5, 0.5, 0.0, true, false);
         let Some(ElementKind::Group(members)) = grouped.element(ElementRef::new(0, 0)).map(|e| e.kind.clone()) else {
             panic!("no group");
         };
@@ -1217,7 +1217,7 @@ mod tests {
 
         let mut instance = glow_doc();
         assert!(instance.convert_to_symbol("glow", SymbolKind::Graphic).is_some());
-        instance.numeric_transform(0.5, 0.5, 0.0, true);
+        instance.numeric_transform(0.5, 0.5, 0.0, true, false);
         // The symbol keeps its 4 px glow; the instance draws it at 2 px.
         assert_eq!(glow(&instance.doc.symbols[0].layers[0].elements(0)[0]), (Some("4".to_owned()), Some("4".to_owned())));
         assert!(instance.doc.render(0).pixels() == picture.pixels(), "the instance draws as the rectangle alone");
@@ -1273,7 +1273,7 @@ mod tests {
         assert_eq!(before.0, Some(8.0));
         for (sx, sy, deg) in [(0.5, 0.5, 0.0), (1.0, 1.0, 90.0)] {
             let mut d = make();
-            d.numeric_transform(sx, sy, deg, false);
+            d.numeric_transform(sx, sy, deg, false, false);
             let after = attrs(&d);
             assert_eq!(after.0, before.0, "stroke width");
             assert_eq!(after.1, before.1, "gradient handles");
@@ -1281,7 +1281,7 @@ mod tests {
             assert_ne!(after.3, before.3, "the shape itself is transformed");
             // With Scale Attributes they follow.
             let mut d = make();
-            d.numeric_transform(sx, sy, deg, true);
+            d.numeric_transform(sx, sy, deg, true, false);
             let after = attrs(&d);
             assert_ne!((after.1, after.2.clone()), (before.1, before.2.clone()));
         }
@@ -1355,7 +1355,7 @@ mod tests {
             assert_ne!(look(&d).2, look(&make(on)).2);
             // Numeric Transform with Scale Attributes, whatever the preference.
             let mut d = make(on);
-            d.numeric_transform(0.5, 0.5, 0.0, true);
+            d.numeric_transform(0.5, 0.5, 0.0, true, false);
             assert_eq!(look(&d).0, Some(4.0));
         }
     }
@@ -1379,7 +1379,7 @@ mod tests {
         d.doc.layers[0].elements_mut(0).unwrap_or_else(|| panic!("no frame")).push(e);
         d.selection = vec![ElementRef::new(0, 0)];
         assert!(d.convert_to_symbol("b", SymbolKind::Graphic).is_some());
-        d.numeric_transform(4.0, 1.0, 0.0, true);
+        d.numeric_transform(4.0, 1.0, 0.0, true, false);
         // The bitmap covers y 100..140; its shadow, now 120 px below, 220..260.
         let picture = d.doc.render(0);
         let dark = |y: i64| picture.get(300, y).is_some_and(|p| p.r < 40 && p.g < 40);
@@ -1389,5 +1389,80 @@ mod tests {
         let ctx = firecraft_doc::RenderCtx { symbols: &d.doc.symbols, ..firecraft_doc::RenderCtx::EMPTY };
         let (_, y, _, h) = e.visual_bounds(&ctx).unwrap_or_else(|| panic!("no bounds"));
         assert!(y + h >= 260.0, "reaches {}", y + h);
+    }
+
+    /// A textured rectangle, 8 px squares of the tile's own values, at (40, 30) 64 x 48.
+    fn textured() -> (DocState, firecraft_doc::Texture) {
+        let mask = (0..16 * 16).map(|i| if (i % 16 < 8) == (i / 16 < 8) { 0 } else { 255 }).collect();
+        let tile = firecraft_doc::Texture::new("Squares", 16, 16, mask).unwrap_or_else(|| panic!("a texture"));
+        let mut d = DocState::new(Document::new(400, 300, 72.0, Some(Rgba::WHITE)));
+        let opts = ToolOptions { fill: Some(Rgba::new(0, 0, 0, 255)), stroke: None, ..Default::default() };
+        d.add_shape((40.0, 30.0, 104.0, 78.0), false, &opts);
+        if let Some(ElementKind::Path(p)) = d.element_mut(ElementRef::new(0, 0)).map(|e| &mut e.kind)
+            && let Some(f) = p.fill.as_mut()
+        {
+            f.texture = Some(tile.clone());
+            f.texture_amount = 1000;
+        }
+        d.selection = vec![ElementRef::new(0, 0)];
+        (d, tile)
+    }
+
+    /// Scale textures: the object looks the same at the new size, its texture in the same place
+    /// on it; off, the texture keeps its size, as in Fireworks.
+    #[test]
+    fn scale_textures_preference() {
+        let at = |d: &DocState, x: i64, y: i64| d.doc.render(0).get(x, y).map(|p| p.r);
+        let shape = |d: &DocState| match d.element(ElementRef::new(0, 0)).map(|e| &e.kind) {
+            Some(ElementKind::Path(p)) => p.clone(),
+            _ => panic!("a path"),
+        };
+        let placed = |d: &DocState| {
+            shape(d).fill.and_then(|f| f.texture).is_some_and(|t| t.placement.is_some())
+        };
+        let (start, _) = textured();
+        let before = start.doc.render(0);
+        let half = |on: bool| {
+            let (mut d, _) = textured();
+            d.scale_textures = on;
+            let originals = d.selected_elements();
+            let m = firecraft_raster::transform::Affine { a: 0.5, d: 0.5, ..firecraft_raster::transform::Affine::IDENTITY };
+            d.transform_from(&originals, &m, "Scale");
+            d
+        };
+        // 50% about the canvas corner: pixel (x, y) shows what (2x, 2y) did.
+        let on = half(true);
+        assert!(placed(&on));
+        for (x, y) in (15..39).flat_map(|y| (20..52).map(move |x| (x, y))) {
+            assert_eq!(at(&on, x, y), before.get(2 * x, 2 * y).map(|p| p.r), "{x},{y}");
+        }
+        assert!(!placed(&half(false)));
+        // Image Size goes by the preference; its own tile is kept, so going back is exact.
+        let (mut d, tile) = textured();
+        d.scale_textures = true;
+        assert!(d.image_size(150, 113, 72.0, false, firecraft_raster::transform::Resample::Bicubic));
+        assert!(placed(&d));
+        assert_eq!(shape(&d).fill.and_then(|f| f.texture).map(|t| t.mask), Some(tile.mask.clone()));
+        // Numeric Transform goes by its own checkbox, and turns them too: 90° clockwise about the
+        // centre (72, 54) takes pixel (x, y) to (125 - y, x - 18).
+        let (mut d, _) = textured();
+        d.numeric_transform(1.0, 1.0, 90.0, true, true);
+        let turned = d.doc.render(0);
+        for (x, y) in (32..76).flat_map(|y| (42..102).map(move |x| (x, y))) {
+            assert_eq!(turned.get(125 - y, x - 18), before.get(x, y), "{x},{y}");
+        }
+        // Moving it afterwards takes the texture along; new objects get the texture unscaled.
+        d.move_selection(10.0, 5.0, "Move");
+        let moved = d.doc.render(0);
+        assert_eq!(moved.get(80 + 10, 50 + 5), turned.get(80, 50));
+        let mut opts = ToolOptions::default();
+        opts.adopt_fill(shape(&d).fill.as_ref());
+        assert!(opts.fill_texture.is_some_and(|t| t.placement.is_none() && t.name == "Squares"));
+        // A move with the tools isn't a scale.
+        let (mut d, _) = textured();
+        d.scale_textures = true;
+        let originals = d.selected_elements();
+        d.transform_from(&originals, &firecraft_raster::transform::Affine::translate(7.0, 3.0), "Move");
+        assert!(!placed(&d));
     }
 }

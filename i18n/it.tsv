@@ -445,6 +445,10 @@ key	Right	Destra
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Tratti, riempimenti ed effetti vengono ridimensionati con gli oggetti. Disattivato: restano come erano.
 	Scale strokes and effects	Ridimensiona tratti ed effetti
 	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Quando gli oggetti vengono ridimensionati, ruotati, inclinati o distorti, i tratti e gli effetti li seguono. Trasformazione numerica ha una propria opzione e Dimensione immagine li ridimensiona sempre.
+	Scale textures	Ridimensiona texture
+	Scale Textures	Ridimensiona texture
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Le texture di tratti e riempimenti vengono ridimensionate e ruotate con i loro oggetti, anche con Dimensione immagine. Disattivato: mantengono le dimensioni e si spostano soltanto, come in Fireworks.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	Le texture vengono ridimensionate e ruotate con gli oggetti, solo per questa trasformazione. Il valore iniziale viene da Preferenze > Ridimensiona texture.
 	Continue Path	Continua tracciato
 	Contour	Contorno
 	Convert Marquee to Path	Converti selezione in tracciato

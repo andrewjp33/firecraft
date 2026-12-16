@@ -292,7 +292,7 @@ fn document_textures(app: &FireCraftApp) -> Vec<firecraft_doc::Texture> {
                     let fill = p.fill.as_ref().and_then(|f| f.texture.as_ref());
                     for t in [stroke, fill].into_iter().flatten() {
                         if !out.iter().any(|o| o.name == t.name) {
-                            out.push(t.clone());
+                            out.push(t.unplaced());
                         }
                     }
                 }

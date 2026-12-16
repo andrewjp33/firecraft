@@ -148,6 +148,8 @@ pub struct Numeric {
     pub h: f64,
     pub degrees: f64,
     pub constrain: bool,
+    /// Scale Textures, for this transform (it opens with the preference's choice).
+    pub textures: bool,
     /// The selection's size when the dialog opened.
     pub size: (f64, f64),
 }
@@ -161,7 +163,8 @@ pub enum NumericMode {
 
 impl Dialogs {
     /// Open Numeric Transform for the selection (nothing selected: nothing to do).
-    pub fn open_numeric(&mut self, d: Option<&firecraft_engine::DocState>) {
+    /// `textures`: the Scale textures preference.
+    pub fn open_numeric(&mut self, d: Option<&firecraft_engine::DocState>, textures: bool) {
         if let Some((_, _, w, h)) = d.and_then(|d| d.selection_bounds()) {
             let mode = self.numeric_mode;
             let (w0, h0) = if mode == NumericMode::Resize {
@@ -175,6 +178,7 @@ impl Dialogs {
                 h: h0,
                 degrees: 0.0,
                 constrain: true,
+                textures,
                 size: (w, h),
             });
         }
@@ -356,9 +360,11 @@ fn add_frames(app: &mut FireCraftApp, ctx: &egui::Context) {
 
 /// Numeric Transform's Scale Attributes (all three modes, as in Fireworks MX; kept between
 /// sessions).
-fn scale_attributes_box(ui: &mut egui::Ui, prefs: &mut crate::Prefs) {
+fn scale_attributes_box(ui: &mut egui::Ui, prefs: &mut crate::Prefs, textures: &mut bool) {
     ui.checkbox(&mut prefs.scale_attributes, tl!("Scale Attributes"))
         .on_hover_text(tl!("Strokes, fills and effects scale with the objects. Off: they stay as they were."));
+    ui.checkbox(textures, tl!("Scale Textures"))
+        .on_hover_text(tl!("Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with."));
 }
 
 /// Modify > Transform > Numeric Transform.
@@ -394,7 +400,7 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
                         .suffix("°"),
                 );
             });
-            scale_attributes_box(ui, &mut app.prefs);
+            scale_attributes_box(ui, &mut app.prefs, &mut n.textures);
         } else {
             let unit = if n.mode == NumericMode::Scale { "%" } else { " px" };
             let (w0, h0) = (n.w, n.h);
@@ -406,7 +412,7 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ui.add(DragValue::new(&mut n.h).range(0.1..=100_000.0).suffix(unit));
                 ui.end_row();
             });
-            scale_attributes_box(ui, &mut app.prefs);
+            scale_attributes_box(ui, &mut app.prefs, &mut n.textures);
             ui.checkbox(&mut n.constrain, tl!("Constrain Proportions"));
             // Constrained: the other side follows the one just changed.
             if n.constrain {
@@ -437,11 +443,11 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
         let attrs = app.prefs.scale_attributes;
         if let Some(d) = app.session.active_doc_mut() {
             match n.mode {
-                NumericMode::Scale => d.numeric_transform(n.w / 100.0, n.h / 100.0, 0.0, attrs),
+                NumericMode::Scale => d.numeric_transform(n.w / 100.0, n.h / 100.0, 0.0, attrs, n.textures),
                 NumericMode::Resize => {
-                    d.numeric_transform(n.w / n.size.0.max(1e-9), n.h / n.size.1.max(1e-9), 0.0, attrs)
+                    d.numeric_transform(n.w / n.size.0.max(1e-9), n.h / n.size.1.max(1e-9), 0.0, attrs, n.textures)
                 }
-                NumericMode::Rotate => d.numeric_transform(1.0, 1.0, n.degrees, attrs),
+                NumericMode::Rotate => d.numeric_transform(1.0, 1.0, n.degrees, attrs, n.textures),
             }
         }
     } else if cancel {
@@ -1144,6 +1150,8 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             .on_hover_text(tl!("On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers)."));
         ui.checkbox(&mut prefs.scale_strokes_effects, tl!("Scale strokes and effects"))
             .on_hover_text(tl!("When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them."));
+        ui.checkbox(&mut prefs.scale_textures, tl!("Scale textures"))
+            .on_hover_text(tl!("Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks."));
         ui.horizontal(|ui| {
             ui.label(tl!("Undo Steps:"));
             ui.add(DragValue::new(&mut prefs.undo_steps).range(1..=firecraft_engine::MAX_UNDO_STEPS));

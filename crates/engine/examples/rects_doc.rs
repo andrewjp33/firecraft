@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     opts.roundness = 0.3;
     d.add_shape((220.0, 20.0, 460.0, 160.0), false, &opts);
     d.add_shape((100.0, 220.0, 300.0, 340.0), false, &opts);
-    d.numeric_transform(1.0, 1.0, 30.0, true);
+    d.numeric_transform(1.0, 1.0, 30.0, true, false);
     std::fs::write(out, firecraft_io::save_fireworks_png(&d.doc)?)?;
     Ok(())
 }

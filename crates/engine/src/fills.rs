@@ -321,7 +321,7 @@ impl ToolOptions {
         self.fill_anti_alias = f.anti_alias;
         self.fill_feather = f.feather;
         if f.texture.is_some() {
-            self.fill_texture.clone_from(&f.texture);
+            self.fill_texture = f.texture.as_ref().map(firecraft_doc::Texture::unplaced);
         }
         self.fill_texture_amount = f.texture_amount;
         self.fill_texture_transparent = f.texture_transparent;
@@ -342,7 +342,7 @@ impl ToolOptions {
         }
         self.stroke_brush.clone_from(&s.brush);
         if s.texture.is_some() {
-            self.stroke_texture.clone_from(&s.texture);
+            self.stroke_texture = s.texture.as_ref().map(firecraft_doc::Texture::unplaced);
         }
     }
 
@@ -1035,6 +1035,7 @@ mod tests {
             width: 1,
             height: 3,
             mask: std::sync::Arc::new(vec![255, 0, 255]),
+            placement: None,
         };
         let mut layer = Layer::new("L");
         for (i, e) in d.doc.layers[0].elements(0).iter().enumerate() {

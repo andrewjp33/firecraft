@@ -446,6 +446,10 @@ key	Right	Derecha
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Los trazos, rellenos y efectos se escalan con los objetos. Desactivado: se quedan como estaban.
 	Scale strokes and effects	Escalar trazos y efectos
 	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Al escalar, rotar, sesgar, distorsionar o cambiar el tamaño de los objetos, sus trazos y efectos los siguen. Transformación numérica tiene su propia opción, y Tamaño de imagen siempre los escala.
+	Scale textures	Escalar texturas
+	Scale Textures	Escalar texturas
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Las texturas de trazos y rellenos se escalan y giran con sus objetos, también con Tamaño de imagen. Desactivado: conservan su tamaño y solo se mueven, como en Fireworks.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	Las texturas se escalan y giran con los objetos, solo en esta transformación. El valor inicial viene de Preferencias > Escalar texturas.
 	Continue Path	Continuar trazado
 	Contour	Contorno
 	Convert Marquee to Path	Convertir selección en trazado

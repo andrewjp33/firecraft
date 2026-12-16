@@ -108,27 +108,54 @@ impl Fill {
     }
 }
 
-/// What a transform does to an object's attributes: stroke widths, fill and texture handles,
-/// and Live Effect values.
+/// What happens to an object's Live Effect values in a transform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Attributes {
-    /// Fireworks MX's Scale Attributes (the default): strokes and fills follow the object, and
-    /// effect values scale and turn with it ([`scale_effects`](crate::effects::scale_effects)).
+pub enum EffectValues {
+    /// They scale and turn with it ([`scale_effects`](crate::effects::scale_effects)).
     Scale,
+    /// Only those Fireworks itself scales do.
+    Fireworks,
+    Keep,
+}
+
+/// What a transform does to an object's attributes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attributes {
+    pub effects: EffectValues,
+    /// Stroke widths scale.
+    pub strokes: bool,
+    /// Gradient and pattern handles and the texture origin follow the object.
+    pub fills: bool,
+    /// Textures scale and turn with the object instead of only moving ([`crate::texture`]).
+    pub textures: bool,
+}
+
+impl Attributes {
+    /// Fireworks MX's Scale Attributes (the default): strokes and fills follow the object, and
+    /// effect values scale and turn with it.
+    pub const SCALE: Attributes =
+        Attributes { effects: EffectValues::Scale, strokes: true, fills: true, textures: false };
     /// Preferences > Scale strokes and effects off: stroke widths and effect values stay, fills
     /// and textures follow the object.
-    KeepStrokes,
-    /// Scale Attributes off in Numeric Transform, as Fireworks MX does it: stroke widths, fill handles, texture
-    /// origins and effect values stay as they were (measured: a 50% scale or a 90° turn without
-    /// it keeps an 8 px stroke, a gradient's handles in place on the canvas and a 10 px shadow).
-    Keep,
-    /// A symbol's contents drawn through its instance's matrix: as `Scale`, but only the effects
+    pub const KEEP_STROKES: Attributes =
+        Attributes { effects: EffectValues::Keep, strokes: false, ..Attributes::SCALE };
+    /// Scale Attributes off in Numeric Transform, as Fireworks MX does it: stroke widths, fill
+    /// handles, texture origins and effect values stay as they were (measured: a 50% scale or a
+    /// 90° turn without it keeps an 8 px stroke, a gradient's handles in place on the canvas and a
+    /// 10 px shadow).
+    pub const KEEP: Attributes = Attributes { fills: false, ..Attributes::KEEP_STROKES };
+    /// A symbol's contents drawn through its instance's matrix: as `SCALE`, but only the effects
     /// Fireworks itself scales, so its files look the same here (measured: at 50%, a symbol's
     /// Drop Shadow halves; its Motion Trail in MX and PS Live Effects in CS6 keep their size).
-    Instance,
+    pub const INSTANCE: Attributes = Attributes { effects: EffectValues::Fireworks, ..Attributes::SCALE };
     /// Drawing at another scale: strokes and fills follow, effect values are left for the caller
     /// to scale exactly.
-    Drawn,
+    pub const DRAWN: Attributes = Attributes { effects: EffectValues::Keep, ..Attributes::SCALE };
+
+    /// With textures scaled or not.
+    pub const fn with_textures(self, textures: bool) -> Attributes {
+        Attributes { textures, ..self }
+    }
 }
 
 /// Below this much perspective Fireworks MX still treats an instance's matrix as a plain scale
@@ -165,7 +192,7 @@ fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
     // Bitmaps resampled with the Interpolation preference, as Fireworks MX draws them (Bicubic
     // by default); shrunk, a kernel stretched over each pixel's footprint (see
     // `transform_image_with`).
-    e.transform_attrs(matrix, method, Attributes::Instance);
+    e.transform_attrs(matrix, method, Attributes::INSTANCE);
     if keep {
         restore(e, &mut kept.into_iter());
     }
@@ -352,6 +379,7 @@ pub fn apply_fill_texture(layer: &mut RgbaImage, f: &Fill, origin: (f64, f64), a
     if w == 0 || t.width == 0 || t.height == 0 {
         return;
     }
+    let placed = t.placed(origin);
     let (tw, th) = (t.width as i64, t.height as i64);
     let (ox, oy) = (origin.0.floor() as i64, origin.1.floor() as i64);
     let (lw, lh) = (layer.width() as i64, layer.height() as i64);
@@ -363,7 +391,10 @@ pub fn apply_fill_texture(layer: &mut RgbaImage, f: &Fill, origin: (f64, f64), a
                 continue;
             }
             let u = (lx + at.0 - ox).rem_euclid(tw);
-            let tv = t.mask.get((v * tw + u) as usize).copied().unwrap_or(255) as u32;
+            let tv = match &placed {
+                Some(p) => p.value(lx + at.0, ly + at.1),
+                None => t.mask.get((v * tw + u) as usize).copied().unwrap_or(255),
+            } as u32;
             if f.texture_transparent {
                 let s = tv + (255 - w) - round255(tv * (255 - w));
                 p.a = round255(s * p.a as u32).min(255) as u8;
@@ -441,6 +472,12 @@ impl Stroke {
             .clamp(0, 1000) as i32
     }
 
+    /// Whether the brush shows its texture: an amount, or a textured edge (`BTEi`).
+    pub fn shows_texture(&self) -> bool {
+        self.texture.is_some()
+            && self.brush.as_ref().is_some_and(|b| ["BTB", "BTE"].iter().any(|t| b.int_of(t).unwrap_or(0) > 0))
+    }
+
     /// Set the texture amount (per mille); the brush keeps its other settings.
     pub fn set_texture_amount(&mut self, permille: i32) {
         let base = self
@@ -493,6 +530,8 @@ pub struct Texture {
     pub height: u32,
     /// `width` x `height` coverage values, row by row (shared between copies).
     pub mask: std::sync::Arc<Vec<u8>>,
+    /// Scaled or turned with its object ([`crate::texture`]); `None`: tiled at its own size.
+    pub placement: Option<crate::texture::Placement>,
 }
 
 impl Texture {
@@ -504,6 +543,7 @@ impl Texture {
             width,
             height,
             mask: std::sync::Arc::new(mask),
+            placement: None,
         })
     }
 }
@@ -641,6 +681,32 @@ impl Path {
         Some(r)
     }
 
+    /// Scale and turn the textures the path shows with it (`m` before the points change): the
+    /// texture origin becomes a whole pixel near where `m` takes it, the same for Fireworks and
+    /// for every later whole-pixel move. `false`: no texture to place, the origin is the caller's.
+    fn place_textures(&mut self, m: &Affine) -> bool {
+        let origin = crate::stroke_fw::texture_origin(self);
+        let at = m.apply(origin.0, origin.1);
+        let to = (at.0.round(), at.1.round());
+        let fill = self.fill.as_mut().and_then(|f| {
+            let shown = f.texture_amount > 0;
+            f.texture.as_mut().filter(|t| shown || t.placement.is_some())
+        });
+        let stroke = self.stroke.as_mut().and_then(|s| {
+            let shown = s.shows_texture();
+            s.texture.as_mut().filter(|t| shown || t.placement.is_some())
+        });
+        let mut any = false;
+        for t in fill.into_iter().chain(stroke) {
+            t.place(m, origin, to);
+            any = true;
+        }
+        if any {
+            self.texture_origin = Some(to);
+        }
+        any
+    }
+
     /// Forget Fireworks' stored polyline if the points have changed since it was made. Moving
     /// or transforming the path carries a polyline that still matches along with it (marking
     /// it as matching the new points), so a stale one must go first: a rectangle from
@@ -726,10 +792,40 @@ pub struct Text {
 }
 
 impl Text {
+    /// The textures' part of a transform by `m` (moves are [`shift`](Self::shift)'s): scaled and
+    /// turned with the text (`reshaped`), else a placed one only moves. The fill's texture is
+    /// tiled from the canvas corner, the stroke's from each character's.
+    fn map_textures(&mut self, m: &Affine, reshaped: bool) {
+        const CORNER: (f64, f64) = (0.0, 0.0);
+        if let Some(f) = &mut self.fill
+            && let Some(t) = &mut f.texture
+        {
+            if reshaped && (f.texture_amount > 0 || t.placement.is_some()) {
+                t.place(m, CORNER, CORNER);
+            } else if plain_move(m).is_none()
+                && let Some(p) = &mut t.placement
+            {
+                (p.e, p.f) = m.apply(p.e, p.f);
+            }
+        }
+        if reshaped
+            && let Some(s) = &mut self.stroke
+            && (s.shows_texture() || s.texture.as_ref().is_some_and(|t| t.placement.is_some()))
+            && let Some(t) = &mut s.texture
+        {
+            t.place(m, CORNER, m.apply(0.0, 0.0));
+        }
+    }
+
     /// Move the text by (`dx`, `dy`) canvas pixels: its block, or its matrix once it has one.
     pub fn shift(&mut self, dx: f64, dy: f64) {
         for h in self.fill.iter_mut().flat_map(Fill::handles_mut) {
             *h = (h.0 + dx, h.1 + dy);
+        }
+        // A scaled texture moves with the text (one at its own size is tiled from the canvas
+        // corner, as in Fireworks).
+        if let Some(p) = self.fill.as_mut().and_then(|f| f.texture.as_mut()?.placement.as_mut()) {
+            (p.e, p.f) = (p.e + dx, p.f + dy);
         }
         if let Some(tp) = &mut self.path {
             tp.path.translate(dx, dy);
@@ -1106,7 +1202,7 @@ impl Element {
     /// Transform the object as the user transforms it: an unlinked mask stays as it is (see
     /// [`move_by`](Self::move_by)).
     pub fn transform_by(&mut self, m: &Affine, method: Resample) {
-        self.transform_by_attrs(m, method, Attributes::Scale);
+        self.transform_by_attrs(m, method, Attributes::SCALE);
     }
 
     /// [`transform_by`](Self::transform_by), with what happens to the attributes chosen
@@ -1195,18 +1291,17 @@ impl Element {
     /// sizes and directions follow the object (Fireworks MX's Scale Attributes; see
     /// [`scale_effects`](crate::effects::scale_effects)), as stroke widths do.
     pub fn transform_with(&mut self, m: &Affine, method: Resample) {
-        self.transform_attrs(m, method, Attributes::Scale);
+        self.transform_attrs(m, method, Attributes::SCALE);
     }
 
     /// [`transform_with`](Self::transform_with), with what happens to the attributes chosen.
     pub fn transform_attrs(&mut self, m: &Affine, method: Resample, attrs: Attributes) {
-        match attrs {
-            Attributes::Scale => crate::effects::scale_effects(&mut self.effects, m),
-            Attributes::Instance => crate::effects::scale_fireworks_effects(&mut self.effects, m),
-            Attributes::KeepStrokes | Attributes::Keep | Attributes::Drawn => {}
+        match attrs.effects {
+            EffectValues::Scale => crate::effects::scale_effects(&mut self.effects, m),
+            EffectValues::Fireworks => crate::effects::scale_fireworks_effects(&mut self.effects, m),
+            EffectValues::Keep => {}
         }
-        let paint = attrs != Attributes::Keep;
-        let strokes = paint && attrs != Attributes::KeepStrokes;
+        let reshaped = attrs.textures && crate::texture::reshapes(m);
         let map_bitmap = |b: &mut Bitmap| {
             if let Some((img, x, y)) = transform_image_with(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
@@ -1217,6 +1312,7 @@ impl Element {
                 if let Some(b) = &mut t.cached {
                     map_bitmap(b);
                 }
+                t.map_textures(m, reshaped);
                 // As in Fireworks MX, the block and its formatting stay as they were and the
                 // transformation joins the text's matrix.
                 match plain_move(m) {
@@ -1244,6 +1340,7 @@ impl Element {
             ElementKind::Bitmap(b) => map_bitmap(b),
             ElementKind::Path(p) => {
                 p.drop_stale_polyline();
+                let textures = reshaped && p.place_textures(m);
                 for pt in p.contours.iter_mut().flat_map(|c| c.points.iter_mut()) {
                     let (ax, ay) = m.apply(pt.x, pt.y);
                     let pr = m.apply(pt.x + pt.pred.0, pt.y + pt.pred.1);
@@ -1257,12 +1354,12 @@ impl Element {
                 }
                 // Without Scale Attributes Fireworks MX leaves the stroke width and the fill's
                 // handles (and so the texture's origin) where they were on the canvas.
-                if paint {
+                if attrs.fills {
                     for h in p.fill.iter_mut().flat_map(Fill::handles_mut) {
                         *h = m.apply(h.0, h.1);
                     }
                 }
-                if strokes && let Some(s) = &mut p.stroke {
+                if attrs.strokes && let Some(s) = &mut p.stroke {
                     s.diameter = (s.diameter * m.scale()).max(0.1);
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
@@ -1276,7 +1373,7 @@ impl Element {
                     pcl.map(|x, y| m.apply(x, y));
                     pcl.source.clone_from(&p.contours);
                 }
-                if paint && let Some(o) = &mut p.texture_origin {
+                if attrs.fills && !textures && let Some(o) = &mut p.texture_origin {
                     *o = m.apply(o.0, o.1);
                 }
             }
@@ -1363,7 +1460,7 @@ impl Element {
                 if plain {
                     e.translate(rest.e / rest.i, rest.f / rest.i);
                 } else {
-                    e.transform_attrs(&rest, Resample::Bilinear, Attributes::Instance);
+                    e.transform_attrs(&rest, Resample::Bilinear, Attributes::INSTANCE);
                 }
             });
             return Some(out);
@@ -1723,7 +1820,7 @@ impl Element {
                     }
                 }
                 children.iter_mut().for_each(|c| {
-                    c.transform_attrs(&up, Resample::Bilinear, Attributes::Drawn);
+                    c.transform_attrs(&up, Resample::Bilinear, Attributes::DRAWN);
                     upscale(c, detail as f32);
                 });
             }

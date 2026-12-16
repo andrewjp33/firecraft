@@ -443,6 +443,10 @@ key	Right	Вправо
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Обводки, заливки и эффекты масштабируются вместе с объектами. Выкл.: они остаются прежними.
 	Scale strokes and effects	Масштабировать обводки и эффекты
 	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Когда объекты масштабируются, поворачиваются, наклоняются, искажаются или меняют размер, их обводки и эффекты следуют за ними. У команды «Числовое преобразование» своя настройка, а «Размер изображения» масштабирует их всегда.
+	Scale textures	Масштабировать текстуры
+	Scale Textures	Масштабировать текстуры
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Текстуры обводок и заливок масштабируются и поворачиваются вместе с объектами, в том числе командой «Размер изображения». Выкл.: они сохраняют размер и только перемещаются, как в Fireworks.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	Текстуры масштабируются и поворачиваются вместе с объектами, только для этого преобразования. Начальное значение берётся из «Настройки» > «Масштабировать текстуры».
 	Continue Path	Продолжить контур
 	Contour	Контур
 	Convert Marquee to Path	Преобразовать выделение в контур

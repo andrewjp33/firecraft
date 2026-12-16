@@ -444,6 +444,10 @@ key	Right	Sağ
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Konturlar, dolgular ve efektler nesnelerle birlikte ölçeklenir. Kapalı: oldukları gibi kalırlar.
 	Scale strokes and effects	Konturları ve efektleri ölçekle
 	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde, çarpıtıldığında veya yeniden boyutlandırıldığında konturları ve efektleri onları izler. Sayısal Dönüştürme'nin kendi seçeneği vardır; Görüntü Boyutu bunları her zaman ölçekler.
+	Scale textures	Dokuları ölçekle
+	Scale Textures	Dokuları ölçekle
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Kontur ve dolgu dokuları, Resim Boyutu dahil, nesneleriyle birlikte ölçeklenir ve döner. Kapalı: Fireworks'teki gibi boyutlarını korur ve yalnızca taşınırlar.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	Dokular yalnızca bu dönüşümde nesnelerle birlikte ölçeklenir ve döner. Başlangıç değeri Tercihler > Dokuları ölçekle ayarından gelir.
 	Continue Path	Yolu Sürdür
 	Contour	Profil
 	Convert Marquee to Path	Seçimi Yola Dönüştür

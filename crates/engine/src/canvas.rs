@@ -63,6 +63,8 @@ struct Fit {
     from: (f64, f64),
     to: (f64, f64),
     method: Resample,
+    /// Strokes and effects always scale; textures by the preference.
+    attrs: firecraft_doc::Attributes,
 }
 
 impl Fit {
@@ -72,7 +74,7 @@ impl Fit {
     fn apply(&self, el: &mut Element) {
         // Effects scale with the objects (as Fireworks MX's Image Size scales them: a 10 px
         // shadow at 50% is 5 px); the members of groups and masks get theirs below.
-        // (Anything else goes through transform_with, which scales them itself.)
+        // (Anything else goes through transform_attrs, which scales them itself.)
         if matches!(el.kind, ElementKind::Group(_) | ElementKind::Masked { .. } | ElementKind::Bitmap(_)) {
             firecraft_doc::effects::scale_effects(&mut el.effects, &self.m);
         }
@@ -93,10 +95,10 @@ impl Fit {
                 content.iter_mut().for_each(|c| self.apply(c));
                 self.apply(mask);
                 if let Some(c) = cache {
-                    c.transform_with(&self.m, self.method);
+                    c.transform_attrs(&self.m, self.method, self.attrs);
                 }
             }
-            _ => el.transform_with(&self.m, self.method),
+            _ => el.transform_attrs(&self.m, self.method, self.attrs),
         }
     }
 }
@@ -146,7 +148,8 @@ impl DocState {
                 ..Affine::IDENTITY
             };
             let m = Affine::translate(-n.0, -n.1).then(&scale.then(&Affine::translate(o.0, o.1)));
-            let fit = Fit { m, scale: (sx, sy), from: o, to: n, method };
+            let attrs = firecraft_doc::Attributes::SCALE.with_textures(s.scale_textures);
+            let fit = Fit { m, scale: (sx, sy), from: o, to: n, method, attrs };
             for layer in &mut s.doc.layers {
                 for cell in &mut layer.cells {
                     for el in cell.iter_mut() {

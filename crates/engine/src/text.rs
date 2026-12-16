@@ -351,7 +351,14 @@ pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
                 })
                 .collect();
             let fill = match &t.fill {
-                Some(f) => f.clone(),
+                Some(f) => {
+                    let mut f = f.clone();
+                    // Each character tiles its texture from its own corner.
+                    if let Some(p) = f.texture.as_mut().and_then(|t| t.placement.as_mut()) {
+                        (p.e, p.f) = (0.0, 0.0);
+                    }
+                    f
+                }
                 None => Fill {
                     color,
                     category: "fc_Solid".into(),

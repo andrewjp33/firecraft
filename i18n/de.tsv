@@ -444,6 +444,10 @@ key	Right	Nach-rechts
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Konturen, Füllungen und Effekte werden mit den Objekten skaliert. Aus: Sie bleiben, wie sie waren.
 	Scale strokes and effects	Konturen und Effekte skalieren
 	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Wenn Objekte skaliert, gedreht, geneigt, verzerrt oder in der Größe geändert werden, folgen ihre Konturen und Effekte. „Numerisch transformieren“ hat eine eigene Einstellung, und „Bildgröße“ skaliert sie immer.
+	Scale textures	Texturen skalieren
+	Scale Textures	Texturen skalieren
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Texturen von Konturen und Füllungen werden mit ihren Objekten skaliert und gedreht, auch bei „Bildgröße“. Aus: Sie behalten ihre Größe und werden nur verschoben, wie in Fireworks.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	Texturen werden nur bei dieser Transformation mit den Objekten skaliert und gedreht. Die Vorgabe kommt aus Voreinstellungen > Texturen skalieren.
 	Continue Path	Pfad fortsetzen
 	Contour	Kontur
 	Convert Marquee to Path	Auswahl in Pfad umwandeln

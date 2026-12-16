@@ -76,6 +76,31 @@ textures (Grain, Burlap, Hatch 1, Line-Diag 2, Waffle) and with a made-up one.
 * Fireworks keeps a texture on every path (default "Grain") even at 0%; FireCraft keeps the one
   read, and new strokes get the tool's texture.
 
+### Scaled textures
+
+A FireCraft addition (`crates/doc/src/texture.rs`; Preferences > Scale textures, Numeric Transform >
+Scale Textures): an object scaled, turned, flipped or skewed keeps its texture's look, in the same
+place on it. Only textures that show (an amount above 0, or a textured edge) are scaled.
+
+* The texture keeps its own tile and a placement (a matrix from the tile to the texture origin), so
+  any number of transforms read the original tile once: there and back is exact. Enlarged it is
+  interpolated (bilinear), shrunk each pixel averages what it covers. Half turns, quarter turns and
+  flips are exact.
+* Fireworks starts an unscaled texture at the whole pixel at or before its origin; the placement
+  starts there too, or an enlarged texture would be off by a few pixels.
+* **In the file** the texture's `MSKv` is the result as a plain tile: one repeat when that is a whole
+  number of pixels, else drawn out over the object (up to 4096 x 4096). Fireworks MX and CS6 draw it
+  as FireCraft does (`crates/io/examples/texture_scale_probe.rs`, redrawn by both: in MX 2 of the
+  sheet's pixels differ by more than 8 levels, at a 30° edge; in CS6 only the fills' antialiased
+  edges differ, on unscaled objects too). FireCraft's own tile and placement are in `FTPv`
+  beside it, which Fireworks drops when it saves; the object then has the plain tile and looks the
+  same, but scaling it again resamples that.
+* Choosing a texture puts it back to its own size. New objects get the texture unscaled.
+* Perspective (Distort) only moves textures. Inside a symbol, textures don't scale with an instance,
+  as in Fireworks. A text's fill texture scales about the canvas corner it is tiled from and then
+  moves with the text; a stroked text's characters tile theirs from their own corners, so turning one
+  can shift it.
+
 **Where textures come from**: an installed Fireworks' `Configuration/Textures` folder (Edit >
 Preferences > Fireworks folder, or found in the usual install locations, also under Wine; MX's
 49 textures all decode like ImageMagick reads them), FireCraft's own built-in textures (FireCraft

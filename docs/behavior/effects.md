@@ -147,8 +147,11 @@ tools (measured, 200 x 120 object with an 8 px stroke and a 10/4 shadow): off, t
 stroke and shadow and also leaves the gradient's handles where they were on the canvas; W from 200
 to 100 still makes the stroke 6 and the shadow 7/3 at 297°; Rotate 90° still turns the shadow.
 
-**Textures** don't scale, as in Fireworks: a stroke's or fill's texture keeps its pixel size and only
-its origin follows the object. Pattern fills scale with their handles.
+**Textures** keep their pixel size in Fireworks, only their origin follows the object (pattern fills
+scale with their handles). **Scale textures** (Preferences > Editing, off by default;
+`scale_textures`) makes them scale and turn with the object, Image Size included; Numeric Transform
+has its own **Scale Textures** for one transform, which starts as the preference is. Either works
+whatever the stroke and effect settings are. See [strokes.md](strokes.md#scaled-textures).
 
 ## Last settings and Defaults
 

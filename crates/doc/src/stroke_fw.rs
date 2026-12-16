@@ -394,7 +394,7 @@ pub fn draw(layer: &mut RgbaImage, path: &Path, stroke: &Stroke, raw: Option<&No
         return;
     }
     let flag = |t: &str| raw.and_then(|r| r.int_of(t));
-    let vp = VectorPath {
+    let mut vp = VectorPath {
         contours: contours(path, off),
         even_odd: raw.and_then(|r| r.bool_of("EOF")).unwrap_or(true),
         agm: raw.and_then(|r| r.bool_of("AGM")).unwrap_or(false),
@@ -409,8 +409,19 @@ pub fn draw(layer: &mut RgbaImage, path: &Path, stroke: &Stroke, raw: Option<&No
         },
         random_seed: flag("RND").unwrap_or(0) as u32,
     };
-    let fw = engine_stroke(stroke, raw);
+    let mut fw = engine_stroke(stroke, raw);
     let rect = IRect::new(0, 0, w as i32, h as i32);
+    // A texture scaled with the path: drawn out over the layer, tiled from its corner.
+    if stroke.shows_texture()
+        && let Some(t) = stroke.texture.as_ref().and_then(|t| t.placed(texture_origin(path)))
+    {
+        let (dx, dy) = (off.0.round() as i64, off.1.round() as i64);
+        let values = (0..i64::from(h)).flat_map(|y| (0..i64::from(w)).map(move |x| (x, y)));
+        let mask = values.map(|(x, y)| t.value(x - dx, y - dy)).collect();
+        fw.texture = firecraft_stroke::support::raster::Mask::from_raw(rect, mask)
+            .map(|m| StrokeTexture { mask: std::sync::Arc::new(m) });
+        vp.texture_offset = Vec2::new(0.0, 0.0);
+    }
     let px = firecraft_stroke::stroke::stroke_layer(&vp, &fw, rect);
     for (k, p) in px.iter().enumerate() {
         if p[3] == 0 {

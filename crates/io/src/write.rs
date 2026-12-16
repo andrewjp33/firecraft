@@ -934,10 +934,11 @@ fn write_text_fill(t: &firecraft_doc::Text, n: &mut Node, w: &mut Writer) {
             &plain
         }
     };
+    let area = TextureArea::of_text(t);
     let handles = n.child_mut("PAT").and_then(|attrs| {
-        let h = put_fill(attrs, f, w);
+        let h = put_fill(attrs, f, area, w);
         put(attrs, Node::int("FCL", to_argb(color)));
-        put_stroke(attrs, t.stroke.as_ref(), w);
+        put_stroke(attrs, t.stroke.as_ref(), area, w);
         order_attributes(attrs);
         h
     });
@@ -1329,9 +1330,68 @@ fn run_nodes(r: &firecraft_doc::TextRun, before: Option<&firecraft_doc::TextRun>
     out
 }
 
-/// A texture node (`TXBv`/`TXFv { INMs MSKv { WPXi HPXi TSZi{100} TILv } }`): mask tiles of
-/// 256 x 256 coverage bytes, written once per texture and shared by every path using it.
-fn texture_node(tag: &str, t: &firecraft_doc::Texture, w: &mut Writer) -> Node {
+/// Where an object's textures are tiled from, and what it covers: canvas pixels x, y, width,
+/// height.
+#[derive(Clone, Copy)]
+struct TextureArea {
+    origin: (f64, f64),
+    region: (i64, i64, i64, i64),
+}
+
+impl TextureArea {
+    /// Over a path's outline (its control points) and `margin` pixels around it.
+    fn of_path(p: &Path) -> TextureArea {
+        let pts = || p.contours.iter().flat_map(|c| c.points.iter());
+        let ends = |at: f64, pred: f64, succ: f64| (at + pred.min(succ).min(0.0), at + pred.max(succ).max(0.0));
+        let mut b = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for q in pts() {
+            let (x, y) = (ends(q.x, q.pred.0, q.succ.0), ends(q.y, q.pred.1, q.succ.1));
+            b = (b.0.min(x.0), b.1.min(y.0), b.2.max(x.1), b.3.max(y.1));
+        }
+        let m = p.stroke.as_ref().map_or(0.0, firecraft_doc::stroke_fw::margin)
+            + p.fill.as_ref().map_or(0.0, |f| f.feather as f64)
+            + 2.0;
+        let (x, y) = ((b.0 - m).floor(), (b.1 - m).floor());
+        let region = if x.is_finite() && y.is_finite() {
+            (x as i64, y as i64, (b.2 + m - x).ceil() as i64, (b.3 + m - y).ceil() as i64)
+        } else {
+            (0, 0, 1, 1)
+        };
+        TextureArea { origin: firecraft_doc::stroke_fw::texture_origin(p), region }
+    }
+
+    /// Over a text's image; Fireworks tiles a text's texture from the canvas corner.
+    fn of_text(t: &firecraft_doc::Text) -> TextureArea {
+        let region = t.cached.as_ref().map_or((0, 0, 1, 1), |b| {
+            (b.x, b.y, i64::from(b.image.width()), i64::from(b.image.height()))
+        });
+        TextureArea { origin: (0.0, 0.0), region }
+    }
+}
+
+/// A texture node (`TXBv`/`TXFv { INMs MSKv }`). One scaled with its object is written as a plain
+/// tile showing the result over `area`, which is what Fireworks draws, followed by FireCraft's
+/// `FTPv { FTMs MSKv }`: the texture's own tile and where it lies, for reading it back unchanged.
+fn texture_node(tag: &str, t: &firecraft_doc::Texture, area: TextureArea, w: &mut Writer) -> Node {
+    let baked = t.baked(area.origin, area.region);
+    let mut kids = vec![Node::string("INM", &t.name)];
+    // A user texture's short name, after INMs as Fireworks writes it.
+    if let Some(short) = &t.display_name {
+        kids.push(Node::string("UNM", short));
+    }
+    kids.push(mask_node(baked.as_ref().unwrap_or(t), w));
+    if baked.is_some()
+        && let Some(p) = &t.placement
+    {
+        let lies = format!("{} {} {} {} {} {}", p.a, p.b, p.c, p.d, p.e, p.f);
+        kids.push(Node::vector("FTP", vec![Node::string("FTM", &lies), mask_node(t, w)]));
+    }
+    Node::vector(tag, kids)
+}
+
+/// A texture's mask (`MSKv { WPXi HPXi TSZi{100} TILv }`): tiles of 256 x 256 coverage bytes,
+/// written once per texture and shared by every path using it.
+fn mask_node(t: &firecraft_doc::Texture, w: &mut Writer) -> Node {
     const TS: u32 = 256;
     let known = w
         .texture_tiles
@@ -1365,24 +1425,15 @@ fn texture_node(tag: &str, t: &firecraft_doc::Texture, w: &mut Writer) -> Node {
         w.texture_tiles.push((t.mask.clone(), t.width, ids.clone()));
         ids
     });
-    let mut kids = vec![Node::string("INM", &t.name)];
-    // A user texture's short name, after INMs as Fireworks writes it.
-    if let Some(short) = &t.display_name {
-        kids.push(Node::string("UNM", short));
-    }
-    kids.push(Node::vector(
-                "MSK",
-                vec![
-                    Node::int("WPX", t.width as i64),
-                    Node::int("HPX", t.height as i64),
-                    Node::int("TSZ", TS as i64),
-                    Node::vector(
-                        "TIL",
-                        ids.into_iter().map(|id| Node::int("TID", id as i64)).collect(),
-                    ),
-                ],
-            ));
-    Node::vector(tag, kids)
+    Node::vector(
+        "MSK",
+        vec![
+            Node::int("WPX", t.width as i64),
+            Node::int("HPX", t.height as i64),
+            Node::int("TSZ", TS as i64),
+            Node::vector("TIL", ids.into_iter().map(|id| Node::int("TID", id as i64)).collect()),
+        ],
+    )
 }
 
 fn contour_node(c: &Contour, origin: (f64, f64)) -> Node {
@@ -1415,7 +1466,7 @@ fn contour_node(c: &Contour, origin: (f64, f64)) -> Node {
 
 /// Write fill `f` into an object's attributes (`PATv`): colour, preset, texture. Returns the
 /// gradient or pattern handles to put on the object.
-fn put_fill(attrs: &mut Node, f: &firecraft_doc::Fill, w: &mut Writer) -> Option<Handles> {
+fn put_fill(attrs: &mut Node, f: &firecraft_doc::Fill, area: TextureArea, w: &mut Writer) -> Option<Handles> {
     let mut handles = None;
     if let Some(g) = &f.gradient {
         handles = Some((g.start, g.end, g.side));
@@ -1433,7 +1484,7 @@ fn put_fill(attrs: &mut Node, f: &firecraft_doc::Fill, w: &mut Writer) -> Option
         put(fpl, Node::int("FSM", if f.texture_transparent { 1 } else { 2 }));
     }
     if let Some(t) = &f.texture {
-        let txf = texture_node("TXF", t, w);
+        let txf = texture_node("TXF", t, area, w);
         match attrs.children.iter_mut().find(|c| c.is("TXF")) {
             Some(c) => *c = txf,
             None => {
@@ -1451,7 +1502,7 @@ fn put_fill(attrs: &mut Node, f: &firecraft_doc::Fill, w: &mut Writer) -> Option
 }
 
 /// Write an object's stroke (or its absence) into its attributes (`PATv`).
-fn put_stroke(attrs: &mut Node, stroke: Option<&firecraft_doc::Stroke>, w: &mut Writer) {
+fn put_stroke(attrs: &mut Node, stroke: Option<&firecraft_doc::Stroke>, area: TextureArea, w: &mut Writer) {
     match stroke {
         Some(s) => {
             put(attrs, Node::int("BCL", to_argb(s.color)));
@@ -1465,7 +1516,7 @@ fn put_stroke(attrs: &mut Node, stroke: Option<&firecraft_doc::Stroke>, w: &mut 
             firecraft_doc::stroke_fw::sync_preset(&mut bpl, s);
             put(attrs, bpl);
             if let Some(t) = &s.texture {
-                let txb = texture_node("TXB", t, w);
+                let txb = texture_node("TXB", t, area, w);
                 match attrs.children.iter_mut().find(|c| c.is("TXB")) {
                     Some(c) => *c = txb,
                     None => {
@@ -1582,12 +1633,13 @@ fn write_path(p: &Path, raw: Option<&Node>, w: &mut Writer) -> Node {
         }
     }
     let mut gradient_handles = None;
+    let area = TextureArea::of_path(p);
     if let Some(attrs) = n.child_mut("PAT") {
         match &p.fill {
-            Some(f) => gradient_handles = put_fill(attrs, f, w),
+            Some(f) => gradient_handles = put_fill(attrs, f, area, w),
             None => attrs.children.retain(|c| !c.is("FPL")),
         }
-        put_stroke(attrs, p.stroke.as_ref(), w);
+        put_stroke(attrs, p.stroke.as_ref(), area, w);
         // Fireworks MX refuses a path whose attributes lack either colour, even when there is no
         // stroke or no fill (verified with tools/fwmx-oracle). Order as Fireworks writes: BCL, FCL.
         if attrs.child("FCL").is_none() {
@@ -2187,6 +2239,69 @@ mod texture_name_tests {
         let t = p.fill.as_ref().and_then(|f| f.texture.as_ref()).expect("the texture");
         assert_eq!(t.name, "Disk:Textures:Line-Horiz 2.gif");
         assert_eq!(t.display_name.as_deref(), Some("Line-Horiz 2"));
+    }
+
+    /// A texture scaled with its object: Fireworks gets a plain tile drawing the same, FireCraft
+    /// reads back its own tile and placement; without them (a Fireworks re-save) it looks the same.
+    #[test]
+    fn a_scaled_texture_round_trips_and_is_baked_for_fireworks() {
+        use firecraft_doc::Attributes;
+        use firecraft_raster::transform::{Affine, Resample};
+        let mask: Vec<u8> = (0..12 * 10).map(|i| (i * 53 % 256) as u8).collect();
+        let texture = Texture::new("Mine", 12, 10, mask).expect("a texture");
+        let r = RectShape::new(10.0, 20.0, 110.0, 80.0, 0.0);
+        let mut stroke = firecraft_doc::Stroke::from_preset(firecraft_raster::Rgba::new(200, 0, 0, 255), 0, 14.0);
+        stroke.set_texture_amount(800);
+        stroke.texture = Some(texture.clone());
+        let mut e = Element::new(ElementKind::Path(Path {
+            contours: vec![r.contour()],
+            rect: Some(r),
+            stroke: Some(stroke),
+            fill: Some(Fill {
+                color: firecraft_raster::Rgba::new(0, 0, 255, 255),
+                category: "fc_Solid".into(),
+                anti_alias: true,
+                feather: 0,
+                gradient: None,
+                pattern: None,
+                dither: None,
+                dither_transparent: false,
+                texture: Some(texture.clone()),
+                texture_amount: 700,
+                texture_transparent: false,
+            }),
+            ..Path::default()
+        }));
+        let m = Affine { a: 1.1, b: 0.4, c: -0.5, d: 0.83, e: 40.0, f: -6.0, ..Affine::IDENTITY };
+        e.transform_attrs(&m, Resample::Bilinear, Attributes::SCALE.with_textures(true));
+        let mut doc = Document::new(220, 160, 72.0, Some(firecraft_raster::Rgba::WHITE));
+        doc.layers[0].elements_mut(0).expect("a cell").push(e);
+        let bytes = crate::save_fireworks_png(&doc).expect("saved");
+        let textures = |d: &Document| {
+            let ElementKind::Path(p) = &d.layers[0].elements(0)[0].kind else { panic!("not a path") };
+            let stroke = p.stroke.as_ref().and_then(|s| s.texture.clone());
+            [p.fill.as_ref().and_then(|f| f.texture.clone()), stroke].map(|t| t.expect("a texture"))
+        };
+        let mut back = crate::open(&bytes, None).expect("opened");
+        for (t, was) in textures(&back).iter().zip(textures(&doc)) {
+            assert_eq!((t.name.as_str(), &t.mask, t.placement), ("Mine", &texture.mask, was.placement));
+            assert!(t.placement.is_some());
+        }
+        assert!(back.render(0).pixels() == doc.render(0).pixels(), "reads back the same");
+        // What Fireworks reads: the plain masks.
+        let ElementKind::Path(p) = &mut back.layers[0].elements_mut(0).expect("a cell")[0].kind else {
+            panic!("not a path")
+        };
+        let area = super::TextureArea::of_path(p);
+        let baked = textures(&doc).map(|t| t.baked(area.origin, area.region).expect("baked"));
+        let [fill, stroke] = baked;
+        if let Some(f) = p.fill.as_mut() {
+            f.texture = Some(fill);
+        }
+        if let Some(s) = p.stroke.as_mut() {
+            s.texture = Some(stroke);
+        }
+        assert!(back.render(0).pixels() == doc.render(0).pixels(), "Fireworks' tile draws the same");
     }
 }
 

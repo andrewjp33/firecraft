@@ -606,10 +606,26 @@ fn read_path(n: &Node, ctx: &Ctx) -> Path {
 }
 
 /// A texture (`TXBv`/`TXFv { INMs [UNMs] MSKv }`): its name and 8-bit mask, whose tiles
-/// (`TSZi{100}`) are 256 x 256 coverage bytes laid out row-major over `WPXi` x `HPXi`.
+/// (`TSZi{100}`) are 256 x 256 coverage bytes laid out row-major over `WPXi` x `HPXi`. A texture
+/// FireCraft scaled with its object has its own tile and placement in `FTPv` (Fireworks drops it
+/// when it saves the file; the plain mask then shows the same).
 fn read_texture(n: &Node, ctx: &Ctx) -> Option<firecraft_doc::Texture> {
-    let name = n.str_of("INM").unwrap_or_default();
-    let m = n.child("MSK")?;
+    let own = n.child("FTP").and_then(|p| {
+        let v: Vec<f64> = p.str_of("FTM")?.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+        let &[a, b, c, d, e, f] = v.as_slice() else { return None };
+        let placement = firecraft_doc::texture::Placement { a, b, c, d, e, f };
+        let mut t = read_mask(p.child("MSK")?, ctx)?;
+        t.placement = Some(placement).filter(|p| p.is_valid());
+        t.placement.is_some().then_some(t)
+    });
+    let mut texture = own.or_else(|| read_mask(n.child("MSK")?, ctx))?;
+    texture.name = n.str_of("INM").unwrap_or_default().to_owned();
+    texture.display_name = n.str_of("UNM").map(str::to_owned);
+    Some(texture)
+}
+
+/// A texture's `MSKv`, as a texture without a name.
+fn read_mask(m: &Node, ctx: &Ctx) -> Option<firecraft_doc::Texture> {
     let w = m.int_of("WPX")?.clamp(0, 16_384) as u32;
     let h = m.int_of("HPX")?.clamp(0, 16_384) as u32;
     let tsz = m.int_of("TSZ").unwrap_or(256).clamp(1, 4096) as u32;
@@ -638,9 +654,7 @@ fn read_texture(n: &Node, ctx: &Ctx) -> Option<firecraft_doc::Texture> {
     if !found {
         return None;
     }
-    let mut texture = firecraft_doc::Texture::new(name, w, h, data)?;
-    texture.display_name = n.str_of("UNM").map(str::to_owned);
-    Some(texture)
+    firecraft_doc::Texture::new("", w, h, data)
 }
 
 /// Fireworks' flattened outline (`PCLv { PPLv* { ISCb, PPTv* { XLCf YLCf PRSf VELf RNDi } } }`,

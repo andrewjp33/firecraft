@@ -14,6 +14,7 @@
 pub mod brush_presets;
 pub mod element;
 pub mod stroke_fw;
+pub mod texture;
 
 mod cache;
 pub mod effects;

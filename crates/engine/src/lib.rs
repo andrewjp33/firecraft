@@ -464,6 +464,10 @@ pub struct DocState {
     /// Effects follow objects that are scaled, rotated, skewed, distorted or given another W or H.
     /// Numeric Transform has its own choice, and Image Size always scales them.
     pub scale_strokes_effects: bool,
+    /// Preferences > Scale textures (the app sets it): whether textures scale and turn with their
+    /// objects, Image Size included. Off by default, as in Fireworks. Numeric Transform has its
+    /// own choice.
+    pub scale_textures: bool,
 }
 
 /// A live edit in progress (see [`DocState::begin_live_edit`]).
@@ -500,6 +504,7 @@ impl DocState {
             paint_damage: None,
             interpolation: firecraft_raster::transform::Resample::Bicubic,
             scale_strokes_effects: true,
+            scale_textures: false,
         };
         d.draw_unstored_text();
         d
@@ -1661,14 +1666,14 @@ impl DocState {
         self.touch();
     }
 
-    /// What transforms do to strokes and effects, by
-    /// [`scale_strokes_effects`](Self::scale_strokes_effects).
+    /// What transforms do to strokes, effects and textures, by the preferences.
     pub(crate) fn transform_attributes(&self) -> firecraft_doc::Attributes {
-        if self.scale_strokes_effects {
-            firecraft_doc::Attributes::Scale
+        let attrs = if self.scale_strokes_effects {
+            firecraft_doc::Attributes::SCALE
         } else {
-            firecraft_doc::Attributes::KeepStrokes
-        }
+            firecraft_doc::Attributes::KEEP_STROKES
+        };
+        attrs.with_textures(self.scale_textures)
     }
 
     /// [`transform_from`](Self::transform_from) as part of a live edit (no undo step of its own).
