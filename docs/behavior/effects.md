@@ -99,19 +99,19 @@ probes/effect_scale):
 * **Everything else keeps its values in MX.** Gaussian Blur's radius stays 8 at 50%, and so do
   Unsharp Mask's and color adjustments' values. Moving changes nothing, and neither does a
   perspective (distort) transform, which keeps stroke widths too.
-* **PS Live Effects** keep their values in FireCraft. Fireworks MX doesn't have them, and what CS6
-  does with them isn't measured yet.
-* **Bundled plug-ins (a FireCraft addition).** MX seems to leave Eye Candy 4000 LE's and Splat
-  LE's values as they were: a Motion Trail's Length and Direction stayed through a 50% scale and a
-  90° turn, but in that probe MX had ignored the values the script set and showed its own (1.50
-  inches, 225°), so it needs repeating. FireCraft scales their sizes like the built-in effects, but keeps two decimals
-  (as the plug-ins write them) and their own limits: Bevel Boss's Bevel Width (1..500 px), Motion
-  Trail's Length (1..1000 px), Marble's Vein Size (3..1000 px), and Splat Edges' Edge Width
-  (1..500 px), Margin (0..200 px) and, in the Lumpy, Rough and Torn Paper modes, Feature Size
-  (their noise cells are 2 × Feature Size pixels; in the halftone and Pixels modes the cells
-  already follow the Edge Width). Lengths kept in another unit keep it ("1.50 inches" at 50% is
-  "0.75 inches"). Directions turn: Bevel Boss's light, Motion Trail's and Edges' Direction.
-  Seeds, percentages and colors stay. Fireworks MX then draws the plug-ins with the new values.
+* **PS Live Effects** keep their values, as in CS6 (Fireworks MX doesn't have them). Measured in CS6
+  with "transformAttributes" (probes/effect_scale/cs6): shadow, glow, bevel, satin, overlay and
+  stroke values stay through a 50% scale, 100% x 200%, a 90° turn and a flip, and CS6 draws them
+  at those sizes, while a Drop Shadow on the same object goes from 10/4 to 5/2 and turns.
+* **Bundled plug-ins (a FireCraft addition).** MX leaves the plug-ins' values as they were (measured
+  on Motion Trail, probes/effect_scale/plugins.js: 40 px at 30° stays through a 50% scale and a 90°
+  turn). FireCraft scales their sizes like the built-in effects, but keeps two decimals (as the
+  plug-ins write them) and their own limits: Bevel Boss's Bevel Width (1..500 px), Motion Trail's
+  Length (1..1000 px), Marble's Vein Size (3..1000 px), and Splat Edges' Edge Width (1..500 px),
+  Margin (0..200 px) and, in the Lumpy, Rough and Torn Paper modes, Feature Size (their noise cells
+  are 2 × Feature Size pixels; in the halftone and Pixels modes the cells already follow the Edge
+  Width). Lengths kept in another unit keep it ("1.50 inches" at 50% is "0.75 inches"). Directions
+  turn: Bevel Boss's light, Motion Trail's and Edges' Direction. Seeds, percentages and colors stay.
 
 This covers every transform: Numeric Transform, the Scale, Skew and Distort tools, Rotate and Flip,
 the Property inspector's W and H, Align panel sizing and Image Size. With Image Size, a 10 px shadow
