@@ -13,3 +13,5 @@ workspace = true
 firecraft-raster = { workspace = true }
 firecraft-fwpng = { workspace = true }
 firecraft-stroke = { workspace = true }
+# std::time::Instant panics in the browser.
+instant = { workspace = true }

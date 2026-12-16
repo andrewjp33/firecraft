@@ -24,7 +24,7 @@ pub mod params;
 pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
-pub use cache::{Dirty, RenderCache, element_key, kept_hit, perspective_hit, render_kept_onto};
+pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
 pub use element::{

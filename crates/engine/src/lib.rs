@@ -1729,19 +1729,10 @@ impl DocState {
         self.touch();
     }
 
-    /// How `objects` look now (effects included, before opacity and blending), for previewing
-    /// a transform cheaply: each object's pixels and their canvas position.
+    /// How `objects` look drawn afresh (effects included, before opacity and blending): each
+    /// object's pixels and their canvas position. [`pictures`](Self::pictures) is quicker.
     pub fn bake(&self, objects: &[(ElementRef, Element)]) -> Vec<(ElementRef, Element, RgbaImage, i64, i64)> {
-        let ctx = firecraft_doc::RenderCtx {
-            mx_perspective: self.doc.mx_perspective,
-            symbols: &self.doc.symbols,
-            frame: self.doc.current_frame,
-            depth: 0,
-            math: self.doc.color_math,
-            interpolation: self.doc.interpolation,
-            chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
-            canvas_textures: false,
-        };
+        let ctx = self.object_ctx();
         objects
             .iter()
             .filter_map(|(r, e)| {
@@ -1750,6 +1741,39 @@ impl DocState {
                 Some((*r, e.clone(), img, rx + x, ry + y))
             })
             .collect()
+    }
+
+    /// How `objects` look now, for previewing a transform cheaply: as [`bake`](Self::bake), from
+    /// the pixels the canvas has drawn where it has them (without empty room around them).
+    pub fn pictures(&self, objects: &[(ElementRef, Element)]) -> Vec<(ElementRef, Element, RgbaImage, i64, i64)> {
+        let ctx = self.object_ctx();
+        objects
+            .iter()
+            .filter_map(|(r, e)| {
+                let (img, x, y) = firecraft_doc::picture(e, &ctx)?;
+                Some((*r, e.clone(), img, x, y))
+            })
+            .collect()
+    }
+
+    /// How long the canvas took to draw `objects`, in milliseconds, as far as that is known.
+    pub fn known_draw_ms(&self, objects: &[(ElementRef, Element)]) -> f64 {
+        let ctx = self.object_ctx();
+        objects.iter().map(|(_, e)| firecraft_doc::known_draw_ms(e, &ctx)).sum()
+    }
+
+    /// Drawing this document's objects on their own, in the current frame.
+    fn object_ctx(&self) -> firecraft_doc::RenderCtx<'_> {
+        firecraft_doc::RenderCtx {
+            mx_perspective: self.doc.mx_perspective,
+            symbols: &self.doc.symbols,
+            frame: self.doc.current_frame,
+            depth: 0,
+            math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
+            chain: [0; firecraft_doc::MAX_SYMBOL_DEPTH as usize],
+            canvas_textures: false,
+        }
     }
 
     /// Show `baked` objects (from [`bake`](Self::bake)) transformed by `m`, as pictures of their

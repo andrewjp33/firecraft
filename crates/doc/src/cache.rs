@@ -18,6 +18,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
+use instant::Instant;
 
 use crate::effects::EffectParam;
 use crate::element::{Element, ElementKind, Text};
@@ -355,7 +356,10 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
         }
     } else if let Some((rx, ry, rw, rh)) = local.full_region(ctx) {
         // The same whole-object region as an uncached render.
-        if let Some((img, x, y)) = local.pixels(rx, ry, rw, rh, ctx) {
+        let start = Instant::now();
+        let drawn = local.pixels(rx, ry, rw, rh, ctx);
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        if let Some((img, x, y)) = drawn {
             // Without the empty room effects ask for: a move redraws (and uploads) what the
             // pieces cover.
             let (img, cut_x, cut_y) = img.trimmed();
@@ -370,6 +374,7 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
                         image: image.clone(),
                         x: rx + x,
                         y: ry + y,
+                        ms,
                     },
                 )
             });
@@ -437,6 +442,8 @@ pub(crate) struct Kept {
     pub image: Arc<RgbaImage>,
     pub x: i64,
     pub y: i64,
+    /// How long drawing it took, in milliseconds (0: not measured).
+    pub ms: f64,
 }
 
 /// The most recently used entries of a small memory, by key.
@@ -505,6 +512,7 @@ pub fn perspective_hit(el: &Element, px: i64, py: i64, tol: i64, ctx: &RenderCtx
             image: Arc::new(image),
             x: rx + x,
             y: ry + y,
+            ms: 0.0,
         };
         HIT_SHAPES.with(|m| m.borrow_mut().put(key, kept.clone()));
         Some(kept)
@@ -558,13 +566,17 @@ pub fn kept_hit(
                 }
                 _ => (rx, ry, rw, rh),
             };
-            let kept = match local.pixels(rx, ry, rw, rh, ctx) {
+            let start = Instant::now();
+            let drawn = local.pixels(rx, ry, rw, rh, ctx);
+            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            let kept = match drawn {
                 Some((image, x, y)) => {
                     let (image, cut_x, cut_y) = image.trimmed();
                     Kept {
                         image: Arc::new(image),
                         x: rx + x + cut_x,
                         y: ry + y + cut_y,
+                        ms,
                     }
                 }
                 // Nothing drawn.
@@ -572,6 +584,7 @@ pub fn kept_hit(
                     image: Arc::new(RgbaImage::new(0, 0, Rgba::TRANSPARENT)),
                     x: 0,
                     y: 0,
+                    ms,
                 },
             };
             HIT_SHAPES.with(|m| m.borrow_mut().put(key, kept.clone()));
@@ -593,20 +606,48 @@ pub fn render_kept_onto(el: &Element, out: &mut RgbaImage, ox: i64, oy: i64, ctx
     {
         return children.iter().for_each(|c| render_kept_onto(c, out, ox, oy, ctx));
     }
-    let kept = el
-        .deep_bounds(ctx)
-        .filter(|b| b.0.is_finite() && b.1.is_finite() && !el.live)
-        .map(|b| ((b.0 + 1e-6).floor() as i64, (b.1 + 1e-6).floor() as i64))
-        .and_then(|(ax, ay)| {
-            let key = moved_key(el, (-ax, -ay), true, ctx);
-            HIT_SHAPES.with(|m| m.borrow_mut().get(key)).map(|k| (k, ax, ay))
-        });
-    match kept {
-        Some((k, ax, ay)) => {
-            let (x, y) = (ax + k.x - ox, ay + k.y - oy);
-            out.draw_blend_with(&k.image, x, y, el.opacity_byte(), el.blend, ctx.math);
-        }
+    match kept_picture(el, ctx) {
+        Some(k) => out.draw_blend_with(&k.image, k.x - ox, k.y - oy, el.opacity_byte(), el.blend, ctx.math),
         None => el.render_onto(out, ox, oy, ctx),
+    }
+}
+
+/// The pixels kept for `el` (effects included, before opacity and blending) and where they are on
+/// the canvas.
+fn kept_picture(el: &Element, ctx: &RenderCtx) -> Option<Kept> {
+    let (bx, by, _, _) = el.deep_bounds(ctx).filter(|b| b.0.is_finite() && b.1.is_finite() && !el.live)?;
+    let (ax, ay) = ((bx + 1e-6).floor() as i64, (by + 1e-6).floor() as i64);
+    let k = HIT_SHAPES.with(|m| m.borrow_mut().get(moved_key(el, (-ax, -ay), true, ctx)))?;
+    Some(Kept { x: ax + k.x, y: ay + k.y, ..k })
+}
+
+/// How `el` looks now and where it is on the canvas, effects included, before opacity and
+/// blending: from what the canvas has drawn, or drawn now.
+pub fn picture(el: &Element, ctx: &RenderCtx) -> Option<(RgbaImage, i64, i64)> {
+    if let Some(k) = kept_picture(el, ctx) {
+        // (A copy shares the pixels.)
+        return Some(((*k.image).clone(), k.x, k.y));
+    }
+    let (rx, ry, rw, rh) = el.full_region(ctx)?;
+    if let ElementKind::Group(children) = &el.kind
+        && el.is_pass_through()
+    {
+        let mut out = RgbaImage::new(rw, rh, Rgba::TRANSPARENT);
+        children.iter().for_each(|c| render_kept_onto(c, &mut out, rx, ry, ctx));
+        return Some((out, rx, ry));
+    }
+    let (img, x, y) = el.pixels(rx, ry, rw, rh, ctx)?;
+    Some((img, rx + x, ry + y))
+}
+
+/// How long drawing `el` took when the canvas did, in milliseconds, as far as that is known.
+pub fn known_draw_ms(el: &Element, ctx: &RenderCtx) -> f64 {
+    match &el.kind {
+        _ if !el.visible => 0.0,
+        ElementKind::Group(children) if el.is_pass_through() => children.iter().map(|c| known_draw_ms(c, ctx)).sum(),
+        // Its flat picture is kept apart, so only the first draw is slow.
+        ElementKind::Instance { matrix, .. } if !matrix.is_affine() => 0.0,
+        _ => kept_picture(el, ctx).map_or(0.0, |k| k.ms),
     }
 }
 
@@ -635,6 +676,7 @@ pub(crate) fn kept_contents(
         image: Arc::new(image),
         x,
         y,
+        ms: 0.0,
     };
     if let Ok(mut m) = CONTENTS.lock() {
         m.put(key, kept.clone());
@@ -689,6 +731,7 @@ pub(crate) fn kept_pixels(
         image: Arc::new(image),
         x,
         y,
+        ms: 0.0,
     };
     if let Ok(mut m) = MASKED_CONTENT.lock() {
         m.put(key, kept.clone());

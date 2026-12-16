@@ -578,7 +578,10 @@ pub(crate) fn picture_preview(
         let f = (0.37 + k * 0.618_033_988_75).fract();
         0.1 + 0.8 * f
     };
-    let mut ms = time(fraction(), fraction());
+    // The canvas notes how long objects take: one known to be slow needs no trial, which made
+    // the drag start late (a leaf with ten effects: 1.3 s).
+    let known = d.known_draw_ms(originals);
+    let mut ms = if known > 4.0 * EXACT_PREVIEW_MS { known } else { time(fraction(), fraction()) };
     if ms > EXACT_PREVIEW_MS && ms <= 4.0 * EXACT_PREVIEW_MS {
         ms = ms.min(time(fraction(), fraction()));
     }
@@ -589,7 +592,7 @@ pub(crate) fn picture_preview(
         eprintln!("{what} preview: {kind} ({ms:.1} ms to render {} objects)", originals.len());
     }
     // The pictures: the objects as they look now.
-    (!quick).then(|| d.bake(originals))
+    (!quick).then(|| d.pictures(originals))
 }
 
 /// Follows a drag to `at` (document coordinates). `true`: the preview changed (repaint).

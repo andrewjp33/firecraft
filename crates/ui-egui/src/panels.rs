@@ -969,7 +969,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ..firecraft_doc::RenderCtx::EMPTY
         },
     };
-    st.thumbs.begin();
+    st.thumbs.begin(d.revision);
     // Top layer first, as Fireworks lists them.
     for li in (0..d.doc.layers.len()).rev() {
         let Some(layer) = d.doc.layers.get(li) else {

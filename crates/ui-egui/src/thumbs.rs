@@ -55,11 +55,16 @@ pub struct Cache {
     pending: bool,
     /// Whether a thumbnail was drawn this frame (one always is, however long the frame took).
     drawn: bool,
+    /// The document revision shown last, and whether this frame is its first: the panel is laid
+    /// out before the canvas, which draws the objects the thumbnails can then use.
+    seen: Option<u64>,
+    before_canvas: bool,
 }
 
 impl Cache {
-    /// Start a frame of the Layers panel.
-    pub fn begin(&mut self) {
+    /// Start a frame of the Layers panel, for document `revision`.
+    pub fn begin(&mut self, revision: u64) {
+        self.before_canvas = self.seen.replace(revision) != Some(revision);
         self.tick += 1;
         self.deadline = Some(Instant::now() + BUDGET);
         self.pending = false;
@@ -143,7 +148,9 @@ pub fn show(
         ui.ctx().request_repaint_after(SETTLE);
     }
     if stale && !keep_old && !settling {
-        if !cache.drawn || cache.deadline.is_some_and(|d| Instant::now() < d) {
+        if cache.before_canvas {
+            cache.pending = true;
+        } else if !cache.drawn || cache.deadline.is_some_and(|d| Instant::now() < d) {
             cache.drawn = true;
             let img = render(subject, page, r.size() - vec2(2.0, 2.0));
             let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img.to_rgba_bytes());

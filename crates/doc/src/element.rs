@@ -1796,6 +1796,7 @@ impl Element {
             image: flat,
             x: fx,
             y: fy,
+            ..
         } = crate::cache::warp_source(key, || {
             let mut children = children.clone();
             if detail > 1.0 {
@@ -1841,6 +1842,7 @@ impl Element {
                 image: std::sync::Arc::new(flat),
                 x: fx,
                 y: fy,
+                ms: 0.0,
             })
         })?;
         let layer = warp_pixels(flat.as_ref(), (fx, fy), matrix, detail, (ox, oy, w, h))?;

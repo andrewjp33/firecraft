@@ -1491,4 +1491,53 @@ mod tests {
         }
         assert!(d.hit_test(10.0, 10.0).is_none() && d.hit_test(50.0, 10.0).is_some());
     }
+
+    /// A transform's preview pictures come from what the canvas has drawn; they look as objects
+    /// drawn afresh do, alone, in a group and before the canvas drew anything.
+    #[test]
+    fn preview_pictures_are_the_canvas_pixels() {
+        let shape = |d: &mut DocState, x: f64, shadow: &str| {
+            let opts = ToolOptions { fill: Some(Rgba::new(200, 40, 40, 255)), ..Default::default() };
+            d.add_shape((x, 30.0, x + 50.0, 80.0), true, &opts);
+            if let Some(e) = d.selection.first().copied().and_then(|r| d.element_mut(r)) {
+                e.effects.push(firecraft_doc::effects::EffectEntry::from_pairs(&[
+                    ("EffectIsVisible", "true"),
+                    ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+                    ("ShadowDistance", shadow),
+                    ("ShadowBlur", "6"),
+                    ("ShadowAngle", "315"),
+                    ("ShadowColor", "#000000a5"),
+                    ("ShadowType", "0"),
+                ]));
+            }
+        };
+        let mut d = DocState::new(Document::new(300, 160, 72.0, Some(Rgba::WHITE)));
+        shape(&mut d, 20.0, "9");
+        shape(&mut d, 90.0, "7");
+        shape(&mut d, 180.0, "5");
+        d.selection = vec![ElementRef::new(0, 1), ElementRef::new(0, 2)];
+        d.group();
+        d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+        let originals = d.selected_elements();
+        let m = firecraft_raster::transform::Affine { a: 0.7, b: 0.1, d: 1.2, ..firecraft_raster::transform::Affine::IDENTITY };
+        let mut shown = |baked: &[(ElementRef, Element, firecraft_raster::RgbaImage, i64, i64)]| {
+            d.begin_live_edit("Transform");
+            d.preview_transform(baked, &m);
+            let img = d.doc.render(0);
+            d.cancel_live_edit();
+            img
+        };
+        let fresh = DocState::new(Document::new(300, 160, 72.0, Some(Rgba::WHITE)));
+        let expected = shown(&fresh.bake(&originals));
+        assert!(shown(&fresh.pictures(&originals)).pixels() == expected.pixels(), "nothing drawn yet");
+        let mut cache = firecraft_doc::RenderCache::new();
+        d.doc.render_cached(0, &mut cache);
+        assert!(d.known_draw_ms(&originals) > 0.0, "the canvas noted how long they took");
+        let kept = d.pictures(&originals);
+        // The room effects ask for is left out.
+        assert!(kept[0].2.width() < d.bake(&originals)[0].2.width());
+        d.begin_live_edit("Transform");
+        d.preview_transform(&kept, &m);
+        assert!(d.doc.render(0).pixels() == expected.pixels(), "from the canvas's pixels");
+    }
 }
