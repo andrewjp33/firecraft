@@ -355,15 +355,18 @@ fn unhex(hex: &str) -> Option<String> {
 /// two decimals as the plug-ins write them, within their own limits) and their directions turn
 /// with it, as Fireworks MX does for its own effects:
 ///
-/// * Bevel Boss: Bevel Width (1..500 px); the light's Direction;
-/// * Motion Trail: Length (1..1000 px); Direction;
+/// * Bevel Boss: Bevel Width (1..500 px), and Smoothness, which is a blur of Smoothness / 5
+///   pixels whatever the width; the light's Direction;
+/// * Motion Trail: Length (1..1000 px), and Taper, which narrows the trail by so much a pixel, so
+///   it goes the other way (stronger on a smaller object); Direction;
 /// * Marble: Vein Size (3..1000 px);
 /// * Edges: Edge Width (1..500 px), Margin (0..200 px), and Feature Size in the noise modes
 ///   (Lumpy, Rough, Torn Paper: their noise cells are 2 × Feature Size pixels; in the halftone
 ///   and Pixels modes the cells follow the Edge Width already); Direction.
 ///
 /// Lengths keep their unit ("1.50 inches" at 50% is "0.75 inches"); limits apply to pixels.
-/// Random seeds, percentages and colours stay.
+/// Smoothness and Taper are kept to whole numbers within 0..100, as in the plug-ins' dialogs.
+/// Random seeds, the other percentages and colours stay.
 fn scale_plugin(e: &mut EffectEntry, id: &str, k: f64, turn: Option<&dyn Fn(f64) -> f64>) {
     use firecraft_raster::plugins::{BEVEL_BOSS, EDGES, MARBLE, MOTION_TRAIL};
     let (lengths, direction): (&[(&str, f64, f64)], bool) = match id {
@@ -389,6 +392,21 @@ fn scale_plugin(e: &mut EffectEntry, id: &str, k: f64, turn: Option<&dyn Fn(f64)
             let text = format!("{to:.2} {unit}");
             let hex: String = text.bytes().map(|b| format!("{b:02x}")).collect();
             e.set(&key, std::iter::once(hex.as_str()).chain(rest).collect::<Vec<_>>().join(" "));
+        }
+        // The percentages that work in pixels. Both are formulas of the plug-ins' drawing
+        // (docs/behavior/plugins.md): a Gaussian of sigma (Smoothness / 5 + 1) / 2√2, and a trail
+        // narrowing by 1 + Taper / 5000 each pixel.
+        let percent: Option<(&str, &dyn Fn(f64) -> f64)> = match id {
+            BEVEL_BOSS => Some(("Smth", &|v| 5.0 * (k * (v / 5.0 + 1.0) - 1.0))),
+            MOTION_TRAIL => Some(("TApe", &|v| 5000.0 * (((v / 5000.0).ln_1p() / k).exp() - 1.0))),
+            _ => None,
+        };
+        if let Some((code, to)) = percent
+            && let Some(key) = plugin_key(e, code)
+            && let Some(v) = e.get(&key).and_then(|v| v.trim().parse::<f64>().ok())
+            && v > 0.0
+        {
+            e.set(&key, format!("{}", to(v).clamp(0.0, 100.0).round() as i64));
         }
         // Edges' Feature Size sizes the noise only in the noise modes.
         if id == EDGES
@@ -628,6 +646,77 @@ mod scale_tests {
         ]);
         scale_effects(std::slice::from_mut(&mut marble), &scale(0.5, 1.0));
         assert_eq!(pixels(&marble, "external_filter_key__FEsi").as_deref(), Some("35.36 pixels"));
+    }
+
+    /// Smoothness and Taper work in pixels: an object at half size with the scaled values looks
+    /// like the full-size one shrunk, and not with them left as they were.
+    #[test]
+    fn smoothness_and_taper_keep_the_look() {
+        use firecraft_raster::plugins::{BEVEL_BOSS, MOTION_TRAIL};
+        use firecraft_raster::{ColorMath, Rgba, RgbaImage};
+        let bevel = EffectEntry::from_pairs(&[
+            ("EffectMoaID", BEVEL_BOSS),
+            ("external_filter_key__Wdth", &format!("{} 0", hex("40.00 pixels"))),
+            ("external_filter_key__Smth", "60"),
+        ]);
+        let trail = EffectEntry::from_pairs(&[
+            ("EffectMoaID", MOTION_TRAIL),
+            ("external_filter_key__Lngt", &format!("{} 0", hex("160.00 pixels"))),
+            ("external_filter_key__TApe", "40"),
+            ("external_filter_key__Drct", "0"),
+        ]);
+        // A disc of radius 60 px at full size, left of the middle.
+        let draw = |e: &EffectEntry, k: f64| {
+            let (w, h) = ((400.0 * k) as u32, (200.0 * k) as u32);
+            let mut img = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+            for (x, y) in (0..i64::from(h)).flat_map(|y| (0..i64::from(w)).map(move |x| (x, y))) {
+                let (dx, dy) = ((x as f64 + 0.5) / k - 100.0, (y as f64 + 0.5) / k - 100.0);
+                if dx.hypot(dy) < 60.0 {
+                    img.set(x, y, Rgba::new(90, 120, 200, 255));
+                }
+            }
+            let effect = e.effect().unwrap_or_else(|| panic!("an effect"));
+            effect.apply_with(&mut img, ColorMath::Classic);
+            img
+        };
+        for (effect, key, scaled) in
+            [(bevel, "external_filter_key__Smth", "28"), (trail, "external_filter_key__TApe", "80")]
+        {
+            let full = draw(&effect, 1.0);
+            let mut half = effect.clone();
+            scale_effects(std::slice::from_mut(&mut half), &scale(0.5, 0.5));
+            assert_eq!(half.get(key), Some(scaled));
+            let mut left = half.clone();
+            left.set(key, effect.get(key).unwrap_or(""));
+            // The mean difference from the full-size picture shrunk (premultiplied averages).
+            let off = |e: &EffectEntry| {
+                let small = draw(e, 0.5);
+                let mut sum = 0.0;
+                for (x, y) in (0..100).flat_map(|y| (0..200).map(move |x| (x, y))) {
+                    let level = |p: Rgba| [p.r, p.g, p.b, 255].map(|c| f64::from(c) * f64::from(p.a) / 255.0);
+                    let mut mean = [0.0; 4];
+                    for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        let p = full.get(2 * x + i, 2 * y + j).unwrap_or(Rgba::TRANSPARENT);
+                        for (m, v) in mean.iter_mut().zip(level(p)) {
+                            *m += v / 4.0;
+                        }
+                    }
+                    let p = level(small.get(x, y).unwrap_or(Rgba::TRANSPARENT));
+                    sum += mean.iter().zip(p).map(|(a, b)| (a - b).abs()).sum::<f64>();
+                }
+                sum / 20_000.0
+            };
+            let (with, without) = (off(&half), off(&left));
+            println!("{key}: {with:.3} scaled, {without:.3} left as it was");
+            assert!(with * 2.0 < without, "{key}: {with} {without}");
+        }
+        // Within the dialogs' range; nothing to scale stays nothing.
+        let mut none = EffectEntry::from_pairs(&[("EffectMoaID", BEVEL_BOSS), ("external_filter_key__Smth", "0")]);
+        scale_effects(std::slice::from_mut(&mut none), &scale(3.0, 3.0));
+        assert_eq!(none.get("external_filter_key__Smth"), Some("0"));
+        let mut most = EffectEntry::from_pairs(&[("EffectMoaID", BEVEL_BOSS), ("external_filter_key__Smth", "50")]);
+        scale_effects(std::slice::from_mut(&mut most), &scale(3.0, 3.0));
+        assert_eq!(most.get("external_filter_key__Smth"), Some("100"));
     }
 
     fn ps_live() -> EffectEntry {

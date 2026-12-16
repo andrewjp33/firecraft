@@ -114,8 +114,12 @@ probes/effect_scale):
   Length (1..1000 px), Marble's Vein Size (3..1000 px), and Splat Edges' Edge Width (1..500 px),
   Margin (0..200 px) and, in the Lumpy, Rough and Torn Paper modes, Feature Size (their noise cells
   are 2 × Feature Size pixels; in the halftone and Pixels modes the cells already follow the Edge
-  Width). Lengths kept in another unit keep it ("1.50 inches" at 50% is "0.75 inches"). Directions
-  turn: Bevel Boss's light, Motion Trail's and Edges' Direction. Seeds, percentages and colors stay.
+  Width). Lengths kept in another unit keep it ("1.50 inches" at 50% is "0.75 inches"). Two
+  percentages work in pixels and scale too, in whole numbers up to 100: Bevel Boss's Smoothness (a
+  blur of Smoothness / 5 px whatever the bevel's width: 50 at 50% becomes 23) and Motion Trail's
+  Taper (narrowing by so much a pixel, so it goes the other way: 40 at 50% becomes 80). Past 100 the
+  look can't be kept: a Smoothness of 50 at 300%, or a Taper of 60 at 50%. Directions turn: Bevel
+  Boss's light, Motion Trail's and Edges' Direction. Seeds, the other percentages and colors stay.
 
 This covers every transform: Numeric Transform, the Scale, Skew and Distort tools, Rotate and Flip,
 the Property inspector's W and H, Align panel sizing and Image Size. With Image Size, a 10 px shadow
