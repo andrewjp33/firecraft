@@ -441,6 +441,8 @@ key	Right	Destra
 	Cone - Inverted	Cono - Invertito
 	Confetti	Coriandoli
 	Constrain Proportions	Vincola proporzioni
+	Scale Attributes	Ridimensiona attributi
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Tratti, riempimenti ed effetti vengono ridimensionati con gli oggetti. Disattivato: restano come erano.
 	Continue Path	Continua tracciato
 	Contour	Contorno
 	Convert Marquee to Path	Converti selezione in tracciato

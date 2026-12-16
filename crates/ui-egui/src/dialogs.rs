@@ -45,6 +45,9 @@ pub struct Dialogs {
     pub marquee_path: Option<Box<MarqueePath>>,
     /// Modify > Transform > Numeric Transform.
     pub numeric: Option<Numeric>,
+    /// The mode Numeric Transform last closed with OK in (it opens in it again, as in Fireworks
+    /// MX).
+    pub numeric_mode: NumericMode,
     /// Modify > Symbol > Convert to Symbol: name and type being chosen.
     /// (name, type, 9-slice scaling guides).
     pub convert_symbol: Option<(String, firecraft_doc::SymbolKind, bool)>,
@@ -160,10 +163,16 @@ impl Dialogs {
     /// Open Numeric Transform for the selection (nothing selected: nothing to do).
     pub fn open_numeric(&mut self, d: Option<&firecraft_engine::DocState>) {
         if let Some((_, _, w, h)) = d.and_then(|d| d.selection_bounds()) {
+            let mode = self.numeric_mode;
+            let (w0, h0) = if mode == NumericMode::Resize {
+                (w.round(), h.round())
+            } else {
+                (100.0, 100.0)
+            };
             self.numeric = Some(Numeric {
-                mode: NumericMode::Scale,
-                w: 100.0,
-                h: 100.0,
+                mode,
+                w: w0,
+                h: h0,
                 degrees: 0.0,
                 constrain: true,
                 size: (w, h),
@@ -345,6 +354,13 @@ fn add_frames(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
+/// Numeric Transform's Scale Attributes (all three modes, as in Fireworks MX; kept between
+/// sessions).
+fn scale_attributes_box(ui: &mut egui::Ui, prefs: &mut crate::Prefs) {
+    ui.checkbox(&mut prefs.scale_attributes, tl!("Scale Attributes"))
+        .on_hover_text(tl!("Strokes, fills and effects scale with the objects. Off: they stay as they were."));
+}
+
 /// Modify > Transform > Numeric Transform.
 fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut n) = app.dialogs.numeric else { return };
@@ -378,6 +394,7 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
                         .suffix("°"),
                 );
             });
+            scale_attributes_box(ui, &mut app.prefs);
         } else {
             let unit = if n.mode == NumericMode::Scale { "%" } else { " px" };
             let (w0, h0) = (n.w, n.h);
@@ -389,6 +406,7 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ui.add(DragValue::new(&mut n.h).range(0.1..=100_000.0).suffix(unit));
                 ui.end_row();
             });
+            scale_attributes_box(ui, &mut app.prefs);
             ui.checkbox(&mut n.constrain, tl!("Constrain Proportions"));
             // Constrained: the other side follows the one just changed.
             if n.constrain {
@@ -415,13 +433,15 @@ fn numeric_transform(app: &mut FireCraftApp, ctx: &egui::Context) {
     app.dialogs.numeric = Some(n);
     if ok {
         app.dialogs.numeric = None;
+        app.dialogs.numeric_mode = n.mode;
+        let attrs = app.prefs.scale_attributes;
         if let Some(d) = app.session.active_doc_mut() {
             match n.mode {
-                NumericMode::Scale => d.numeric_transform(n.w / 100.0, n.h / 100.0, 0.0),
+                NumericMode::Scale => d.numeric_transform(n.w / 100.0, n.h / 100.0, 0.0, attrs),
                 NumericMode::Resize => {
-                    d.numeric_transform(n.w / n.size.0.max(1e-9), n.h / n.size.1.max(1e-9), 0.0)
+                    d.numeric_transform(n.w / n.size.0.max(1e-9), n.h / n.size.1.max(1e-9), 0.0, attrs)
                 }
-                NumericMode::Rotate => d.numeric_transform(1.0, 1.0, n.degrees),
+                NumericMode::Rotate => d.numeric_transform(1.0, 1.0, n.degrees, attrs),
             }
         }
     } else if cancel {
@@ -452,6 +472,7 @@ impl Default for Dialogs {
             path_marquee: None,
             marquee_path: None,
             numeric: None,
+            numeric_mode: NumericMode::Scale,
             convert_symbol: None,
             animate: None,
             add_frames: None,

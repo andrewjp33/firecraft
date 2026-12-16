@@ -877,8 +877,9 @@ impl DocState {
     }
 
     /// Modify > Transform > Numeric Transform: scale (x, y as fractions) and rotate (degrees,
-    /// clockwise) about the selection's centre.
-    pub fn numeric_transform(&mut self, sx: f64, sy: f64, degrees: f64) {
+    /// clockwise) about the selection's centre. `scale_attributes`: strokes, fills and effects
+    /// follow (Fireworks MX's Scale Attributes, checked by default), else they stay as they were.
+    pub fn numeric_transform(&mut self, sx: f64, sy: f64, degrees: f64, scale_attributes: bool) {
         let Some((x, y, w, h)) = self.selection_bounds() else {
             return;
         };
@@ -896,7 +897,12 @@ impl DocState {
         };
         let m = about(lin, x + w / 2.0, y + h / 2.0);
         let originals = self.selected_elements();
-        self.transform_from(&originals, &m, "Transform");
+        let attrs = if scale_attributes {
+            firecraft_doc::Attributes::Scale
+        } else {
+            firecraft_doc::Attributes::Keep
+        };
+        self.transform_from_attrs(&originals, &m, "Transform", attrs);
     }
 
     /// Property inspector W/H: scale `originals` (the selected objects when the edit began,

@@ -442,6 +442,8 @@ key	Right	Derecha
 	Cone - Inverted	Cono - Invertido
 	Confetti	Confeti
 	Constrain Proportions	Restringir proporciones
+	Scale Attributes	Escalar atributos
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Los trazos, rellenos y efectos se escalan con los objetos. Desactivado: se quedan como estaban.
 	Continue Path	Continuar trazado
 	Contour	Contorno
 	Convert Marquee to Path	Convertir selección en trazado

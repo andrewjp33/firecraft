@@ -440,6 +440,8 @@ key	Right	Nach-rechts
 	Cone - Inverted	Kegel – umgekehrt
 	Confetti	Konfetti
 	Constrain Proportions	Proportionen beibehalten
+	Scale Attributes	Attribute skalieren
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Konturen, Füllungen und Effekte werden mit den Objekten skaliert. Aus: Sie bleiben, wie sie waren.
 	Continue Path	Pfad fortsetzen
 	Contour	Kontur
 	Convert Marquee to Path	Auswahl in Pfad umwandeln

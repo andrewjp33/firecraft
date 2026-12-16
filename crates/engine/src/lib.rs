@@ -1727,6 +1727,18 @@ impl DocState {
         m: &firecraft_raster::transform::Affine,
         label: &str,
     ) {
+        self.transform_from_attrs(originals, m, label, firecraft_doc::Attributes::Scale);
+    }
+
+    /// [`transform_from`](Self::transform_from), with what happens to strokes, fills and
+    /// effects chosen (Numeric Transform's Scale Attributes).
+    pub fn transform_from_attrs(
+        &mut self,
+        originals: &[(ElementRef, Element)],
+        m: &firecraft_raster::transform::Affine,
+        label: &str,
+        attrs: firecraft_doc::Attributes,
+    ) {
         if originals.is_empty() {
             return;
         }
@@ -1737,7 +1749,7 @@ impl DocState {
             for (r, orig) in items {
                 if let Some(e) = s.element_mut(r) {
                     let mut t = orig;
-                    t.transform_by(&m, method);
+                    t.transform_by_attrs(&m, method, attrs);
                     // Edited text is drawn again through its new matrix rather than resampled.
                     if let ElementKind::Text(text) = &mut t.kind
                         && text.edited

@@ -439,6 +439,8 @@ key	Right	Вправо
 	Cone - Inverted	Конус — обратный
 	Confetti	Конфетти
 	Constrain Proportions	Сохранять пропорции
+	Scale Attributes	Масштабировать атрибуты
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Обводки, заливки и эффекты масштабируются вместе с объектами. Выкл.: они остаются прежними.
 	Continue Path	Продолжить контур
 	Contour	Контур
 	Convert Marquee to Path	Преобразовать выделение в контур

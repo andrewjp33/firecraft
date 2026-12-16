@@ -1201,14 +1201,14 @@ mod tests {
         let two = (Some("2".to_owned()), Some("2".to_owned()));
 
         let mut alone = glow_doc();
-        alone.numeric_transform(0.5, 0.5, 0.0);
+        alone.numeric_transform(0.5, 0.5, 0.0, true);
         let e = alone.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no rectangle"));
         assert_eq!(glow(&e), two);
         let picture = alone.doc.render(0);
 
         let mut grouped = glow_doc();
         grouped.group();
-        grouped.numeric_transform(0.5, 0.5, 0.0);
+        grouped.numeric_transform(0.5, 0.5, 0.0, true);
         let Some(ElementKind::Group(members)) = grouped.element(ElementRef::new(0, 0)).map(|e| e.kind.clone()) else {
             panic!("no group");
         };
@@ -1217,9 +1217,73 @@ mod tests {
 
         let mut instance = glow_doc();
         assert!(instance.convert_to_symbol("glow", SymbolKind::Graphic).is_some());
-        instance.numeric_transform(0.5, 0.5, 0.0);
+        instance.numeric_transform(0.5, 0.5, 0.0, true);
         // The symbol keeps its 4 px glow; the instance draws it at 2 px.
         assert_eq!(glow(&instance.doc.symbols[0].layers[0].elements(0)[0]), (Some("4".to_owned()), Some("4".to_owned())));
         assert!(instance.doc.render(0).pixels() == picture.pixels(), "the instance draws as the rectangle alone");
+    }
+
+    /// Numeric Transform without Scale Attributes, as Fireworks MX does it: a 50% scale or a
+    /// 90° turn keeps the 8 px stroke, the gradient's handles where they were on the canvas and
+    /// the 10 px shadow at 315°.
+    #[test]
+    fn numeric_transform_without_scale_attributes_keeps_them() {
+        let make = || {
+            let mut d = DocState::new(Document::new(300, 200, 72.0, Some(Rgba::WHITE)));
+            let opts = ToolOptions {
+                fill: Some(Rgba::new(200, 40, 40, 255)),
+                stroke: Some(Rgba::new(0, 0, 0, 255)),
+                stroke_size: 8,
+                ..Default::default()
+            };
+            d.add_shape((20.0, 20.0, 220.0, 120.0), false, &opts);
+            let r = ElementRef::new(0, 0);
+            if let Some(e) = d.element_mut(r) {
+                if let ElementKind::Path(p) = &mut e.kind
+                    && let Some(f) = p.fill.as_mut()
+                {
+                    f.gradient = Some(firecraft_raster::gradient::Gradient {
+                        kind: firecraft_raster::gradient::GradientKind::Linear,
+                        colors: vec![(0.0, Rgba::WHITE), (1.0, Rgba::new(0, 0, 0, 255))],
+                        opacity: Vec::new(),
+                        start: (20.0, 70.0),
+                        end: (220.0, 70.0),
+                        side: (20.0, 170.0),
+                    });
+                }
+                e.effects.push(firecraft_doc::effects::EffectEntry::from_pairs(&[
+                    ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+                    ("ShadowDistance", "10"),
+                    ("ShadowBlur", "4"),
+                    ("ShadowAngle", "315"),
+                ]));
+            }
+            d.selection = vec![r];
+            d
+        };
+        let attrs = |d: &DocState| {
+            let e = d.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no rectangle"));
+            let ElementKind::Path(p) = &e.kind else { panic!("not a path") };
+            let width = p.stroke.as_ref().map(|s| s.diameter);
+            let handles = p.fill.as_ref().and_then(|f| f.gradient.as_ref()).map(|g| (g.start, g.end));
+            let shadow = ["ShadowDistance", "ShadowAngle"].map(|k| e.effects[0].get(k).unwrap_or("").to_owned());
+            (width, handles, shadow, d.selection_bounds())
+        };
+        let before = attrs(&make());
+        assert_eq!(before.0, Some(8.0));
+        for (sx, sy, deg) in [(0.5, 0.5, 0.0), (1.0, 1.0, 90.0)] {
+            let mut d = make();
+            d.numeric_transform(sx, sy, deg, false);
+            let after = attrs(&d);
+            assert_eq!(after.0, before.0, "stroke width");
+            assert_eq!(after.1, before.1, "gradient handles");
+            assert_eq!(after.2, before.2, "shadow");
+            assert_ne!(after.3, before.3, "the shape itself is transformed");
+            // With Scale Attributes they follow.
+            let mut d = make();
+            d.numeric_transform(sx, sy, deg, true);
+            let after = attrs(&d);
+            assert_ne!((after.1, after.2.clone()), (before.1, before.2.clone()));
+        }
     }
 }

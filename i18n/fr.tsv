@@ -442,6 +442,8 @@ key	Right	Droite
 	Cone - Inverted	Cône - Inversé
 	Confetti	Confettis
 	Constrain Proportions	Conserver les proportions
+	Scale Attributes	Mettre à l'échelle les attributs
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Les contours, remplissages et effets suivent la mise à l'échelle des objets. Désactivé : ils restent tels quels.
 	Continue Path	Continuer le tracé
 	Contour	Contour
 	Convert Marquee to Path	Convertir la sélection en tracé

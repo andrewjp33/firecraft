@@ -96,9 +96,22 @@ probes/effect_scale):
   it 297°. MX writes a shadow's angle as the new direction's (-180, 180] angle plus 360, so a 0°
   shadow squeezed comes out as 360 and a 90° one as 450. FireCraft writes the same values. A light
   angle stays within 0..360.
-* **Everything else keeps its values.** Gaussian Blur's radius stays 8 at 50%, and so do Unsharp
-  Mask's, plug-ins', color adjustments' and PS Live Effects' values. Moving changes nothing, and
-  neither does a perspective (distort) transform, which keeps stroke widths too.
+* **Everything else keeps its values in MX.** Gaussian Blur's radius stays 8 at 50%, and so do
+  Unsharp Mask's and color adjustments' values. Moving changes nothing, and neither does a
+  perspective (distort) transform, which keeps stroke widths too.
+* **PS Live Effects** keep their values in FireCraft. Fireworks MX doesn't have them, and what CS6
+  does with them isn't measured yet.
+* **Bundled plug-ins (a FireCraft addition).** MX seems to leave Eye Candy 4000 LE's and Splat
+  LE's values as they were: a Motion Trail's Length and Direction stayed through a 50% scale and a
+  90° turn, but in that probe MX had ignored the values the script set and showed its own (1.50
+  inches, 225°), so it needs repeating. FireCraft scales their sizes like the built-in effects, but keeps two decimals
+  (as the plug-ins write them) and their own limits: Bevel Boss's Bevel Width (1..500 px), Motion
+  Trail's Length (1..1000 px), Marble's Vein Size (3..1000 px), and Splat Edges' Edge Width
+  (1..500 px), Margin (0..200 px) and, in the Lumpy, Rough and Torn Paper modes, Feature Size
+  (their noise cells are 2 × Feature Size pixels; in the halftone and Pixels modes the cells
+  already follow the Edge Width). Lengths kept in another unit keep it ("1.50 inches" at 50% is
+  "0.75 inches"). Directions turn: Bevel Boss's light, Motion Trail's and Edges' Direction.
+  Seeds, percentages and colors stay. Fireworks MX then draws the plug-ins with the new values.
 
 This covers every transform: Numeric Transform, the Scale, Skew and Distort tools, Rotate and Flip,
 the Property inspector's W and H, Align panel sizing and Image Size. With Image Size, a 10 px shadow
@@ -108,9 +121,16 @@ the instance draws the symbol's effects scaled by its matrix, so a 4 px glow in 
 2 px in a 50% instance, just as in a 50% group (as in the reporter's scalingEffects.png). Values only
 keep whole pixels, so repeated scaling drifts as in MX: 10 at 50% twice is 5, then 3.
 
-Fireworks MX does this only with **Scale Attributes**, the default. Its Numeric Transform dialog
-has the checkbox, and scripts pass "transformAttributes"; without it the values stay. FireCraft
-always scales, as it always scales stroke widths, and has no Scale Attributes checkbox.
+**Scale Attributes.** Numeric Transform (Ctrl+Shift+T) has Fireworks MX's Scale Attributes checkbox,
+in all three modes (Scale, Resize, Rotate; Constrain Proportions only in the first two), checked by
+default. Unchecked, only the shapes change: stroke widths, the fill's gradient or pattern handles
+(and texture origin) stay where they were on the canvas, and effect values stay, through a turn too
+(measured in MX: a 50% scale or a 90° turn without it keeps an 8 px stroke, a gradient's handles at
+20..220 while the object shrinks to 70..170, and a 10 px shadow at 315°; objects scaled together
+move away from their gradients). Text is drawn through its matrix either way. Like MX, the dialog
+remembers the checkbox and opens in the mode it was last confirmed in; FireCraft keeps the checkbox
+between sessions too (`scale_attributes` in the preferences). The other transforms always scale
+attributes, as Fireworks MX's scripted transforms do with "transformAttributes".
 
 ## Last settings and Defaults
 

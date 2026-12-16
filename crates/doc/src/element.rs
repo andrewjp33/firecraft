@@ -108,6 +108,22 @@ impl Fill {
     }
 }
 
+/// What a transform does to an object's attributes: stroke widths, fill and texture handles,
+/// and Live Effect values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attributes {
+    /// Fireworks MX's Scale Attributes (the default): strokes and fills follow the object, and
+    /// effect values scale and turn with it ([`scale_effects`](crate::effects::scale_effects)).
+    Scale,
+    /// Scale Attributes off, as Fireworks MX does it: stroke widths, fill handles, texture
+    /// origins and effect values stay as they were (measured: a 50% scale or a 90° turn without
+    /// it keeps an 8 px stroke, a gradient's handles in place on the canvas and a 10 px shadow).
+    Keep,
+    /// Drawing at another scale: strokes and fills follow, effect values are left for the caller
+    /// to scale exactly.
+    Drawn,
+}
+
 /// Below this much perspective Fireworks MX still treats an instance's matrix as a plain scale
 /// (measured: 0.00001 scales strokes, 0.0002 doesn't; the value between is a choice).
 const MX_PERSPECTIVE_THRESHOLD: f64 = 5e-5;
@@ -1080,11 +1096,17 @@ impl Element {
     /// Transform the object as the user transforms it: an unlinked mask stays as it is (see
     /// [`move_by`](Self::move_by)).
     pub fn transform_by(&mut self, m: &Affine, method: Resample) {
+        self.transform_by_attrs(m, method, Attributes::Scale);
+    }
+
+    /// [`transform_by`](Self::transform_by), with what happens to the attributes chosen
+    /// (Numeric Transform's Scale Attributes).
+    pub fn transform_by_attrs(&mut self, m: &Affine, method: Resample, attrs: Attributes) {
         match &mut self.kind {
             ElementKind::Masked { content, flags, .. } if !flags.linked => {
-                content.iter_mut().for_each(|c| c.transform_by(m, method));
+                content.iter_mut().for_each(|c| c.transform_by_attrs(m, method, attrs));
             }
-            _ => self.transform_with(m, method),
+            _ => self.transform_attrs(m, method, attrs),
         }
     }
 
@@ -1163,19 +1185,15 @@ impl Element {
     /// sizes and directions follow the object (Fireworks MX's Scale Attributes; see
     /// [`scale_effects`](crate::effects::scale_effects)), as stroke widths do.
     pub fn transform_with(&mut self, m: &Affine, method: Resample) {
-        self.map_with(m, method, true);
+        self.transform_attrs(m, method, Attributes::Scale);
     }
 
-    /// The transform with the effects' values left as they are (for drawing at another scale,
-    /// which scales the effects exactly instead).
-    pub fn transform_geometry(&mut self, m: &Affine) {
-        self.map_with(m, Resample::Bilinear, false);
-    }
-
-    fn map_with(&mut self, m: &Affine, method: Resample, attrs: bool) {
-        if attrs {
+    /// [`transform_with`](Self::transform_with), with what happens to the attributes chosen.
+    pub fn transform_attrs(&mut self, m: &Affine, method: Resample, attrs: Attributes) {
+        if attrs == Attributes::Scale {
             crate::effects::scale_effects(&mut self.effects, m);
         }
+        let paint = attrs != Attributes::Keep;
         let map_bitmap = |b: &mut Bitmap| {
             if let Some((img, x, y)) = transform_image_with(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
@@ -1224,11 +1242,15 @@ impl Element {
                         succ: (su.0 - ax, su.1 - ay),
                     };
                 }
-                for h in p.fill.iter_mut().flat_map(Fill::handles_mut) {
-                    *h = m.apply(h.0, h.1);
-                }
-                if let Some(s) = &mut p.stroke {
-                    s.diameter = (s.diameter * m.scale()).max(0.1);
+                // Without Scale Attributes Fireworks MX leaves the stroke width and the fill's
+                // handles (and so the texture's origin) where they were on the canvas.
+                if paint {
+                    for h in p.fill.iter_mut().flat_map(Fill::handles_mut) {
+                        *h = m.apply(h.0, h.1);
+                    }
+                    if let Some(s) = &mut p.stroke {
+                        s.diameter = (s.diameter * m.scale()).max(0.1);
+                    }
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
                 // Fireworks: rotated, skewed or distorted rectangles remain rectangles).
@@ -1241,19 +1263,19 @@ impl Element {
                     pcl.map(|x, y| m.apply(x, y));
                     pcl.source.clone_from(&p.contours);
                 }
-                if let Some(o) = &mut p.texture_origin {
+                if paint && let Some(o) = &mut p.texture_origin {
                     *o = m.apply(o.0, o.1);
                 }
             }
             ElementKind::Other { cached: Some(b), .. } => map_bitmap(b),
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_with(m, method, attrs)),
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.transform_attrs(m, method, attrs)),
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {
-                content.iter_mut().for_each(|c| c.map_with(m, method, attrs));
-                mask.map_with(m, method, attrs);
+                content.iter_mut().for_each(|c| c.transform_attrs(m, method, attrs));
+                mask.transform_attrs(m, method, attrs);
                 if let Some(c) = cache {
-                    c.map_with(m, method, attrs);
+                    c.transform_attrs(m, method, attrs);
                 }
             }
             ElementKind::Instance { matrix, bounds, .. } => {
@@ -1688,7 +1710,7 @@ impl Element {
                     }
                 }
                 children.iter_mut().for_each(|c| {
-                    c.transform_geometry(&up);
+                    c.transform_attrs(&up, Resample::Bilinear, Attributes::Drawn);
                     upscale(c, detail as f32);
                 });
             }

@@ -262,8 +262,11 @@ const BEVELS: [&str; 2] = ["{7fe61102-6ce2-11d1-8c76000502701850}", "{2ba87123-8
 ///   as the direction's (-180, 180] angle plus 360 (so 0° comes out as 360), a light angle within
 ///   0..360; FireCraft writes the same.
 ///
-/// Blurs, sharpening, plug-ins and the rest keep their values (Gaussian Blur's radius stays 8 at
-/// 50% in Fireworks MX). A perspective transform leaves them all, as it leaves stroke widths.
+/// Blurs, sharpening and the rest keep their values (Gaussian Blur's radius stays 8 at 50% in
+/// Fireworks MX). A perspective transform leaves them all, as it leaves stroke widths.
+///
+/// FireCraft also scales the bundled plug-ins (Eye Candy 4000 LE, Splat LE; see
+/// [`scale_plugin`]), which Fireworks MX leaves as they were (Eye Candy 4000 had no way to).
 pub fn scale_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transform::Affine) {
     if !m.is_affine() {
         return;
@@ -294,6 +297,7 @@ pub fn scale_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transfor
                 false,
             )
         } else {
+            scale_plugin(e, &id, k, turns.then_some(&turn));
             continue;
         };
         if resize {
@@ -308,6 +312,85 @@ pub fn scale_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transfor
             let to = if shadow { to + 360.0 } else { to.rem_euclid(360.0) };
             e.set(angle, whole(to));
         }
+    }
+}
+
+/// A plug-in parameter's key as stored: `external_filter_key__Wdth`, or with the code in hex
+/// (`external_filter_key__0x53636c20` for 'Scl ') when it isn't alphanumeric.
+fn plugin_key(e: &EffectEntry, code: &str) -> Option<String> {
+    let plain = format!("external_filter_key__{code}");
+    let hex = format!(
+        "external_filter_key__0x{}",
+        code.bytes().map(|b| format!("{b:02x}")).collect::<String>()
+    );
+    [plain, hex].into_iter().find(|k| e.get(k).is_some())
+}
+
+fn unhex(hex: &str) -> Option<String> {
+    let bytes: Option<Vec<u8>> = (0..hex.len() / 2)
+        .map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+        .collect();
+    String::from_utf8(bytes?).ok()
+}
+
+/// A FireCraft addition: the bundled plug-ins' sizes scale with the object (√|det|, kept to
+/// two decimals as the plug-ins write them, within their own limits) and their directions turn
+/// with it, as Fireworks MX does for its own effects:
+///
+/// * Bevel Boss: Bevel Width (1..500 px); the light's Direction;
+/// * Motion Trail: Length (1..1000 px); Direction;
+/// * Marble: Vein Size (3..1000 px);
+/// * Edges: Edge Width (1..500 px), Margin (0..200 px), and Feature Size in the noise modes
+///   (Lumpy, Rough, Torn Paper: their noise cells are 2 × Feature Size pixels; in the halftone
+///   and Pixels modes the cells follow the Edge Width already); Direction.
+///
+/// Lengths keep their unit ("1.50 inches" at 50% is "0.75 inches"); limits apply to pixels.
+/// Random seeds, percentages and colours stay.
+fn scale_plugin(e: &mut EffectEntry, id: &str, k: f64, turn: Option<&dyn Fn(f64) -> f64>) {
+    use firecraft_raster::plugins::{BEVEL_BOSS, EDGES, MARBLE, MOTION_TRAIL};
+    let (lengths, direction): (&[(&str, f64, f64)], bool) = match id {
+        BEVEL_BOSS => (&[("Wdth", 1.0, 500.0)], true),
+        MOTION_TRAIL => (&[("Lngt", 1.0, 1000.0)], true),
+        MARBLE => (&[("FEsi", 3.0, 1000.0)], false),
+        EDGES => (&[("Wdth", 1.0, 500.0), ("BrdT", 0.0, 200.0)], true),
+        _ => return,
+    };
+    if (k - 1.0).abs() > 1e-9 {
+        for &(code, lo, hi) in lengths {
+            let Some(key) = plugin_key(e, code) else { continue };
+            let value = e.get(&key).unwrap_or("").to_owned();
+            let mut words = value.split_whitespace();
+            let Some(text) = words.next().and_then(unhex) else { continue };
+            let rest: Vec<&str> = words.collect();
+            let Some((number, unit)) = text.split_once(' ') else { continue };
+            let Ok(v) = number.parse::<f64>() else { continue };
+            let mut to = v * k;
+            if unit == "pixels" {
+                to = to.clamp(lo, hi);
+            }
+            let text = format!("{to:.2} {unit}");
+            let hex: String = text.bytes().map(|b| format!("{b:02x}")).collect();
+            e.set(&key, std::iter::once(hex.as_str()).chain(rest).collect::<Vec<_>>().join(" "));
+        }
+        // Edges' Feature Size sizes the noise only in the noise modes.
+        if id == EDGES
+            && let Some(mode) = plugin_key(e, "Edg ").and_then(|key| e.get(&key)?.split_whitespace().nth(1).and_then(unhex))
+            && matches!(mode.as_str(), "edM0" | "edM1" | "edM6")
+            && let Some(key) = plugin_key(e, "Scl ")
+            && let Some(v) = e.get(&key).and_then(|v| v.trim().parse::<f64>().ok())
+        {
+            let to = ((v * k).max(0.2) * 100.0).round() / 100.0;
+            e.set(&key, format!("{to}"));
+        }
+    }
+    if direction
+        && let Some(turn) = turn
+        && let Some(key) = plugin_key(e, "Drct")
+        && let Some(a) = e.get(&key).and_then(|v| v.trim().parse::<f64>().ok())
+    {
+        let to = turn(a).rem_euclid(360.0);
+        let to = if to.round() >= 360.0 { 0.0 } else { to };
+        e.set(&key, format!("{}", to.round() as i64));
     }
 }
 
@@ -391,5 +474,79 @@ mod scale_tests {
         e.set("ShadowDistance", "7.5");
         let moved = Affine { e: 10.0, f: 20.0, ..Affine::IDENTITY };
         assert_eq!(scaled(e, moved, &SHADOW), ["7.5", "4", "315.4"]);
+    }
+
+    fn hex(t: &str) -> String {
+        t.bytes().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn pixels(e: &EffectEntry, key: &str) -> Option<String> {
+        e.get(key)?.split_whitespace().next().and_then(unhex)
+    }
+
+    #[test]
+    fn plugins_scale_and_turn_too() {
+        // A FireCraft addition: Fireworks MX leaves these as they were.
+        let bevel = EffectEntry::from_pairs(&[
+            ("EffectMoaID", firecraft_raster::plugins::BEVEL_BOSS),
+            ("external_filter_key__Wdth", &format!("{} 0", hex("10.00 pixels"))),
+            ("external_filter_key__Drct", "135"),
+            ("external_filter_key__INcl", "45"),
+        ]);
+        let mut e = bevel.clone();
+        scale_effects(std::slice::from_mut(&mut e), &scale(0.5, 0.5));
+        assert_eq!(pixels(&e, "external_filter_key__Wdth").as_deref(), Some("5.00 pixels"));
+        // The second word of the value stays.
+        assert!(e.get("external_filter_key__Wdth").is_some_and(|v| v.ends_with(" 0")));
+        assert_eq!(e.get("external_filter_key__Drct"), Some("135"));
+        assert_eq!(e.get("external_filter_key__INcl"), Some("45"));
+        // Within the plug-in's limits: 1 px at most down to 1.
+        let mut e = bevel.clone();
+        scale_effects(std::slice::from_mut(&mut e), &scale(0.05, 0.05));
+        assert_eq!(pixels(&e, "external_filter_key__Wdth").as_deref(), Some("1.00 pixels"));
+        let mut e = bevel;
+        scale_effects(std::slice::from_mut(&mut e), &rotate(90.0));
+        assert_eq!(e.get("external_filter_key__Drct"), Some("45"));
+        assert_eq!(pixels(&e, "external_filter_key__Wdth").as_deref(), Some("10.00 pixels"));
+
+        // Motion Trail: other units keep theirs; a flip mirrors the direction.
+        let mut trail = EffectEntry::from_pairs(&[
+            ("EffectMoaID", firecraft_raster::plugins::MOTION_TRAIL),
+            ("external_filter_key__Lngt", &format!("{} 0", hex("1.50 inches"))),
+            ("external_filter_key__Drct", "30"),
+        ]);
+        scale_effects(std::slice::from_mut(&mut trail), &scale(-0.5, 0.5));
+        assert_eq!(pixels(&trail, "external_filter_key__Lngt").as_deref(), Some("0.75 inches"));
+        assert_eq!(trail.get("external_filter_key__Drct"), Some("150"));
+
+        // Edges: Feature Size scales in the noise modes only.
+        let edges = |mode: &str| {
+            EffectEntry::from_pairs(&[
+                ("EffectMoaID", firecraft_raster::plugins::EDGES),
+                ("external_filter_key__Wdth", &format!("{} 0", hex("12.00 pixels"))),
+                ("external_filter_key__BrdT", &format!("{} 0", hex("3.00 pixels"))),
+                ("external_filter_key__0x53636c20", "20"),
+                ("external_filter_key__0x45646720", &format!("45646d6f {}", hex(mode))),
+                ("external_filter_key__Drct", "45.5"),
+            ])
+        };
+        let mut lumpy = edges("edM0");
+        scale_effects(std::slice::from_mut(&mut lumpy), &scale(2.0, 2.0));
+        assert_eq!(pixels(&lumpy, "external_filter_key__Wdth").as_deref(), Some("24.00 pixels"));
+        assert_eq!(pixels(&lumpy, "external_filter_key__BrdT").as_deref(), Some("6.00 pixels"));
+        assert_eq!(lumpy.get("external_filter_key__0x53636c20"), Some("40"));
+        // A uniform scale doesn't turn, so the direction is left exactly as it was.
+        assert_eq!(lumpy.get("external_filter_key__Drct"), Some("45.5"));
+        let mut dots = edges("edM3");
+        scale_effects(std::slice::from_mut(&mut dots), &scale(2.0, 2.0));
+        assert_eq!(dots.get("external_filter_key__0x53636c20"), Some("20"));
+
+        // Marble's vein size.
+        let mut marble = EffectEntry::from_pairs(&[
+            ("EffectMoaID", firecraft_raster::plugins::MARBLE),
+            ("external_filter_key__FEsi", &format!("{} 0", hex("50.00 pixels"))),
+        ]);
+        scale_effects(std::slice::from_mut(&mut marble), &scale(0.5, 1.0));
+        assert_eq!(pixels(&marble, "external_filter_key__FEsi").as_deref(), Some("35.36 pixels"));
     }
 }

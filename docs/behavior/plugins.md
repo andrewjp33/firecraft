@@ -28,6 +28,9 @@ Parameter names and option values come from the plug-ins' scripting dictionaries
 | Marble | Bedrock Color `BEco`, Vein Color `VEcl`, Vein Size `FEsi`, Vein Coverage `VEcv`, Vein Thickness `VEth`, Vein Roughness `VEro`, Random Seed `RndS`, Seamless Tile `TIle` |
 | Edges | Edge Width `Wdth`, Margin `BrdT`, Feature Size `Scl `, Direction `Drct`, Edge Mode `Edg ` (`edM0` Lumpy, `edM1` Rough, `edM3` Halftone Dots, `edM4` Pixels, `edM5` Halftone Lines, `edM6` Torn Paper), Color `Clr `, Transparent Fill `Fl  `, Random Seed `RndS` |
 
+Transforming an object scales the plug-ins' sizes and turns their directions with it (a FireCraft
+addition; Fireworks MX leaves them): see "Scaling objects scales their effects" in effects.md.
+
 ## Oracle
 
 Under Wine the plug-ins need `MFC42.DLL` (`winetricks mfc42`); scripted re-renders were still
