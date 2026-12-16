@@ -443,6 +443,8 @@ key	Right	Destra
 	Constrain Proportions	Vincola proporzioni
 	Scale Attributes	Ridimensiona attributi
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Tratti, riempimenti ed effetti vengono ridimensionati con gli oggetti. Disattivato: restano come erano.
+	Scale strokes and effects	Ridimensiona tratti ed effetti
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Quando gli oggetti vengono ridimensionati, ruotati, inclinati o distorti, i tratti e gli effetti li seguono. Trasformazione numerica ha una propria opzione e Dimensione immagine li ridimensiona sempre.
 	Continue Path	Continua tracciato
 	Contour	Contorno
 	Convert Marquee to Path	Converti selezione in tracciato

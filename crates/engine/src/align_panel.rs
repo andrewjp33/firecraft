@@ -252,7 +252,7 @@ impl DocState {
             let Some(mut e) = self.element(r).cloned() else {
                 continue;
             };
-            e.transform_by(&m, method);
+            e.transform_by_attrs(&m, method, self.transform_attributes());
             if let ElementKind::Text(text) = &mut e.kind
                 && text.edited
             {

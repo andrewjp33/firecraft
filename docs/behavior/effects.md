@@ -99,10 +99,14 @@ probes/effect_scale):
 * **Everything else keeps its values in MX.** Gaussian Blur's radius stays 8 at 50%, and so do
   Unsharp Mask's and color adjustments' values. Moving changes nothing, and neither does a
   perspective (distort) transform, which keeps stroke widths too.
-* **PS Live Effects** keep their values, as in CS6 (Fireworks MX doesn't have them). Measured in CS6
-  with "transformAttributes" (probes/effect_scale/cs6): shadow, glow, bevel, satin, overlay and
-  stroke values stay through a 50% scale, 100% x 200%, a 90° turn and a flip, and CS6 draws them
-  at those sizes, while a Drop Shadow on the same object goes from 10/4 to 5/2 and turns.
+* **PS Live Effects (a FireCraft addition).** CS6 leaves them as they were (Fireworks MX doesn't
+  have them). Measured with "transformAttributes" (probes/effect_scale/cs6): shadow, glow, bevel,
+  satin, overlay and stroke values stay through a 50% scale, 100% x 200%, a 90° turn and a flip, and
+  CS6 draws them at those sizes, while a Drop Shadow on the same object goes from 10/4 to 5/2 and
+  turns. FireCraft scales their sizes to whole pixels, within CS6's ranges: shadow distance and
+  size, glow size, bevel size and soften, satin distance and size, stroke size (at least 1 px),
+  and the pattern overlay's offset and Scale (which sizes the pattern). Other percentages stay;
+  the gradient overlay's already go by the object. Angles turn, except those using the global light.
 * **Bundled plug-ins (a FireCraft addition).** MX leaves the plug-ins' values as they were (measured
   on Motion Trail, probes/effect_scale/plugins.js: 40 px at 30° stays through a 50% scale and a 90°
   turn). FireCraft scales their sizes like the built-in effects, but keeps two decimals (as the
@@ -118,7 +122,10 @@ the Property inspector's W and H, Align panel sizing and Image Size. With Image 
 at 50% is 5 px. A group's own effects and its members' effects scale; so do a mask group's own, its
 content's and its mask's. A symbol instance's own effects scale, and its symbol keeps its values:
 the instance draws the symbol's effects scaled by its matrix, so a 4 px glow in a symbol shows as
-2 px in a 50% instance, just as in a 50% group (as in the reporter's scalingEffects.png). Values only
+2 px in a 50% instance, just as in a 50% group (as in the reporter's scalingEffects.png).
+Inside an instance only the effects Fireworks scales do, so its files look the same here: at 50%, a
+symbol's 40 px Motion Trail stays 40 px in MX and a 20 px PS Live Effects stroke 20 px in CS6
+(measured, probes/effect_scale/inst and cs6/inst). Values only
 keep whole pixels, so repeated scaling drifts as in MX: 10 at 50% twice is 5, then 3.
 
 **Scale Attributes.** Numeric Transform (Ctrl+Shift+T) has Fireworks MX's Scale Attributes checkbox,
@@ -129,8 +136,19 @@ default. Unchecked, only the shapes change: stroke widths, the fill's gradient o
 20..220 while the object shrinks to 70..170, and a 10 px shadow at 315°; objects scaled together
 move away from their gradients). Text is drawn through its matrix either way. Like MX, the dialog
 remembers the checkbox and opens in the mode it was last confirmed in; FireCraft keeps the checkbox
-between sessions too (`scale_attributes` in the preferences). The other transforms always scale
-attributes, as Fireworks MX's scripted transforms do with "transformAttributes".
+between sessions too (`scale_attributes` in the preferences).
+
+**Scale strokes and effects** (Preferences > Editing, on by default; `scale_strokes_effects`) does
+the same for the other transforms: the Scale, Skew and Distort tools, Rotate and Flip, W and H, and
+Align panel sizing. Off, stroke widths and effect values stay, through a turn too, while gradients,
+patterns and the texture origin follow the object. Image Size always scales everything. Fireworks
+MX has no such setting. CS6 has it (Preferences > General), but there it only affects the transform
+tools (measured, 200 x 120 object with an 8 px stroke and a 10/4 shadow): off, the Scale tool keeps
+stroke and shadow and also leaves the gradient's handles where they were on the canvas; W from 200
+to 100 still makes the stroke 6 and the shadow 7/3 at 297°; Rotate 90° still turns the shadow.
+
+**Textures** don't scale, as in Fireworks: a stroke's or fill's texture keeps its pixel size and only
+its origin follows the object. Pattern fills scale with their handles.
 
 ## Last settings and Defaults
 

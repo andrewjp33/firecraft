@@ -115,10 +115,17 @@ pub enum Attributes {
     /// Fireworks MX's Scale Attributes (the default): strokes and fills follow the object, and
     /// effect values scale and turn with it ([`scale_effects`](crate::effects::scale_effects)).
     Scale,
-    /// Scale Attributes off, as Fireworks MX does it: stroke widths, fill handles, texture
+    /// Preferences > Scale strokes and effects off: stroke widths and effect values stay, fills
+    /// and textures follow the object.
+    KeepStrokes,
+    /// Scale Attributes off in Numeric Transform, as Fireworks MX does it: stroke widths, fill handles, texture
     /// origins and effect values stay as they were (measured: a 50% scale or a 90° turn without
     /// it keeps an 8 px stroke, a gradient's handles in place on the canvas and a 10 px shadow).
     Keep,
+    /// A symbol's contents drawn through its instance's matrix: as `Scale`, but only the effects
+    /// Fireworks itself scales, so its files look the same here (measured: at 50%, a symbol's
+    /// Drop Shadow halves; its Motion Trail in MX and PS Live Effects in CS6 keep their size).
+    Instance,
     /// Drawing at another scale: strokes and fills follow, effect values are left for the caller
     /// to scale exactly.
     Drawn,
@@ -158,7 +165,7 @@ fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
     // Bitmaps resampled with the Interpolation preference, as Fireworks MX draws them (Bicubic
     // by default); shrunk, a kernel stretched over each pixel's footprint (see
     // `transform_image_with`).
-    e.transform_with(matrix, method);
+    e.transform_attrs(matrix, method, Attributes::Instance);
     if keep {
         restore(e, &mut kept.into_iter());
     }
@@ -173,7 +180,10 @@ fn mapped_reach(c: &Element, matrix: &Affine, inner: &RenderCtx) -> Option<(f64,
         ElementKind::Bitmap(b) => {
             let (x, y, w, h) =
                 matrix.map_rect(b.x as f64, b.y as f64, f64::from(b.image.width()), f64::from(b.image.height()));
-            let m = c.effect_margin() as f64 + 1.0;
+            // Its effects as the instance draws them (a copy shares the pixels).
+            let mut drawn = c.clone();
+            crate::effects::scale_fireworks_effects(&mut drawn.effects, matrix);
+            let m = drawn.effect_margin() as f64 + 1.0;
             Some((x - m, y - m, w + 2.0 * m, h + 2.0 * m))
         }
         ElementKind::Group(children) if c.effects.iter().all(|e| !e.visible()) => {
@@ -1190,10 +1200,13 @@ impl Element {
 
     /// [`transform_with`](Self::transform_with), with what happens to the attributes chosen.
     pub fn transform_attrs(&mut self, m: &Affine, method: Resample, attrs: Attributes) {
-        if attrs == Attributes::Scale {
-            crate::effects::scale_effects(&mut self.effects, m);
+        match attrs {
+            Attributes::Scale => crate::effects::scale_effects(&mut self.effects, m),
+            Attributes::Instance => crate::effects::scale_fireworks_effects(&mut self.effects, m),
+            Attributes::KeepStrokes | Attributes::Keep | Attributes::Drawn => {}
         }
         let paint = attrs != Attributes::Keep;
+        let strokes = paint && attrs != Attributes::KeepStrokes;
         let map_bitmap = |b: &mut Bitmap| {
             if let Some((img, x, y)) = transform_image_with(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
@@ -1248,9 +1261,9 @@ impl Element {
                     for h in p.fill.iter_mut().flat_map(Fill::handles_mut) {
                         *h = m.apply(h.0, h.1);
                     }
-                    if let Some(s) = &mut p.stroke {
-                        s.diameter = (s.diameter * m.scale()).max(0.1);
-                    }
+                }
+                if strokes && let Some(s) = &mut p.stroke {
+                    s.diameter = (s.diameter * m.scale()).max(0.1);
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
                 // Fireworks: rotated, skewed or distorted rectangles remain rectangles).
@@ -1350,7 +1363,7 @@ impl Element {
                 if plain {
                     e.translate(rest.e / rest.i, rest.f / rest.i);
                 } else {
-                    e.transform(&rest);
+                    e.transform_attrs(&rest, Resample::Bilinear, Attributes::Instance);
                 }
             });
             return Some(out);

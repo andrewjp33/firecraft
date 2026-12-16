@@ -444,6 +444,8 @@ key	Right	Droite
 	Constrain Proportions	Conserver les proportions
 	Scale Attributes	Mettre à l'échelle les attributs
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Les contours, remplissages et effets suivent la mise à l'échelle des objets. Désactivé : ils restent tels quels.
+	Scale strokes and effects	Mettre à l'échelle les contours et les effets
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Lorsque des objets sont mis à l'échelle, pivotés, inclinés, déformés ou redimensionnés, leurs contours et effets suivent. La transformation numérique a sa propre option, et Taille de l'image les met toujours à l'échelle.
 	Continue Path	Continuer le tracé
 	Contour	Contour
 	Convert Marquee to Path	Convertir la sélection en tracé

@@ -266,8 +266,19 @@ const BEVELS: [&str; 2] = ["{7fe61102-6ce2-11d1-8c76000502701850}", "{2ba87123-8
 /// Fireworks MX). A perspective transform leaves them all, as it leaves stroke widths.
 ///
 /// FireCraft also scales the bundled plug-ins (Eye Candy 4000 LE, Splat LE; see
-/// [`scale_plugin`]), which Fireworks MX leaves as they were (Eye Candy 4000 had no way to).
+/// [`scale_plugin`]) and PS Live Effects ([`scale_psfx`]), which Fireworks MX and CS6 leave as
+/// they were. [`scale_fireworks_effects`] leaves them too.
 pub fn scale_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transform::Affine) {
+    scale_entries(effects, m, true);
+}
+
+/// [`scale_effects`] for drawing a symbol's contents in an instance: only the effects Fireworks
+/// scales, so files look as they do there.
+pub fn scale_fireworks_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transform::Affine) {
+    scale_entries(effects, m, false);
+}
+
+fn scale_entries(effects: &mut [EffectEntry], m: &firecraft_raster::transform::Affine, additions: bool) {
     if !m.is_affine() {
         return;
     }
@@ -297,7 +308,14 @@ pub fn scale_effects(effects: &mut [EffectEntry], m: &firecraft_raster::transfor
                 false,
             )
         } else {
-            scale_plugin(e, &id, k, turns.then_some(&turn));
+            if additions {
+                let turn: Option<&dyn Fn(f64) -> f64> = if turns { Some(&turn) } else { None };
+                if id == firecraft_raster::psfx::MOA {
+                    scale_psfx(e, k, turn);
+                } else {
+                    scale_plugin(e, &id, k, turn);
+                }
+            }
             continue;
         };
         if resize {
@@ -391,6 +409,68 @@ fn scale_plugin(e: &mut EffectEntry, id: &str, k: f64, turn: Option<&dyn Fn(f64)
         let to = turn(a).rem_euclid(360.0);
         let to = if to.round() >= 360.0 { 0.0 } else { to };
         e.set(&key, format!("{}", to.round() as i64));
+    }
+}
+
+/// A FireCraft addition (CS6 leaves them): PS Live Effects' sizes scale with the object (√|det|,
+/// whole pixels with halves up, as the other Live Effects and CS6's own dialog, within its
+/// ranges), and their angles turn with it:
+///
+/// * shadows: distance, size; the angle unless it uses the global light;
+/// * glows: size; bevel and emboss: size, soften, and the angle as for shadows;
+/// * satin: distance, size, angle; stroke: size (at least 1 px);
+/// * pattern overlay: its offset, and its Scale, which is what sizes the pattern's pixels;
+/// * gradient overlay: the angle (its size and offset are already percentages of the object).
+///
+/// Other percentages, altitude and colors stay. Sub-effects that are off scale too, so switching
+/// one on later fits. Fields that don't change keep their stored text.
+fn scale_psfx(e: &mut EffectEntry, k: f64, turn: Option<&dyn Fn(f64) -> f64>) {
+    use firecraft_raster::psfx::{NAMES, Record};
+    let resize = (k - 1.0).abs() > 1e-9;
+    for name in NAMES {
+        let Some(text) = e.get(name).filter(|t| !t.is_empty()) else { continue };
+        let mut r = Record::parse(name, text);
+        let before = r.clone();
+        let sizes: &[(&str, f64, f64)] = match name {
+            "dropShadow" | "innerShadow" => &[("distance", 0.0, 1000.0), ("blur", 0.0, 250.0)],
+            "bevelEmboss" => &[("blur", 0.0, 250.0), ("softness", 0.0, 16.0)],
+            "satin" => &[("distance", 1.0, 250.0), ("blur", 0.0, 250.0)],
+            "patternFill" => &[
+                ("scale", 1.0, 1000.0),
+                ("horizontal", -1000.0, 1000.0),
+                ("vertical", -1000.0, 1000.0),
+            ],
+            "stroke" => &[("size", 1.0, 250.0)],
+            _ => &[],
+        };
+        if resize {
+            for &(field, lo, hi) in sizes {
+                if let Some(v) = r.get(field).and_then(|t| t.trim().parse::<f64>().ok()) {
+                    r.set(field, &format!("{:.6}", (v * k).round().clamp(lo, hi)));
+                }
+            }
+            if matches!(name, "outerGlow" | "innerGlow") && r.get("params").is_some_and(|t| t.contains(':')) {
+                let mut g = r.glow();
+                g[2] = (g[2] * k).round().clamp(0.0, 250.0);
+                r.set_glow(g);
+            }
+        }
+        if let Some(turn) = turn {
+            let field = match name {
+                "dropShadow" | "innerShadow" | "bevelEmboss" if !r.flag("useGlobalAngle") => "localLightingAngle",
+                "satin" => "localLightingAngle",
+                "gradientFill" => "angle",
+                _ => "",
+            };
+            if let Some(a) = r.get(field).and_then(|t| t.trim().parse::<f64>().ok()) {
+                // CS6's dialog has -180..180 degrees.
+                let to = turn(a).round();
+                r.set(field, &format!("{:.6}", if to <= -180.0 { to + 360.0 } else { to }));
+            }
+        }
+        if r != before {
+            e.set(name, r.text());
+        }
     }
 }
 
@@ -548,5 +628,70 @@ mod scale_tests {
         ]);
         scale_effects(std::slice::from_mut(&mut marble), &scale(0.5, 1.0));
         assert_eq!(pixels(&marble, "external_filter_key__FEsi").as_deref(), Some("35.36 pixels"));
+    }
+
+    fn ps_live() -> EffectEntry {
+        let mut e = EffectEntry::from_pairs(&[("EffectMoaID", firecraft_raster::psfx::MOA)]);
+        for (name, record) in firecraft_raster::psfx::DEFAULTS {
+            e.set(name, record);
+        }
+        e
+    }
+
+    fn ps_field(e: &EffectEntry, name: &str, field: &str) -> f64 {
+        firecraft_raster::psfx::Record::parse(name, e.get(name).unwrap_or("")).num(field, f64::NAN)
+    }
+
+    #[test]
+    fn ps_live_effects_scale_and_turn_too() {
+        // A FireCraft addition: CS6 leaves them as they were.
+        let mut e = ps_live();
+        scale_effects(std::slice::from_mut(&mut e), &scale(3.0, 3.0));
+        assert_eq!(ps_field(&e, "dropShadow", "distance"), 15.0);
+        assert_eq!(ps_field(&e, "dropShadow", "blur"), 15.0);
+        assert_eq!(ps_field(&e, "dropShadow", "opacity"), 75.0);
+        assert!(e.get("outerGlow").is_some_and(|t| t.contains("75.000000:0.000000:15.000000:0.000000:0.000000:50.000000")));
+        assert_eq!(ps_field(&e, "bevelEmboss", "blur"), 15.0);
+        assert_eq!(ps_field(&e, "bevelEmboss", "strengthRatio"), 100.0);
+        assert_eq!(ps_field(&e, "satin", "distance"), 33.0);
+        assert_eq!(ps_field(&e, "stroke", "size"), 9.0);
+        assert_eq!(ps_field(&e, "patternFill", "scale"), 300.0);
+        // The gradient's scale is a percentage of the object already.
+        assert_eq!(ps_field(&e, "gradientFill", "scale"), 100.0);
+        // Untouched records keep their text, and so does everything after a field that changed.
+        assert_eq!(e.get("solidFill"), ps_live().get("solidFill"));
+        assert!(e.get("stroke").is_some_and(|t| t.ends_with("&outsetFrame&solidColor&")));
+        // A stroke stays at least a pixel wide.
+        let mut e = ps_live();
+        scale_effects(std::slice::from_mut(&mut e), &scale(0.05, 0.05));
+        assert_eq!(ps_field(&e, "stroke", "size"), 1.0);
+        // Angles turn, except the global light's.
+        let mut e = ps_live();
+        let local = e.get("innerShadow").unwrap_or("").replacen("0&75.000000&1&", "0&75.000000&0&", 1);
+        e.set("innerShadow", local);
+        scale_effects(std::slice::from_mut(&mut e), &rotate(90.0));
+        assert_eq!(ps_field(&e, "dropShadow", "localLightingAngle"), 120.0);
+        assert_eq!(ps_field(&e, "innerShadow", "localLightingAngle"), 30.0);
+        assert_eq!(ps_field(&e, "gradientFill", "angle"), 0.0);
+        assert_eq!(ps_field(&e, "innerShadow", "distance"), 5.0);
+    }
+
+    #[test]
+    fn instances_scale_only_what_fireworks_scales() {
+        // MX and CS6 measured: at 50% a symbol's Drop Shadow halves, its plug-ins and PS Live
+        // Effects keep their values.
+        let trail = EffectEntry::from_pairs(&[
+            ("EffectMoaID", firecraft_raster::plugins::MOTION_TRAIL),
+            ("external_filter_key__Lngt", &format!("{} 0", hex("40.00 pixels"))),
+            ("external_filter_key__Drct", "30"),
+        ]);
+        let mut all = [shadow("315"), trail.clone(), ps_live()];
+        scale_fireworks_effects(&mut all, &scale(0.5, 0.5).then(&rotate(90.0)));
+        assert_eq!(all[0].get("ShadowDistance"), Some("4"));
+        assert_eq!(all[1].get("external_filter_key__Lngt"), trail.get("external_filter_key__Lngt"));
+        assert_eq!(all[1].get("external_filter_key__Drct"), Some("30"));
+        for (name, record) in firecraft_raster::psfx::DEFAULTS {
+            assert_eq!(all[2].get(name), Some(record));
+        }
     }
 }

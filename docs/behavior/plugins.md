@@ -29,7 +29,7 @@ Parameter names and option values come from the plug-ins' scripting dictionaries
 | Edges | Edge Width `Wdth`, Margin `BrdT`, Feature Size `Scl `, Direction `Drct`, Edge Mode `Edg ` (`edM0` Lumpy, `edM1` Rough, `edM3` Halftone Dots, `edM4` Pixels, `edM5` Halftone Lines, `edM6` Torn Paper), Color `Clr `, Transparent Fill `Fl  `, Random Seed `RndS` |
 
 Transforming an object scales the plug-ins' sizes and turns their directions with it (a FireCraft
-addition; Fireworks MX leaves them): see "Scaling objects scales their effects" in effects.md.
+addition; Fireworks MX leaves them, and so does FireCraft inside symbol instances): see "Scaling objects scales their effects" in effects.md.
 
 ## Oracle
 

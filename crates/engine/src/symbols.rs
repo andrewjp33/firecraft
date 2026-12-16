@@ -1286,4 +1286,108 @@ mod tests {
             assert_ne!((after.1, after.2.clone()), (before.1, before.2.clone()));
         }
     }
+
+    /// Preferences > Scale strokes and effects off: the Scale tool, Rotate and Flip and W and H
+    /// keep stroke widths and effect values; gradients still follow the object. Numeric Transform
+    /// goes by its own checkbox.
+    #[test]
+    fn scale_strokes_and_effects_preference() {
+        let make = |on: bool| {
+            let mut d = DocState::new(Document::new(300, 200, 72.0, Some(Rgba::WHITE)));
+            d.scale_strokes_effects = on;
+            let opts = ToolOptions {
+                fill: Some(Rgba::new(200, 40, 40, 255)),
+                stroke: Some(Rgba::new(0, 0, 0, 255)),
+                stroke_size: 8,
+                ..Default::default()
+            };
+            d.add_shape((20.0, 20.0, 220.0, 120.0), false, &opts);
+            let r = ElementRef::new(0, 0);
+            if let Some(e) = d.element_mut(r) {
+                if let ElementKind::Path(p) = &mut e.kind
+                    && let Some(f) = p.fill.as_mut()
+                {
+                    f.gradient = Some(firecraft_raster::gradient::Gradient {
+                        kind: firecraft_raster::gradient::GradientKind::Linear,
+                        colors: vec![(0.0, Rgba::WHITE), (1.0, Rgba::new(0, 0, 0, 255))],
+                        opacity: Vec::new(),
+                        start: (20.0, 70.0),
+                        end: (220.0, 70.0),
+                        side: (20.0, 170.0),
+                    });
+                }
+                e.effects.push(firecraft_doc::effects::EffectEntry::from_pairs(&[
+                    ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+                    ("ShadowDistance", "10"),
+                    ("ShadowBlur", "4"),
+                    ("ShadowAngle", "315"),
+                ]));
+            }
+            d.selection = vec![r];
+            d
+        };
+        let look = |d: &DocState| {
+            let e = d.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no rectangle"));
+            let ElementKind::Path(p) = &e.kind else { panic!("not a path") };
+            let g = p.fill.as_ref().and_then(|f| f.gradient.as_ref()).map(|g| (g.start, g.end));
+            let shadow = ["ShadowDistance", "ShadowAngle"].map(|k| e.effects[0].get(k).unwrap_or("").to_owned());
+            (p.stroke.as_ref().map(|s| s.diameter), shadow, g)
+        };
+        let half = firecraft_raster::transform::Affine {
+            a: 0.5,
+            d: 0.5,
+            ..firecraft_raster::transform::Affine::IDENTITY
+        };
+        let text = |a: &str, b: &str| [a.to_owned(), b.to_owned()];
+        let gradient = Some(((10.0, 35.0), (110.0, 35.0)));
+        for (on, width, shadow) in [(true, 4.0, text("5", "315")), (false, 8.0, text("10", "315"))] {
+            let mut d = make(on);
+            let originals = d.selected_elements();
+            d.transform_from(&originals, &half, "Scale");
+            assert_eq!(look(&d), (Some(width), shadow.clone(), gradient));
+            // The live preview of a drag shows the same.
+            let mut d = make(on);
+            d.transform_from_live(&originals, &half);
+            assert_eq!(look(&d), (Some(width), shadow, gradient));
+            let mut d = make(on);
+            d.turn(crate::Turn::Rotate90Cw);
+            assert_eq!(look(&d).1, text("10", if on { "225" } else { "315" }));
+            assert_ne!(look(&d).2, look(&make(on)).2);
+            // Numeric Transform with Scale Attributes, whatever the preference.
+            let mut d = make(on);
+            d.numeric_transform(0.5, 0.5, 0.0, true);
+            assert_eq!(look(&d).0, Some(4.0));
+        }
+    }
+
+    /// A symbol stretched unevenly: its bitmap's shadow grows with the instance (√(4 x 1) = 2), so
+    /// the room the instance gives its contents goes by the effects as it draws them.
+    #[test]
+    fn a_stretched_bitmaps_shadow_is_not_cut_off() {
+        let mut d = DocState::new(Document::new(600, 400, 72.0, Some(Rgba::WHITE)));
+        let image = firecraft_raster::RgbaImage::new(40, 40, Rgba::new(200, 0, 0, 255));
+        let mut e = Element::new(ElementKind::Bitmap(firecraft_doc::Bitmap { x: 280, y: 100, image }));
+        e.effects.push(firecraft_doc::effects::EffectEntry::from_pairs(&[
+            ("EffectIsVisible", "true"),
+            ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+            ("ShadowDistance", "60"),
+            ("ShadowBlur", "0"),
+            ("ShadowAngle", "270"),
+            ("ShadowColor", "#000000ff"),
+            ("ShadowType", "0"),
+        ]));
+        d.doc.layers[0].elements_mut(0).unwrap_or_else(|| panic!("no frame")).push(e);
+        d.selection = vec![ElementRef::new(0, 0)];
+        assert!(d.convert_to_symbol("b", SymbolKind::Graphic).is_some());
+        d.numeric_transform(4.0, 1.0, 0.0, true);
+        // The bitmap covers y 100..140; its shadow, now 120 px below, 220..260.
+        let picture = d.doc.render(0);
+        let dark = |y: i64| picture.get(300, y).is_some_and(|p| p.r < 40 && p.g < 40);
+        assert!(dark(225) && dark(255), "{:?} {:?}", picture.get(300, 225), picture.get(300, 255));
+        // All of it is inside the region the canvas draws.
+        let e = d.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no instance"));
+        let ctx = firecraft_doc::RenderCtx { symbols: &d.doc.symbols, ..firecraft_doc::RenderCtx::EMPTY };
+        let (_, y, _, h) = e.visual_bounds(&ctx).unwrap_or_else(|| panic!("no bounds"));
+        assert!(y + h >= 260.0, "reaches {}", y + h);
+    }
 }

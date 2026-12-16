@@ -1142,6 +1142,8 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             .on_hover_text(tl!("Outline in red the object the Pointer (or Subselection tool) would select under the mouse."));
         ui.checkbox(&mut prefs.live_drag, tl!("Show objects while moving them"))
             .on_hover_text(tl!("On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers)."));
+        ui.checkbox(&mut prefs.scale_strokes_effects, tl!("Scale strokes and effects"))
+            .on_hover_text(tl!("When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them."));
         ui.horizontal(|ui| {
             ui.label(tl!("Undo Steps:"));
             ui.add(DragValue::new(&mut prefs.undo_steps).range(1..=firecraft_engine::MAX_UNDO_STEPS));

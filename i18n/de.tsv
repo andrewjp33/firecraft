@@ -442,6 +442,8 @@ key	Right	Nach-rechts
 	Constrain Proportions	Proportionen beibehalten
 	Scale Attributes	Attribute skalieren
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Konturen, Füllungen und Effekte werden mit den Objekten skaliert. Aus: Sie bleiben, wie sie waren.
+	Scale strokes and effects	Konturen und Effekte skalieren
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Wenn Objekte skaliert, gedreht, geneigt, verzerrt oder in der Größe geändert werden, folgen ihre Konturen und Effekte. „Numerisch transformieren“ hat eine eigene Einstellung, und „Bildgröße“ skaliert sie immer.
 	Continue Path	Pfad fortsetzen
 	Contour	Kontur
 	Convert Marquee to Path	Auswahl in Pfad umwandeln

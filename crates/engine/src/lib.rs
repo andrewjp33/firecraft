@@ -460,6 +460,10 @@ pub struct DocState {
     /// (Fireworks MX's Preferences > General > Interpolation, `EditTransformMode`; the app sets
     /// it from its preferences).
     pub interpolation: firecraft_raster::transform::Resample,
+    /// Preferences > Scale strokes and effects (the app sets it): whether stroke widths and Live
+    /// Effects follow objects that are scaled, rotated, skewed, distorted or given another W or H.
+    /// Numeric Transform has its own choice, and Image Size always scales them.
+    pub scale_strokes_effects: bool,
 }
 
 /// A live edit in progress (see [`DocState::begin_live_edit`]).
@@ -495,6 +499,7 @@ impl DocState {
             revision: 0,
             paint_damage: None,
             interpolation: firecraft_raster::transform::Resample::Bicubic,
+            scale_strokes_effects: true,
         };
         d.draw_unstored_text();
         d
@@ -1656,17 +1661,27 @@ impl DocState {
         self.touch();
     }
 
+    /// What transforms do to strokes and effects, by
+    /// [`scale_strokes_effects`](Self::scale_strokes_effects).
+    pub(crate) fn transform_attributes(&self) -> firecraft_doc::Attributes {
+        if self.scale_strokes_effects {
+            firecraft_doc::Attributes::Scale
+        } else {
+            firecraft_doc::Attributes::KeepStrokes
+        }
+    }
+
     /// [`transform_from`](Self::transform_from) as part of a live edit (no undo step of its own).
     pub fn transform_from_live(
         &mut self,
         originals: &[(ElementRef, Element)],
         m: &firecraft_raster::transform::Affine,
     ) {
-        let method = self.interpolation;
+        let (method, attrs) = (self.interpolation, self.transform_attributes());
         for (r, orig) in originals {
             if let Some(e) = self.element_mut(*r) {
                 let mut t = orig.clone();
-                t.transform_by(m, method);
+                t.transform_by_attrs(m, method, attrs);
                 *e = t;
             }
         }
@@ -1727,7 +1742,7 @@ impl DocState {
         m: &firecraft_raster::transform::Affine,
         label: &str,
     ) {
-        self.transform_from_attrs(originals, m, label, firecraft_doc::Attributes::Scale);
+        self.transform_from_attrs(originals, m, label, self.transform_attributes());
     }
 
     /// [`transform_from`](Self::transform_from), with what happens to strokes, fills and

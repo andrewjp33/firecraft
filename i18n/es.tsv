@@ -444,6 +444,8 @@ key	Right	Derecha
 	Constrain Proportions	Restringir proporciones
 	Scale Attributes	Escalar atributos
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Los trazos, rellenos y efectos se escalan con los objetos. Desactivado: se quedan como estaban.
+	Scale strokes and effects	Escalar trazos y efectos
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Al escalar, rotar, sesgar, distorsionar o cambiar el tamaño de los objetos, sus trazos y efectos los siguen. Transformación numérica tiene su propia opción, y Tamaño de imagen siempre los escala.
 	Continue Path	Continuar trazado
 	Contour	Contorno
 	Convert Marquee to Path	Convertir selección en trazado

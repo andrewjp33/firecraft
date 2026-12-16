@@ -441,6 +441,8 @@ key	Right	Вправо
 	Constrain Proportions	Сохранять пропорции
 	Scale Attributes	Масштабировать атрибуты
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Обводки, заливки и эффекты масштабируются вместе с объектами. Выкл.: они остаются прежними.
+	Scale strokes and effects	Масштабировать обводки и эффекты
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Когда объекты масштабируются, поворачиваются, наклоняются, искажаются или меняют размер, их обводки и эффекты следуют за ними. У команды «Числовое преобразование» своя настройка, а «Размер изображения» масштабирует их всегда.
 	Continue Path	Продолжить контур
 	Contour	Контур
 	Convert Marquee to Path	Преобразовать выделение в контур
