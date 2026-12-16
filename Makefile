@@ -30,8 +30,10 @@ PARITY_OUT ?= target/parity
 # How many of the newest runs keep their comparison images (older runs keep their tables).
 PARITY_KEEP ?= 10
 DIST := dist
+# Removes test and example programs older than the newest app (never fails a build).
+PRUNE = @if command -v python3 >/dev/null; then python3 scripts/prune_target.py $(1) || true; fi
 
-.PHONY: all help build release run windows windows-release windows-msvc windows-msvc-release macos macos-release check-macos web web-debug web-debug-single web-serve test lint check parity clean distclean size
+.PHONY: all help build release run windows windows-release windows-msvc windows-msvc-release macos macos-release check-macos web web-debug web-debug-single web-serve test lint check parity prune clean distclean size
 
 all: build windows
 
@@ -56,6 +58,7 @@ help:
 	@echo "  make lint             Clippy (lint) check"
 	@echo "  make check            Tests + lint + Windows/macOS/web compile checks"
 	@echo "  make parity           Compare renders with Fireworks for files in REF_DIR ($(REF_DIR))"
+	@echo "  make prune            Remove outdated test and example programs (builds and tests do it too)"
 	@echo "  make clean            Remove FireCraft's own build outputs, keep compiled dependencies"
 	@echo "  make distclean        Remove everything (target/ and $(DIST)/): next build is a full one"
 	@echo "  make size             Show how much space the build outputs use"
@@ -65,6 +68,7 @@ build:
 	@mkdir -p $(DIST)/linux
 	@cp target/debug/firecraft $(DIST)/linux/firecraft
 	@echo "Built: $(DIST)/linux/firecraft"
+	$(call PRUNE,target/debug)
 
 release:
 	$(CARGO) build --release -p firecraft
@@ -80,6 +84,7 @@ windows:
 	@mkdir -p $(DIST)/windows
 	@cp target/$(WIN_TARGET)/debug/firecraft.exe $(DIST)/windows/firecraft.exe
 	@echo "Built: $(DIST)/windows/firecraft.exe (copy it to a Windows PC; no other files needed)"
+	$(call PRUNE,target/$(WIN_TARGET)/debug)
 
 windows-release:
 	scripts/build-windows.sh --release
@@ -155,8 +160,12 @@ web-serve:
 	$(call WEB_LEGACY_BUILD,--release)
 	cd apps/firecraft-web && $(WEB_ENV) trunk serve --release
 
+# The examples are only checked: linking all of them takes 7 GB and several minutes.
 test:
-	$(CARGO) test --workspace
+	$(CARGO) test --workspace --lib --bins --tests
+	$(CARGO) test --workspace --doc
+	$(CARGO) check --workspace --examples
+	$(call PRUNE,target/debug)
 
 lint:
 	$(CARGO) clippy --workspace
@@ -175,6 +184,9 @@ parity:
 	PARITY_LATEST=$(PARITY_OUT) \
 	$(CARGO) run -q --release -p firecraft-io --example parity_report -- $(PARITY_RUNS)/$$run $(REF_DIR)/*.png; \
 	echo "All runs: $$(cd $(PARITY_RUNS) && pwd)/index.html"
+
+prune:
+	$(call PRUNE,)
 
 # Only FireCraft's packages, for every target that has been built; third-party crates stay
 # compiled, so the next build takes about a minute instead of a full rebuild.
