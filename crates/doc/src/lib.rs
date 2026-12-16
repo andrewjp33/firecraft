@@ -17,12 +17,15 @@ pub mod stroke_fw;
 pub mod texture;
 
 mod cache;
+mod fingerprint;
+mod thumbnail;
 pub mod effects;
 pub mod params;
 pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
-pub use cache::{Dirty, RenderCache, element_key, kept_hit, perspective_hit};
+pub use cache::{Dirty, RenderCache, element_key, kept_hit, perspective_hit, render_kept_onto};
+pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
 pub use element::{
     Animation, Attributes, BezierPoint, Bitmap, Contour, Element, ElementKind, Fill, MaskFlags, MaskMode, Path, PolyLine, PolyPoint, RectShape,

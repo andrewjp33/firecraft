@@ -339,6 +339,51 @@ impl RgbaImage {
         });
     }
 
+    /// The smallest rectangle (x, y, width, height) holding every pixel that isn't fully
+    /// transparent; `None` when they all are.
+    pub fn content_rect(&self) -> Option<(u32, u32, u32, u32)> {
+        let w = self.width() as usize;
+        let rows = || self.pixels().chunks_exact(w.max(1));
+        let shown = |row: &[Rgba]| row.iter().any(|p| p.a != 0);
+        let top = rows().position(shown)?;
+        let bottom = rows().rposition(shown)?;
+        let (mut left, mut right) = (w, 0);
+        for row in rows().skip(top).take(bottom - top + 1) {
+            // Only what lies outside the columns found so far.
+            if let Some(x) = row.iter().take(left).position(|p| p.a != 0) {
+                left = x;
+            }
+            if let Some(x) = row.iter().skip(right).rposition(|p| p.a != 0) {
+                right += x + 1;
+            }
+        }
+        Some((left as u32, top as u32, (right - left) as u32, (bottom - top + 1) as u32))
+    }
+
+    /// The image without the fully transparent pixels around its content, and where that lies in
+    /// it. Drawing it there gives the same picture.
+    pub fn trimmed(self) -> (RgbaImage, i64, i64) {
+        match self.content_rect() {
+            None => (RgbaImage::new(0, 0, Rgba::TRANSPARENT), 0, 0),
+            Some((0, 0, w, h)) if (w, h) == (self.width(), self.height()) => (self, 0, 0),
+            Some((x, y, w, h)) => {
+                let mut out = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+                out.copy_from(&self, -i64::from(x), -i64::from(y));
+                (out, i64::from(x), i64::from(y))
+            }
+        }
+    }
+
+    /// The pixels of a rectangle inside the image, as RGBA bytes. (Here rather than in the
+    /// interface, whose code debug builds don't optimize.)
+    pub fn rect_bytes(&self, x: usize, y: usize, w: usize, h: usize) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(w * h * 4);
+        for row in self.pixels().chunks_exact((self.width() as usize).max(1)).skip(y).take(h) {
+            bytes.extend(row.iter().skip(x).take(w).flat_map(|p| [p.r, p.g, p.b, p.a]));
+        }
+        bytes
+    }
+
     /// Replace the pixels under `src` (placed at `dx`, `dy`) with it.
     pub fn copy_from(&mut self, src: &RgbaImage, dx: i64, dy: i64) {
         self.blend_rows(src, dx, dy, |d, s| *d = s);
@@ -372,6 +417,24 @@ mod tests {
             Rgba::TRANSPARENT.over(Rgba::new(10, 20, 30, 128), 255),
             Rgba::new(10, 20, 30, 128)
         );
+    }
+
+    #[test]
+    fn trimming_keeps_the_content_in_its_place() {
+        let mut img = RgbaImage::new(9, 7, Rgba::TRANSPARENT);
+        for (x, y) in [(6, 2), (3, 4), (5, 5)] {
+            img.set(x, y, Rgba::new(x as u8, y as u8, 9, 1));
+        }
+        assert_eq!(img.content_rect(), Some((3, 2, 4, 4)));
+        let (small, x, y) = img.clone().trimmed();
+        assert_eq!((small.width(), small.height(), x, y), (4, 4, 3, 2));
+        let mut back = RgbaImage::new(9, 7, Rgba::TRANSPARENT);
+        back.copy_from(&small, x, y);
+        assert!(back.pixels() == img.pixels());
+        assert_eq!(img.rect_bytes(6, 2, 1, 1), vec![6, 2, 9, 1]);
+        assert_eq!(RgbaImage::new(5, 5, Rgba::TRANSPARENT).content_rect(), None);
+        let full = RgbaImage::new(5, 5, Rgba::WHITE);
+        assert_eq!(full.trimmed().0.width(), 5);
     }
 
     #[test]

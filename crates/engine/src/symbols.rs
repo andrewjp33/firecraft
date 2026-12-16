@@ -1465,4 +1465,30 @@ mod tests {
         d.transform_from(&originals, &firecraft_raster::transform::Affine::translate(7.0, 3.0), "Move");
         assert!(!placed(&d));
     }
+
+    /// A plain group is hit within 2 pixels of its members, bitmaps included, though a bitmap on
+    /// its own is picked only on its pixels (study5.png's groups of sparse bitmaps).
+    #[test]
+    fn groups_are_hit_near_their_bitmaps_pixels() {
+        let dot = |x: i64| {
+            let mut image = firecraft_raster::RgbaImage::new(20, 20, Rgba::TRANSPARENT);
+            image.set(10, 10, Rgba::BLACK);
+            Element::new(ElementKind::Bitmap(firecraft_doc::Bitmap { x, y: 0, image }))
+        };
+        let mut d = DocState::new(Document::new(100, 50, 72.0, Some(Rgba::WHITE)));
+        d.doc.layers[0].elements_mut(0).unwrap_or_else(|| panic!("no frame")).extend([dot(0), dot(40)]);
+        assert!(d.hit_test(10.0, 10.0).is_some() && d.hit_test(12.0, 10.0).is_none());
+        d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+        d.group();
+        for (x, y, hit) in [(10.0, 10.0, true), (12.0, 8.0, true), (52.0, 10.0, true), (13.0, 10.0, false), (30.0, 10.0, false)] {
+            assert_eq!(d.hit_test(x, y).is_some(), hit, "{x},{y}");
+        }
+        // An erasing member takes pixels away: the group goes by its whole picture.
+        let mut eraser = dot(0);
+        eraser.blend = firecraft_raster::BlendMode::Erase;
+        if let Some(ElementKind::Group(members)) = d.element_mut(ElementRef::new(0, 0)).map(|e| &mut e.kind) {
+            members.insert(1, eraser);
+        }
+        assert!(d.hit_test(10.0, 10.0).is_none() && d.hit_test(50.0, 10.0).is_some());
+    }
 }

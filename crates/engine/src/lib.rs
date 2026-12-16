@@ -237,12 +237,20 @@ fn element_hit(el: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> 
     };
     // Text is picked on its lines, gaps between words included (Fireworks MX), in groups too.
     // (A group's other members still go by their pixels below.)
-    if near() && on_text_line(el, x, y) {
+    // Cheapest first: `near` works out a symbol's whole reach (130 ms per mouse movement on
+    // 9slicesymbol.png's stretched symbols) and `on_text_line` lays the text out.
+    if holds_text(el) && near() && on_text_line(el, x, y) {
         return true;
     }
     match &el.kind {
         // Symbols, groups and anything with effects can be slow to draw (a blur draws its whole
         // source for any one pixel): test a kept rendering of the whole object.
+        // A plain group is where its members are: theirs are kept already (the canvas draws them
+        // one by one), the whole group's would have to be drawn (1.6 s on first touch in
+        // strawb_b6_p_2xTest2_leaf_fc.png).
+        ElementKind::Group(members) if el.is_pass_through() && members.iter().all(adds_pixels) => members
+            .iter()
+            .any(|m| m.visible && m.opacity > 0.0 && member_hit(m, x, y, ctx)),
         ElementKind::Instance { .. } | ElementKind::Group(_) | ElementKind::Masked { .. } => {
             solo_kept_hit(el, px, py, TOL, ctx, near)
         }
@@ -252,6 +260,34 @@ fn element_hit(el: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> 
         ElementKind::Bitmap(b) => b.image.get(px - b.x, py - b.y).is_some_and(|p| p.a > 0),
         // Plain paths and text: render the object alone around the point.
         _ => solo_probe(el, px, py, TOL, ctx),
+    }
+}
+
+/// [`element_hit`] for a member of a group: the group is hit within 2 pixels of anything in it, a
+/// bitmap included (one on its own is picked only on its pixels).
+fn member_hit(m: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> bool {
+    const TOL: i64 = 2;
+    match &m.kind {
+        ElementKind::Bitmap(b) if m.effects.iter().all(|e| !e.visible()) => {
+            let (px, py) = (x.floor() as i64 - b.x, y.floor() as i64 - b.y);
+            (py - TOL..=py + TOL).any(|v| (px - TOL..=px + TOL).any(|u| b.image.get(u, v).is_some_and(|p| p.a > 0)))
+        }
+        _ => element_hit(m, x, y, ctx),
+    }
+}
+
+/// Whether `el` shows wherever it has pixels, whatever lies under it in its group: every blend
+/// mode adds its coverage but Erase, which takes it away.
+fn adds_pixels(el: &Element) -> bool {
+    el.blend != firecraft_raster::BlendMode::Erase
+}
+
+/// Whether `el` is a text or a group holding one (what [`on_text_line`] looks at).
+fn holds_text(el: &Element) -> bool {
+    match &el.kind {
+        ElementKind::Text(_) => true,
+        ElementKind::Group(c) => c.iter().any(holds_text),
+        _ => false,
     }
 }
 

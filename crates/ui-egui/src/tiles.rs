@@ -31,15 +31,7 @@ fn tile_side(ctx: &egui::Context) -> usize {
 
 /// The pixels of `img` in the rectangle (`x`, `y`, `w`, `h`), which lies inside it.
 fn region(img: &RgbaImage, x: usize, y: usize, w: usize, h: usize) -> egui::ColorImage {
-    let iw = img.width() as usize;
-    let px = img.pixels();
-    let mut bytes = Vec::with_capacity(w * h * 4);
-    for row in y..y + h {
-        for p in &px[row * iw + x..row * iw + x + w] {
-            bytes.extend_from_slice(&[p.r, p.g, p.b, p.a]);
-        }
-    }
-    egui::ColorImage::from_rgba_unmultiplied([w, h], &bytes)
+    egui::ColorImage::from_rgba_unmultiplied([w, h], &img.rect_bytes(x, y, w, h))
 }
 
 impl TiledTexture {

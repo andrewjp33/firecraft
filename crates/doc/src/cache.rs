@@ -21,7 +21,7 @@ use firecraft_raster::{BlendMode, Rgba, RgbaImage};
 
 use crate::effects::EffectParam;
 use crate::element::{Element, ElementKind, Text};
-use crate::{Document, RenderCtx};
+use crate::{Document, RenderCtx, fingerprint};
 
 /// Which part of the picture the last [`Document::render_cached`] changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -151,7 +151,7 @@ impl RenderCache {
                 }
             }
             Unit::Direct { el, ctx } => {
-                (fingerprint(el, ctx), el.opacity.to_bits(), el.blend.fw_code()).hash(&mut h);
+                (object_key(el, ctx), el.opacity.to_bits(), el.blend.fw_code()).hash(&mut h);
                 UnitSig {
                     sig: h.finish(),
                     // Where it draws, when known (a bitmap being painted), so a change redraws
@@ -295,25 +295,26 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
     // A pass-through group's children are stable objects: cache each one. A pass-through
     // instance's children are resampled copies made on every render: cache it as a whole.
     if pass_through && !instance {
-        for c in el.pass_through_children(ctx) {
-            collect_units(&c, ctx, cache, units);
+        if let ElementKind::Group(children) = &el.kind {
+            children.iter().for_each(|c| collect_units(c, ctx, cache, units));
         }
         return;
     }
-    let bounds = el.deep_bounds(ctx).filter(|b| b.0.is_finite() && b.1.is_finite());
-    let Some((bx, by, _, _)) = bounds.filter(|_| !el.live && (pass_through || el.full_region(ctx).is_some())) else {
+    let direct = |units: &mut Vec<Unit<'a>>| {
         units.push(Unit::Direct {
             el: Box::new(el.clone()),
             ctx: *ctx,
         });
-        return;
+    };
+    let bounds = el.deep_bounds(ctx).filter(|b| b.0.is_finite() && b.1.is_finite());
+    let Some((bx, by, _, _)) = bounds.filter(|_| !el.live) else {
+        return direct(units);
     };
     // Whole pixels; the epsilon keeps float noise (6.9999999 after moving by 7) from moving the
     // anchor by a pixel.
     let (ax, ay) = ((bx + 1e-6).floor() as i64, (by + 1e-6).floor() as i64);
-    // The object moved to its anchor: the same content anywhere has the same key.
-    let mut local = el.clone();
-    local.translate(-ax as f64, -ay as f64);
+    // The key of the object moved to its anchor: the same content anywhere has the same key.
+    let plain_key = moved_key(el, (-ax, -ay), true, ctx);
     // A pass-through instance is kept as its children, each with its own opacity and blend
     // mode; otherwise as one picture drawn with the instance's. The fingerprint leaves opacity
     // and blend mode out, so without the flag an instance turned from 100% to 50% reused its
@@ -321,12 +322,17 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
     // whole picture keeps the plain fingerprint: the Pointer's hit test looks it up by that.
     let key = if pass_through {
         let mut h = DefaultHasher::new();
-        (fingerprint(&local, ctx), "pass-through").hash(&mut h);
+        (plain_key, "pass-through").hash(&mut h);
         h.finish()
     } else {
-        fingerprint(&local, ctx)
+        plain_key
     };
     let clock = cache.clock;
+    // Only objects with a known region are kept.
+    let kept = cache.entries.contains_key(&key);
+    if !kept && !pass_through && el.full_region(ctx).is_none() {
+        return direct(units);
+    }
     units.push(Unit::Cached {
         key,
         ax,
@@ -339,6 +345,8 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
         cache.last.0 += 1;
         return;
     }
+    let mut local = el.clone();
+    local.translate(-ax as f64, -ay as f64);
     let mut pieces = Vec::new();
     if pass_through {
         let inner = ctx.deeper(&local);
@@ -348,6 +356,10 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
     } else if let Some((rx, ry, rw, rh)) = local.full_region(ctx) {
         // The same whole-object region as an uncached render.
         if let Some((img, x, y)) = local.pixels(rx, ry, rw, rh, ctx) {
+            // Without the empty room effects ask for: a move redraws (and uploads) what the
+            // pieces cover.
+            let (img, cut_x, cut_y) = img.trimmed();
+            let (x, y) = (x + cut_x, y + cut_y);
             let image = Arc::new(img);
             // The Pointer's hit test asks for the same pixels: hand them over (shared, not
             // copied), so an object that is slow to draw isn't drawn again for it.
@@ -396,22 +408,21 @@ fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) {
     if let Some((rx, ry, rw, rh)) = el.full_region(ctx)
         && let Some((img, x, y)) = el.pixels(rx, ry, rw, rh, ctx)
     {
+        let (img, cut_x, cut_y) = img.trimmed();
         out.push(Piece {
             image: Arc::new(img),
-            dx: rx + x,
-            dy: ry + y,
+            dx: rx + x + cut_x,
+            dy: ry + y + cut_y,
             blend: Some((el.opacity_byte(), el.blend)),
         });
     }
 }
 
-/// A hash of everything that affects an object's pixels (not its opacity or blend mode, which
-/// apply when compositing).
 /// A key for what a symbol's contents look like, independent of where its instance puts them.
 pub(crate) fn contents_key(children: &[Element], ctx: &RenderCtx, detail: f64) -> u64 {
     let mut h = DefaultHasher::new();
     for c in children {
-        hash_element(c, ctx, &mut h);
+        hash_element(c, (0, 0), ctx, &mut h);
         c.opacity.to_bits().hash(&mut h);
         c.blend.fw_code().hash(&mut h);
     }
@@ -469,7 +480,7 @@ thread_local! {
     static WARP_SOURCES: RefCell<Memory> = const { RefCell::new(Memory::new(6)) };
     /// Objects' pixels for hit tests, keyed like the render cache (the object moved to its
     /// anchor): see [`kept_hit`].
-    static HIT_SHAPES: RefCell<Memory> = const { RefCell::new(Memory::new(32)) };
+    static HIT_SHAPES: RefCell<Memory> = const { RefCell::new(Memory::new(512)) };
 
 }
 
@@ -486,7 +497,7 @@ pub(crate) fn warp_source(key: u64, make: impl FnOnce() -> Option<Kept>) -> Opti
 /// Whether a perspective instance has pixels within `tol` of a point. Its shape is rendered once
 /// and kept, as the Pointer asks on every mouse movement.
 pub fn perspective_hit(el: &Element, px: i64, py: i64, tol: i64, ctx: &RenderCtx) -> bool {
-    let key = fingerprint(el, ctx);
+    let key = object_key(el, ctx);
     let kept = HIT_SHAPES.with(|m| m.borrow_mut().get(key)).or_else(|| {
         let (rx, ry, rw, rh) = el.full_region(ctx)?;
         let (image, x, y) = el.pixels(rx, ry, rw, rh, ctx)?;
@@ -522,15 +533,15 @@ pub fn kept_hit(
 ) -> Option<bool> {
     let (bx, by, _, _) = el.deep_bounds(ctx).filter(|b| b.0.is_finite() && b.1.is_finite())?;
     let (ax, ay) = ((bx + 1e-6).floor() as i64, (by + 1e-6).floor() as i64);
-    let mut local = el.clone();
-    local.translate(-ax as f64, -ay as f64);
-    let key = fingerprint(&local, ctx);
+    let key = moved_key(el, (-ax, -ay), true, ctx);
     let k = match HIT_SHAPES.with(|m| m.borrow_mut().get(key)) {
         Some(k) => k,
         None => {
             if !near() {
                 return Some(false);
             }
+            let mut local = el.clone();
+            local.translate(-ax as f64, -ay as f64);
             // The whole object, members' strokes and effects included (an instance's glow on
             // one of its members reaches past the instance's own region).
             let (rx, ry, rw, rh) = local.full_region(ctx)?;
@@ -548,11 +559,14 @@ pub fn kept_hit(
                 _ => (rx, ry, rw, rh),
             };
             let kept = match local.pixels(rx, ry, rw, rh, ctx) {
-                Some((image, x, y)) => Kept {
-                    image: Arc::new(image),
-                    x: rx + x,
-                    y: ry + y,
-                },
+                Some((image, x, y)) => {
+                    let (image, cut_x, cut_y) = image.trimmed();
+                    Kept {
+                        image: Arc::new(image),
+                        x: rx + x + cut_x,
+                        y: ry + y + cut_y,
+                    }
+                }
                 // Nothing drawn.
                 None => Kept {
                     image: Arc::new(RgbaImage::new(0, 0, Rgba::TRANSPARENT)),
@@ -568,6 +582,34 @@ pub fn kept_hit(
     Some((py - tol..=py + tol).any(|y| (px - tol..=px + tol).any(|x| k.image.get(x, y).is_some_and(|p| p.a > 0))))
 }
 
+/// [`Element::render_onto`] using the pixels the canvas has drawn, where it has them: the Layers
+/// panel's thumbnails (a leaf with ten effects took a second to draw again after every move).
+pub fn render_kept_onto(el: &Element, out: &mut RgbaImage, ox: i64, oy: i64, ctx: &RenderCtx) {
+    if !el.visible || el.opacity <= 0.0 {
+        return;
+    }
+    if let ElementKind::Group(children) = &el.kind
+        && el.is_pass_through()
+    {
+        return children.iter().for_each(|c| render_kept_onto(c, out, ox, oy, ctx));
+    }
+    let kept = el
+        .deep_bounds(ctx)
+        .filter(|b| b.0.is_finite() && b.1.is_finite() && !el.live)
+        .map(|b| ((b.0 + 1e-6).floor() as i64, (b.1 + 1e-6).floor() as i64))
+        .and_then(|(ax, ay)| {
+            let key = moved_key(el, (-ax, -ay), true, ctx);
+            HIT_SHAPES.with(|m| m.borrow_mut().get(key)).map(|k| (k, ax, ay))
+        });
+    match kept {
+        Some((k, ax, ay)) => {
+            let (x, y) = (ax + k.x - ox, ay + k.y - oy);
+            out.draw_blend_with(&k.image, x, y, el.opacity_byte(), el.blend, ctx.math);
+        }
+        None => el.render_onto(out, ox, oy, ctx),
+    }
+}
+
 /// Symbols' and groups' contents before their own effects: see [`kept_contents`]. Shared by all
 /// threads, so an export drawing frames on several threads finds what the canvas already drew.
 static CONTENTS: std::sync::Mutex<Memory> = std::sync::Mutex::new(Memory::new(8));
@@ -581,10 +623,8 @@ pub(crate) fn kept_contents(
     ctx: &RenderCtx,
     make: impl FnOnce() -> Option<(RgbaImage, i64, i64)>,
 ) -> Option<(RgbaImage, i64, i64)> {
-    let mut bare = el.clone();
-    bare.effects.clear();
     let mut h = DefaultHasher::new();
-    fingerprint(&bare, ctx).hash(&mut h);
+    moved_key(el, (0, 0), false, ctx).hash(&mut h);
     region.hash(&mut h);
     let key = h.finish();
     if let Some(k) = CONTENTS.lock().ok().and_then(|mut m| m.get(key)) {
@@ -614,11 +654,7 @@ static REACH: std::sync::Mutex<Vec<(u64, Option<Rect>)>> = std::sync::Mutex::new
 /// frame), so they're left out of the key.
 pub(crate) fn kept_reach(el: &Element, ctx: &RenderCtx, make: impl FnOnce() -> Option<Rect>) -> Option<Rect> {
     const LIMIT: usize = 64;
-    let mut bare = el.clone();
-    bare.effects.clear();
-    bare.opacity = 100.0;
-    bare.blend = BlendMode::Normal;
-    let key = fingerprint(&bare, ctx);
+    let key = moved_key(el, (0, 0), false, ctx);
     if let Some(r) = REACH.lock().ok().and_then(|m| m.iter().find(|(k, _)| *k == key).map(|e| e.1)) {
         return r;
     }
@@ -644,7 +680,7 @@ pub(crate) fn kept_pixels(
     ctx: &RenderCtx,
     make: impl FnOnce() -> Option<(RgbaImage, i64, i64)>,
 ) -> Option<Kept> {
-    let key = fingerprint(el, ctx) ^ 0x6d61_736b_6564_u64;
+    let key = object_key(el, ctx) ^ 0x6d61_736b_6564_u64;
     if let Some(k) = MASKED_CONTENT.lock().ok().and_then(|mut m| m.get(key)) {
         return Some(k);
     }
@@ -659,12 +695,19 @@ pub(crate) fn kept_pixels(
     }
     Some(kept)
 }
+/// A hash of everything that affects an object's pixels (not its opacity or blend mode, which
+/// apply when compositing).
+fn object_key(el: &Element, ctx: &RenderCtx) -> u64 {
+    moved_key(el, (0, 0), true, ctx)
+}
 
-fn fingerprint(el: &Element, ctx: &RenderCtx) -> u64 {
+/// [`object_key`] of the object moved by whole pixels, without making a moved copy; `effects`:
+/// its own effects count.
+fn moved_key(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx) -> u64 {
     let mut h = DefaultHasher::new();
     // Not the frame: what a symbol shows in it is hashed with its contents, so an object that
     // is the same in every frame (a shared layer's) is drawn once for all of them.
-    hash_element(el, ctx, &mut h);
+    hash_shown(el, by, effects, ctx, &mut h);
     ctx.depth.hash(&mut h);
     (ctx.math as u8).hash(&mut h);
     ctx.canvas_textures.hash(&mut h);
@@ -672,91 +715,52 @@ fn fingerprint(el: &Element, ctx: &RenderCtx) -> u64 {
     h.finish()
 }
 
-/// `text` with every decimal number rounded to 1/10000 (a difference far below a visible one).
-fn quantized(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut num = String::new();
-    let flush = |num: &mut String, out: &mut String| {
-        if num.contains(['.', 'e']) {
-            match num.parse::<f64>() {
-                Ok(v) => {
-                    let r = (v * 10_000.0).round() / 10_000.0;
-                    out.push_str(&format!("{}", if r == 0.0 { 0.0 } else { r }));
-                }
-                Err(_) => out.push_str(num),
-            }
-        } else {
-            out.push_str(num);
-        }
-        num.clear();
-    };
-    for c in text.chars() {
-        let part_of_number = c.is_ascii_digit()
-            || c == '.'
-            || (!num.is_empty() && (c == 'e' || ((c == '-' || c == '+') && num.ends_with('e'))))
-            || (num.is_empty() && c == '-');
-        if part_of_number {
-            num.push(c);
-        } else {
-            flush(&mut num, &mut out);
-            out.push(c);
-        }
-    }
-    flush(&mut num, &mut out);
-    out
-}
-
-fn hash_image(img: &RgbaImage, h: &mut DefaultHasher) {
-    // The same stamp means the same pixels (addresses can be reused once freed).
-    (img.stamp(), img.width(), img.height()).hash(h);
-}
-
 /// A fingerprint of what the element draws (the same one the render cache keys on).
 pub fn element_key(el: &Element, ctx: &RenderCtx) -> u64 {
     let mut h = DefaultHasher::new();
-    hash_element(el, ctx, &mut h);
+    hash_element(el, (0, 0), ctx, &mut h);
     h.finish()
 }
 
-fn hash_element(el: &Element, ctx: &RenderCtx, h: &mut DefaultHasher) {
+fn hash_element(el: &Element, by: (i64, i64), ctx: &RenderCtx, h: &mut DefaultHasher) {
+    hash_shown(el, by, true, ctx, h);
+}
+
+fn hash_shown(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx, h: &mut DefaultHasher) {
     el.visible.hash(h);
+    let bitmap = |b: &crate::Bitmap, h: &mut DefaultHasher| {
+        (b.x + by.0, b.y + by.1).hash(h);
+        fingerprint::image(&b.image, h);
+    };
     // A transform preview is all that's drawn.
     if let Some(b) = &el.preview {
-        (b.x, b.y).hash(h);
-        hash_image(&b.image, h);
-        return;
+        return bitmap(b, h);
     }
-    for e in &el.effects {
+    for e in el.effects.iter().filter(|_| effects) {
         for (k, v) in &e.params {
             k.hash(h);
             match v {
                 EffectParam::Text(t) => t.hash(h),
-                EffectParam::Node(n) => format!("{n:?}").hash(h),
+                EffectParam::Node(n) => fingerprint::node(n, h),
             }
         }
     }
+    let shift = (by.0 as f64, by.1 as f64);
+    let child = |c: &Element, h: &mut DefaultHasher| {
+        hash_element(c, by, ctx, h);
+        c.opacity.to_bits().hash(h);
+        c.blend.fw_code().hash(h);
+    };
     std::mem::discriminant(&el.kind).hash(h);
     match &el.kind {
-        ElementKind::Bitmap(b) => {
-            (b.x, b.y).hash(h);
-            hash_image(&b.image, h);
-        }
+        ElementKind::Bitmap(b) => bitmap(b, h),
         ElementKind::Text(Text { cached, .. }) | ElementKind::Other { cached, .. } => {
             if let Some(b) = cached {
-                (b.x, b.y).hash(h);
-                hash_image(&b.image, h);
+                bitmap(b, h);
             }
         }
-        // Paths are small: their full description, with coordinates rounded so float noise
-        // from moving there and back doesn't change the key.
-        ElementKind::Path(p) => quantized(&format!("{p:?}")).hash(h),
-        ElementKind::Group(children) => {
-            for c in children {
-                hash_element(c, ctx, h);
-                c.opacity.to_bits().hash(h);
-                c.blend.fw_code().hash(h);
-            }
-        }
+        ElementKind::Path(p) => fingerprint::path(p, shift, h),
+        ElementKind::Group(children) => children.iter().for_each(|c| child(c, h)),
         ElementKind::Masked {
             content,
             mask,
@@ -766,16 +770,11 @@ fn hash_element(el: &Element, ctx: &RenderCtx, h: &mut DefaultHasher) {
             ..
         } => {
             format!("{flags:?}").hash(h);
-            for c in content {
-                hash_element(c, ctx, h);
-                c.opacity.to_bits().hash(h);
-                c.blend.fw_code().hash(h);
-            }
-            hash_element(mask, ctx, h);
-            (mask.opacity.to_bits(), mask.blend.fw_code()).hash(h);
+            content.iter().for_each(|c| child(c, h));
+            child(mask, h);
             format!("{mode:?}").hash(h);
             if let Some(c) = cache {
-                hash_element(c, ctx, h);
+                hash_element(c, by, ctx, h);
             }
         }
         ElementKind::Instance {
@@ -784,15 +783,13 @@ fn hash_element(el: &Element, ctx: &RenderCtx, h: &mut DefaultHasher) {
             symbol.hash(h);
             interpolation.map(firecraft_raster::transform::Resample::key).hash(h);
             (ctx.mx_perspective && !matrix.is_affine()).hash(h);
-            let m = [
-                matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f, matrix.g, matrix.h, matrix.i,
-            ];
-            quantized(&format!("{m:?}")).hash(h);
+            let moved = firecraft_raster::transform::Affine::translate(shift.0, shift.1).then(matrix);
+            fingerprint::affine(&moved, h);
             // The symbol's contents (what the instance shows in this frame).
             if let Some(children) = el.symbol_elements(ctx) {
                 let inner = ctx.deeper(el);
                 for c in &children {
-                    hash_element(c, &inner, h);
+                    hash_element(c, (0, 0), &inner, h);
                     c.opacity.to_bits().hash(h);
                     c.blend.fw_code().hash(h);
                 }
@@ -806,15 +803,6 @@ mod tests {
     use super::*;
     use crate::element::{Bitmap, ElementKind};
     use firecraft_raster::Rgba;
-
-    #[test]
-    fn quantizes_float_noise() {
-        assert_eq!(
-            quantized("Pt { x: 0.30000000000000004, y: -2.0e-17, n: 3 }"),
-            quantized("Pt { x: 0.3, y: 0.0, n: 3 }")
-        );
-        assert_ne!(quantized("x: 0.3"), quantized("x: 0.31"));
-    }
 
     #[test]
     fn kept_hit_shapes_follow_a_moved_object() {
