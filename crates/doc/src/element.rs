@@ -1159,8 +1159,23 @@ impl Element {
         self.transform_with(m, Resample::Bilinear);
     }
 
-    /// [`transform`](Self::transform) resampling bitmaps with `method` (Image Size).
+    /// [`transform`](Self::transform) resampling bitmaps with `method` (Image Size). Effect
+    /// sizes and directions follow the object (Fireworks MX's Scale Attributes; see
+    /// [`scale_effects`](crate::effects::scale_effects)), as stroke widths do.
     pub fn transform_with(&mut self, m: &Affine, method: Resample) {
+        self.map_with(m, method, true);
+    }
+
+    /// The transform with the effects' values left as they are (for drawing at another scale,
+    /// which scales the effects exactly instead).
+    pub fn transform_geometry(&mut self, m: &Affine) {
+        self.map_with(m, Resample::Bilinear, false);
+    }
+
+    fn map_with(&mut self, m: &Affine, method: Resample, attrs: bool) {
+        if attrs {
+            crate::effects::scale_effects(&mut self.effects, m);
+        }
         let map_bitmap = |b: &mut Bitmap| {
             if let Some((img, x, y)) = transform_image_with(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
@@ -1231,14 +1246,14 @@ impl Element {
                 }
             }
             ElementKind::Other { cached: Some(b), .. } => map_bitmap(b),
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.transform_with(m, method)),
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_with(m, method, attrs)),
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {
-                content.iter_mut().for_each(|c| c.transform_with(m, method));
-                mask.transform_with(m, method);
+                content.iter_mut().for_each(|c| c.map_with(m, method, attrs));
+                mask.map_with(m, method, attrs);
                 if let Some(c) = cache {
-                    c.transform_with(m, method);
+                    c.map_with(m, method, attrs);
                 }
             }
             ElementKind::Instance { matrix, bounds, .. } => {
@@ -1657,11 +1672,24 @@ impl Element {
                     d: detail,
                     ..Affine::IDENTITY
                 };
-                children.iter_mut().for_each(|c| {
-                    c.transform(&up);
+                // Drawn larger: every effect at the larger size, exactly (not rounded as Scale
+                // Attributes rounds them), members' included.
+                fn upscale(c: &mut Element, factor: f32) {
                     for x in &mut c.effects {
-                        x.effect = x.effect.as_ref().and_then(|e| e.scaled(detail as f32));
+                        x.effect = x.effect.as_ref().and_then(|e| e.scaled(factor));
                     }
+                    match &mut c.kind {
+                        ElementKind::Group(children) => children.iter_mut().for_each(|c| upscale(c, factor)),
+                        ElementKind::Masked { content, mask, .. } => {
+                            content.iter_mut().for_each(|c| upscale(c, factor));
+                            upscale(mask, factor);
+                        }
+                        _ => {}
+                    }
+                }
+                children.iter_mut().for_each(|c| {
+                    c.transform_geometry(&up);
+                    upscale(c, detail as f32);
                 });
             }
             let (x0, y0, x1, y1) = extent(&children)?;

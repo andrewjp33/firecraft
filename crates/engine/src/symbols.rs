@@ -1165,4 +1165,61 @@ mod tests {
         let r = s.active;
         assert_eq!(bounds(&s.docs[r], inner), Some(moved));
     }
+
+    /// The reporter's scalingEffects.png: a rectangle with a 4 px glow (width and softness 4),
+    /// alone, grouped and as a symbol instance, each scaled 50% with Numeric Transform. In
+    /// Fireworks MX the glow becomes 2 px width and softness in all three, so they look alike.
+    #[test]
+    fn scaled_effects_match_alone_grouped_and_as_an_instance() {
+        fn glow_doc() -> DocState {
+            let mut d = DocState::new(Document::new(200, 160, 72.0, Some(Rgba::WHITE)));
+            let opts = ToolOptions {
+                fill: Some(Rgba::new(0, 0, 0, 255)),
+                stroke: None,
+                ..Default::default()
+            };
+            d.add_shape((40.0, 40.0, 140.0, 110.0), false, &opts);
+            if let Some(e) = d.element_mut(ElementRef::new(0, 0)) {
+                e.effects.push(firecraft_doc::effects::EffectEntry::from_pairs(&[
+                    ("EffectIsVisible", "true"),
+                    ("EffectMoaID", "{7fe61102-6ce2-11d1-8c76000502701850}"),
+                    ("BevelType", "4"),
+                    ("BevelContrast", "75"),
+                    ("GlowStartDistance", "0"),
+                    ("GlowWidth", "4"),
+                    ("MaskSoftness", "4"),
+                    ("OuterBevelColor", "#ff0000"),
+                ]));
+            }
+            d.selection = vec![ElementRef::new(0, 0)];
+            d
+        }
+        let glow = |e: &Element| {
+            let fx = &e.effects[0];
+            (fx.get("GlowWidth").map(str::to_owned), fx.get("MaskSoftness").map(str::to_owned))
+        };
+        let two = (Some("2".to_owned()), Some("2".to_owned()));
+
+        let mut alone = glow_doc();
+        alone.numeric_transform(0.5, 0.5, 0.0);
+        let e = alone.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no rectangle"));
+        assert_eq!(glow(&e), two);
+        let picture = alone.doc.render(0);
+
+        let mut grouped = glow_doc();
+        grouped.group();
+        grouped.numeric_transform(0.5, 0.5, 0.0);
+        let Some(ElementKind::Group(members)) = grouped.element(ElementRef::new(0, 0)).map(|e| e.kind.clone()) else {
+            panic!("no group");
+        };
+        assert_eq!(glow(&members[0]), two);
+        assert!(grouped.doc.render(0).pixels() == picture.pixels(), "the group draws as the rectangle alone");
+
+        let mut instance = glow_doc();
+        assert!(instance.convert_to_symbol("glow", SymbolKind::Graphic).is_some());
+        instance.numeric_transform(0.5, 0.5, 0.0);
+        // The symbol keeps its 4 px glow; the instance draws it at 2 px.
+        assert_eq!(glow(&instance.doc.symbols[0].layers[0].elements(0)[0]), (Some("4".to_owned()), Some("4".to_owned())));
+        assert!(instance.doc.render(0).pixels() == picture.pixels(), "the instance draws as the rectangle alone");
+    }
 }

@@ -79,6 +79,39 @@ inspector's "+" menu, in the same categories and order: Fireworks MX's leaves ou
 Shadow and Glow and Color Fill, and FireCraft adds those and PS Live Effects (end of Other). Shadows,
 glows and outer bevels grow the bitmap to hold what they draw outside it.
 
+## Scaling objects scales their effects
+
+As in Fireworks MX, transforming an object changes its Live Effects' values so they keep their
+look at the new size (`scale_effects`, `crates/doc/src/effects.rs`; measured in MX with
+`dom.scaleSelection`/`rotateSelection`/`reflectSelection` and "transformAttributes",
+probes/effect_scale):
+
+* **Sizes** scale by the square root of the area change (√|det| of the transform) and are rounded to
+  whole pixels, halves up. This applies to shadow distance and softness (Drop and Inner Shadow),
+  bevel width, softness and light distance (Inner and Outer Bevel, Emboss), and glow width, softness
+  and offset (Glow, Inner Glow). At 50% a 4 px glow with 4 px softness becomes 2 and 2; at 50% x
+  100% a softness of 4 becomes 3 (4 x 0.707) and a distance of 8 becomes 6.
+* **Directions** follow the transform: a shadow's angle and a bevel's light angle. Rotating 90°
+  clockwise turns a 315° shadow to 225°, as does a horizontal flip, and squeezing to 50% wide makes
+  it 297°. MX writes a shadow's angle as the new direction's (-180, 180] angle plus 360, so a 0°
+  shadow squeezed comes out as 360 and a 90° one as 450. FireCraft writes the same values. A light
+  angle stays within 0..360.
+* **Everything else keeps its values.** Gaussian Blur's radius stays 8 at 50%, and so do Unsharp
+  Mask's, plug-ins', color adjustments' and PS Live Effects' values. Moving changes nothing, and
+  neither does a perspective (distort) transform, which keeps stroke widths too.
+
+This covers every transform: Numeric Transform, the Scale, Skew and Distort tools, Rotate and Flip,
+the Property inspector's W and H, Align panel sizing and Image Size. With Image Size, a 10 px shadow
+at 50% is 5 px. A group's own effects and its members' effects scale; so do a mask group's own, its
+content's and its mask's. A symbol instance's own effects scale, and its symbol keeps its values:
+the instance draws the symbol's effects scaled by its matrix, so a 4 px glow in a symbol shows as
+2 px in a 50% instance, just as in a 50% group (as in the reporter's scalingEffects.png). Values only
+keep whole pixels, so repeated scaling drifts as in MX: 10 at 50% twice is 5, then 3.
+
+Fireworks MX does this only with **Scale Attributes**, the default. Its Numeric Transform dialog
+has the checkbox, and scripts pass "transformAttributes"; without it the values stay. FireCraft
+always scales, as it always scales stroke widths, and has no Scale Attributes checkbox.
+
 ## Last settings and Defaults
 
 Fireworks MX keeps its tools' last settings between sessions (`Fireworks MX Preferences.txt`:

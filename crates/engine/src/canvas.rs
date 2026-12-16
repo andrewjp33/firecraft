@@ -70,6 +70,12 @@ impl Fit {
     /// rounded, the size rounded up (150x90 120x90 at x1.50125, x1.50192: 225,135 181x136; 5,175
     /// 30x20: 8,263 46x31). Everything else is transformed.
     fn apply(&self, el: &mut Element) {
+        // Effects scale with the objects (as Fireworks MX's Image Size scales them: a 10 px
+        // shadow at 50% is 5 px); the members of groups and masks get theirs below.
+        // (Anything else goes through transform_with, which scales them itself.)
+        if matches!(el.kind, ElementKind::Group(_) | ElementKind::Masked { .. } | ElementKind::Bitmap(_)) {
+            firecraft_doc::effects::scale_effects(&mut el.effects, &self.m);
+        }
         match &mut el.kind {
             ElementKind::Bitmap(b) => {
                 const EPS: f64 = 1e-9;
@@ -165,7 +171,7 @@ mod tests {
     use firecraft_doc::{Document, Element};
     use firecraft_raster::Rgba;
 
-    use crate::ToolOptions;
+    use crate::{ElementRef, ToolOptions};
 
     fn doc(w: u32, h: u32) -> DocState {
         let mut d = DocState::new(Document::new(w, h, 72.0, Some(Rgba::WHITE)));
@@ -247,6 +253,37 @@ mod tests {
         assert_eq!((d.doc.width, d.doc.resolution, d.doc.resolution_cm), (240, 40.0, true));
         assert_eq!(bounds(&d), (17.0, 17.0, 120.0, 90.0));
         assert!(!d.image_size(240, 150, 40.0, true, Resample::Bicubic));
+    }
+
+    #[test]
+    fn image_size_scales_effects_once() {
+        use firecraft_doc::ElementKind;
+        use firecraft_doc::effects::EffectEntry;
+        // Fireworks MX, Image Size 50%: a 10 px shadow becomes 5 px, on a group and on its
+        // members alike (each scaled once).
+        let shadow = || {
+            EffectEntry::from_pairs(&[
+                ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+                ("ShadowDistance", "10"),
+                ("ShadowBlur", "4"),
+                ("ShadowAngle", "315"),
+            ])
+        };
+        let mut d = doc(300, 200);
+        d.selection = vec![ElementRef::new(0, 0)];
+        d.group();
+        if let Some(g) = d.element_mut(ElementRef::new(0, 0)) {
+            g.effects.push(shadow());
+            if let ElementKind::Group(members) = &mut g.kind {
+                members[0].effects.push(shadow());
+            }
+        }
+        assert!(d.image_size(150, 100, 72.0, false, Resample::Bicubic));
+        let g = d.element(ElementRef::new(0, 0)).cloned().unwrap_or_else(|| panic!("no group"));
+        let distance = |e: &Element| e.effects[0].get("ShadowDistance").map(str::to_owned);
+        assert_eq!(distance(&g), Some("5".to_owned()));
+        let ElementKind::Group(members) = &g.kind else { panic!("not a group") };
+        assert_eq!(distance(&members[0]), Some("5".to_owned()));
     }
 
     #[test]
