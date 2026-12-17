@@ -45,36 +45,39 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 115 Fireworks reference files, scored against Fireworks' own render of each
-file (11 December 2026): 72 match 100%, 16 more are above 99%, 15 are between 90% and 99%, and 12
-are below 90%. The average is 96.6%. Every file survives the lossless round trip and a FireCraft
+**Rendering parity** on 117 Fireworks reference files, scored against Fireworks' own render of each
+file (17 December 2026): 73 match 100%, 17 more are above 99%, 15 are between 90% and 99%, and 12
+are below 90%. The average is 96.7%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
+- **Text from Fireworks CS6**: font weights (Black, Light...) survive opening, editing and saving,
+  and CS6 opens FireCraft's texts without asking to update them (vertical text and text on a path
+  excepted).
+- **Working with text**: a Style list beside the font (Thin to Black), UPPERCASE, lowercase and
+  Title Case (Commands > Text), and double-click with the Subselection tool to edit text, also
+  inside groups.
+- **Scaling with the object**: Live Effects and strokes scale as their object does, textures too if
+  you like (Preferences, Numeric Transform).
+- **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
+  and zooming keeps the middle of the view in place.
+- **Faster dragging and hovering** in complex documents.
 - **Interface languages**: English, German, Spanish, French, Italian, Russian and Turkish
   (Help > Language), starting in the system's or browser's language.
 - **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
   with additional conversion options and live preview.
-- **Parameters panel**: Shift+click an effect setting's name to keep it at hand in the Parameters
-  panel, named as you like, with a button back to its effect; saved in the file.
 - **PS Live Effects**: CS6's ten PS-compatible effects, in the effects menu's Other section.
-- **Eye Candy and Splat effects** (Bevel Boss, Motion Trail, Marble, Edges) that match the
-  original LE plug-ins closely.
-- **Lasso and Polygon Lasso**, selecting exactly the pixels Fireworks MX selects.
-- **More commands**: Flatten Selection, Merge Down, Flatten Layers, Paste Attributes, and Ctrl's
-  temporary Pointer.
-- **Text**: real bold and italic faces, and better resize handles.
 
 ### Only in FireCraft
 
 Things no version of Fireworks has:
 
 - **Runs anywhere**: natively on Windows, macOS and Linux, and **in the browser** with nothing to install.
-- **Better drawing, by choice**: *Precise* color math (Fireworks MX's formulas computed at full
-  precision, rounded once instead of at every step) and *pixel-correct* perspective symbols
+- **Better drawing, by choice**: *High precision* color math (Fireworks MX's formulas computed at full
+  precision, rounded once instead of at every step) and *Pixel correct* perspective symbols
   (strokes keep their width, nothing smears), the defaults for new documents. Fireworks
   documents open in Fireworks MX's own modes, so they look as they were saved.
 - **9-slice symbols that keep their slices under any transform**: rotated, skewed, distorted or
@@ -179,7 +182,7 @@ Things no version of Fireworks has:
 - **Tools** ([docs/behavior/paths.md](docs/behavior/paths.md)):
   - Selection: Pointer (click a symbol's stroke or glow; drag a band on empty canvas; Alt+drag
     duplicates), Select Behind, **Subselection** (points of paths, members inside groups, masks;
-    double-click opens a symbol).
+    double-click opens a symbol or edits text).
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
   - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
@@ -232,8 +235,10 @@ Things no version of Fireworks has:
     View > Theme), and the accent color.
   - Live dragging ("Show objects while moving them", off for slower PCs).
   - Tool cursor style.
-  - Color math for new documents: Precise (default) or Fireworks MX's exact formulas.
-  - Perspective symbols in new documents: pixel-correct (default) or drawn as Fireworks MX does.
+  - Color math for new documents: High precision (default) or Classic, Fireworks MX's exact formulas.
+  - Perspective symbols in new documents: Pixel correct (default) or Classic, as Fireworks MX draws them.
+  - Text in new documents: Modern (default, saved for Fireworks CS) or Legacy (as Fireworks MX writes it).
+  - Scale strokes and effects (on), Scale textures (off) with their objects.
   - Fonts, Textures and Patterns folders.
 - **Web version** (back to Safari 13): real file pickers for Open, Save and Export; Fonts, Textures and Patterns
   folders; copy and paste through the system clipboard (editable objects between FireCraft tabs
@@ -266,8 +271,8 @@ while Fireworks MX opens the same file without them. The one exception is a skew
 so CS opens the file with 9-slice off for that symbol instead of hanging
 ([docs/fireworks-png.md](docs/fireworks-png.md#compatibility-levels-design)).
 
-New documents use FireCraft's improved drawing by default: *Precise* color math and
-*Pixel-correct* perspective symbols (both can be changed in Preferences, and per document in the
+New documents use FireCraft's improved drawing by default: *High precision* color math and
+*Pixel correct* perspective symbols (both can be changed in Preferences, and per document in the
 Property inspector). Files from Fireworks open in the Fireworks MX modes, so they look as they
 were saved. A FireCraft file keeps its modes in data Fireworks ignores, so Fireworks MX draws it
 with its own rules, which can differ slightly from FireCraft's improved modes. If Fireworks MX
