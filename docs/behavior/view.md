@@ -22,6 +22,9 @@
 * View > 100% (Ctrl+1), Zoom In/Out, Fit All; Ctrl+wheel zooms at the pointer; the Zoom tool
   zooms in on a click or to fit a dragged box (Alt or right button: out). New documents open
   fitted to their window, at most 100%.
+* The zoom list, the menus and the zoom keys zoom around the **middle of the view** (the user's
+  report, 2026-12-17: they used to zoom around the document's middle, so the picture slid
+  sideways). A canvas that fits the view is centered, and a larger one leaves no gap at its edges.
 
 ## Document window footer
 

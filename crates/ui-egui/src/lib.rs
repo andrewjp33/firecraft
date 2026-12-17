@@ -674,6 +674,9 @@ type AntsKey = (u64, i64, i64, u32, u32);
 #[derive(Clone, Default)]
 struct View {
     pan: Vec2,
+    /// The scale (points per document pixel) `pan` was set at: when the zoom is changed elsewhere
+    /// (menus, the zoom list), the canvas rescales `pan` to keep the middle of the view in place.
+    pan_scale: Option<f32>,
     texture: Option<(u64, tiles::TiledTexture)>,
     /// A large marquee's outline for its marching ants, and the document revision and mask
     /// position it was traced for.

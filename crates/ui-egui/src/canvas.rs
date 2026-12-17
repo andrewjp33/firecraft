@@ -1096,6 +1096,15 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     } else if view.auto_zoom.is_some() {
         view.auto_zoom = None;
     }
+    // Zoomed by a menu, a key or the zoom list since the last frame: around the view's middle.
+    let z = d.zoom / per_zoom;
+    if let Some(old) = view.pan_scale
+        && old != z
+    {
+        let size = vec2(d.doc.width as f32, d.doc.height as f32) * z;
+        view.pan = zoomed_pan(view.pan, z / old, size, rect.size());
+    }
+    view.pan_scale = Some(z);
     // Wheel: scroll pans, Ctrl+wheel zooms around the pointer.
     if resp.hovered() {
         let (scroll, zoom_delta) = ctx.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
@@ -2214,17 +2223,24 @@ fn center_on(d: &DocState, view: &mut View, c: (f64, f64), per_zoom: f32) {
     let z = d.zoom / per_zoom;
     let size = vec2(d.doc.width as f32, d.doc.height as f32) * z;
     view.pan = size / 2.0 - vec2(c.0 as f32, c.1 as f32) * z;
+    view.pan_scale = Some(z);
+}
+
+/// The pan after zooming by `factor` around the middle of the view, the canvas now `size` points
+/// large in a `view` of that size: the same document point stays in the middle, except that a
+/// canvas that fits the view is centered, and a larger one leaves no needless gap at an edge.
+fn zoomed_pan(pan: Vec2, factor: f32, size: Vec2, view: Vec2) -> Vec2 {
+    let room = ((size - view) / 2.0).max(Vec2::ZERO);
+    (pan * factor).clamp(-room, room)
 }
 
 fn zoom_at(d: &mut DocState, view: &mut View, rect: Rect, at: Option<Pos2>, factor: f32) {
     let old = d.zoom;
     let new = (old * factor).clamp(1.0 / 16.0, 64.0);
-    if let Some(at) = at {
-        // Keep the document point under the pointer fixed.
-        let center = rect.center() + view.pan;
-        let rel = at - center;
-        view.pan += rel - rel * (new / old);
-    }
+    // Keep the document point under the pointer (or in the view's middle) fixed.
+    let rel = at.unwrap_or(rect.center()) - (rect.center() + view.pan);
+    view.pan += rel - rel * (new / old);
+    view.pan_scale = view.pan_scale.map(|z| z * (new / old));
     d.zoom = new;
 }
 
@@ -2604,5 +2620,25 @@ mod shape_tests {
         assert_eq!(ours, mx);
         // A square Eraser: the edge of a square.
         assert_eq!(tip_outline(2, false).len(), 12);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooming_keeps_the_middle_of_the_view() {
+        let view = vec2(1000.0, 700.0);
+        let doc = vec2(3000.0, 2000.0);
+        // From 800% to 400%: the document point in the middle stays there.
+        let pan = vec2(2400.0, -1600.0);
+        let after = zoomed_pan(pan, 0.5, doc * 4.0, view);
+        assert_eq!(after / 4.0, pan / 8.0);
+        // Near an edge, no gap beside the canvas: its left edge at the view's.
+        let after = zoomed_pan(vec2(11_900.0, 0.0), 0.125, doc, view);
+        assert_eq!(after, vec2(1000.0, 0.0));
+        // A canvas that fits is centered.
+        assert_eq!(zoomed_pan(pan, 0.125, vec2(800.0, 600.0), view), Vec2::ZERO);
     }
 }
