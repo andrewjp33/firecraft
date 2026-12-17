@@ -441,8 +441,15 @@ save:
   switches** (a 200-wide block became one line, 336.24 px, Fireworks MX's own measure). That is
   part of the edit (its step: "Text Change").
 
+* **Scaled, rotated, skewed and distorted text** has the six handles too, on its transformed box
+  (the 4 px scaled with it). A drag counts in the text's own space, before its transform: 46
+  screen pixels at 92% widened a block scaled 200% by 24.88, and a rotated text follows its own
+  direction (measured 2026-12-17, `probes/text_handles_scaled`; the drags are the test in
+  `text_handles.rs`). Moving the left or top edge, Fireworks MX keeps `LFT`/`TOP` and puts the
+  move in the matrix; FireCraft moves the block, which comes out the same.
+
 FireCraft (`crates/ui-egui/src/text_handles.rs`, `firecraft_engine::text::resized`) does the
-same for blocks that aren't scaled, rotated or on a path (others keep the plain box). Text turned
+same for text in a block (text on a path and Fireworks CS's point text keep the plain box). Text turned
 vertical (or horizontal again) grows with its text, so its columns don't wrap at the old line's
 height.
 

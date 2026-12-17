@@ -1,13 +1,13 @@
 //! A text block's six resize handles, as Fireworks MX has them (docs/behavior/text.md#resizing-a-text-block):
 //! its corners and the middle of its left and right sides (top and bottom for vertical text), on
-//! a box 4 px outside the block. The
+//! a box 4 px outside the block, scaled, rotated or skewed with the text. The
 //! Pointer, the Subselection tool and the Text tool drag them, each selected text its own; while text is edited, the top-right one shows whether
 //! the block grows with its text (a hollow circle) or keeps its width (a hollow square), and a
 //! double-click on it switches.
 
 use egui::{Color32, Pos2, Rect, Shape, Stroke, vec2};
 use firecraft_doc::Text;
-use firecraft_engine::text::{TextHandle, resized, text_handle_box, text_handles};
+use firecraft_engine::text::{TextHandle, from_block, resized, text_handle_box, text_handles, to_block};
 use firecraft_engine::{DocState, ElementRef};
 
 use crate::{Viewport, theme};
@@ -43,6 +43,7 @@ fn handle_at(t: &Text, at: (f64, f64), tol: f64) -> Option<TextHandle> {
     let bx = text_handle_box(t);
     text_handles(t).into_iter().find(|h| {
         let (x, y) = h.on(bx);
+        let (x, y) = from_block(t, x, y);
         (x - at.0).abs() <= tol && (y - at.1).abs() <= tol
     })
 }
@@ -138,7 +139,12 @@ pub fn handles(
     };
     if down && let Some(s) = now {
         let cur = vp.to_doc(s);
-        let (dx, dy) = (cur.0 - active.press.0, cur.1 - active.press.1);
+        // Along the text's own directions and at its scale (Fireworks MX).
+        let (from, to) = (
+            to_block(&active.orig, active.press.0, active.press.1),
+            to_block(&active.orig, cur.0, cur.1),
+        );
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         if dx != 0.0 || dy != 0.0 || active.moved {
             active.moved = true;
             let next = resized(&active.orig, active.handle, dx, dy);
@@ -164,9 +170,14 @@ pub fn draw(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editin
     let Some(t) = d.resizable_text_at(r) else { return };
     let bx = text_handle_box(t);
     let blue = theme::HANDLE_BLUE;
-    let screen = |c: (f64, f64)| -> Pos2 { vp.to_screen(c) };
-    let rect = Rect::from_min_max(screen((bx.0, bx.1)), screen((bx.2, bx.3)));
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, blue), egui::StrokeKind::Middle);
+    let screen = |(x, y): (f64, f64)| vp.to_screen(from_block(t, x, y));
+    let corners = [(bx.0, bx.1), (bx.2, bx.1), (bx.2, bx.3), (bx.0, bx.3)].map(screen);
+    let line = Stroke::new(1.0, blue);
+    if t.matrix.b == 0.0 && t.matrix.c == 0.0 && t.matrix.is_affine() {
+        p.rect_stroke(Rect::from_two_pos(corners[0], corners[2]), 0.0, line, egui::StrokeKind::Middle);
+    } else {
+        p.add(Shape::closed_line(corners.to_vec(), line));
+    }
     for h in text_handles(t) {
         let c = screen(h.on(bx));
         let square = Rect::from_center_size(c, vec2(5.0, 5.0));
@@ -228,7 +239,7 @@ mod tests {
             .into_iter()
             .map(|events| {
                 let input = egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 560.0))),
                     events,
                     ..Default::default()
                 };
@@ -257,6 +268,57 @@ mod tests {
         assert_eq!(d.selection, [b]);
         assert_eq!(rect(&d, a), ra);
         assert!((rect(&d, b).2 - rb.2 - 40.0).abs() < 0.01);
+    }
+
+    /// Transformed texts have handles too, on their scaled, rotated or skewed box, and a drag
+    /// counts along the text's own directions (Fireworks MX, 2026-12-17: these drags and results).
+    #[test]
+    fn dragging_the_handles_of_transformed_text() {
+        use TextHandle::{BottomRight, Left, Right, TopLeft, TopRight};
+        use firecraft_raster::transform::Affine;
+        let m = |a, b, c, d, e, f| Affine { a, b, c, d, e, f, ..Affine::IDENTITY };
+        let scaled = ((60.0, 40.0, 210.0, 80.0), m(2.0, 0.0, 0.0, 2.0, -135.0, -60.0));
+        let turned = ((500.0, 60.0, 700.0, 100.0), m(0.866025, 0.5, -0.5, 0.866025, 120.384758, -289.282032));
+        let skewed = ((60.0, 330.0, 240.0, 370.0), m(1.0, 0.0, 0.4, 1.0, -130.0, 0.0));
+        let wide = ((500.0, 330.0, 680.0, 370.0), m(1.6, 0.0, 0.0, 1.0, -354.0, 0.0));
+        // Screen pixels, at Fireworks MX's 92% view.
+        let px = 900.0 / 832.0;
+        // The text, the handle, how far it was dragged, and the width and the block's move since.
+        let cases = [
+            (scaled, Right, (46.0, 0.0), 174.88, (0.0, 0.0)),
+            (turned, Right, (40.0, 0.0), 237.47, (0.0, 0.0)),
+            (skewed, Right, (40.0, 20.0), 214.62, (0.0, 0.0)),
+            (wide, Left, (-30.0, 0.0), 200.28, (-32.45, 0.0)),
+            (scaled, TopRight, (36.0, -20.0), 169.47, (0.0, -21.63)),
+            (turned, TopRight, (0.0, -40.0), 178.37, (18.74, -32.45)),
+            (skewed, TopLeft, (-20.0, -20.0), 192.98, (-21.63, -21.63)),
+            (wide, BottomRight, (40.0, 40.0), 207.04, (0.0, 0.0)),
+        ];
+        for ((rect, matrix), handle, (x, y), width, moved) in cases {
+            let mut d = DocState::new(Document::new(900, 560, 72.0, None));
+            let r = d.start_new_text(new_text(rect, false, &ToolOptions::default()));
+            d.change_text(r, |t| {
+                insert(t, 0, "Transformed text here now", None);
+                t.matrix = matrix;
+            });
+            d.commit_live_edit();
+            assert_eq!(targets(&d, None), [r]);
+            let t = d.text_at(r).expect("a text");
+            let (hx, hy) = handle.on(text_handle_box(t));
+            let from = from_block(t, hx, hy);
+            let top_left = |d: &DocState| {
+                let t = d.text_at(r).expect("a text");
+                from_block(t, t.rect.0, t.rect.1)
+            };
+            let before = top_left(&d);
+            drag(&mut d, from, ((x * px) as f32, (y * px) as f32));
+            let after = top_left(&d);
+            let t = d.text_at(r).expect("a text");
+            let what = format!("{handle:?} by {x}, {y}: {:?} {after:?} from {before:?}", t.rect);
+            assert!((t.rect.2 - t.rect.0 - width).abs() < 0.02, "{what}");
+            assert!((after.0 - before.0 - moved.0).abs() < 0.02 && (after.1 - before.1 - moved.1).abs() < 0.02, "{what}");
+            assert_eq!(t.matrix, matrix);
+        }
     }
 
     /// Text inside a group resizes by its handles too (the Subselection tool selects it).

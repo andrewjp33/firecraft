@@ -1515,25 +1515,26 @@ pub const MIN_TEXT_WIDTH: f64 = 5.0;
 /// the X, Y, W and H it reports for text).
 pub const TEXT_BOX_MARGIN: f64 = 4.0;
 
-/// The box a text block's handles sit on: the block grown by [`TEXT_BOX_MARGIN`].
+/// The box a text block's handles sit on: the block grown by [`TEXT_BOX_MARGIN`], in the block's
+/// own space ([`from_block`] takes it to the canvas, scaled or rotated with the text).
 pub fn text_handle_box(t: &Text) -> (f64, f64, f64, f64) {
     let m = TEXT_BOX_MARGIN;
     (t.rect.0 - m, t.rect.1 - m, t.rect.2 + m, t.rect.3 + m)
 }
 
 /// Whether a text object's block can be resized with the handles: text laid out in its block
-/// (horizontal, or vertical the Fireworks MX way), not transformed (scaled, rotated...), not on
-/// a path, not Fireworks CS point text.
+/// (horizontal, or vertical the Fireworks MX way), scaled, rotated or skewed too, not on a path,
+/// not Fireworks CS point text.
 pub fn text_resizable(t: &Text) -> bool {
     t.path.is_none()
         && !t.on_path
         && t.anchor.is_none()
         && (matches!(t.orientation, 0 | 2) || is_vertical(t))
-        && t.matrix == Affine::IDENTITY
+        && t.matrix.invert().is_some()
 }
 
-/// `t` with handle `h` dragged by (`dx`, `dy`) canvas pixels (Fireworks MX, measured
-/// 2026-12-06). Horizontal text: a left handle moves the left edge, a right one the right edge;
+/// `t` with handle `h` dragged by (`dx`, `dy`) pixels of its block's own space ([`to_block`]: the
+/// canvas's, unless the text is scaled or rotated; Fireworks MX, measured 2026-12-06 and -17). Horizontal text: a left handle moves the left edge, a right one the right edge;
 /// a top corner also moves the block up or down (its height still follows its text), a bottom
 /// corner's up and down is ignored. Vertical text the same turned round: the top and bottom
 /// edges move, the columns wrap at the bottom, and the corners on the side the columns start
