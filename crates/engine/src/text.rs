@@ -354,7 +354,8 @@ pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
                 .collect();
             let fill = match &t.fill {
                 Some(f) => {
-                    let mut f = f.clone();
+                    // The characters' own colors count, as when drawn without a stroke.
+                    let mut f = Fill { color, ..f.clone() };
                     // Each character tiles its texture from its own corner.
                     if let Some(p) = f.texture.as_mut().and_then(|t| t.placement.as_mut()) {
                         (p.e, p.f) = (0.0, 0.0);
@@ -825,6 +826,13 @@ pub fn refresh(t: &mut Text) {
         windows_font(run);
     }
     normalize(t);
+    // The fill's copy of the color follows the characters', which the Text tool sets. A Web Dither
+    // has a source color of its own, the average of its tile, until the fill is another again.
+    if let (Some(f), Some(run)) = (&mut t.fill, t.runs.first())
+        && f.dither.is_none()
+    {
+        f.color = run.color;
+    }
     t.edited = true;
     t.baked_effects = false;
     // Text on a path keeps its block (the one it had, which Detach centres on the path).
@@ -1872,6 +1880,46 @@ mod tests {
             reds(true),
             reds(false)
         );
+    }
+
+    /// The user's report of 2026-12-17 (hiTextFill_fc.png): blue text given a Web Dither of blue
+    /// and transparent, then Solid again, came out lighter (#8080FF, the dither's average, which
+    /// had become the fill's color) once it had a stroke.
+    #[test]
+    fn stroked_text_is_filled_with_its_characters_color() {
+        let blue = Rgba::new(0, 0, 255, 255);
+        let clear = Rgba::new(255, 255, 255, 0);
+        let average = Rgba::new(128, 128, 255, 255);
+        let count = |t: &Text, c: Rgba| {
+            let b = t.cached.as_ref().expect("drawn");
+            b.image.pixels().iter().filter(|p| **p == c).count()
+        };
+        for over in [false, true] {
+            let mut d = DocState::new(firecraft_doc::Document::new(400, 300, 72.0, None));
+            let mut opts = ToolOptions {
+                fill: Some(blue),
+                ..ToolOptions::default()
+            };
+            opts.text_style.size = 120.0;
+            let r = d.start_new_text(new_text((20.0, 20.0, 21.0, 140.0), true, &opts));
+            d.change_text(r, |t| insert(t, 0, "HH", None));
+            d.commit_live_edit();
+            d.selection = vec![r];
+            let text = |d: &DocState| d.text_at(r).expect("text").clone();
+            d.set_fill_category(crate::fills::WEB_DITHER, &opts);
+            d.set_web_dither([blue, clear, clear, blue]);
+            assert_eq!(text(&d).fill.map(|f| f.color), Some(average), "the dither's source");
+            d.set_fill_category("fc_Solid", &opts);
+            assert!(count(&text(&d), blue) > 100);
+            d.set_stroke_color(Some(Rgba::new(255, 0, 0, 255)));
+            d.set_fill_over_stroke(over);
+            assert!(count(&text(&d), blue) > 100, "still blue inside the stroke");
+            assert_eq!(count(&text(&d), average), 0);
+            // Each character keeps its own color under the one stroke.
+            let green = Rgba::new(0, 255, 0, 255);
+            d.change_text(r, |t| format(t, 1..2, &|run| run.color = green));
+            assert!(count(&text(&d), blue) > 100 && count(&text(&d), green) > 100);
+        }
     }
 
     #[test]

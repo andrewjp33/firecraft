@@ -159,7 +159,8 @@ from their files: Berber Rug is "Berber", Illusion 1 is "Illusion", Impressionis
 uses the websafe levels (multiples of 0x33) on either side of it, or just the nearer one within a quarter of
 a step: 0x34 stays 0x33, 0x80 is 0x66 and 0x99, 0xC0 is 0xCC. The first colour takes every lower level,
 the second every higher one. Editing a dither colour makes the source colour their average, rounded up
-(`#000033` and `#FFFFFF` give `#808099`).
+(`#000033` and `#FFFFFF` give `#808099`). On text that average is the dither's alone: set back to Solid, with a stroke
+or without, the text has its characters' color again (FireCraft's choice; not measured in MX).
 
 **Transparent** (`FDTb`): every tile entry becomes the websafe colour nearest the source, and every other
 pixel is left empty, by canvas position (x + y odd).
