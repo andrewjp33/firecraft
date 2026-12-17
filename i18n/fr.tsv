@@ -367,6 +367,16 @@ key	Right	Droite
 	Bamboo	Bambou
 	Bars	Barres
 	Baseline:	Ligne de base :
+paragraph	Indent:	Retrait :
+paragraph	Before:	Avant :
+paragraph	After:	Après :
+	Paragraph indent: moves its first line in	Retrait du paragraphe : décale la première ligne
+	Space before the paragraph	Espace avant le paragraphe
+	Space after the paragraph	Espace après le paragraphe
+	Paragraph Indent	Retrait de paragraphe
+	Space Before Paragraph	Espace avant paragraphe
+	Space After Paragraph	Espace après paragraphe
+	Baseline shift: raises the characters, or lowers them when negative	Décalage de la ligne de base : élève les caractères, ou les abaisse si la valeur est négative
 	Basic Dash	Tirets simples
 	Bedrock color	Couleur de la roche
 	Bevel and Emboss	Biseau et estampage

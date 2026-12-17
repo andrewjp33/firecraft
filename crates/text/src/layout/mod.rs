@@ -849,8 +849,9 @@ impl<'a> Builder<'a> {
             step = self.attrs(meta).line_advance();
         }
         if l.para_start {
-            let a = self.attrs(meta);
-            step += a.space_after + a.space_before;
+            // The space after the paragraph before is that of its end (its break), the space before
+            // this one its own (Fireworks MX and CS6, measured 2026-12-17).
+            step += self.attrs(l.meta_run).space_after + self.attrs(meta).space_before;
         }
         step
     }

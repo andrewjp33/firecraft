@@ -364,6 +364,16 @@ key	Right	Nach-rechts
 	Bamboo	Bambus
 	Bars	Balken
 	Baseline:	Grundlinie:
+paragraph	Indent:	Einzug:
+paragraph	Before:	Davor:
+paragraph	After:	Danach:
+	Paragraph indent: moves its first line in	Absatzeinzug: rückt die erste Zeile ein
+	Space before the paragraph	Abstand vor dem Absatz
+	Space after the paragraph	Abstand nach dem Absatz
+	Paragraph Indent	Absatzeinzug
+	Space Before Paragraph	Abstand vor Absatz
+	Space After Paragraph	Abstand nach Absatz
+	Baseline shift: raises the characters, or lowers them when negative	Grundlinienverschiebung: hebt die Zeichen an, negative Werte senken sie ab
 	Basic Dash	Einfach gestrichelt
 	Bedrock color	Gesteinsfarbe
 	Bevel and Emboss	Abgeflachte Kante und Relief

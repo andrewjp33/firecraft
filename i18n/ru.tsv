@@ -364,6 +364,16 @@ key	Right	Вправо
 	Bamboo	Бамбук
 	Bars	Полосы
 	Baseline:	Базовая линия:
+paragraph	Indent:	Отступ:
+paragraph	Before:	До:
+paragraph	After:	После:
+	Paragraph indent: moves its first line in	Отступ абзаца: сдвигает его первую строку
+	Space before the paragraph	Интервал перед абзацем
+	Space after the paragraph	Интервал после абзаца
+	Paragraph Indent	Отступ абзаца
+	Space Before Paragraph	Интервал до абзаца
+	Space After Paragraph	Интервал за абзацем
+	Baseline shift: raises the characters, or lowers them when negative	Смещение базовой линии: поднимает символы, а при отрицательном значении опускает
 	Basic Dash	Простой пунктир
 	Bedrock color	Цвет породы
 	Bevel and Emboss	Скос и рельеф

@@ -820,6 +820,23 @@ pub fn format(t: &mut Text, range: std::ops::Range<usize>, f: &dyn Fn(&mut TextR
     }
 }
 
+/// Format the whole paragraphs that characters `range` (or the caret there, when empty) are in,
+/// their breaks included: alignment, indent and the space before and after belong to paragraphs.
+pub fn format_paragraphs(t: &mut Text, range: std::ops::Range<usize>, f: &dyn Fn(&mut TextRun)) {
+    let chars: Vec<char> = t.runs.iter().flat_map(|r| r.text.chars()).collect();
+    let is_break = |c: &char| *c == '\r';
+    let first = range.start.min(chars.len());
+    let last = range.end.max(first + 1) - 1;
+    let start = chars.iter().take(first).rposition(is_break).map_or(0, |i| i + 1);
+    let end = chars.iter().skip(last).position(is_break).map_or(chars.len(), |i| last + i + 1);
+    if start < end {
+        format(t, start..end, f);
+    } else if let Some(r) = t.runs.last_mut() {
+        // An empty last paragraph has no characters of its own: its line takes the last break's.
+        f(r);
+    }
+}
+
 /// Redraw a text object after a change, and size its block to it.
 pub fn refresh(t: &mut Text) {
     for run in &mut t.runs {
@@ -1842,6 +1859,34 @@ mod tests {
                     assert_eq!(ys(&s), want, "shift {shift} of {range:?}, Fireworks CS layout: {cs}");
                 }
             }
+        }
+    }
+
+    /// The space after a paragraph is below it, taken from its end; space before, above it
+    /// (Fireworks MX and CS6, 2026-12-17: three 30 px paragraphs).
+    #[test]
+    fn paragraph_spacing_belongs_to_its_paragraph() {
+        for cs in [false, true] {
+            let lines = |f: &dyn Fn(&mut Text)| {
+                let mut t = new_text((20.0, 20.0, 220.0, 270.0), false, &ToolOptions::default());
+                t.cs_layout = cs;
+                insert(&mut t, 0, "HH\rHH\rHH", None);
+                t.runs.iter_mut().for_each(|r| r.size = 30.0);
+                f(&mut t);
+                refresh(&mut t);
+                let l = layout_of(&t);
+                [l.lines[1].baseline - l.lines[0].baseline, l.lines[2].baseline - l.lines[1].baseline]
+            };
+            assert_eq!(lines(&|_| ()), [30.0, 30.0]);
+            // The caret (or part of a paragraph) is enough to change the paragraph.
+            assert_eq!(lines(&|t| format_paragraphs(t, 1..1, &|r| r.space_after = 20.0)), [50.0, 30.0]);
+            assert_eq!(lines(&|t| format_paragraphs(t, 3..4, &|r| r.space_after = 20.0)), [30.0, 50.0]);
+            assert_eq!(lines(&|t| format_paragraphs(t, 4..4, &|r| r.space_before = 20.0)), [50.0, 30.0]);
+            assert_eq!(lines(&|t| format_paragraphs(t, 1..4, &|r| r.space_after = 20.0)), [50.0, 50.0]);
+            assert_eq!(lines(&|t| format_paragraphs(t, 8..8, &|r| r.space_before = 20.0)), [30.0, 50.0]);
+            assert_eq!(lines(&|t| format_paragraphs(t, 8..8, &|r| r.space_after = 20.0)), [30.0, 30.0]);
+            // Its first character alone doesn't carry it.
+            assert_eq!(lines(&|t| format(t, 0..1, &|r| r.space_after = 20.0)), [30.0, 30.0]);
         }
     }
 

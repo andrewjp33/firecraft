@@ -365,6 +365,16 @@ key	Right	Sağ
 	Bamboo	Bambu
 	Bars	Çubuklar
 	Baseline:	Taban çizgisi:
+paragraph	Indent:	Girinti:
+paragraph	Before:	Önce:
+paragraph	After:	Sonra:
+	Paragraph indent: moves its first line in	Paragraf girintisi: ilk satırı içeri alır
+	Space before the paragraph	Paragraftan önceki boşluk
+	Space after the paragraph	Paragraftan sonraki boşluk
+	Paragraph Indent	Paragraf Girintisi
+	Space Before Paragraph	Paragraf Öncesi Boşluk
+	Space After Paragraph	Paragraf Sonrası Boşluk
+	Baseline shift: raises the characters, or lowers them when negative	Taban çizgisi kaydırma: karakterleri yükseltir, negatif değerde alçaltır
 	Basic Dash	Temel Kesik Çizgi
 	Bedrock color	Ana kaya rengi
 	Bevel and Emboss	Eğim ve Kabartma

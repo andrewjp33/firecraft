@@ -55,6 +55,14 @@ The line stays where it is, with the characters that aren't shifted, also when t
 and CS6, measured 2026-12-17, `probes/baseline_shift`). Until 0.5.2 the first line moved down by its largest shift, so
 shifting a whole text did nothing and shifting part of a line up moved the rest down.
 
+**Paragraph settings** (`PINf`, `PSBf`, `PSAf`; Property inspector and Text Editor since 0.5.2: Indent, Before, After):
+the first line's indent and the space before and after the paragraph, in pixels. Fireworks MX and CS6 agree on them
+(measured 2026-12-17, `probes/paragraph_spacing`): the space after is below its paragraph and is that of the paragraph's end
+(its break), the space before is above it, both add up, and no space goes before the first paragraph. FireCraft took the
+space after from the *next* paragraph until 0.5.2, which showed when they differed. Fireworks MX draws negative values as
+0, CS6 draws them; the fields start at 0. Like the alignment, they change the whole paragraphs the caret or the selection
+is in (`engine::text::format_paragraphs`).
+
 ## Orientation
 
 `ORIi`: 0 horizontal, 2 horizontal right to left, 3 vertical with columns left to right, 1 vertical with columns

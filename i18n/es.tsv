@@ -367,6 +367,16 @@ key	Right	Derecha
 	Bamboo	Bambú
 	Bars	Barras
 	Baseline:	Línea base:
+paragraph	Indent:	Sangría:
+paragraph	Before:	Antes:
+paragraph	After:	Después:
+	Paragraph indent: moves its first line in	Sangría del párrafo: desplaza hacia dentro la primera línea
+	Space before the paragraph	Espacio antes del párrafo
+	Space after the paragraph	Espacio después del párrafo
+	Paragraph Indent	Sangría de párrafo
+	Space Before Paragraph	Espacio antes de párrafo
+	Space After Paragraph	Espacio después de párrafo
+	Baseline shift: raises the characters, or lowers them when negative	Desplazamiento de la línea base: sube los caracteres, o los baja si es negativo
 	Basic Dash	Discontinuo básico
 	Bedrock color	Color de la roca
 	Bevel and Emboss	Bisel y relieve

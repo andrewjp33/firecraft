@@ -58,7 +58,7 @@ Highlights of recent work (the full list is in the release notes):
   and CS6 opens FireCraft's texts, vertical and on a path too, without asking to update them.
 - **Working with text**: a Style list beside the font (Thin to Black), UPPERCASE, lowercase and
   Title Case (Commands > Text), and double-click with the Subselection tool to edit text, also
-  inside groups.
+  inside groups; paragraph indent and spacing.
 - **Scaling with the object**: Live Effects and strokes scale as their object does, textures too if
   you like (Preferences, Numeric Transform).
 - **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,

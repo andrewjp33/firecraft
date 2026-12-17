@@ -366,6 +366,16 @@ key	Right	Destra
 	Bamboo	Bambù
 	Bars	Barre
 	Baseline:	Linea di base:
+paragraph	Indent:	Rientro:
+paragraph	Before:	Prima:
+paragraph	After:	Dopo:
+	Paragraph indent: moves its first line in	Rientro del paragrafo: sposta in dentro la prima riga
+	Space before the paragraph	Spazio prima del paragrafo
+	Space after the paragraph	Spazio dopo il paragrafo
+	Paragraph Indent	Rientro paragrafo
+	Space Before Paragraph	Spazio prima paragrafo
+	Space After Paragraph	Spazio dopo paragrafo
+	Baseline shift: raises the characters, or lowers them when negative	Spostamento della linea di base: alza i caratteri, o li abbassa se negativo
 	Basic Dash	Tratteggio semplice
 	Bedrock color	Colore della roccia
 	Bevel and Emboss	Smusso ed effetto rilievo

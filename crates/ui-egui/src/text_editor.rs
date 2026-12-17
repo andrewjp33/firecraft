@@ -107,9 +107,26 @@ fn number(
     range: std::ops::RangeInclusive<f64>,
     suffix: &str,
 ) -> bool {
-    ui.label(label);
-    ui.add(DragValue::new(value).range(range).max_decimals(0).suffix(suffix))
-        .changed()
+    number_with_tip(ui, label, "", value, range, suffix)
+}
+
+/// [`number`] with a tooltip on its label and field (none when empty).
+fn number_with_tip(
+    ui: &mut egui::Ui,
+    label: &str,
+    tip: &str,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+) -> bool {
+    let name = ui.label(label);
+    let field = ui.add(DragValue::new(value).range(range).max_decimals(0).suffix(suffix));
+    let changed = field.changed();
+    if !tip.is_empty() {
+        name.on_hover_text(tip);
+        field.on_hover_text(tip);
+    }
+    changed
 }
 
 pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
@@ -137,6 +154,8 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             let style = engine::shown_run(&editing_style(e, t), mx);
             let (aa, kern) = (t.anti_alias, t.auto_kern);
             let mut change: Option<RunChange> = None;
+            // Alignment, indent and spacing: whole paragraphs.
+            let mut paragraph: Option<RunChange> = None;
             ui.horizontal(|ui| {
                 if let Some(name) =
                     crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts)
@@ -199,7 +218,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     (4, tl!("Stretch")),
                 ] {
                     if ui.selectable_label(style.align == value, label).clicked() {
-                        change = Some(Box::new(move |r| r.align = value));
+                        paragraph = Some(Box::new(move |r| r.align = value));
                     }
                 }
             });
@@ -210,8 +229,17 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     change = Some(Box::new(move |r| r.h_scale = scale / 100.0));
                 }
                 let mut shift = style.baseline_shift;
-                if number(ui, tl!("Baseline:"), &mut shift, -500.0..=500.0, " px") {
+                let tip = tl!("Baseline shift: raises the characters, or lowers them when negative");
+                if number_with_tip(ui, tl!("Baseline:"), tip, &mut shift, -500.0..=500.0, " px") {
                     change = Some(Box::new(move |r| r.baseline_shift = shift));
+                }
+                ui.add_space(8.0);
+                for (label, tip, _, setting) in crate::text_tool::paragraph_fields() {
+                    let mut value = *setting(&mut style.clone());
+                    let range = crate::text_tool::paragraph_range(value);
+                    if number_with_tip(ui, label, tip, &mut value, range, " px") {
+                        paragraph = Some(Box::new(move |r| *setting(r) = value));
+                    }
                 }
                 const MODES: [(u8, &str); 3] = [
                     (0, tm!("Smooth Anti-Alias")),
@@ -239,6 +267,9 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             });
             if let Some(f) = change {
                 apply_editing(e, work, &*f);
+            }
+            if let Some(f) = paragraph {
+                crate::text_tool::apply_editing_paragraphs(e, work, &*f);
             }
             if let Some((aa, kern)) = object {
                 let r = e.r;

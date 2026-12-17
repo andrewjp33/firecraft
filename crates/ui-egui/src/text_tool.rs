@@ -622,6 +622,17 @@ pub(crate) fn apply_editing(e: &mut Editing, d: &mut DocState, f: &dyn Fn(&mut T
     }
 }
 
+/// [`apply_editing`] for paragraph settings: they change the whole paragraphs the selection or the
+/// caret is in, and what is typed next.
+pub(crate) fn apply_editing_paragraphs(e: &mut Editing, d: &mut DocState, f: &dyn Fn(&mut TextRun)) {
+    let range = e.range();
+    d.change_text(e.r, |t| engine::format_paragraphs(t, range, f));
+    if let Some(style) = &mut e.typing {
+        f(style);
+    }
+    e.changed = true;
+}
+
 /// The formatting the controls show for text being edited.
 pub(crate) fn editing_style(e: &Editing, t: &firecraft_doc::Text) -> TextRun {
     let at = e.range().start + usize::from(!e.range().is_empty());
@@ -651,9 +662,32 @@ pub(crate) fn apply(app: &mut FireCraftApp, label: &str, f: &dyn Fn(&mut TextRun
     }
 }
 
+/// [`apply`] for paragraph settings (alignment, indent, the space before and after).
+pub(crate) fn apply_paragraph(app: &mut FireCraftApp, label: &str, f: &dyn Fn(&mut TextRun)) {
+    if let Some(e) = app.text_tool.editing.as_mut()
+        && let Some(d) = app.session.active_doc_mut()
+        && d.text_at(e.r).is_some()
+    {
+        apply_editing_paragraphs(e, d, f);
+    } else {
+        apply(app, label, f);
+    }
+}
+
 /// Apply a number field's change. Selected objects change as it's dragged, with one History state
 /// on mouse up; text being edited records its changes when editing ends.
 fn apply_value(app: &mut FireCraftApp, field: &egui::Response, label: &str, f: &dyn Fn(&mut TextRun)) {
+    apply_value_to(app, field, label, f, false);
+}
+
+/// [`apply_value`], to whole paragraphs (`paragraph`) or just the characters selected.
+fn apply_value_to(
+    app: &mut FireCraftApp,
+    field: &egui::Response,
+    label: &str,
+    f: &dyn Fn(&mut TextRun),
+    paragraph: bool,
+) {
     let editing = app.text_tool.editing.as_ref().map(|e| e.r);
     if let Some(d) = app.session.active_doc_mut()
         && !editing.is_some_and(|r| d.text_at(r).is_some())
@@ -663,8 +697,29 @@ fn apply_value(app: &mut FireCraftApp, field: &egui::Response, label: &str, f: &
             d.format_selected_text(label, live, f);
         });
     } else if field.changed() {
-        apply(app, label, f);
+        if paragraph {
+            apply_paragraph(app, label, f);
+        } else {
+            apply(app, label, f);
+        }
     }
+}
+
+/// The paragraph fields, as Fireworks MX orders them: label, what it is, History step, and the
+/// setting. Its own names for them are longer; here those are the tooltips.
+pub(crate) type ParagraphField = (&'static str, &'static str, &'static str, fn(&mut TextRun) -> &mut f64);
+pub(crate) fn paragraph_fields() -> [ParagraphField; 3] {
+    [
+        (tl!("paragraph", "Indent:"), tl!("Paragraph indent: moves its first line in"), tm!("Paragraph Indent"), |r| &mut r.indent),
+        (tl!("paragraph", "Before:"), tl!("Space before the paragraph"), tm!("Space Before Paragraph"), |r| &mut r.space_before),
+        (tl!("paragraph", "After:"), tl!("Space after the paragraph"), tm!("Space After Paragraph"), |r| &mut r.space_after),
+    ]
+}
+
+/// What the paragraph fields take: from 0 (Fireworks MX draws negative ones as 0), or from what
+/// a file has.
+pub(crate) fn paragraph_range(value: f64) -> std::ops::RangeInclusive<f64> {
+    value.min(0.0)..=500.0
 }
 
 fn set_object(app: &mut FireCraftApp, label: &str, f: &dyn Fn(&mut firecraft_doc::Text)) {
@@ -685,7 +740,20 @@ fn number(
     suffix: &str,
     mixed: bool,
 ) -> egui::Response {
-    ui.label(label);
+    number_with_tip(ui, label, "", value, range, suffix, mixed)
+}
+
+/// [`number`] with a tooltip on its label and field (none when empty).
+fn number_with_tip(
+    ui: &mut egui::Ui,
+    label: &str,
+    tip: &str,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+    mixed: bool,
+) -> egui::Response {
+    let name = ui.label(label);
     let field = DragValue::new(value)
         .range(range)
         .max_decimals(0)
@@ -696,7 +764,12 @@ fn number(
     } else {
         field.suffix(suffix)
     };
-    ui.add(field)
+    let field = ui.add(field);
+    if tip.is_empty() {
+        return field;
+    }
+    name.on_hover_text(tip);
+    field.on_hover_text(tip)
 }
 
 /// Which of the controls' values differ across what a change would apply to: the characters
@@ -715,6 +788,8 @@ pub(crate) struct Mixed {
     pub h_scale: bool,
     pub shift: bool,
     pub align: bool,
+    /// Indent, space before and space after, as [`paragraph_fields`].
+    pub paragraph: [bool; 3],
 }
 
 pub(crate) fn mixed(app: &FireCraftApp) -> Mixed {
@@ -760,6 +835,11 @@ pub(crate) fn mixed(app: &FireCraftApp) -> Mixed {
         h_scale: differs(&|r| r.h_scale == first.h_scale),
         shift: differs(&|r| r.baseline_shift == first.baseline_shift),
         align: differs(&|r| r.align == first.align),
+        paragraph: [
+            differs(&|r| r.indent == first.indent),
+            differs(&|r| r.space_before == first.space_before),
+            differs(&|r| r.space_after == first.space_after),
+        ],
     }
 }
 
@@ -929,7 +1009,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     .on_hover_text(tip)
                     .clicked()
                 {
-                    apply(app, tm!("Text Align"), &move |r| r.align = value);
+                    apply_paragraph(app, tm!("Text Align"), &move |r| r.align = value);
                 }
             }
         });
@@ -954,7 +1034,8 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let field = number(ui, tl!("Scale:"), &mut scale, 1.0..=1000.0, "%", mix.h_scale);
             apply_value(app, &field, tm!("Text Scale"), &move |r| r.h_scale = scale / 100.0);
             let mut shift = style.baseline_shift;
-            let field = number(ui, tl!("Baseline:"), &mut shift, -500.0..=500.0, " px", mix.shift);
+            let tip = tl!("Baseline shift: raises the characters, or lowers them when negative");
+            let field = number_with_tip(ui, tl!("Baseline:"), tip, &mut shift, -500.0..=500.0, " px", mix.shift);
             apply_value(app, &field, tm!("Text Baseline"), &move |r| r.baseline_shift = shift);
         });
         // Text on a path: how far along the path it starts (Fireworks MX's Text Offset).
@@ -999,6 +1080,13 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if ui.checkbox(&mut auto, tl!("Auto Kern")).changed() {
                 app.session.options.text_auto_kern = auto;
                 set_object(app, tm!("Auto Kern"), &move |t| t.auto_kern = auto);
+            }
+            ui.add_space(8.0);
+            for ((label, tip, step, setting), mixed) in paragraph_fields().into_iter().zip(mix.paragraph) {
+                let mut value = *setting(&mut style.clone());
+                let range = paragraph_range(value);
+                let field = number_with_tip(ui, label, tip, &mut value, range, " px", mixed);
+                apply_value_to(app, &field, step, &move |r| *setting(r) = value, true);
             }
         });
     });

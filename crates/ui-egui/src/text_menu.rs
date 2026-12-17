@@ -50,7 +50,7 @@ fn plain(app: &mut FireCraftApp) {
 }
 
 fn align(app: &mut FireCraftApp, value: u8) {
-    apply(app, tm!("Text Align"), &move |r| r.align = value);
+    crate::text_tool::apply_paragraph(app, tm!("Text Align"), &move |r| r.align = value);
 }
 
 pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
