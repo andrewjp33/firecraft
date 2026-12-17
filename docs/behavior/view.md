@@ -1,10 +1,13 @@
 # View: zoom and display
 
-* **Zoom counts screen pixels**: at 100% each document pixel is one pixel on the screen, as in
-  Fireworks, also with display scaling (Windows 125%/150%, HiDPI screens). The canvas is placed on
-  whole screen pixels and drawn without smoothing, so fine patterns (stroke textures such as
-  Crosshatch, 1-pixel lines) show exactly as rendered. With display scaling the document
-  therefore looks smaller at 100% than the scaled interface around it.
+* **100% is one screen pixel per document pixel, or a whole number of them on high-DPI
+  displays**: the system's display scaling rounded to a whole number (`pixels::canvas_scale`),
+  so 1 at 100%, 125% and 150%, 2 at 175% to 250%, 3 at 300%. At 200% the document is as large
+  beside the interface as on a standard display (the user's call, 2026-12-17, after trying a
+  2880 x 1800 laptop, where one screen pixel each was too small). The UI Scale preference doesn't
+  change it. The canvas is placed on whole screen pixels and drawn without smoothing, so fine
+  patterns (stroke textures such as Crosshatch, 1-pixel lines) show exactly as rendered. At 125%
+  and 150% the document therefore looks smaller at 100% than the scaled interface around it.
   (Before 2026-11-04 the zoom counted interface points, so at 125% scaling "100%" stretched
   each document pixel to 1.25 screen pixels and textures aliased.)
 * **No outline around the canvas**: Fireworks MX's pasteboard runs straight into the canvas
@@ -13,6 +16,9 @@
   call).
 * Fireworks MX itself is unaware of display scaling: Windows enlarges its whole window, so at
   125% its "100%" is blurred rather than aliased.
+* **Tool cursors and the startup splash** follow the display scaling exactly (a 32 px Windows
+  cursor is 64 px at 200%), as system cursors do. On X11 a set `XCURSOR_SIZE` already counts
+  screen pixels and is used as it is; macOS enlarges cursors itself.
 * View > 100% (Ctrl+1), Zoom In/Out, Fit All; Ctrl+wheel zooms at the pointer; the Zoom tool
   zooms in on a click or to fit a dragged box (Alt or right button: out). New documents open
   fitted to their window, at most 100%.

@@ -423,6 +423,7 @@ fn windows(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let mut close: Option<usize> = None;
     let count = app.session.docs.len();
+    let per_zoom = ctx.pixels_per_point() / crate::pixels::canvas_scale(&ctx);
     // Minimised windows line up along the bottom of the workspace.
     let mut slot = 0.0;
     let frame = egui::Frame::window(&ctx.global_style()).inner_margin(egui::Margin::same(2));
@@ -437,7 +438,8 @@ fn windows(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             d.zoom.max(0.01) * 100.0,
             if d.dirty { " *" } else { "" }
         );
-        let (w, h) = (d.doc.width as f32, d.doc.height as f32);
+        // The document's size at 100%, in points.
+        let (w, h) = (d.doc.width as f32 / per_zoom, d.doc.height as f32 / per_zoom);
         let active = i == app.session.active;
         let view = app.views.entry(id).or_default();
         // A new window: the document plus its bars, within the workspace from where it
@@ -1064,12 +1066,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 0.0, theme::pal().pasteboard);
 
-    // The zoom counts screen pixels (100%: one document pixel per screen pixel, as in
-    // Fireworks), so with display scaling a canvas pixel is 1/ppp points; drawing is in points.
+    // At 100% a document pixel is one screen pixel, as in Fireworks, or on a high-DPI display a
+    // whole number of them (2 at 200% scaling). Drawing is in points: a document pixel is
+    // zoom / per_zoom points.
     let ppp = ctx.pixels_per_point();
+    let per_zoom = ppp / crate::pixels::canvas_scale(&ctx);
     let fit = (rect.width() / d.doc.width.max(1) as f32).min(rect.height() / d.doc.height.max(1) as f32)
         * 0.95
-        * ppp;
+        * per_zoom;
     if d.zoom == 0.0 {
         // View > Fit All.
         d.zoom = fit.clamp(1.0 / 16.0, 64.0);
@@ -1080,10 +1084,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         // on) the symbol's content rather than its large canvas.
         match d.view_focus {
             Some((fx, fy, fw, fh)) => {
-                let f =
-                    (rect.width() / fw.max(1.0) as f32).min(rect.height() / fh.max(1.0) as f32) * 0.9 * ppp;
+                let f = (rect.width() / fw.max(1.0) as f32).min(rect.height() / fh.max(1.0) as f32)
+                    * 0.9
+                    * per_zoom;
                 d.zoom = f.clamp(1.0 / 16.0, 1.0);
-                center_on(d, view, (fx + fw / 2.0, fy + fh / 2.0), ppp);
+                center_on(d, view, (fx + fw / 2.0, fy + fh / 2.0), per_zoom);
             }
             None => d.zoom = fit.clamp(1.0 / 16.0, 1.0),
         }
@@ -1100,9 +1105,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             view.pan += scroll;
         }
     }
-    let z = d.zoom / ppp;
+    let z = d.zoom / per_zoom;
     let size = vec2(d.doc.width as f32, d.doc.height as f32) * z;
-    // On whole screen pixels, so 100% shows each document pixel on exactly one screen pixel.
+    // On whole screen pixels, so 100% shows each document pixel on whole screen pixels.
     let origin = ((rect.center() - size / 2.0 + view.pan) * ppp).round() / ppp;
     let canvas_rect = Rect::from_min_size(origin, size);
     let vp = Viewport { origin, zoom: z };
@@ -1778,13 +1783,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     let (w, h) = ((bx - ax).abs() as f32, (by - ay).abs() as f32);
                     if w >= 2.0 && h >= 2.0 {
                         let out = mods.alt || view.drag_secondary;
-                        let fit = (rect.width() / w).min(rect.height() / h) * ppp;
+                        let fit = (rect.width() / w).min(rect.height() / h) * per_zoom;
                         d.zoom = if out {
                             (d.zoom * d.zoom / fit).clamp(1.0 / 16.0, 64.0)
                         } else {
                             fit.clamp(1.0 / 16.0, 64.0)
                         };
-                        center_on(d, view, ((ax + bx) / 2.0, (ay + by) / 2.0), ppp);
+                        center_on(d, view, ((ax + bx) / 2.0, (ay + by) / 2.0), per_zoom);
                     }
                 }
                 Tool::Hand => {}
@@ -2203,9 +2208,10 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewp
     }
 }
 
-/// Pan so that document point `c` sits in the middle of the view.
-fn center_on(d: &DocState, view: &mut View, c: (f64, f64), ppp: f32) {
-    let z = d.zoom / ppp;
+/// Pan so that document point `c` sits in the middle of the view (`per_zoom`: document pixels
+/// per point at 100%).
+fn center_on(d: &DocState, view: &mut View, c: (f64, f64), per_zoom: f32) {
+    let z = d.zoom / per_zoom;
     let size = vec2(d.doc.width as f32, d.doc.height as f32) * z;
     view.pan = size / 2.0 - vec2(c.0 as f32, c.1 as f32) * z;
 }

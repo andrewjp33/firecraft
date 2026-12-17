@@ -18,11 +18,12 @@ use std::time::Duration;
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use winit::application::ApplicationHandler;
-use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowId, WindowLevel};
 
+/// The splash's size at 100% display scaling.
 const W: u32 = 460;
 const H: u32 = 280;
 /// The splash never outlives this, even if nothing tells it to close.
@@ -107,8 +108,7 @@ pub fn run() {
     let mut app = Splash {
         window: None,
         surface: None,
-        pixels: render(),
-        scale: 1,
+        picture: Canvas::default(),
         announced: false,
     };
     let _ = event_loop.run_app(&mut app);
@@ -129,17 +129,11 @@ fn event_loop() -> Result<EventLoop<()>, winit::error::EventLoopError> {
     EventLoop::new()
 }
 
-/// Screen pixels per splash pixel. Macs draw everything at the display's backing scale (2 on
-/// Retina displays), so the splash is enlarged to look the same size as on a standard display;
-/// elsewhere it stays 1:1 as before.
-fn pixel_scale(monitor: Option<&winit::monitor::MonitorHandle>) -> u32 {
-    if !cfg!(target_os = "macos") {
-        return 1;
-    }
-    monitor
-        .map_or(1.0, winit::monitor::MonitorHandle::scale_factor)
-        .round()
-        .clamp(1.0, 4.0) as u32
+/// The splash's size in screen pixels at display scaling `scale`, so it looks the same size on
+/// every display.
+fn size_at(scale: f64) -> PhysicalSize<u32> {
+    let k = if scale.is_finite() { scale.clamp(1.0, 4.0) } else { 1.0 };
+    PhysicalSize::new((f64::from(W) * k).round() as u32, (f64::from(H) * k).round() as u32)
 }
 
 type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
@@ -147,9 +141,8 @@ type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
 struct Splash {
     window: Option<Rc<Window>>,
     surface: Option<Surface>,
-    pixels: Vec<u32>,
-    /// Screen pixels per splash pixel ([`pixel_scale`]).
-    scale: u32,
+    /// The image, drawn at the window's size.
+    picture: Canvas,
     /// Sent the "painted" byte to the app.
     announced: bool,
 }
@@ -160,19 +153,18 @@ impl ApplicationHandler for Splash {
             return;
         }
         let monitor = el.primary_monitor();
-        self.scale = pixel_scale(monitor.as_ref());
-        let (w, h) = (W * self.scale, H * self.scale);
         let mut attrs = Window::default_attributes()
             .with_title("FireCraft is starting")
             .with_decorations(false)
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
-            .with_inner_size(PhysicalSize::new(w, h));
+            // Wayland names no primary monitor and scales the window itself.
+            .with_inner_size(LogicalSize::new(W, H));
         if let Some(m) = monitor {
-            let (s, p) = (m.size(), m.position());
-            attrs = attrs.with_position(PhysicalPosition::new(
-                p.x + (s.width as i32 - w as i32) / 2,
-                p.y + (s.height as i32 - h as i32) / 2,
+            let (s, p, size) = (m.size(), m.position(), size_at(m.scale_factor()));
+            attrs = attrs.with_inner_size(size).with_position(PhysicalPosition::new(
+                p.x + (s.width as i32 - size.width as i32) / 2,
+                p.y + (s.height as i32 - size.height as i32) / 2,
             ));
         }
         let Ok(window) = el.create_window(attrs) else {
@@ -193,6 +185,12 @@ impl ApplicationHandler for Splash {
     fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
+            // The window took its display's scaling, or moved to another display.
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(w) = &self.window {
+                    w.request_redraw();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 let (Some(window), Some(surface)) = (&self.window, &mut self.surface) else {
                     return;
@@ -207,18 +205,11 @@ impl ApplicationHandler for Splash {
                 let Ok(mut buffer) = surface.buffer_mut() else {
                     return;
                 };
-                let k = self.scale.max(1) as usize;
-                for (y, row) in buffer.chunks_mut(size.width as usize).enumerate() {
-                    let y = y / k;
-                    for (x, px) in row.iter_mut().enumerate() {
-                        let x = x / k;
-                        let src = if (x as u32) < W && (y as u32) < H {
-                            self.pixels.get(y * W as usize + x)
-                        } else {
-                            None
-                        };
-                        *px = src.copied().unwrap_or(0);
-                    }
+                if (self.picture.w, self.picture.h) != (size.width, size.height) {
+                    self.picture = render(size.width, size.height);
+                }
+                for (px, &src) in buffer.iter_mut().zip(&self.picture.px) {
+                    *px = src;
                 }
                 if buffer.present().is_ok() && !self.announced {
                     // Tell the app we're on screen (it waits for this before starting the GPU).
@@ -246,12 +237,20 @@ fn unpack(p: u32) -> [f32; 3] {
     ]
 }
 
+/// The splash image being drawn: 0RGB pixels, `w` x `h`.
+#[derive(Default)]
+struct Canvas {
+    px: Vec<u32>,
+    w: u32,
+    h: u32,
+}
+
 /// Blend colour `c` onto `buf` at (x, y) with coverage `a`.
-fn plot(buf: &mut [u32], x: i32, y: i32, c: [f32; 3], a: f32) {
-    if x < 0 || y < 0 || x >= W as i32 || y >= H as i32 || a <= 0.0 {
+fn plot(buf: &mut Canvas, x: i32, y: i32, c: [f32; 3], a: f32) {
+    if x < 0 || y < 0 || x >= buf.w as i32 || y >= buf.h as i32 || a <= 0.0 {
         return;
     }
-    let Some(p) = buf.get_mut((y as u32 * W + x as u32) as usize) else {
+    let Some(p) = buf.px.get_mut((y as u32 * buf.w + x as u32) as usize) else {
         return;
     };
     let d = unpack(*p);
@@ -263,7 +262,7 @@ fn plot(buf: &mut [u32], x: i32, y: i32, c: [f32; 3], a: f32) {
     );
 }
 
-fn text(buf: &mut [u32], font: &FontRef, s: &str, size: f32, x: f32, baseline: f32, c: [f32; 3]) {
+fn text(buf: &mut Canvas, font: &FontRef, s: &str, size: f32, x: f32, baseline: f32, c: [f32; 3]) {
     let scaled = font.as_scaled(PxScale::from(size));
     let mut pen = x;
     let mut prev = None;
@@ -290,15 +289,16 @@ fn text(buf: &mut [u32], font: &FontRef, s: &str, size: f32, x: f32, baseline: f
     }
 }
 
-/// The splash image (0RGB pixels, `W` x `H`).
-fn render() -> Vec<u32> {
-    let mut buf = vec![0u32; (W * H) as usize];
+/// The splash image at `w` x `h` pixels, everything in it enlarged from `W` x `H` to fit.
+fn render(w: u32, h: u32) -> Canvas {
+    let mut buf = Canvas { px: vec![0; w as usize * h as usize], w, h };
+    let k = (w as f32 / W as f32).min(h as f32 / H as f32);
     // Night-sky gradient.
-    for y in 0..H {
-        for x in 0..W {
-            let t = y as f32 / H as f32;
-            let v = x as f32 / W as f32 * 0.04;
-            buf[(y * W + x) as usize] = rgb(0.05 + 0.10 * t + v, 0.05 + 0.04 * t, 0.16 + 0.10 * t);
+    for y in 0..h {
+        for x in 0..w {
+            let t = y as f32 / h as f32;
+            let v = x as f32 / w as f32 * 0.04;
+            buf.px[(y * w + x) as usize] = rgb(0.05 + 0.10 * t + v, 0.05 + 0.04 * t, 0.16 + 0.10 * t);
         }
     }
     // Firework bursts: rays of fading sparks.
@@ -307,16 +307,24 @@ fn render() -> Vec<u32> {
         (405.0, 175.0, 38.0, [1.0, 0.85, 0.35]),
         (290.0, 185.0, 30.0, [0.95, 0.35, 0.45]),
     ];
+    // A spark is a soft dot: its middle pixel, and the four beside it fainter (at 100%).
+    let reach = (1.2 * k).ceil() as i32;
     for (cx, cy, r, c) in bursts {
-        for k in 0..28 {
-            let a = k as f32 / 28.0 * std::f32::consts::TAU;
+        for ray in 0..28 {
+            let a = ray as f32 / 28.0 * std::f32::consts::TAU;
             for step in 0..(r as i32) {
                 let d = step as f32;
                 let fade = 1.0 - d / r;
                 if step % 3 == 0 {
                     let (x, y) = (cx + a.cos() * d, cy + a.sin() * d + d * d / (r * 6.0));
-                    for (ox, oy, w) in [(0, 0, 1.0), (1, 0, 0.4), (0, 1, 0.4), (-1, 0, 0.4), (0, -1, 0.4)] {
-                        plot(&mut buf, x as i32 + ox, y as i32 + oy, c, fade * w);
+                    for oy in -reach..=reach {
+                        for ox in -reach..=reach {
+                            let away = (ox as f32).hypot(oy as f32) / k;
+                            if away <= 1.2 {
+                                let a = fade * (1.0 - 0.6 * away);
+                                plot(&mut buf, (x * k) as i32 + ox, (y * k) as i32 + oy, c, a);
+                            }
+                        }
                     }
                 }
             }
@@ -324,53 +332,68 @@ fn render() -> Vec<u32> {
     }
     // The interface's font (Ubuntu Regular), so egui's Ubuntu Light needn't be bundled too.
     if let Ok(font) = FontRef::try_from_slice(firecraft_ui_egui::theme::UI_FONT) {
-        text(&mut buf, &font, "FireCraft", 52.0, 28.0, 150.0, [1.0, 1.0, 1.0]);
+        text(&mut buf, &font, "FireCraft", 52.0 * k, 28.0 * k, 150.0 * k, [1.0, 1.0, 1.0]);
         text(
             &mut buf,
             &font,
             &format!("Version {}", env!("CARGO_PKG_VERSION")),
-            15.0,
-            32.0,
-            178.0,
+            15.0 * k,
+            32.0 * k,
+            178.0 * k,
             [0.8, 0.8, 0.9],
         );
         text(
             &mut buf,
             &font,
             "Starting up...",
-            13.0,
-            32.0,
-            236.0,
+            13.0 * k,
+            32.0 * k,
+            236.0 * k,
             [1.0, 0.75, 0.4],
         );
         text(
             &mut buf,
             &font,
             "Open source web graphics editor  |  MIT OR Apache-2.0",
-            11.0,
-            32.0,
-            262.0,
+            11.0 * k,
+            32.0 * k,
+            262.0 * k,
             [0.6, 0.6, 0.72],
         );
     }
     // Thin frame.
-    for x in 0..W {
-        plot(&mut buf, x as i32, 0, [0.4, 0.4, 0.5], 1.0);
-        plot(&mut buf, x as i32, H as i32 - 1, [0.4, 0.4, 0.5], 1.0);
-    }
-    for y in 0..H {
-        plot(&mut buf, 0, y as i32, [0.4, 0.4, 0.5], 1.0);
-        plot(&mut buf, W as i32 - 1, y as i32, [0.4, 0.4, 0.5], 1.0);
+    let (w, h, line) = (w as i32, h as i32, (k.round() as i32).max(1));
+    for y in 0..h {
+        for x in 0..w {
+            if x < line || y < line || x >= w - line || y >= h - line {
+                plot(&mut buf, x, y, [0.4, 0.4, 0.5], 1.0);
+            }
+        }
     }
     buf
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{H, W, render, size_at};
+
     #[test]
     fn renders_without_panicking() {
-        let px = super::render();
-        assert_eq!(px.len(), (super::W * super::H) as usize);
-        assert!(px.iter().any(|&p| p == 0xFF_FF_FF), "title text drawn");
+        for scale in [1.0, 1.25, 2.0, 3.0] {
+            let size = size_at(scale);
+            let pic = render(size.width, size.height);
+            assert_eq!(pic.px.len(), (size.width * size.height) as usize);
+            assert!(pic.px.contains(&0xFF_FF_FF), "title text drawn at {scale}");
+        }
+        // Any size a window system might pick instead.
+        render(1, 1);
+    }
+
+    #[test]
+    fn follows_display_scaling() {
+        assert_eq!((size_at(1.0).width, size_at(1.0).height), (W, H));
+        assert_eq!((size_at(2.0).width, size_at(2.0).height), (2 * W, 2 * H));
+        assert_eq!(size_at(1.25).width, 575);
+        assert_eq!(size_at(f64::NAN).width, W);
     }
 }

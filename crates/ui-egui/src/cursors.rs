@@ -4,8 +4,8 @@
 //! ...), FireCraft draws its tool cursors itself so they look the same on every system:
 //! [`CursorStyle::Fireworks`], the default. They are bitmaps handed to the OS through egui's
 //! custom cursor support (no lag, unlike cursors painted into the frame), sized to the system
-//! cursor size (`XCURSOR_SIZE`, GNOME's `cursor-size`, else 24; 32 px bitmaps on Windows) so
-//! they sit with other applications' cursors. [`CursorStyle::System`] uses the system's own
+//! cursor size (`XCURSOR_SIZE`, GNOME's `cursor-size`, else 24; 32 px bitmaps on Windows) and
+//! the display's scaling (`bitmap_size`), so they sit with other applications' cursors. [`CursorStyle::System`] uses the system's own
 //! cursors where one exists; its rotate cursor follows the theme's dark/light style (a theme
 //! name with "white", "snow" or "light" is light).
 
@@ -183,7 +183,8 @@ pub fn set(ctx: &egui::Context, cur: Cur, style: CursorStyle) -> bool {
             false
         }
         _ => {
-            let (theme_dark, size) = system_style();
+            let (theme_dark, nominal) = system_style();
+            let size = bitmap_size(nominal, ctx.native_pixels_per_point().unwrap_or(1.0));
             // Fireworks style: black cursors (white for Subselect); System: the theme's tone.
             let dark = style == CursorStyle::Fireworks || theme_dark;
             ctx.set_cursor_icon(cur.system());
@@ -191,6 +192,27 @@ pub fn set(ctx: &egui::Context, cur: Cur, style: CursorStyle) -> bool {
             false
         }
     }
+}
+
+/// A cursor bitmap's size in pixels, for the system's `nominal` cursor size on a display scaled
+/// by `native` (the system's scaling, not the UI Scale preference, which system cursors ignore).
+fn bitmap_size(nominal: u32, native: f32) -> u32 {
+    // Macs take a cursor's pixels as points and scale it themselves. X11's XCURSOR_SIZE is the
+    // system cursors' size in screen pixels, scaling included; Wayland's is before scaling.
+    let scaled_already = cfg!(target_os = "macos") || (cfg!(target_os = "linux") && x11_cursor_size_set());
+    if scaled_already || !native.is_finite() {
+        return nominal;
+    }
+    (nominal as f32 * native.clamp(1.0, 8.0)).round() as u32
+}
+
+/// On X11 (winit prefers Wayland when there is one) with `XCURSOR_SIZE` set.
+fn x11_cursor_size_set() -> bool {
+    static SET: OnceLock<bool> = OnceLock::new();
+    *SET.get_or_init(|| {
+        let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.trim().is_empty());
+        set("XCURSOR_SIZE") && !set("WAYLAND_DISPLAY") && !set("WAYLAND_SOCKET")
+    })
 }
 
 /// The system cursor style: (dark, nominal size in pixels). Looked up once.
@@ -237,7 +259,7 @@ pub fn image(cur: Cur, dark: bool, size: u32) -> egui::CustomCursorImage {
     static CACHE: OnceLock<Mutex<CursorCache>> = OnceLock::new();
     let n = size.clamp(12, 256);
     // Windows draws its 32 px cursors at about the size of a 24 px X cursor.
-    let scale = if cfg!(windows) { 1.0 } else { n as f32 / 24.0 };
+    let scale = n as f32 / if cfg!(windows) { 32.0 } else { 24.0 };
     let mut map = CACHE
         .get_or_init(Default::default)
         .lock()
@@ -273,7 +295,7 @@ struct Design {
     parts: Vec<Part>,
     accents: Vec<Part>,
     /// Under everything, solid in the accents' edge tone (white for black accents): a shape and
-    /// how far (screen pixels) the solid reaches past it, a halo.
+    /// how far (pixels at the 24 px size) the solid reaches past it, a halo.
     backdrop: Vec<(Part, f32)>,
     hot: (f32, f32),
     light: bool,
@@ -768,7 +790,9 @@ fn dist(p: &Part, x: f32, y: f32) -> f32 {
 /// fill black with a white outline (`dark`) or white with a black outline; `accents` go on top
 /// in the other tone, the backdrop under everything in the accents' edge tone.
 fn raster(parts: &[Part], accents: &[Part], backdrop: &[(Part, f32)], n: usize, scale: f32, dark: bool) -> Vec<u8> {
-    let outline = 1.0;
+    // 1 px at the standard size, thicker on larger cursors so it keeps its look.
+    let thick = scale.max(1.0);
+    let outline = thick;
     let (fill, edge) = if dark { (0.0f32, 255.0f32) } else { (255.0, 0.0) };
     let nearest = |set: &[Part], x: f32, y: f32| set.iter().map(|p| dist(p, x, y)).fold(f32::MAX, f32::min) * scale;
     let mut out = vec![0u8; n * n * 4];
@@ -783,7 +807,7 @@ fn raster(parts: &[Part], accents: &[Part], backdrop: &[(Part, f32)], n: usize, 
                     let (d, a) = (nearest(parts, x, y), nearest(accents, x, y));
                     let k = backdrop
                         .iter()
-                        .map(|(p, halo)| dist(p, x, y) * scale - halo)
+                        .map(|(p, halo)| dist(p, x, y) * scale - halo * thick)
                         .fold(f32::MAX, f32::min);
                     let v = if a <= 0.0 {
                         edge
@@ -841,6 +865,24 @@ mod tests {
             &image(Cur::Move, true, 24).rgba,
             &image(Cur::Move, true, 24).rgba
         ));
+    }
+
+    #[test]
+    fn cursors_follow_display_scaling() {
+        if !cfg!(target_os = "macos") && !x11_cursor_size_set() {
+            assert_eq!(bitmap_size(24, 1.0), 24);
+            assert_eq!(bitmap_size(32, 1.25), 40);
+            assert_eq!(bitmap_size(32, 2.0), 64);
+        }
+        // Twice the size: the same drawing, its white edge and hotspot doubled too.
+        let n = if cfg!(windows) { 32 } else { 24 };
+        let (one, two) = (image(Cur::Move, true, n), image(Cur::Move, true, 2 * n));
+        assert_eq!(two.hotspot, [24, 24]);
+        for (x, y) in [(12, 12), (9, 12), (9, 11), (9, 13), (12, 6)] {
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                assert_eq!(at(&two, 2 * x + dx, 2 * y + dy), at(&one, x, y), "{x},{y}");
+            }
+        }
     }
 
     #[test]

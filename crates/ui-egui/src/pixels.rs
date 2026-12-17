@@ -10,6 +10,19 @@
 
 use egui::{Color32, Mesh, Pos2, Rect, pos2};
 
+/// Physical screen pixels per document pixel at 100% zoom: the system's display scaling as a
+/// whole number, so 100% looks the same size as on a standard display while each document pixel
+/// still covers the same number of screen pixels (nothing is smoothed or uneven).
+pub(crate) fn canvas_scale(ctx: &egui::Context) -> f32 {
+    whole_scale(ctx.native_pixels_per_point().unwrap_or(1.0))
+}
+
+/// The whole number nearest display scaling `native`, the smaller one when halfway: 125% and
+/// 150% give 1, 175% to 250% give 2.
+fn whole_scale(native: f32) -> f32 {
+    if native.is_finite() { (native - 0.5).ceil().clamp(1.0, 8.0) } else { 1.0 }
+}
+
 pub(crate) struct PixelMesh {
     mesh: Mesh,
     ppp: f32,
@@ -116,6 +129,23 @@ pub(crate) fn ant(phase: i64) -> impl Fn(i64, i64) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canvas_scale_is_whole() {
+        for (native, scale) in [
+            (0.5, 1.0),
+            (1.0, 1.0),
+            (1.25, 1.0),
+            (1.5, 1.0),
+            (1.75, 2.0),
+            (2.0, 2.0),
+            (2.5, 2.0),
+            (3.0, 3.0),
+            (f32::NAN, 1.0),
+        ] {
+            assert_eq!(whole_scale(native), scale, "{native}");
+        }
+    }
 
     #[test]
     fn ants_are_diagonal_stripes_of_four() {
