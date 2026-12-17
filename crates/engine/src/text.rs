@@ -1572,7 +1572,59 @@ pub fn resized(t: &Text, h: TextHandle, dx: f64, dy: f64) -> Text {
     out
 }
 
+/// A box (x, y, w, h) in a text block's own space.
+type BlockBox = (f64, f64, f64, f64);
+
+/// How far outside a text's lines the transform tools' box runs (Fireworks MX: 5 px, with text
+/// the same scaled; measured 2026-12-17).
+const TRANSFORM_MARGIN: f64 = 5.0;
+
+/// The transform tools' box around a text (x, y, w, h), in the block's own space: its lines, as far
+/// as they run, [`TRANSFORM_MARGIN`] around them and room for its stroke. `None` for text that isn't
+/// laid out in a block (on a path, empty).
+fn transform_box(t: &Text) -> Option<BlockBox> {
+    if t.path.is_some() || t.on_path || t.text.trim().is_empty() {
+        return None;
+    }
+    let (mut l, mut top, mut r, mut b) = t.rect;
+    // (A stored picture in a font that's missing here doesn't have the lines where a replacement
+    // font puts them.)
+    if t.edited || !fonts_missing(t) {
+        let lay = layout_of(t);
+        if !matches!(t.orientation, 1 | 3) {
+            l = lay.lines.iter().map(|x| x.start).fold(f64::INFINITY, f64::min);
+            r = lay.lines.iter().map(|x| x.start + x.width).fold(f64::NEG_INFINITY, f64::max);
+        }
+        (top, b) = (f64::from(lay.frame.top), f64::from(lay.frame.bottom));
+    }
+    let (w, h) = (r - l, b - top);
+    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+        return None;
+    }
+    // The stroke isn't scaled with the text: what it takes on the canvas, in the block's pixels.
+    let stroke = t.stroke.as_ref().map_or(0.0, |s| {
+        let c = ((l + r) / 2.0, (top + b) / 2.0);
+        let at = |x: f64, y: f64| t.matrix.apply(x, y);
+        let (o, x, y) = (at(c.0, c.1), at(c.0 + 1.0, c.1), at(c.0, c.1 + 1.0));
+        let area = ((x.0 - o.0) * (y.1 - o.1) - (x.1 - o.1) * (y.0 - o.0)).abs();
+        firecraft_doc::stroke_fw::margin(s) / area.sqrt().max(1e-6)
+    });
+    let m = TRANSFORM_MARGIN + stroke;
+    Some((l - m, top - m, w + 2.0 * m, h + 2.0 * m))
+}
+
 impl DocState {
+    /// Text `r`'s box for the transform tools, turned, slanted and scaled as the text is
+    /// (Fireworks MX): its corners on the canvas (top-left, top-right, bottom-right,
+    /// bottom-left), and the box in the text's own space.
+    pub fn text_quad(&self, r: ElementRef) -> Option<([(f64, f64); 4], BlockBox)> {
+        let t = self.text_at(r)?;
+        t.matrix.invert()?;
+        let (x, y, w, h) = transform_box(t)?;
+        let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)].map(|(px, py)| from_block(t, px, py));
+        Some((q, (x, y, w, h)))
+    }
+
     /// The box the Property inspector's X, Y, W and H describe for object `r`. Text: its block
     /// grown by [`TEXT_BOX_MARGIN`] (Fireworks MX: 36, 36, 155 x 32 for a block from 40,40 to
     /// 187,64), through its transform when scaled or rotated; text on a path and other objects:

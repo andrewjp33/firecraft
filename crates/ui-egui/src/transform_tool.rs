@@ -36,6 +36,9 @@ pub struct TransformEdit {
     originals: Vec<(ElementRef, Element)>,
     /// The originals' bounds.
     rect: (f64, f64, f64, f64),
+    /// Where the box was on the canvas when the edit began, for an object that is already turned
+    /// there (a text, whose box turns with it): transforms are from this to the box now.
+    from: Option<[Pt; 4]>,
     /// Where the box's corners are now: top-left, top-right, bottom-right, bottom-left.
     quad: [Pt; 4],
     /// Pivot (rotation centre) in box coordinates, (0.5, 0.5) = the middle; it keeps its place
@@ -112,9 +115,18 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             _ => None,
         };
         let is_instance = d.selection.iter().any(|r| d.instance_quad(*r).is_some());
-        let (quad, rect, originals) = match single {
-            Some((q, content, originals)) => (q, content, originals),
-            None => (corners(rect), rect, d.selected_elements()),
+        // A single text: the box turns and slants with it too (Fireworks MX), also once the file
+        // has been saved and opened again. The text itself stays as it is, so its effects and
+        // stroke scale only by what this edit does.
+        let text = match d.selection.as_slice() {
+            [r] if d.motion_refs() == d.selection => d.text_quad(*r),
+            _ => None,
+        };
+        let from = text.map(|(q, _)| q);
+        let (quad, rect, originals) = match (single, text) {
+            (Some((q, content, originals)), _) => (q, content, originals),
+            (None, Some((q, content))) => (q, content, d.selected_elements()),
+            (None, None) => (corners(rect), rect, d.selected_elements()),
         };
         *edit = Some(TransformEdit {
             doc: d.id,
@@ -122,6 +134,7 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             revision: d.revision,
             originals,
             rect,
+            from,
             quad,
             pivot_uv: (0.5, 0.5),
             drag: None,
@@ -130,6 +143,32 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
         });
     }
     edit.as_mut()
+}
+
+/// What takes the originals to where the box is at `quad`.
+fn transform_to(edit: &TransformEdit, quad: [Pt; 4]) -> Option<Affine> {
+    let to = Affine::rect_to_quad(edit.rect, quad)?;
+    let Some(from) = edit.from else { return Some(to) };
+    // Only moved: exactly that, so the text is moved rather than transformed.
+    let d = sub(quad[0], from[0]);
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    if quad.iter().zip(&from).all(|(q, f)| same(q.0 - f.0, d.0) && same(q.1 - f.1, d.1)) {
+        return Some(Affine::translate(d.0, d.1));
+    }
+    let m = to.then(&Affine::rect_to_quad(edit.rect, from)?.invert()?);
+    let k = if m.i.abs() < 1e-12 { 1.0 } else { m.i };
+    let clean = |v: f64| if (v / k).abs() < 1e-12 { 0.0 } else { v / k };
+    Some(Affine {
+        a: m.a / k,
+        b: m.b / k,
+        c: m.c / k,
+        d: m.d / k,
+        e: m.e / k,
+        f: m.f / k,
+        g: clean(m.g),
+        h: clean(m.h),
+        i: 1.0,
+    })
 }
 
 fn mid(a: Pt, b: Pt) -> Pt {
@@ -620,7 +659,7 @@ fn drag_to(
     }
     let mut changed = false;
     if quad != edit.quad
-        && let (Some(preview), Some(m)) = (&edit.preview, Affine::rect_to_quad(edit.rect, quad))
+        && let (Some(preview), Some(m)) = (&edit.preview, transform_to(edit, quad))
     {
         match preview {
             Preview::Exact => d.transform_from_live(&edit.originals, &m),
@@ -649,7 +688,7 @@ fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Dra
         edit.revision = d.revision;
     }
     if edit.quad != drag.start_quad
-        && let Some(m) = Affine::rect_to_quad(edit.rect, edit.quad)
+        && let Some(m) = transform_to(edit, edit.quad)
     {
         let originals = edit.originals.clone();
         d.transform_from(&originals, &m, label);
@@ -823,6 +862,62 @@ mod tests {
         assert_eq!(snap_to_pixels(Tool::Scale, Handle::Edge(1), &turned, s), s);
     }
 
+    /// A turned text keeps its turned box, and scales along it: Fireworks MX, 2026-12-17, dragged
+    /// the right side of text at 30 degrees and changed only the first row of its matrix, in
+    /// proportion (0.866025, 0.5 to 1.061885, 0.61308).
+    #[test]
+    fn a_turned_text_scales_along_its_own_box() {
+        use firecraft_engine::text::{insert, new_text};
+        let turned = Affine {
+            a: 0.866025,
+            b: 0.5,
+            c: -0.5,
+            d: 0.866025,
+            e: 255.384758,
+            f: -253.108891,
+            ..Affine::IDENTITY
+        };
+        let mut d = DocState::new(firecraft_doc::Document::new(900, 560, 72.0, None));
+        let r = d.start_new_text(new_text((500.0, 330.0, 700.0, 370.0), false, &firecraft_engine::ToolOptions::default()));
+        d.change_text(r, |t| {
+            insert(t, 0, "Rotated text here now", None);
+            t.runs.iter_mut().for_each(|run| run.size = 20.0);
+            t.matrix = turned;
+        });
+        d.commit_live_edit();
+        let matrix = |d: &DocState| d.text_at(r).expect("a text").matrix;
+        let mut edit = None;
+        let e = sync(&mut edit, &d).expect("a box");
+        let (u, v) = (sub(e.quad[1], e.quad[0]), sub(e.quad[3], e.quad[0]));
+        assert!((u.1 / u.0 - 0.5 / 0.866025).abs() < 1e-6 && dot(u, v).abs() < 0.01, "turned: {:?}", e.quad);
+        let size = |q: [Pt; 4]| (dot(sub(q[1], q[0]), sub(q[1], q[0])).sqrt(), dot(sub(q[3], q[0]), sub(q[3], q[0])).sqrt());
+        assert!(size(e.quad).0 < 208.0, "as long as its lines, not its block");
+        // Its right side, 40 px out along its own direction.
+        let start = mid(e.quad[1], e.quad[2]);
+        let g = drag(Handle::Edge(1), e.quad, start);
+        let wider = 1.0 + 40.0 / size(e.quad).0;
+        e.quad = dragged(Tool::Scale, &g, add(start, scale(u, 40.0 / size(e.quad).0)), false, false);
+        finish_drag(e, &mut d, Tool::Scale, g);
+        let m = matrix(&d);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(near(m.a, 0.866025 * wider) && near(m.b, 0.5 * wider) && near(m.c, -0.5) && near(m.d, 0.866025), "{m:?}");
+        assert!(m.is_affine());
+        // Started afresh (another selection, a saved file) the box is where the drag left it.
+        let left = edit.as_ref().expect("the edit").quad;
+        edit = None;
+        let e = sync(&mut edit, &d).expect("a box");
+        assert!(e.quad.iter().zip(&left).all(|(a, b)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01));
+        // A move leaves the text's shape alone.
+        let g = drag(Handle::Move, e.quad, start);
+        e.quad = e.quad.map(|c| add(c, (12.0, -7.0)));
+        let block = d.text_at(r).expect("a text").rect;
+        finish_drag(e, &mut d, Tool::Scale, g);
+        let (n, b) = (matrix(&d), d.text_at(r).expect("a text").rect);
+        assert!(near(n.a, m.a) && near(n.b, m.b) && near(n.c, m.c) && near(n.d, m.d));
+        let (p, q) = (m.apply(block.0, block.1), n.apply(b.0, b.1));
+        assert!(near(q.0 - p.0, 12.0) && near(q.1 - p.1, -7.0));
+    }
+
     /// Shift keeps a move inside the box to eight directions (FireCraft; as the Pointer).
     #[test]
     fn shift_move_keeps_to_eight_directions() {
@@ -903,6 +998,7 @@ mod tests {
             revision: 0,
             originals: Vec::new(),
             rect,
+            from: None,
             quad: corners(rect),
             pivot_uv: (0.5, 0.5),
             drag: None,

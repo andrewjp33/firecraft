@@ -2175,7 +2175,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
 }
 
 /// Fireworks' mouse highlight: object `r` outlined in red (a path along its own outline,
-/// anything else as its box; a symbol instance as its rectangle).
+/// a text as its box with the six handles, anything else as its box; a symbol instance as its
+/// rectangle).
 pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport) {
     let red = Stroke::new(1.5, Color32::from_rgb(255, 0, 0));
     if let Some((x, y, w, h)) = d.instance_rect(r) {
@@ -2184,6 +2185,10 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewp
             q.iter().map(|c| vp.to_screen((c.0, c.1))).collect(),
             red,
         ));
+        return;
+    }
+    if d.resizable_text_at(r).is_some() {
+        crate::text_handles::draw_in(p, d, r, vp, false, red.color);
         return;
     }
     match d.element(r).map(|e| &e.kind) {

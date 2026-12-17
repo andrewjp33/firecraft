@@ -167,12 +167,16 @@ pub fn handles(
 
 /// The box and the six handles of text `r` (`editing`: the top-right one shows the width mode).
 pub fn draw(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editing: bool) {
+    draw_in(p, d, r, vp, editing, theme::HANDLE_BLUE);
+}
+
+/// [`draw`] in another color (the mouse highlight's red).
+pub fn draw_in(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editing: bool, color: Color32) {
     let Some(t) = d.resizable_text_at(r) else { return };
     let bx = text_handle_box(t);
-    let blue = theme::HANDLE_BLUE;
     let screen = |(x, y): (f64, f64)| vp.to_screen(from_block(t, x, y));
     let corners = [(bx.0, bx.1), (bx.2, bx.1), (bx.2, bx.3), (bx.0, bx.3)].map(screen);
-    let line = Stroke::new(1.0, blue);
+    let line = Stroke::new(1.0, color);
     if t.matrix.b == 0.0 && t.matrix.c == 0.0 && t.matrix.is_affine() {
         p.rect_stroke(Rect::from_two_pos(corners[0], corners[2]), 0.0, line, egui::StrokeKind::Middle);
     } else {
@@ -186,12 +190,12 @@ pub fn draw(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editin
             // when it keeps its width.
             p.rect_filled(square.expand(1.0), 0.0, Color32::WHITE);
             if t.auto_width {
-                p.add(Shape::circle_stroke(c, 2.5, Stroke::new(1.0, blue)));
+                p.add(Shape::circle_stroke(c, 2.5, line));
             } else {
-                p.rect_stroke(square, 0.0, Stroke::new(1.0, blue), egui::StrokeKind::Inside);
+                p.rect_stroke(square, 0.0, line, egui::StrokeKind::Inside);
             }
         } else {
-            p.rect_filled(square, 0.0, blue);
+            p.rect_filled(square, 0.0, color);
         }
     }
 }

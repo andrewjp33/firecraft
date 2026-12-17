@@ -453,6 +453,16 @@ same for text in a block (text on a path and Fireworks CS's point text keep the 
 vertical (or horizontal again) grows with its text, so its columns don't wrap at the old line's
 height.
 
+* **The mouse highlight** of text is the same outline with its six handles, in red (Fireworks MX's
+  `#E00000`), with the Pointer, Select Behind and Subselection tools.
+* **The Scale, Skew and Distort tools' box** turns, slants and scales with a single text, also after
+  saving and opening it: dragging the right side of text at 30 degrees changed only the first row of
+  its matrix, in proportion (measured 2026-12-17). It runs 5 px outside the text's *lines*, as far as
+  they go, not its block (Fireworks MX, plain, centered, right-aligned and turned text). Fireworks MX
+  leaves more room around stroked text, by no rule found (16 and 35 px with the same 17 px stroke in
+  `textTest2.png`); FireCraft leaves what the stroke takes. Text on a path and several objects
+  together have an upright box (`DocState::text_quad`).
+
 ### X, Y, W and H
 
 The Property inspector's X, Y, W and H for text are that **box, the block grown by 4 px**
