@@ -983,12 +983,13 @@ fn text_with_effects(el: &Element, t: &firecraft_doc::Text, math: ColorMath) -> 
 /// it on opening, and updating looks the font up by family alone (Akrobat Black came out
 /// Regular). Text that grows with its typing (made with a click) is CS's point text, anchored at
 /// its alignment point on the first baseline (Fireworks MX's: 80% of the first line's size below
-/// the top); a dragged block is CS's box. Vertical text and text on a path keep Fireworks MX's
-/// record alone (how CS stores them is unmeasured).
+/// the top); a dragged block is CS's box. Vertical point text is anchored in the middle of its first
+/// column, at its top, middle or bottom by the alignment; text on a path is CS's third kind, its
+/// typed block in `LFAf`..`BOAf` and where it came out in `LFTf`..`BOTf` (measured 2026-12-17).
 fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_block: bool) {
     const TAGS: [&str; 7] = ["TFT", "LFA", "TOA", "RIA", "BOA", "FML", "FMY"];
     n.children.retain(|c| !TAGS.iter().any(|tag| c.is(tag)));
-    if t.orientation != 0 || t.on_path || t.path.is_some() {
+    if t.on_path {
         return;
     }
     // Saved exactly as Fireworks MX writes text: no block (still marked FireCraft's).
@@ -1020,8 +1021,11 @@ fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_bl
     // Fireworks CS takes the top in whole pixels, cut down (a box 0.96 px lower came out 1 px
     // high), so the moved top is written whole.
     let baseline = top + 0.8 * size;
-    let cs_top = if t.auto_width { baseline - 0.88 * size } else { baseline - ascent };
-    let shift = ((cs_top + oy).round() - oy - top) * 1000.0;
+    let vertical = matches!(t.orientation, 1 | 3);
+    // Vertical text's characters stand 0.88 em below too, in blocks as well. Text on a path hangs on
+    // the path, not on its block.
+    let cs_top = if t.auto_width || vertical { baseline - 0.88 * size } else { baseline - ascent };
+    let shift = if t.path.is_some() { 0.0 } else { ((cs_top + oy).round() - oy - top) * 1000.0 };
     let shift = shift.round() / 1000.0;
     for tag in ["TOP", "BOT"] {
         if let Some(c) = n.children.iter_mut().find(|c| c.is(tag))
@@ -1030,13 +1034,33 @@ fn cs_block(n: &mut Node, t: &firecraft_doc::Text, (ox, oy): (f64, f64), with_bl
             *c = Node::float(tag, v + shift);
         }
     }
-    let (kind, block) = if t.auto_width {
-        let x = match t.runs.first().map_or(0, |r| r.align) {
-            1 => (l + r) / 2.0,
-            2 => r,
-            _ => l,
-        };
-        (0, [x + ox, baseline + oy, 0.0, 0.0])
+    // Fireworks CS clips text it lays out itself to `LFT`..`BOT`, which for text on a path is where
+    // the text came out (the block as typed is in `LFAf`.. alone): what FireCraft drew, with some
+    // room for Fireworks CS's layout, or around the path when nothing is drawn.
+    if let Some(tp) = &t.path {
+        let drawn = t.cached.as_ref().map(|c| {
+            let (w, h) = (f64::from(c.image.width()), f64::from(c.image.height()));
+            (c.x as f64, c.y as f64, c.x as f64 + w, c.y as f64 + h, size / 4.0)
+        });
+        let around = || tp.path.bounds().map(|(x, y, w, h)| (x, y, x + w, y + h, 1.5 * size));
+        if let Some((x0, y0, x1, y1, room)) = drawn.or_else(around) {
+            let out = [x0 - room + ox, y0 - room + oy, x1 + room + ox, y1 + room + oy];
+            for (tag, v) in ["LFT", "TOP", "RIT", "BOT"].into_iter().zip(out) {
+                put(n, Node::float(tag, v.round()));
+            }
+        }
+    }
+    let along = |from: f64, to: f64| match t.runs.first().map_or(0, |r| r.align) {
+        1 => (from + to) / 2.0,
+        2 => to,
+        _ => from,
+    };
+    let (kind, block) = if t.path.is_some() {
+        (2, [l + ox, top + oy, r + ox, b + oy])
+    } else if t.auto_width && vertical {
+        (0, [r - size / 2.0 + ox, along(top, b) + shift + oy, 0.0, 0.0])
+    } else if t.auto_width {
+        (0, [along(l, r) + ox, baseline + oy, 0.0, 0.0])
     } else {
         (1, [l + ox, top + shift + oy, r + ox, b + shift + oy])
     };
@@ -2728,6 +2752,46 @@ mod primitive_tests {
         assert_eq!((b.rect, b.matrix, b.anchor), (t.rect, t.matrix, None));
     }
 
+    /// As Fireworks CS6 writes them (2026-12-17), so it doesn't take them for legacy text.
+    #[test]
+    fn vertical_and_on_path_texts_have_fireworks_cs_s_block_too() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        (t.edited, t.auto_width, t.orientation) = (true, true, 1);
+        t.runs = vec![firecraft_doc::TextRun {
+            text: "Down".into(),
+            align: 1,
+            size: 30.0,
+            ..super::default_run(&t)
+        }];
+        let block = |n: &Node| ["LFA", "TOA", "RIA", "BOA"].map(|tag| n.float_of(tag).unwrap_or(f64::NAN));
+        let back = |doc: &Document| match &first(&round_trip(doc)).kind {
+            ElementKind::Text(b) => b.clone(),
+            _ => panic!("text"),
+        };
+        // Vertical point text: the middle of the first column, halfway down when centered.
+        let doc = doc_with_text(t.clone(), Some(raw.clone()));
+        let n = written_text(&doc);
+        let shift = n.float_of("FMY").unwrap_or(0.0);
+        assert_eq!((n.int_of("TFT"), n.int_of("ORI"), n.bool_of("ATE")), (Some(0), Some(1), Some(true)));
+        assert_eq!(block(&n), [t.rect.2 - 15.0, (t.rect.1 + t.rect.3) / 2.0 + shift, 0.0, 0.0]);
+        assert_eq!((back(&doc).rect, back(&doc).orientation), (t.rect, 1));
+        // On a path: the typed block apart from where the text came out.
+        t.orientation = 0;
+        t.path = Some(firecraft_doc::TextPath {
+            mode: 2,
+            offset: 5.0,
+            path: Box::new(rect_path(0.0)),
+        });
+        let doc = doc_with_text(t.clone(), Some(raw));
+        let n = written_text(&doc);
+        assert_eq!(n.int_of("TFT"), Some(2));
+        assert_eq!(block(&n), [t.rect.0, t.rect.1, t.rect.2, t.rect.3]);
+        assert_ne!(n.float_of("LFT"), Some(t.rect.0), "around the path");
+        let b = back(&doc);
+        assert_eq!((b.rect, b.path.map(|p| (p.mode, p.offset))), (t.rect, Some((2, 5.0))));
+    }
+
     #[test]
     fn a_document_set_to_fireworks_mx_text_saves_text_as_fireworks_mx_does() {
         let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
@@ -2816,16 +2880,6 @@ mod primitive_tests {
         assert_eq!((n.float_of("TOP"), n.float_of("FMY")), (Some(84.0), Some(-3.0)));
         let t = crate::read::text_from_node(&n);
         assert!((t.rect.1 - 87.0).abs() < 1e-9, "FireCraft reads its own top back: {}", t.rect.1);
-    }
-
-    #[test]
-    fn vertical_text_keeps_fireworks_mx_record_alone() {
-        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-        let mut t = crate::read::text_from_node(&raw);
-        t.orientation = 1;
-        t.edited = true;
-        let n = written_text(&doc_with_text(t, Some(raw)));
-        assert!(n.child("LFA").is_none() && n.child("TFT").is_none() && n.child("FML").is_none());
     }
 
     #[test]

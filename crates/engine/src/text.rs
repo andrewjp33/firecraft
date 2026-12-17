@@ -105,7 +105,7 @@ pub fn text_block(t: &Text) -> TextBlock {
         kind: if path.is_some() { FrameKind::OnPath } else { kind },
         path,
         em_box_lines: !t.cs_layout,
-        column_wrap: !t.cs_layout && !t.auto_width && matches!(t.orientation, 1 | 3),
+        column_wrap: t.anchor.is_none() && (t.cs_layout || !t.auto_width) && matches!(t.orientation, 1 | 3),
         flat_columns: false,
     }
 }
@@ -795,7 +795,13 @@ pub fn refresh(t: &mut Text) {
     // A vertical block of fixed height keeps its height and is as wide as its columns, which
     // wrap at its bottom; right-to-left columns keep its right edge (Fireworks MX, measured
     // 2026-12-06: shortened to 240 px, LFT 60 to 24, RIT 78 kept).
-    let vertical = !t.cs_layout && matches!(t.orientation, 1 | 3);
+    let columns = matches!(t.orientation, 1 | 3);
+    // Fireworks CS's block holds its columns, whatever their size.
+    if columns && t.cs_layout && t.anchor.is_none() {
+        t.cached = if t.text.is_empty() { None } else { rasterize(t) };
+        return;
+    }
+    let vertical = columns && !t.cs_layout;
     if vertical && t.anchor.is_none() && !t.auto_width {
         if !t.text.is_empty() {
             let f = layout_of(t).frame;
@@ -812,7 +818,13 @@ pub fn refresh(t: &mut Text) {
     // Point text, and vertical text growing with its text: the block is what it lays out
     // (Fireworks MX).
     if t.anchor.is_some() || vertical {
-        let f = layout_of(t).frame;
+        let mut f = layout_of(t).frame;
+        // Right-to-left columns keep their right edge here too (Fireworks MX, 2026-12-17).
+        if vertical && t.orientation == 1 && !t.text.is_empty() {
+            let w = f64::from(f.right - f.left);
+            t.rect.0 = t.rect.2 - w;
+            f = layout_of(t).frame;
+        }
         if !t.text.is_empty() {
             t.rect = (
                 f64::from(f.left),
@@ -1327,6 +1339,11 @@ impl DocState {
             if was_vertical != matches!(t.orientation, 1 | 3) {
                 t.auto_width = true;
             }
+            // Columns right to left grow from their right edge: turned, the block keeps its left.
+            if t.orientation == 1 && t.auto_width && !t.cs_layout {
+                let f = layout_of(t).frame;
+                t.rect.2 = t.rect.0 + f64::from(f.right - f.left);
+            }
         });
     }
 
@@ -1684,6 +1701,39 @@ mod tests {
             d.text_at(r)
                 .is_some_and(|t| t.auto_width && t.rect.2 - t.rect.0 > 40.0)
         );
+    }
+
+    /// Columns stand apart by their line spacing (Fireworks MX and CS6, 2026-12-17: 30 px
+    /// characters at 120%, 36 px), and Fireworks CS's are upright too, right to left, hung from
+    /// the block's right edge or on point text's anchor.
+    #[test]
+    fn vertical_columns_follow_the_line_spacing_and_fireworks_cs_places_them_its_way() {
+        let make = |cs: bool, anchor: Option<(f64, f64)>, align: u8| {
+            let mut t = new_text((50.0, 50.0, 250.0, 300.0), false, &ToolOptions::default());
+            (t.cs_layout, t.anchor, t.orientation) = (cs, anchor, 1);
+            insert(&mut t, 0, "HHH\rHH", None);
+            t.runs.iter_mut().for_each(|r| (r.size, r.leading, r.align) = (30.0, 1.2, align));
+            refresh(&mut t);
+            t
+        };
+        // A character's middle across and its baseline.
+        let at = |t: &Text, i: usize| {
+            let g = &layout_of(t).glyphs[i];
+            (g.x + g.advance / 2.0, g.y)
+        };
+        let mx = make(false, None, 0);
+        assert!((at(&mx, 0).0 - at(&mx, 3).0 - 36.0).abs() < 1.0, "Fireworks MX's columns");
+        assert_eq!((mx.rect.2, mx.rect.2 - mx.rect.0), (250.0, 66.0), "the right edge stays");
+        let cs = make(true, None, 0);
+        assert_eq!(cs.rect, (50.0, 50.0, 250.0, 300.0), "Fireworks CS's block stays");
+        assert!((at(&cs, 0).0 - at(&cs, 3).0 - 36.0).abs() < 0.01);
+        assert!((235.0..243.0).contains(&at(&cs, 0).0), "by the right edge: {}", at(&cs, 0).0);
+        assert!((at(&cs, 0).1 - 76.4).abs() < 0.01 && (at(&cs, 1).1 - 106.4).abs() < 0.01);
+        assert!(layout_of(&cs).glyphs.iter().all(|g| g.transform.b == 0.0), "upright");
+        // Point text: the first column's middle on the anchor, its bottom there when aligned so.
+        let point = make(true, Some((100.0, 200.0)), 2);
+        assert!((at(&point, 0).0 - 100.0).abs() < 0.5, "(its advance is in whole pixels)");
+        assert_eq!(point.rect, (49.0, 110.0, 115.0, 200.0));
     }
 
     #[test]

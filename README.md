@@ -55,8 +55,7 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 Highlights of recent work (the full list is in the release notes):
 
 - **Text from Fireworks CS6**: font weights (Black, Light...) survive opening, editing and saving,
-  and CS6 opens FireCraft's texts without asking to update them (vertical text and text on a path
-  excepted).
+  and CS6 opens FireCraft's texts, vertical and on a path too, without asking to update them.
 - **Working with text**: a Style list beside the font (Thin to Black), UPPERCASE, lowercase and
   Title Case (Commands > Text), and double-click with the Subselection tool to edit text, also
   inside groups.

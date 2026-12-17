@@ -137,8 +137,11 @@ pub fn layout_simple(block: &TextBlock) -> TextLayout {
 /// Setzt einen Textblock. Fehlende Schriften werden durch die Rückfall-Schrift ersetzt (Name in
 /// [`TextLayout::missing_fonts`]); ohne jede Schrift entsteht ein Layout ohne Glyphen.
 pub fn layout(block: &TextBlock, fonts: &FontDb, opts: &LayoutOptions) -> TextLayout {
-    // Fireworks MX's vertical and right-to-left text: laid out as horizontal lines, then placed.
-    if block.em_box_lines && block.orientation != Orientation::HorizontalLtr && block.path.is_none() {
+    // Vertical text, and Fireworks MX's right-to-left text (Fireworks CS draws that as ordinary
+    // text): laid out as horizontal lines, then placed.
+    let turned = block.orientation.is_vertical()
+        || (block.em_box_lines && block.orientation == Orientation::HorizontalRtl);
+    if turned && block.path.is_none() {
         let mut flat = TextBlock {
             orientation: Orientation::HorizontalLtr,
             ..block.clone()
@@ -155,71 +158,112 @@ pub fn layout(block: &TextBlock, fonts: &FontDb, opts: &LayoutOptions) -> TextLa
             };
         }
         let mut lay = Builder::new(&flat, fonts, opts).run();
-        mx_orient(&mut lay, block);
+        orient(&mut lay, block);
         return lay;
     }
     Builder::new(block, fonts, opts).run()
 }
 
-/// Fireworks MX's other orientations (measured with its Convert to Paths, Arial 24):
-/// vertical text stacks the characters upright, one column per line, each column one em wide
-/// (left to right, `ORIi` 3, or right to left, 1) and each character one em tall, centred in the
-/// column at `round(left + (em - advance) / 2)`, the baselines whole pixels one em apart from
-/// `top + 0.8 em`; the alignment places a column within the block's height. Right-to-left
-/// horizontal text (`ORIi` 2) mirrors each line's characters.
-fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
-    let b = block.bounds;
-    let (left, top) = (f64::from(b.left), f64::from(b.top));
-    lay.orientation = block.orientation;
-    lay.decorations.clear();
-    if block.orientation == Orientation::HorizontalRtl {
-        for line in &lay.lines {
-            // Mirrored within the span its characters cover (spaces ending a wrapped line left
-            // out, a justified or stretched line's whole width counted; measured 2026-12-06).
-            // A justified or stretched line of a fixed block is mirrored within the block's width:
-            // one that can't be spread (a single character) ends up on the right.
-            let start = line.start;
-            let spread = block.kind == FrameKind::FixedWidth
-                && lay.glyphs[line.glyphs.clone()].first().is_some_and(|g| {
-                    block
-                        .runs
-                        .get(g.run)
-                        .is_some_and(|r| matches!(r.attrs.alignment, Alignment::Justify | Alignment::Stretch))
-                });
-            let ink_end = lay.glyphs[line.glyphs.clone()]
-                .iter()
-                .filter(|g| !g.ch.is_whitespace())
-                .map(|g| g.x + g.advance - g.tracking)
-                .fold(start, f64::max);
-            let end = if spread { ink_end.max(f64::from(block.bounds.right)) } else { ink_end };
-            // Each character mirrored without the spacing after it (tracking, a justified line's
-            // spread), so the gaps stay between the characters.
-            for g in &mut lay.glyphs[line.glyphs.clone()] {
-                let x = start + end - (g.x + g.advance - g.tracking);
-                g.transform.e += x - g.x;
-                g.x = x;
-            }
+/// Fireworks MX's right-to-left horizontal text: each line's characters mirrored.
+fn mirror_lines(lay: &mut TextLayout, block: &TextBlock) {
+    for line in &lay.lines {
+        // Mirrored within the span its characters cover (spaces ending a wrapped line left
+        // out, a justified or stretched line's whole width counted; measured 2026-12-06).
+        // A justified or stretched line of a fixed block is mirrored within the block's width:
+        // one that can't be spread (a single character) ends up on the right.
+        let start = line.start;
+        let spread = block.kind == FrameKind::FixedWidth
+            && lay.glyphs[line.glyphs.clone()].first().is_some_and(|g| {
+                block
+                    .runs
+                    .get(g.run)
+                    .is_some_and(|r| matches!(r.attrs.alignment, Alignment::Justify | Alignment::Stretch))
+            });
+        let ink_end = lay.glyphs[line.glyphs.clone()]
+            .iter()
+            .filter(|g| !g.ch.is_whitespace())
+            .map(|g| g.x + g.advance - g.tracking)
+            .fold(start, f64::max);
+        let end = if spread { ink_end.max(f64::from(block.bounds.right)) } else { ink_end };
+        // Each character mirrored without the spacing after it (tracking, a justified line's
+        // spread), so the gaps stay between the characters.
+        for g in &mut lay.glyphs[line.glyphs.clone()] {
+            let x = start + end - (g.x + g.advance - g.tracking);
+            g.transform.e += x - g.x;
+            g.x = x;
         }
-        return;
     }
-    let n = lay.lines.len().max(1);
-    let em = |g: &PositionedGlyph| g.size;
-    let mut right = left;
-    let mut bottom = top;
-    for (li, line) in lay.lines.iter_mut().enumerate() {
-        let glyphs = &mut lay.glyphs[line.glyphs.clone()];
-        let size = glyphs.iter().map(em).fold(0.0, f64::max);
+}
+
+/// Each column's size and how far its near edge is from the first column's, for vertical text
+/// laid out as lines (see [`orient`]).
+fn column_places(lay: &TextLayout, block: &TextBlock) -> Vec<(f64, f64)> {
+    let cs = !block.em_box_lines;
+    let mut columns: Vec<(f64, f64)> = Vec::with_capacity(lay.lines.len());
+    let mut before: Option<f64> = None;
+    for line in &lay.lines {
+        let size = lay.glyphs[line.glyphs.clone()].iter().map(|g| g.size).fold(0.0, f64::max);
         let size = if size > 0.0 {
             size
         } else {
             block.runs.first().map_or(12.0, |r| r.attrs.size)
         };
-        let col = if block.orientation == Orientation::VerticalRtl {
-            n - 1 - li
-        } else {
-            li
-        };
-        let col_left = left + col as f64 * size;
+        let spacing = before.map_or(0.0, |y| line.baseline - y);
+        let start = columns.last().map_or(0.0, |&(s, at)| {
+            if cs { at + s / 2.0 + spacing - size / 2.0 } else { at + s + spacing - size }
+        });
+        before = Some(line.baseline);
+        columns.push((size, start));
+    }
+    columns
+}
+
+/// The other orientations. Fireworks MX (measured with its Convert to Paths, Arial 24):
+/// vertical text stacks the characters upright, one column per line, each column one em wide
+/// (left to right, `ORIi` 3, or right to left, 1) and each character one em tall, centred in the
+/// column at `round(left + (em - advance) / 2)`, the baselines whole pixels one em apart from
+/// `top + 0.8 em`; the alignment places a column within the block's height. Between two columns
+/// is what the second's line spacing is more than its size (measured 2026-12-17: leading 100,
+/// 120 and 150%, 50 px, mixed sizes, space after). Right-to-left horizontal text (`ORIi` 2)
+/// mirrors each line's characters.
+///
+/// Fireworks CS's vertical text (CS6, measured 2026-12-17, Arial and DejaVu Sans) is upright too,
+/// the columns right to left whatever `ORIi` says and their middles a line spacing apart, the
+/// first baseline 0.88 em below the column's top. Point text has its anchor in the middle of the
+/// first column, at its top, middle or bottom by the alignment; in a block the first column's
+/// middle is the font's Latin ascent less 0.36 em from the right edge. Its spacing around a
+/// change of size isn't matched (45 px between 30 and 48 px columns at 120%).
+fn orient(lay: &mut TextLayout, block: &TextBlock) {
+    let cs = !block.em_box_lines;
+    let point = block.kind == FrameKind::Point;
+    let b = block.bounds;
+    let (left, top) = (f64::from(b.left), f64::from(b.top));
+    lay.orientation = block.orientation;
+    lay.decorations.clear();
+    if block.orientation == Orientation::HorizontalRtl {
+        mirror_lines(lay, block);
+        return;
+    }
+    let columns = column_places(lay, block);
+    let width = columns.iter().map(|&(s, at)| at + s).fold(0.0, f64::max);
+    let first_size = columns.first().map_or(0.0, |c| c.0);
+    let rtl = cs || block.orientation == Orientation::VerticalRtl;
+    // The near edge of the first column: the right one for columns right to left.
+    let near = match (cs, point) {
+        (true, true) => left + first_size / 2.0,
+        (true, false) => {
+            let ascent = lay.glyphs.first().map_or(0.72, |g| g.font.roman_ascent());
+            f64::from(b.right) - (ascent - 0.36) * first_size + first_size / 2.0
+        }
+        _ if rtl => left + width,
+        _ => left,
+    };
+    let mut right = if cs { f64::NEG_INFINITY } else { left };
+    let mut bottom = if cs { f64::NEG_INFINITY } else { top };
+    let (mut leftmost, mut topmost) = (if cs { f64::INFINITY } else { left }, if cs { f64::INFINITY } else { top });
+    for (line, &(size, start)) in lay.lines.iter_mut().zip(&columns) {
+        let glyphs = &mut lay.glyphs[line.glyphs.clone()];
+        let col_left = if rtl { near - start - size } else { near + start };
         let rows = glyphs
             .iter()
             .map(|g| g.char_index.saturating_sub(line.chars.start) + 1)
@@ -246,7 +290,7 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
         // are (measured 2026-12-06: "Vertical " centred in 200 px starts 10 px lower than with
         // its space counted).
         // The column's pair kerning shortens it too ("Ve" right-aligned: 2 px lower).
-        let kerning: f64 = if block.auto_kern {
+        let kerning: f64 = if block.auto_kern && !cs {
             glyphs
                 .windows(2)
                 .filter(|w| {
@@ -260,7 +304,9 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
         } else {
             0.0
         };
-        let free = (height - ink_rows * size - kerning).max(0.0);
+        let free = height - ink_rows * size - kerning;
+        // Fireworks CS's point text stands on its anchor, with no height of its own.
+        let free = if cs && point { free } else { free.max(0.0) };
         let (step, scale) = match align {
             Alignment::Justify if room && ink_rows > 1.0 => (size + (height - ink_rows * size) / (ink_rows - 1.0), 1.0),
             Alignment::Stretch if room => {
@@ -276,16 +322,17 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
         };
         // Whole pixels as a C cast rounds them: `(int)(v + 0.5)`, towards zero for negatives
         // (measured: a centred column's first baseline at -44 from -44.8).
-        let pixel = |v: f64| (v + 0.5).trunc();
+        let pixel = |v: f64| if cs { v } else { (v + 0.5).trunc() };
         // Down the column: one em a character, less the pair kerning (MX applies it here too,
         // scaled as across: "Ve" in Arial 24 puts the e 1 px higher).
-        let mut down = top + shift + 0.8 * size * scale;
+        let first = if cs { 0.88 } else { EM_BASELINE };
+        let mut down = top + shift + first * size * scale;
         let mut prev: Option<(usize, u16, Arc<Font>)> = None;
         for g in glyphs.iter_mut() {
             let row = g.char_index.saturating_sub(line.chars.start);
             if let Some((r, gid, font)) = &prev {
                 down += (row - r) as f64 * step;
-                if row == r + 1 && block.auto_kern && Arc::ptr_eq(font, &g.font) {
+                if !cs && row == r + 1 && block.auto_kern && Arc::ptr_eq(font, &g.font) {
                     down +=
                         f64::from(font.legacy_kerning(*gid, g.glyph_id) as i16) * font.kerning_scale(g.size);
                 }
@@ -308,11 +355,16 @@ fn mx_orient(lay: &mut TextLayout, block: &TextBlock) {
         }
         line.baseline = col_left + size / 2.0;
         line.start = top + shift;
+        leftmost = leftmost.min(col_left);
+        topmost = topmost.min(if cs { top + shift } else { top });
         right = right.max(col_left + size);
         bottom = bottom.max(top + shift + (rows - 1.0).max(0.0) * step + size * scale);
     }
-    lay.frame = Rect::new(b.left, b.top, right as f32, bottom as f32);
-    lay.frame_exact = [left, top, right, bottom];
+    if lay.lines.is_empty() {
+        (leftmost, topmost, right, bottom) = (left, top, left, top);
+    }
+    lay.frame = Rect::new(leftmost as f32, topmost as f32, right as f32, bottom as f32);
+    lay.frame_exact = [leftmost, topmost, right, bottom];
 }
 
 /// A run's font as asked for: family, bold, italic.
@@ -811,7 +863,6 @@ impl<'a> Builder<'a> {
     #[allow(clippy::needless_range_loop)]
     fn position(mut self, mut lines: Vec<RawLine>, n_chars: usize) -> TextLayout {
         let b = self.block;
-        let vertical = b.orientation.is_vertical();
         let fixed = b.kind == FrameKind::FixedWidth;
         let on_path = b.kind == FrameKind::OnPath && b.path.as_ref().is_some_and(|p| !p.contours.is_empty());
         // Text am Pfad zeigt wie im Original nur den ersten Absatz (m1 Nebenbefund zu Q-16: TX2 mit
@@ -827,7 +878,7 @@ impl<'a> Builder<'a> {
         }
         // TW-40 (Q-15, TX1 10 px breit, 18/24 pt): Ist ein Zeichen breiter als der feste Textrahmen,
         // setzt das Original gar nichts – keine Tinte, und „In Pfade konvertieren“ ändert nichts
-        let too_narrow = fixed && !vertical && {
+        let too_narrow = fixed && {
             let width = (b.bounds.right - b.bounds.left) as f64;
             lines
                 .iter()
@@ -936,7 +987,7 @@ impl<'a> Builder<'a> {
             last_base = y - base_shift;
         }
         let asc = first_ext.0;
-        let (desc, emb) = (last_ext.1, last_ext.2);
+        let desc = last_ext.1;
         let mut frame_exact = [
             lefts.iter().copied().fold(f64::INFINITY, f64::min),
             y_anchor - asc,
@@ -950,7 +1001,7 @@ impl<'a> Builder<'a> {
             (frame_exact[3] - 1e-6).ceil() as f32,
         );
         if fixed {
-            (frame_exact, frame) = self.fixed_frame(&lines, y, last_base, (desc, emb));
+            (frame_exact, frame) = self.fixed_frame(&lines, last_base, desc);
         }
         if too_narrow {
             glyphs.clear();
@@ -974,8 +1025,6 @@ impl<'a> Builder<'a> {
         };
         if on_path {
             self.place_on_path(&mut lay, first_para_end);
-        } else if vertical {
-            self.make_vertical(&mut lay);
         }
         lay
     }
@@ -1058,12 +1107,10 @@ impl<'a> Builder<'a> {
     fn fixed_frame(
         &self,
         lines: &[RawLine],
-        y: f64,
         last_base: f64,
-        (desc, emb): (f64, f64),
+        desc: f64,
     ) -> ([f64; 4], Rect) {
         let b = self.block;
-        let vertical = b.orientation.is_vertical();
         let y_anchor = b.bounds.top as f64;
         let last_run = b.runs.len().saturating_sub(1);
         // TW-214 (re 63 section 2.3, B): the horizontal frame ends at the descent (`head.yMin`)
@@ -1071,23 +1118,20 @@ impl<'a> Builder<'a> {
         // (Arial 12/15/30/60 pt -> 13/16/32/63, Myriad Pro 60 -> 58, Times 60 -> 61), each
         // further line adds leading·s (Arial 12 pt, three lines: 42). Corpus of stored fixed
         // frames: bottom exact 630/676 (before, with the em box rounded: 305/676)
-        let em_bottom = (!vertical && b.em_box_lines).then(|| {
+        let em_bottom = b.em_box_lines.then(|| {
             let last = lines.last().map_or(&[][..], |l| l.items.as_slice());
             last_base + (1.0 - EM_BASELINE) * self.line_size(last, last_run)
         });
-        let bottom = em_bottom.unwrap_or(if vertical { y + emb } else { last_base + desc });
+        let bottom = em_bottom.unwrap_or(last_base + desc);
         let mut frame_exact = [b.bounds.left as f64, y_anchor, b.bounds.right as f64, bottom];
-        // vertical text keeps the em-box bottom, rounded
         let bottom = if em_bottom.is_some() {
             bottom
-        } else if vertical {
-            bottom.round()
         } else {
             (bottom - 1e-6).ceil()
         };
         // a frame of width 0 (script `addNewText` with a zero-width rect) shows 10 px wide,
         // without ink (re 63 section 2.2: object 14 px wide incl. the 2 px margins)
-        let right = if !vertical && b.bounds.right <= b.bounds.left {
+        let right = if b.bounds.right <= b.bounds.left {
             frame_exact[2] = b.bounds.left as f64 + ZERO_WIDTH_FRAME;
             b.bounds.left + ZERO_WIDTH_FRAME as f32
         } else {
@@ -1184,75 +1228,6 @@ impl<'a> Builder<'a> {
 
     fn alignment_of_first(&self) -> Alignment {
         self.attrs(0).alignment
-    }
-
-    /// Vertikaler Text (A, Laufzeit T5): jede Zeile wird zu einer Spalte, die Glyphen um 90° im
-    /// Uhrzeigersinn gedreht. Spaltenfolge rechts→links (`ORIi 1`) bzw. links→rechts (`ORIi 3`).
-    fn make_vertical(&self, lay: &mut TextLayout) {
-        let b = self.block;
-        let (ax, ay) = (b.bounds.left as f64, b.bounds.top as f64);
-        let rtl_cols = b.orientation == crate::model::Orientation::VerticalRtl;
-        let base0 = lay.lines.first().map(|l| l.baseline).unwrap_or(ay);
-        let mut fr = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        lay.decorations.clear();
-        for li in 0..lay.lines.len() {
-            let line = lay.lines[li].clone();
-            let off = line.baseline - base0;
-            let col_x = if rtl_cols { ax - off } else { ax + off };
-            let y0 = match self.alignment_of_line(&line, lay) {
-                Alignment::Center => ay - line.align_width / 2.0,
-                Alignment::Right => ay - line.align_width,
-                _ => ay,
-            };
-            let mut size: f64 = 0.0;
-            for gi in line.glyphs.clone() {
-                let g = &mut lay.glyphs[gi];
-                size = size.max(g.size);
-                let k = g.size / g.font.units_per_em() as f64;
-                let asc = g.font.ascent();
-                let bx = col_x + (1.0 - 2.0 * asc) * g.size / 2.0 + (line.baseline - g.y);
-                let gy = y0 + (g.x - line.start);
-                let tan = if g.faux_italic {
-                    self.opts.italic_shear
-                } else {
-                    0.0
-                };
-                g.transform = Affine {
-                    a: 0.0,
-                    b: k * g.h_scale,
-                    c: k,
-                    d: k * tan,
-                    e: bx,
-                    f: gy,
-                };
-            }
-            if size == 0.0 {
-                size = self.attrs(0).size;
-            }
-            fr[0] = fr[0].min(col_x - size / 2.0);
-            fr[2] = fr[2].max(col_x + size / 2.0);
-            fr[1] = fr[1].min(y0);
-            fr[3] = fr[3].max(y0 + line.width);
-        }
-        if fr[0].is_finite() {
-            lay.frame_exact = fr;
-            lay.frame = Rect::new(
-                (fr[0] + 1e-6).floor() as f32,
-                (fr[1] + 1e-6).floor() as f32,
-                (fr[2] - 1e-6).ceil() as f32,
-                (fr[3] - 1e-6).ceil() as f32,
-            );
-        }
-    }
-
-    fn alignment_of_line(&self, line: &LineLayout, lay: &TextLayout) -> Alignment {
-        let run = lay
-            .glyphs
-            .get(line.glyphs.start)
-            .filter(|_| !line.glyphs.is_empty())
-            .map(|g| g.run)
-            .unwrap_or(0);
-        self.attrs(run).alignment
     }
 
     /// Text in Pfad (A): Zeilen laufen in den waagerechten Spannen der Form von oben nach unten;

@@ -58,9 +58,21 @@ right to left; set from the Property inspector's orientation menu. Measured with
 character one em tall less its pair kerning (MX kerns down the column too). A character sits at
 `round(column left + (em - advance) / 2)`; the baselines start at `top + 0.8 em`; MX's whole pixels are C casts,
 `(int)(v + 0.5)`. The alignment (Top, Centered Vertically, Bottom; the same `JSTi` values, also in Text > Align)
-places a column in the block's height, unrounded. The block is the columns. Right-to-left horizontal text mirrors each
+places a column in the block's height, unrounded. The block is the columns. Between two columns is what the second's
+line spacing is more than its size, plus paragraph spacing (measured 2026-12-17 at 100, 120 and 150%, 50 px, with mixed
+sizes: within 2 px; FireCraft used to set columns one em apart whatever the leading). Columns right to left keep the
+block's right edge as they change. Right-to-left horizontal text mirrors each
 line. FireCraft matches MX's positions exactly for top-aligned columns, within 1 px otherwise. Text turned
 horizontal again grows with its text; the Text Editor shows it horizontally.
+
+**Fireworks CS's vertical text** (CS6, measured 2026-12-17 with Arial and DejaVu Sans,
+`probes/cs6_text_vertical_path`): upright characters one em apart too, the first baseline 0.88 em below the column's
+top, columns a line spacing apart and always right to left (CS6 draws `ORIi` 3 as 1, and right-to-left horizontal text,
+2, as ordinary text). Point text's anchor (`LFAf`, `TOAf`) is the middle of its first column, at the column's top, middle
+or bottom by the alignment; in a block the first column's middle is the font's Latin ascent less 0.36 em from the right
+edge, and columns wrap at the block's height. FireCraft lays such text out the same way, within 1 px (until 0.5.2 it turned
+the characters on their side once the text was edited). Not matched: CS6's spacing around a change of size (45 px between
+a 30 and a 48 px column at 120%; FireCraft up to 14 px off there).
 
 ## Text on a path
 
@@ -309,8 +321,12 @@ alignment point (left, centre or right edge) on the first baseline, `RIAf`/`BOAf
 CS wraps the text at its width and cuts off the lines below); a dragged block as CS's box, `TFTi` 1, `LFAf`..`BOAf` the
 block; and `FMLb` 1, FireCraft's mark that the layout is Fireworks MX's (`cs_text` in `crates/io/src/read.rs`), which
 Fireworks MX and CS ignore and drop on re-saving (tested; Fireworks MX drops CS's block too). A rotated or scaled text
-keeps its `MTX`, as Fireworks CS writes its own. Vertical text and text on a path stay legacy (CS's record of them is
-unmeasured).
+keeps its `MTX`, as Fireworks CS writes its own. Since 2026-12-17 vertical, right-to-left and on-path texts have the
+block as well, as CS6 writes them: vertical text as above (`TFTi` 0 or 1), text on a path `TFTi` 2 with its typed block
+in `LFAf`..`BOAf` and where the text came out in `LFTf`..`BOTf`, which CS6 clips to when it lays the text out (with the
+typed block there it drew nothing). CS6's own layout of them, against FireCraft's: vertical text the same rows, columns
+within 4 px (left-to-right columns come out right to left); text on a path within 3 px in all four orientations.
+Fireworks MX draws text on a path the same with or without these fields.
 
 **Where Fireworks CS puts the text.** Laying FireCraft's text out itself (an edit, or no stored image), Fireworks CS6
 places it from `TOPf` (moving `TOAf` by 10 px moved nothing, moving `TOPf` did, `BOTf` didn't; measured 2026-12-14 with
@@ -319,7 +335,7 @@ text's first baseline 0.88 em below it (font-independent; Adobe's em box), a box
 height of "d": 0.716 em in Arial, 0.76 in DejaVu Sans and Open Sans), with `TOPf` cut to a whole pixel. Fireworks MX
 puts it 0.8 em below. Written unchanged, the text moved in Fireworks CS: point text 0.08 em down, Arial boxes 0.084 em
 up (2 px at 24 px). So FireCraft writes `TOPf`/`BOTf` (and a box's `TOAf`/`BOAf`) moved, to a whole pixel, so CS's first
-baseline falls on FireCraft's, and keeps the amount in `FMYf` to read its own block back. Checked with
+baseline falls on FireCraft's (vertical text, blocks too, by the 0.08 em of point text), and keeps the amount in `FMYf` to read its own block back. Checked with
 `crates/engine/examples/baseline_probe.rs` (one and two lines, leading 100 and 120%): every text's ink at the same rows
 in Fireworks CS6's re-layout as in FireCraft, widths within a pixel. Fireworks MX, which lays text out from `TOPf` too,
 then draws such text up to that amount off (2 px at 24 px); with Text set to Legacy nothing is moved.

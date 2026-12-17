@@ -918,7 +918,9 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
     // FireCraft's own records (laid out as Fireworks MX does) keep their block in `LFT`..`BOT`.
     let cs_kind = kind.filter(|_| cs);
     let anchor = (cs_kind == Some(0)).then(|| (edge("LFA") - ox, edge("TOA") - oy));
-    let frame = (cs_kind == Some(1)).then(|| {
+    // Text on a path has its typed block there too, whoever wrote it (`LFT`.. is its drawn extent).
+    let on_a_path = kind == Some(2) && n.child("LFA").is_some();
+    let frame = (cs_kind == Some(1) || on_a_path).then(|| {
         (
             edge("LFA") - ox,
             edge("TOA") - oy,
