@@ -24,7 +24,8 @@
   fitted to their window, at most 100%.
 * The zoom list, the menus and the zoom keys zoom around the **middle of the view** (the user's
   report, 2026-12-17: they used to zoom around the document's middle, so the picture slid
-  sideways). A canvas that fits the view is centered, and a larger one leaves no gap at its edges.
+  sideways), near the canvas's edges too, where the pasteboard then shows beside it (the user's
+  choice over shifting the canvas to fill the view). A canvas that fits the view whole is centered.
 
 ## Document window footer
 

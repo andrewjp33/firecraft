@@ -2227,11 +2227,10 @@ fn center_on(d: &DocState, view: &mut View, c: (f64, f64), per_zoom: f32) {
 }
 
 /// The pan after zooming by `factor` around the middle of the view, the canvas now `size` points
-/// large in a `view` of that size: the same document point stays in the middle, except that a
-/// canvas that fits the view is centered, and a larger one leaves no needless gap at an edge.
+/// large in a `view` of that size: the same document point stays in the middle, also near the
+/// canvas's edges, except that a canvas that fits the view whole is centered.
 fn zoomed_pan(pan: Vec2, factor: f32, size: Vec2, view: Vec2) -> Vec2 {
-    let room = ((size - view) / 2.0).max(Vec2::ZERO);
-    (pan * factor).clamp(-room, room)
+    if size.x <= view.x && size.y <= view.y { Vec2::ZERO } else { pan * factor }
 }
 
 fn zoom_at(d: &mut DocState, view: &mut View, rect: Rect, at: Option<Pos2>, factor: f32) {
@@ -2635,10 +2634,11 @@ mod tests {
         let pan = vec2(2400.0, -1600.0);
         let after = zoomed_pan(pan, 0.5, doc * 4.0, view);
         assert_eq!(after / 4.0, pan / 8.0);
-        // Near an edge, no gap beside the canvas: its left edge at the view's.
-        let after = zoomed_pan(vec2(11_900.0, 0.0), 0.125, doc, view);
-        assert_eq!(after, vec2(1000.0, 0.0));
-        // A canvas that fits is centered.
+        // Near an edge too, though the pasteboard shows beside the canvas.
+        assert_eq!(zoomed_pan(vec2(12_000.0, 0.0), 0.125, doc, view), vec2(1500.0, 0.0));
+        // Fitting one way only, it isn't moved.
+        assert_eq!(zoomed_pan(pan, 0.125, vec2(800.0, 900.0), view), pan / 8.0);
+        // A canvas that fits whole is centered.
         assert_eq!(zoomed_pan(pan, 0.125, vec2(800.0, 600.0), view), Vec2::ZERO);
     }
 }
