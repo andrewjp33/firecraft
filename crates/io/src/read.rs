@@ -804,13 +804,18 @@ pub(crate) fn tracking_unit(cs: bool) -> f64 {
     if cs { 10.0 } else { 1.0 }
 }
 
-fn text_attrs(nodes: &[&Node], base: &TextRun, cs: bool) -> TextRun {
+///
+/// `BOLb` and `ITLb` in a record with Fireworks CS's block (`cs_styles`; FireCraft's own in Modern
+/// mode too) are made up on top of the named face; in Fireworks MX's they choose the family's.
+fn text_attrs(nodes: &[&Node], base: &TextRun, cs: bool, cs_styles: bool) -> TextRun {
     let mut r = base.clone();
     for n in nodes {
         let t = String::from_utf8_lossy(&n.tag).to_string();
         match t.as_str() {
             "FON" => r.font = n.as_str().unwrap_or(&r.font).to_owned(),
             "PTS" => r.size = n.as_float().unwrap_or(r.size),
+            "BOL" if cs_styles => r.faux_bold = n.as_bool().unwrap_or(r.faux_bold),
+            "ITL" if cs_styles => r.faux_italic = n.as_bool().unwrap_or(r.faux_italic),
             "BOL" => r.bold = n.as_bool().unwrap_or(r.bold),
             "ITL" => r.italic = n.as_bool().unwrap_or(r.italic),
             "UND" => r.underline = n.as_bool().unwrap_or(r.underline),
@@ -879,6 +884,8 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
             .unwrap_or(Rgba::BLACK),
         bold: false,
         italic: false,
+        faux_bold: false,
+        faux_italic: false,
         underline: false,
         h_scale: 1.0,
         tracking: 0.0,
@@ -892,14 +899,15 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
     };
     let own: Vec<&Node> = n.children.iter().collect();
     let cs = cs_text(n);
-    let initial = text_attrs(&own, &base, cs);
+    let cs_styles = n.child("LFA").is_some();
+    let initial = text_attrs(&own, &base, cs, cs_styles);
     // `TFSv`: attribute changes, then the characters they apply to.
     let mut runs = Vec::new();
     let mut current = initial.clone();
     let mut pending: Vec<&Node> = Vec::new();
     for c in n.child("TFS").map_or(&[][..], |t| &t.children) {
         if c.is("TRN") {
-            current = text_attrs(&pending, &current, cs);
+            current = text_attrs(&pending, &current, cs, cs_styles);
             pending.clear();
             runs.push(TextRun {
                 text: c.as_str().unwrap_or_default().to_owned(),

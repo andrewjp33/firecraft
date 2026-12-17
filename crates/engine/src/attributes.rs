@@ -226,6 +226,8 @@ fn paste_into_text(t: &mut Text, paint: &Paint, fill: Option<Fill>) {
             run.size = s.size;
             run.bold = s.bold;
             run.italic = s.italic;
+            run.faux_bold = s.faux_bold;
+            run.faux_italic = s.faux_italic;
             run.underline = s.underline;
             run.h_scale = s.h_scale;
             run.tracking = s.tracking;

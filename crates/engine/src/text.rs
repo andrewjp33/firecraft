@@ -22,6 +22,8 @@ fn char_attrs(r: &TextRun) -> CharAttrs {
         color: Rgba8::new(r.color.r, r.color.g, r.color.b, r.color.a),
         bold: r.bold,
         italic: r.italic,
+        faux_bold: r.faux_bold,
+        faux_italic: r.faux_italic,
         underline: r.underline,
         h_scale: r.h_scale,
         kerning: 0.0,
@@ -123,8 +125,8 @@ pub fn display_copy(t: &Text, font: bool, size_color: bool) -> Text {
     for r in &mut c.runs {
         if !font {
             r.font.clone_from(&plain.font);
-            r.bold = false;
-            r.italic = false;
+            (r.bold, r.italic) = (false, false);
+            (r.faux_bold, r.faux_italic) = (false, false);
         }
         if !size_color {
             r.size = plain.size;
@@ -455,6 +457,8 @@ pub fn default_style() -> TextRun {
         color: Rgba::BLACK,
         bold: false,
         italic: false,
+        faux_bold: false,
+        faux_italic: false,
         underline: false,
         h_scale: 1.0,
         tracking: 0.0,
@@ -489,8 +493,8 @@ pub fn font_label(r: &TextRun) -> (String, Option<String>) {
 
 /// Bold and italic as the controls show them, by the document's Text setting: Fireworks MX's
 /// (`mx`: a four-style family's bold or italic member counts, as Windows names it: Arial Italic is
-/// Arial with Italic on) or Fireworks CS's (only bold or slant added to a face that lacks it:
-/// Arial Italic is the style Italic, Italic off). Whatever the file named the font.
+/// Arial with Italic on) or Fireworks CS's (only bold or slant made up on top of the face: Arial
+/// Italic is the style Italic, Italic off). Whatever the file named the font.
 pub fn shown_style(r: &TextRun, mx: bool) -> (bool, bool) {
     let fonts = FontDb::shared();
     let named = if mx {
@@ -498,7 +502,8 @@ pub fn shown_style(r: &TextRun, mx: bool) -> (bool, bool) {
     } else {
         fonts.postscript_name(&r.font, r.bold, r.italic).map(|(_, b, i)| (b, i))
     };
-    named.unwrap_or((r.bold, r.italic))
+    let (bold, italic) = named.unwrap_or((r.bold, r.italic));
+    (bold || r.faux_bold, italic || r.faux_italic)
 }
 
 /// A run as the controls show it: its family's name ("Arial", not `Arial-ItalicMT`) and
@@ -513,28 +518,63 @@ pub fn shown_run(r: &TextRun, mx: bool) -> TextRun {
     }
 }
 
-/// Name a run's face as the document's Text setting does, so bold and italic mean what
-/// [`shown_style`] shows.
-fn pin_face(r: &mut TextRun, mx: bool) {
-    let fonts = FontDb::shared();
+/// The B button. Fireworks MX's (`mx`) picks the family's bold or regular face. Fireworks CS's
+/// leaves the face alone and draws it bolder, a bold one too (CS6, measured 2026-12-17).
+pub fn set_bold(r: &mut TextRun, on: bool, mx: bool) {
     if mx {
         windows_font(r);
-    } else if let Some((ps, bold, italic)) = fonts.postscript_name(&r.font, r.bold, r.italic) {
-        (r.font, r.bold, r.italic) = (ps, bold, italic);
+        r.bold = on;
+    } else if !on && made_up(r).0 {
+        r.bold = false;
     }
+    r.faux_bold = on && !mx;
 }
 
-/// The B button: Fireworks MX's (`mx`) picks the family's bold or regular member; Fireworks CS's
-/// adds bold to the face (none to a face that is bold already) or takes it away.
-pub fn set_bold(r: &mut TextRun, on: bool, mx: bool) {
-    pin_face(r, mx);
-    r.bold = on;
-}
-
-/// The I button, as [`set_bold`].
+/// The I button, as [`set_bold`]: the family's italic face, or the face slanted.
 pub fn set_italic(r: &mut TextRun, on: bool, mx: bool) {
-    pin_face(r, mx);
-    r.italic = on;
+    if mx {
+        windows_font(r);
+        r.italic = on;
+    } else if !on && made_up(r).1 {
+        r.italic = false;
+    }
+    r.faux_italic = on && !mx;
+}
+
+/// Whether a run's [`TextRun::bold`] and `italic` are made up, its family having no such face.
+fn made_up(r: &TextRun) -> (bool, bool) {
+    FontDb::shared()
+        .postscript_name(&r.font, r.bold, r.italic)
+        .map_or((r.bold, r.italic), |(_, b, i)| (b, i))
+}
+
+/// Turn bold and italic a family has no face for into Fireworks CS's, made up on top of the face
+/// (which is how they are saved in Modern mode). Whether any run had them.
+fn as_fireworks_cs_styles(t: &mut Text) -> bool {
+    let mut any = false;
+    for r in &mut t.runs {
+        let (bold, italic) = made_up(r);
+        if bold || italic {
+            (r.bold, r.italic) = (r.bold && !bold, r.italic && !italic);
+            (r.faux_bold, r.faux_italic) = (r.faux_bold || bold, r.faux_italic || italic);
+            any = true;
+        }
+    }
+    any
+}
+
+/// Turn Fireworks CS's bold and italic into Fireworks MX's, which has no others: Arial made bolder
+/// becomes Arial Bold. Whether any run had them.
+fn as_fireworks_mx_styles(t: &mut Text) -> bool {
+    let mut any = false;
+    for r in t.runs.iter_mut().filter(|r| r.faux_bold || r.faux_italic) {
+        let (bold, italic) = (r.faux_bold, r.faux_italic);
+        windows_font(r);
+        (r.bold, r.italic) = (r.bold || bold, r.italic || italic);
+        (r.faux_bold, r.faux_italic) = (false, false);
+        any = true;
+    }
+    any
 }
 
 /// The styles of a font family, lightest first ("Thin" .. "Black").
@@ -972,8 +1012,14 @@ impl DocState {
 
     /// Start a new text object, selected, as one History step ending with
     /// [`finish_text`](Self::finish_text).
-    pub fn start_new_text(&mut self, t: Text) -> ElementRef {
+    pub fn start_new_text(&mut self, mut t: Text) -> ElementRef {
         self.begin_live_edit("Text");
+        // The Text tool's style may come from a document with the other Text setting.
+        if self.doc.mx_text {
+            as_fireworks_mx_styles(&mut t);
+        } else {
+            as_fireworks_cs_styles(&mut t);
+        }
         let layer = self.writable_layer();
         let frame = self.frame();
         let mut index = 0;
@@ -1032,6 +1078,18 @@ impl DocState {
                 }
             }
         }
+    }
+
+    /// The document's Text setting changed: bold and italic become what the new one means by them.
+    /// Set to Fireworks MX, texts with them made up on top of their face take the family's own
+    /// faces instead.
+    pub(crate) fn match_text_setting(&mut self) {
+        let mx = self.doc.mx_text;
+        self.for_each_text(&mut |t| {
+            if if mx { as_fireworks_mx_styles(t) } else { t.edited && as_fireworks_cs_styles(t) } {
+                refresh(t);
+            }
+        });
     }
 
     /// Use other fonts in place of missing ones throughout the document: (missing, replacement).
@@ -1701,6 +1759,52 @@ mod tests {
             d.text_at(r)
                 .is_some_and(|t| t.auto_width && t.rect.2 - t.rect.0 > 40.0)
         );
+    }
+
+    /// B and I: in Modern mode made up on top of the face, as in Fireworks CS6 (the user's report,
+    /// 2026-12-17: B turned Arial Regular into Arial Bold and went off again), in Legacy mode the
+    /// family's own faces, as in Fireworks MX. (Needs a family with a bold installed.)
+    #[test]
+    fn bold_and_italic_follow_the_text_setting() {
+        let family = ["DejaVu Sans", "Arial", "Ubuntu"]
+            .into_iter()
+            .find(|f| family_styles(f).iter().any(|s| s == "Bold"));
+        let Some(family) = family else { return };
+        let mut d = DocState::new(firecraft_doc::Document::new(400, 300, 72.0, None));
+        let mut opts = ToolOptions::default();
+        opts.text_style.size = 48.0;
+        set_family(&mut opts.text_style, family);
+        let r = d.start_new_text(new_text((20.0, 20.0, 21.0, 68.0), true, &opts));
+        d.change_text(r, |t| insert(t, 0, "Hamburg", None));
+        d.commit_live_edit();
+        let run = |d: &DocState| d.text_at(r).expect("text").runs[0].clone();
+        let width = |d: &DocState| d.text_at(r).expect("text").rect.2;
+        let (regular, plain) = (font_label(&run(&d)).1, width(&d));
+        let set = |d: &mut DocState, f: &dyn Fn(&mut TextRun)| d.change_text(r, |t| t.runs.iter_mut().for_each(f));
+        set(&mut d, &|r| set_bold(r, true, false));
+        assert_eq!(shown_style(&run(&d), false), (true, false), "B stays on");
+        assert_eq!(font_label(&run(&d)).1, regular, "the style stays Regular");
+        assert!(width(&d) > plain);
+        // On top of the Bold style too, each on its own.
+        set(&mut d, &|r| set_style(r, "Bold"));
+        assert_eq!(shown_style(&run(&d), false), (true, false), "a new style keeps B");
+        let double = width(&d);
+        set(&mut d, &|r| set_bold(r, false, false));
+        assert_eq!((font_label(&run(&d)).1.as_deref(), shown_style(&run(&d), false)), (Some("Bold"), (false, false)));
+        assert!(double > width(&d), "bold made bolder");
+        set(&mut d, &|r| set_italic(r, true, false));
+        assert_eq!((font_label(&run(&d)).1.as_deref(), shown_style(&run(&d), false)), (Some("Bold"), (false, true)));
+        set(&mut d, &|r| set_italic(r, false, false));
+        // Legacy: B is the family's Bold.
+        set(&mut d, &|r| set_bold(r, false, true));
+        assert_eq!(font_label(&run(&d)).1, regular);
+        set(&mut d, &|r| set_bold(r, true, true));
+        assert_eq!((font_label(&run(&d)).1.as_deref(), shown_style(&run(&d), true)), (Some("Bold"), (true, false)));
+        set(&mut d, &|r| set_bold(r, false, true));
+        // Switched to Legacy, a bold made up becomes that too.
+        set(&mut d, &|r| set_bold(r, true, false));
+        d.set_mx_text(true);
+        assert_eq!((font_label(&run(&d)).1.as_deref(), run(&d).faux_bold), (Some("Bold"), false));
     }
 
     /// Columns stand apart by their line spacing (Fireworks MX and CS6, 2026-12-17: 30 px

@@ -2534,7 +2534,10 @@ impl DocState {
     /// Save this document's text exactly as Fireworks MX writes it, or as Fireworks CS does.
     pub fn set_mx_text(&mut self, on: bool) {
         if self.doc.mx_text != on {
-            self.edit("Text Compatibility", |s| s.doc.mx_text = on);
+            self.edit("Text Compatibility", |s| {
+                s.doc.mx_text = on;
+                s.match_text_setting();
+            });
         }
     }
 

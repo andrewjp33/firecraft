@@ -1184,6 +1184,12 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         let fonts = firecraft_text::FontDb::shared();
         let windows = |r: &firecraft_doc::TextRun| {
             let mut r = r.clone();
+            // Bold and italic made up on top of the face are `BOLb`/`ITLb` in Fireworks CS's text;
+            // Fireworks MX knows only the family's own.
+            let (faux_bold, faux_italic) = (std::mem::take(&mut r.faux_bold), std::mem::take(&mut r.faux_italic));
+            if w.mx_text {
+                (r.bold, r.italic) = (r.bold || faux_bold, r.italic || faux_italic);
+            }
             let named = if w.mx_text {
                 fonts
                     .windows_name(&r.font, r.bold, r.italic)
@@ -1196,6 +1202,7 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
             if let Some((font, bold, italic)) = named {
                 (r.font, r.bold, r.italic) = (font, bold, italic);
             }
+            (r.bold, r.italic) = (r.bold || faux_bold, r.italic || faux_italic);
             r
         };
         let runs: Vec<firecraft_doc::TextRun> = t.runs.iter().map(windows).collect();
@@ -1286,6 +1293,8 @@ fn default_run(t: &firecraft_doc::Text) -> firecraft_doc::TextRun {
         color: t.color,
         bold: t.bold,
         italic: t.italic,
+        faux_bold: false,
+        faux_italic: false,
         underline: t.underline,
         h_scale: 1.0,
         tracking: 0.0,
@@ -2750,6 +2759,30 @@ mod primitive_tests {
         };
         assert!(!b.cs_layout, "FireCraft keeps laying it out as Fireworks MX does");
         assert_eq!((b.rect, b.matrix, b.anchor), (t.rect, t.matrix, None));
+    }
+
+    #[test]
+    fn made_up_bold_is_kept_apart_from_the_face() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.edited = true;
+        t.runs = vec![firecraft_doc::TextRun {
+            text: "Heavy".into(),
+            font: "Not Installed-Bold".into(),
+            faux_bold: true,
+            ..super::default_run(&t)
+        }];
+        let mut doc = doc_with_text(t, Some(raw));
+        let run = |doc: &Document| match &first(&round_trip(doc)).kind {
+            ElementKind::Text(b) => b.runs[0].clone(),
+            _ => panic!("text"),
+        };
+        let r = run(&doc);
+        assert_eq!((r.font.as_str(), r.bold, r.faux_bold), ("Not Installed-Bold", false, true));
+        // Fireworks MX has the one bold.
+        doc.mx_text = true;
+        let r = run(&doc);
+        assert_eq!((r.bold, r.faux_bold), (true, false));
     }
 
     /// As Fireworks CS6 writes them (2026-12-17), so it doesn't take them for legacy text.

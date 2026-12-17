@@ -1066,6 +1066,7 @@ impl<'a> Builder<'a> {
             tracking: it.trk,
             h_scale: a.h_scale,
             faux_bold,
+            bold_stroke: if a.faux_bold { cs_bold_stroke(a.size) } else { a.size * FAUX_BOLD_STROKE },
             faux_italic,
             color: a.color,
             transform,
@@ -1481,11 +1482,11 @@ fn mx_pair_kerning(font: &Font, pair: Option<(char, char)>, units: i32, size: f6
     }
 }
 
-/// Whether bold and italic are made up for `font` (bold drawn thicker, italic slanted): only
-/// when the run asks for them and the face isn't already bold or italic.
+/// Whether bold and italic are made up for `font` (bold drawn thicker, italic slanted): when the
+/// run asks for them and the face isn't already bold or italic, or asks for them whatever the face.
 fn faux_styles(a: &CharAttrs, font: &Font) -> (bool, bool) {
     let (bold, italic) = crate::font::style_flags(font.subfamily());
-    (a.bold && !bold, a.italic && !italic)
+    (a.faux_bold || (a.bold && !bold), a.faux_italic || (a.italic && !italic))
 }
 
 /// Fireworks MX's Justify: `extra` px shared out evenly between the line's characters (after

@@ -282,9 +282,16 @@ and DejaVu Sans, `crates/engine/examples/text_names_doc.rs`; probes in `~/Docume
   missing font in Fireworks MX (shown as stored until edited). Set to Legacy: Windows' names and flags throughout,
   as Fireworks MX writes them. Fireworks CS's own texts keep PostScript names in either.
 * **B and I** follow the setting too, whatever the file named the font: set to Legacy they are on for a family's
-  bold or italic member (Arial Italic: Arial with I on, as in Fireworks MX); set to Modern only for bold or slant
-  added to a face that lacks it (Arial Italic: the style Italic, I off, as in Fireworks CS). Clicking them follows the
-  same rule (`engine::text::set_bold`). Measured 2026-12-14: Fireworks CS6 re-laying out FireCraft's texts reports and
+  bold or italic member (Arial Italic: Arial with I on, as in Fireworks MX); set to Modern they are Fireworks CS's:
+  bold or slant made up on top of the style chosen in the Style list, which stays as it is (Arial Italic: the style
+  Italic, I off; B on Arial Regular leaves it Regular). Clicking them follows the same rule (`engine::text::set_bold`).
+  The two are independent in CS6, so Arial Bold with B on is bolder still, and I slants an italic further (measured
+  2026-12-17 with eight faces, `probes/cs6_faux_bold`; until 0.5.2 B in Modern picked the family's Bold and went off
+  again). Runs keep them apart as `faux_bold`/`faux_italic` beside `bold`/`italic`; a record with Fireworks CS's block
+  has the first as `BOLb`/`ITLb`, Fireworks MX's the second. Switching a document to Legacy turns made-up bold into
+  the family's Bold. CS6's made-up bold is thin: each side of a stroke moves out by a 300th of the size, up to the next
+  quarter pixel (0.25 px to 60 px, 0.5 at 100, 0.75 at 200), which FireCraft matches (widths the same, ink within
+  4%); bold a family lacks in Legacy mode keeps the heavier drawing from FirePixel. Measured 2026-12-14: Fireworks CS6 re-laying out FireCraft's texts reports and
   draws the right faces; their boxes grow a few pixels (CS's line is the font's ascent and descent, Fireworks MX's
   the em), the glyphs stay within 2 to 3 px.
 * A family whose name is also its regular face's PostScript name ("DejaVu Sans", `DejaVuSans`) with Bold on means the

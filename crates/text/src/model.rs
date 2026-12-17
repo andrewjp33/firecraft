@@ -251,6 +251,9 @@ pub struct CharAttrs {
     pub bold: bool,
     /// `ITLb`: Faux-Kursiv.
     pub italic: bool,
+    /// Bold and slant made up whatever the face, a bold or italic one too (Fireworks CS's).
+    pub faux_bold: bool,
+    pub faux_italic: bool,
     /// `UNDb`: unterstrichen.
     pub underline: bool,
     /// `HSCf`: horizontale Skalierung (1 = 100 %).
@@ -283,6 +286,8 @@ impl Default for CharAttrs {
             color: Rgba8::new(0, 0, 0, 255),
             bold: false,
             italic: false,
+            faux_bold: false,
+            faux_italic: false,
             underline: false,
             h_scale: 1.0,
             kerning: 0.0,

@@ -859,8 +859,14 @@ pub struct TextRun {
     pub font: String,
     pub size: f64,
     pub color: Rgba,
+    /// Bold and italic as Fireworks MX means them: the family's bold or italic face, made up
+    /// only when it has none.
     pub bold: bool,
     pub italic: bool,
+    /// Fireworks CS's bold and italic: made up on top of whatever face the run has, a bold or
+    /// italic one too, which stays as it is.
+    pub faux_bold: bool,
+    pub faux_italic: bool,
     pub underline: bool,
     /// Horizontal scale, 1 = 100% (`HSCf`).
     pub h_scale: f64,

@@ -47,6 +47,12 @@ pub const FAUX_BOLD_ADVANCE: f64 = 0.027;
 pub const FAUX_BOLD_INK: (f64, f64) = (1.0 / 72.0, 1.0 / 36.0);
 /// Faux-Fett: Konturverbreiterung je Seite beim Rastern (Anteil von `PTSf`, A: Strich ≈ `PTSf/36`).
 pub const FAUX_BOLD_STROKE: f64 = 1.0 / 72.0;
+/// How far Fireworks CS's made-up bold moves a glyph's outline out, in pixels at `size`: a 300th of
+/// it, up to the next quarter pixel. Measured in CS6 (2026-12-17, Arial, Akrobat and DejaVu Sans,
+/// stems at 10 to 200 px): 0.25 a side to 60 px, 0.5 at 100 and 140, 0.75 at 200.
+pub fn cs_bold_stroke(size: f64) -> f64 {
+    ((size / 300.0 * 4.0).ceil() / 4.0).max(0.25)
+}
 /// Unterstreichung: zusätzliche Tiefe unter `post.underlinePosition` als Anteil von `PTSf`
 /// (A, gemessen an den Caches von `t4_faux.fw.png`: Arial/Myriad 10–100 px).
 pub const UNDERLINE_EXTRA_DEPTH: f64 = 0.1;
@@ -94,6 +100,8 @@ pub struct PositionedGlyph {
     pub h_scale: f64,
     /// Faux-Fett.
     pub faux_bold: bool,
+    /// How far bold made up moves the outline out on each side, pixels.
+    pub bold_stroke: f64,
     /// Faux-Kursiv.
     pub faux_italic: bool,
     /// Textfarbe.
@@ -122,7 +130,7 @@ impl PositionedGlyph {
             });
         }
         let e = if self.faux_bold {
-            self.size * FAUX_BOLD_STROKE
+            self.bold_stroke
         } else {
             0.0
         };

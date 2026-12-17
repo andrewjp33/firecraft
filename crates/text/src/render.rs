@@ -18,7 +18,7 @@ use crate::support::{Mask, RgbaImage};
 use crate::antialias;
 use crate::font::face::HintStyle;
 use crate::font::outline::to_bezier_contour;
-use crate::layout::{FAUX_BOLD_STROKE, PositionedGlyph, TextLayout};
+use crate::layout::{PositionedGlyph, TextLayout};
 use crate::model::AntiAliasMode;
 use crate::raster::{
     Affine, Edge, RASTER_TOLERANCE, contours_to_polygons, embolden, push_contour, push_polygon, sample_counts,
@@ -112,7 +112,7 @@ fn glyph_edges(
             };
             if g.faux_bold {
                 let mut polys = contours_to_polygons(&h.contours, &m, RASTER_TOLERANCE);
-                embolden(&mut polys, g.size * FAUX_BOLD_STROKE);
+                embolden(&mut polys, g.bold_stroke);
                 for p in &polys {
                     push_polygon(edges, p);
                 }
@@ -127,7 +127,7 @@ fn glyph_edges(
     let m = g.transform.translated(-ox, -oy);
     if g.faux_bold {
         let mut polys = contours_to_polygons(&outline.contours, &m, RASTER_TOLERANCE);
-        embolden(&mut polys, g.size * FAUX_BOLD_STROKE);
+        embolden(&mut polys, g.bold_stroke);
         for p in &polys {
             push_polygon(edges, p);
         }
@@ -347,7 +347,7 @@ pub fn glyph_contours(layout: &TextLayout) -> Vec<Vec<BezierContour>> {
         let m = g.transform;
         if g.faux_bold {
             let mut polys = contours_to_polygons(&o.contours, &m, RASTER_TOLERANCE);
-            embolden(&mut polys, g.size * FAUX_BOLD_STROKE);
+            embolden(&mut polys, g.bold_stroke);
             out.push(
                 polys
                     .iter()
