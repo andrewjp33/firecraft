@@ -1815,6 +1815,36 @@ mod tests {
         assert_eq!((font_label(&run(&d)).1.as_deref(), run(&d).faux_bold), (Some("Bold"), false));
     }
 
+    /// A baseline shift raises (or lowers) the characters that have it; the line and its other
+    /// characters stay (Fireworks MX and CS6, 2026-12-17: 40 px text, shifts of 20 and -20).
+    #[test]
+    fn a_baseline_shift_moves_only_its_characters() {
+        for cs in [false, true] {
+            let mut t = new_text((20.0, 40.0, 300.0, 90.0), false, &ToolOptions::default());
+            t.cs_layout = cs;
+            insert(&mut t, 0, "HHHH\rHHHH", None);
+            t.runs.iter_mut().for_each(|r| r.size = 40.0);
+            refresh(&mut t);
+            let ys = |t: &Text| layout_of(t).glyphs.iter().map(|g| g.y).collect::<Vec<_>>();
+            let plain = ys(&t);
+            for shift in [20.0, -20.0] {
+                // The whole text, then half of its first line.
+                for range in [0..9, 2..4] {
+                    let mut s = t.clone();
+                    format(&mut s, range.clone(), &|r| r.baseline_shift = shift);
+                    refresh(&mut s);
+                    let chars = [0, 1, 2, 3, 5, 6, 7, 8];
+                    let want: Vec<f64> = plain
+                        .iter()
+                        .zip(chars)
+                        .map(|(y, c)| if range.contains(&c) { y - shift } else { *y })
+                        .collect();
+                    assert_eq!(ys(&s), want, "shift {shift} of {range:?}, Fireworks CS layout: {cs}");
+                }
+            }
+        }
+    }
+
     /// Columns stand apart by their line spacing (Fireworks MX and CS6, 2026-12-17: 30 px
     /// characters at 120%, 36 px), and Fireworks CS's are upright too, right to left, hung from
     /// the block's right edge or on point text's anchor.

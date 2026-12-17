@@ -812,13 +812,15 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Größte lateinische Oberlänge (px, inkl. Grundlinienversatz) einer Zeile.
+    /// The largest Latin ascent on a line, pixels. Not counting baseline shifts: shifted characters
+    /// leave the line where it is, also when all of it is shifted (Fireworks MX and CS6, measured
+    /// 2026-12-17).
     fn roman_ascent(&self, items: &[Item], fallback_run: usize) -> f64 {
         let v = items
             .iter()
             .map(|it| {
                 let a = self.attrs(it.run);
-                self.first_ascent(&it.font, a.size) + a.baseline_shift
+                self.first_ascent(&it.font, a.size)
             })
             .fold(f64::NEG_INFINITY, f64::max);
         if v.is_finite() {

@@ -50,6 +50,11 @@ replacement for Prototype).
 Range kerning (`RKNf`) is an em fraction in Fireworks MX (`0.34`: letters 34% of the size apart); Fireworks CS
 records count tenths of that. FireCraft keeps MX's unit and converts CS records when reading and writing.
 
+**Baseline** (`BLSf`, pixels; Fireworks' Baseline Shift) raises the characters that have it, or lowers them when negative.
+The line stays where it is, with the characters that aren't shifted, also when the whole text is shifted (Fireworks MX
+and CS6, measured 2026-12-17, `probes/baseline_shift`). Until 0.5.2 the first line moved down by its largest shift, so
+shifting a whole text did nothing and shifting part of a line up moved the rest down.
+
 ## Orientation
 
 `ORIi`: 0 horizontal, 2 horizontal right to left, 3 vertical with columns left to right, 1 vertical with columns
