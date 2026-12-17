@@ -373,6 +373,10 @@ save:
 * A selected text block has **six handles**: its four corners and the middle of its left and
   right sides (of its top and bottom for vertical text), on a box **4 px outside the block**.
   The Text tool shows them too, on a selected block and on the one being edited.
+* **The Subselection tool** shows and drags the same six handles, also on a text it selects
+  inside a group (measured 2026-12-16; its white arrow stays the same over them). With several
+  texts selected, each shows its own with either tool; dragging one resizes that text only and
+  leaves it alone selected.
 * **The pointer** over a handle is **the white arrow** (the Subselection tool's), with the
   Pointer and with the Text tool; elsewhere the black arrow, or the Text tool's I-beam over the
   text.

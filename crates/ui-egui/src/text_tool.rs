@@ -375,10 +375,10 @@ pub fn canvas(
     typing(state, d, resp, &ctx);
     paint_editing(state, d, painter, &ctx, vp);
     // A selected text block not being edited shows its handles too (Fireworks MX).
-    if state.editing.is_none()
-        && let Some(r) = crate::text_handles::target(d, None)
-    {
-        crate::text_handles::draw(painter, d, r, vp, false);
+    if state.editing.is_none() {
+        for r in crate::text_handles::targets(d, None) {
+            crate::text_handles::draw(painter, d, r, vp, false);
+        }
     }
     true
 }

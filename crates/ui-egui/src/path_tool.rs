@@ -383,6 +383,7 @@ pub fn canvas(
         pointer.filter(|_| resp.hovered()),
         vp,
         mods.shift,
+        subselecting,
     );
 }
 
@@ -959,7 +960,8 @@ fn click_select(edit: &mut PathEdit, d: &mut DocState, hit: Option<ElementRef>, 
 }
 
 /// The selected paths' outlines and points; handles of the selected points; the Pen's next
-/// segment.
+/// segment. `subselecting`: the Subselection tool is at work (the tool, or Ctrl with the Pen).
+#[allow(clippy::too_many_arguments)]
 fn overlay(
     edit: &PathEdit,
     d: &DocState,
@@ -968,6 +970,7 @@ fn overlay(
     hover: Option<Pos2>,
     vp: Viewport,
     shift: bool,
+    subselecting: bool,
 ) {
     let blue = theme::PATH_BLUE;
     let line = Stroke::new(1.0, blue);
@@ -976,6 +979,12 @@ fn overlay(
     // bitmap (Insert > Empty Bitmap shows no box).
     let boxed: &[ElementRef] = if d.in_bitmap_mode() { &[] } else { &d.selection };
     for r in boxed.iter().filter(|r| !d.is_empty_bitmap(**r)) {
+        // A text block that can be resized: its box and six handles, as with the Pointer
+        // (Fireworks MX, inside groups too).
+        if subselecting && d.resizable_text_at(*r).is_some() {
+            crate::text_handles::draw(painter, d, *r, vp, false);
+            continue;
+        }
         if d.path(*r).is_none()
             && let Some((x, y, w, h)) = d.element(*r).and_then(|e| e.bounds())
         {

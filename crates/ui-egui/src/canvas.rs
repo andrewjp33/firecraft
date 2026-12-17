@@ -803,6 +803,16 @@ fn paint_tool(tool: Tool) -> Option<PaintTool> {
     }
 }
 
+/// Whether `tool` drags the resize handles of selected texts: the Pointer, Subselection (also as
+/// Ctrl gives it with the Pen, until a drag it began ends: `dragging`) and Text tools.
+fn takes_text_handles(tool: Tool, mods: egui::Modifiers, dragging: bool) -> bool {
+    match tool {
+        Tool::Pointer | Tool::SelectBehind | Tool::Subselect | Tool::Text => true,
+        Tool::Pen => mods.ctrl || mods.command || dragging,
+        _ => false,
+    }
+}
+
 /// The tool Ctrl (Cmd on a Mac) gives for as long as it's held, measured in Fireworks MX: the
 /// Pointer, selecting and moving as it does, for the bitmap, vector, web and view tools; the
 /// Subselection tool for the Knife. The Pointer, Subselection, Scale (Skew, Distort) and Crop
@@ -1310,9 +1320,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if over_marquee {
             crate::cursors::set(&ctx, crate::cursors::Cur::MovePixels, app.prefs.cursor_style);
         }
-        // Over a text block's resize handles: the white arrow (Fireworks MX, with the Pointer
-        // and the Text tool).
-        let over_text_handle = matches!(tool, Tool::Pointer | Tool::SelectBehind | Tool::Text)
+        // Over a text block's resize handles: the white arrow (Fireworks MX, with the Pointer,
+        // Subselection and Text tools).
+        let over_text_handle = takes_text_handles(tool, ctx.input(|i| i.modifiers), app.text_resize.is_some())
             && crate::text_handles::hovering(&app.text_resize, d, app.text_tool.editing_in(d.id), resp.hover_pos(), vp);
         // Selection tools: FireCraft's own cursors (Fireworks style: black Pointer, white
         // Subselection arrow, Select Behind).
@@ -1431,6 +1441,19 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     {
         pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
     }
+    // A selected (or edited) text block's resize handles, with the Pointer, Subselection and Text
+    // tools (Fireworks MX), over the object underneath.
+    let mut text_handles_busy = false;
+    if active && takes_text_handles(tool, ctx.input(|i| i.modifiers), app.text_resize.is_some()) {
+        let editing = app.text_tool.editing_in(d.id);
+        text_handles_busy = crate::text_handles::handles(&mut app.text_resize, d, editing, resp, vp);
+        if text_handles_busy && tool != Tool::Text {
+            for r in crate::text_handles::targets(d, None) {
+                crate::text_handles::draw(&p, d, r, vp, false);
+            }
+            return;
+        }
+    }
     // The Subselection tool's double-click edits the text it reaches, inside groups too, with
     // the caret where it was clicked (Fireworks MX and CS6: the way to edit a grouped label),
     // and opens a symbol inside groups and masks too (Fireworks MX): the instance it reaches is
@@ -1499,20 +1522,6 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             &app.prefs,
         );
         return;
-    }
-
-    // A selected (or edited) text block's resize handles, with the Pointer and the Text tool
-    // (Fireworks MX), over the object underneath.
-    let mut text_handles_busy = false;
-    if active && matches!(tool, Tool::Pointer | Tool::SelectBehind | Tool::Text) {
-        let editing = app.text_tool.editing_in(d.id);
-        text_handles_busy = crate::text_handles::handles(&mut app.text_resize, d, editing, resp, vp);
-        if text_handles_busy && tool != Tool::Text {
-            if let Some(r) = crate::text_handles::target(d, None) {
-                crate::text_handles::draw(&p, d, r, vp, false);
-            }
-            return;
-        }
     }
 
     // The Text tool takes the canvas while it's active (and finishes when another tool is chosen).
@@ -2042,7 +2051,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 continue;
             }
             // A text block that can be resized: its box and six handles (Fireworks MX).
-            if drag_offset == Vec2::ZERO && d.resizable_text_at(*r).is_some() && boxed.len() == 1 {
+            if drag_offset == Vec2::ZERO && d.resizable_text_at(*r).is_some() {
                 crate::text_handles::draw(&p, d, *r, vp, false);
                 continue;
             }

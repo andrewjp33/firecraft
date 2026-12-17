@@ -1,7 +1,7 @@
 //! A text block's six resize handles, as Fireworks MX has them (docs/behavior/text.md#resizing-a-text-block):
 //! its corners and the middle of its left and right sides (top and bottom for vertical text), on
 //! a box 4 px outside the block. The
-//! Pointer and the Text tool drag them; while text is edited, the top-right one shows whether
+//! Pointer, the Subselection tool and the Text tool drag them, each selected text its own; while text is edited, the top-right one shows whether
 //! the block grows with its text (a hollow circle) or keeps its width (a hollow square), and a
 //! double-click on it switches.
 
@@ -28,17 +28,14 @@ pub struct TextResize {
     own_step: bool,
 }
 
-/// The text whose handles show: the text being edited (`editing`), else the one selected text
-/// object, when its block can be resized.
-pub fn target(d: &DocState, editing: Option<ElementRef>) -> Option<ElementRef> {
+/// The texts whose handles show: the text being edited (`editing`), else every selected text
+/// object, where the block can be resized.
+pub fn targets(d: &DocState, editing: Option<ElementRef>) -> Vec<ElementRef> {
     if d.in_bitmap_mode() {
-        return None;
+        return Vec::new();
     }
-    let r = editing.or(match d.selection.as_slice() {
-        [r] => Some(*r),
-        _ => None,
-    })?;
-    d.resizable_text_at(r).map(|_| r)
+    let shown = editing.map_or_else(|| d.selection.clone(), |r| vec![r]);
+    shown.into_iter().filter(|r| d.resizable_text_at(*r).is_some()).collect()
 }
 
 /// The handle of `t` within reach of canvas point `at` (`tol` canvas pixels).
@@ -50,21 +47,26 @@ fn handle_at(t: &Text, at: (f64, f64), tol: f64) -> Option<TextHandle> {
     })
 }
 
-/// Whether the pointer at screen point `pos` is over a handle of the text [`target`] picks, or
-/// one is being dragged: Fireworks MX shows its white arrow then (with the Pointer and the Text
-/// tool).
+/// The text among [`targets`] with a handle within reach of canvas point `at`, and that handle.
+fn target_at(d: &DocState, editing: Option<ElementRef>, at: (f64, f64), tol: f64) -> Option<(ElementRef, TextHandle)> {
+    targets(d, editing)
+        .into_iter()
+        .find_map(|r| Some((r, handle_at(d.text_at(r)?, at, tol)?)))
+}
+
+/// Whether the pointer at screen point `pos` is over a handle of the texts [`targets`] picks, or
+/// one is being dragged: Fireworks MX shows its white arrow then (with the Pointer, Subselection
+/// and Text tools).
 pub fn hovering(drag: &Option<TextResize>, d: &DocState, editing: Option<ElementRef>, pos: Option<Pos2>, vp: Viewport) -> bool {
     if drag.as_ref().is_some_and(|a| a.doc == d.id) {
         return true;
     }
     let tol = (GRIP / vp.zoom.max(1e-3)) as f64;
-    match (target(d, editing).and_then(|r| d.text_at(r)), pos) {
-        (Some(t), Some(p)) => handle_at(t, vp.to_doc(p), tol).is_some(),
-        _ => false,
-    }
+    pos.is_some_and(|p| target_at(d, editing, vp.to_doc(p), tol).is_some())
 }
 
-/// Drag the handles of the text [`target`] picks. Returns whether the pointer is busy with them
+/// Drag the handles of the texts [`targets`] picks; with several selected, the one whose handle
+/// is pressed becomes the selection (Fireworks MX). Returns whether the pointer is busy with them
 /// (the canvas leaves the press alone then).
 pub fn handles(
     drag: &mut Option<TextResize>,
@@ -77,12 +79,14 @@ pub fn handles(
     if drag.as_ref().is_some_and(|active| active.doc != d.id) {
         *drag = None;
     }
-    let Some(r) = target(d, editing) else {
-        if drag.take().is_some_and(|a| a.own_step) {
-            d.discard_live_edit();
-        }
+    // The text being dragged is gone or no longer selected.
+    let shown = targets(d, editing);
+    if drag.as_ref().is_some_and(|a| !shown.contains(&a.r)) && drag.take().is_some_and(|a| a.own_step) {
+        d.discard_live_edit();
+    }
+    if shown.is_empty() {
         return false;
-    };
+    }
     let tol = (GRIP / vp.zoom.max(1e-3)) as f64;
     let (pressed, double, down, origin_at, now) = ctx.input(|i| {
         (
@@ -94,10 +98,14 @@ pub fn handles(
         )
     });
     let at = origin_at.or(now).map(|s| vp.to_doc(s));
-    let over = at.and_then(|a| d.text_at(r).and_then(|t| handle_at(t, a, tol)));
+    let over = at.and_then(|a| target_at(d, editing, a, tol));
     // While editing, a double-click on the top-right handle switches between growing with the
     // text and keeping the width (Fireworks MX), as part of the edit.
-    if double && resp.hovered() && editing == Some(r) && over == Some(TextHandle::TopRight) {
+    if double
+        && resp.hovered()
+        && let Some((r, TextHandle::TopRight)) = over
+        && editing == Some(r)
+    {
         *drag = None;
         d.toggle_text_auto_width(r);
         return true;
@@ -105,11 +113,14 @@ pub fn handles(
     if pressed
         && resp.hovered()
         && drag.is_none()
-        && let (Some(handle), Some(press)) = (over, at)
+        && let (Some((r, handle)), Some(press)) = (over, at)
         && let Some(orig) = d.text_at(r).cloned()
     {
         let own_step = editing != Some(r);
         if own_step {
+            if d.selection.len() > 1 {
+                d.selection = vec![r];
+            }
             d.begin_live_edit(tm!("Resize Text"));
         }
         *drag = Some(TextResize {
@@ -171,5 +182,96 @@ pub fn draw(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport, editin
         } else {
             p.rect_filled(square, 0.0, blue);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use firecraft_doc::Document;
+    use firecraft_engine::text::{insert, new_text};
+    use firecraft_engine::ToolOptions;
+
+    /// Two texts, "Grow with me" at 40,40 and another at 40,150.
+    fn two_texts() -> (DocState, ElementRef, ElementRef) {
+        let mut d = DocState::new(Document::new(400, 300, 72.0, None));
+        let mut add = |y: f64, s: &str| {
+            let r = d.start_new_text(new_text((40.0, y, 41.0, y + 24.0), true, &ToolOptions::default()));
+            d.change_text(r, |t| insert(t, 0, s, None));
+            d.commit_live_edit();
+            r
+        };
+        let (a, b) = (add(40.0, "Grow with me"), add(150.0, "Another"));
+        (d, a, b)
+    }
+
+    /// Press at `from`, move by `by` and let go, a frame each, through [`handles`].
+    fn drag(d: &mut DocState, from: (f64, f64), by: (f32, f32)) -> Vec<bool> {
+        let ctx = egui::Context::default();
+        let from = egui::pos2(from.0 as f32, from.1 as f32);
+        let to = from + vec2(by.0, by.1);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut active = None;
+        let frames = [
+            vec![egui::Event::PointerMoved(from)],
+            vec![],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ];
+        frames
+            .into_iter()
+            .map(|events| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut busy = false;
+                let mut out = ctx.run_ui(input, |ui| {
+                    let resp = ui.interact(ui.max_rect(), egui::Id::unique("canvas"), egui::Sense::click_and_drag());
+                    busy = handles(&mut active, d, None, &resp, Viewport::IDENTITY);
+                });
+                out.textures_delta.clear();
+                busy
+            })
+            .collect()
+    }
+
+    /// Fireworks MX, 2026-12-16 (docs/behavior/text.md#resizing-a-text-block): with several
+    /// texts selected each has handles; dragging one resizes that text and selects only it.
+    #[test]
+    fn dragging_a_handle_with_several_texts_selected() {
+        let (mut d, a, b) = two_texts();
+        d.selection = vec![a, b];
+        assert_eq!(targets(&d, None), [a, b]);
+        let rect = |d: &DocState, r| d.text_at(r).expect("a text").rect;
+        let (ra, rb) = (rect(&d, a), rect(&d, b));
+        let right = TextHandle::Right.on(text_handle_box(d.text_at(b).expect("a text")));
+        assert_eq!(drag(&mut d, right, (40.0, 0.0)), [false, false, true, true, true]);
+        assert_eq!(d.selection, [b]);
+        assert_eq!(rect(&d, a), ra);
+        assert!((rect(&d, b).2 - rb.2 - 40.0).abs() < 0.01);
+    }
+
+    /// Text inside a group resizes by its handles too (the Subselection tool selects it).
+    #[test]
+    fn dragging_a_group_members_handle() {
+        let (mut d, a, b) = two_texts();
+        d.selection = vec![a, b];
+        d.group();
+        assert!(targets(&d, None).is_empty(), "a group has no text handles");
+        d.subselect();
+        let r = *d.selection.first().expect("a member");
+        d.selection = vec![r];
+        let before = d.text_at(r).expect("a text").rect;
+        let right = TextHandle::Right.on(text_handle_box(d.text_at(r).expect("a text")));
+        drag(&mut d, right, (40.0, 0.0));
+        assert!((d.text_at(r).expect("a text").rect.2 - before.2 - 40.0).abs() < 0.01);
     }
 }
