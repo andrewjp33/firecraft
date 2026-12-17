@@ -63,6 +63,12 @@ space after from the *next* paragraph until 0.5.2, which showed when they differ
 0, CS6 draws them; the fields start at 0. Like the alignment, they change the whole paragraphs the caret or the selection
 is in (`engine::text::format_paragraphs`).
 
+**A character wider than its block** (a narrow block, or a large horizontal scale) gets a line of its own and sticks out:
+to the right when aligned left or justified, to both sides centered, to the left aligned right; Stretch squeezes it to the
+block's width. One that ends a paragraph is followed by an empty line. So Fireworks MX (measured 2026-12-17,
+`probes/narrow_text`), and FireCraft's own text. Fireworks CS6 draws nothing at all of such a block, which FireCraft does
+for text made in Fireworks CS only; until 0.5.2 it did for all text.
+
 ## Orientation
 
 `ORIi`: 0 horizontal, 2 horizontal right to left, 3 vertical with columns left to right, 1 vertical with columns

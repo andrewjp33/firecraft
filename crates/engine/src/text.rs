@@ -1862,6 +1862,39 @@ mod tests {
         }
     }
 
+    /// A character wider than its block is drawn on a line of its own, sticking out (Fireworks MX,
+    /// 2026-12-17: 40 px text in blocks of 5 to 60 px; the user's report, textTest_fc.png: a scale
+    /// above about 200% made the text disappear). Fireworks CS6 draws nothing of such a block.
+    #[test]
+    fn characters_wider_than_the_block_stay_visible() {
+        let make = |s: &str, cs: bool, f: &dyn Fn(&mut TextRun)| {
+            let mut t = new_text((100.0, 20.0, 120.0, 60.0), false, &ToolOptions::default());
+            t.cs_layout = cs;
+            insert(&mut t, 0, s, None);
+            t.runs.iter_mut().for_each(|r| r.size = 40.0);
+            t.runs.iter_mut().for_each(f);
+            refresh(&mut t);
+            t
+        };
+        let wide = make("HIH", false, &|r| r.h_scale = 9.99);
+        assert!(wide.cached.is_some(), "drawn, however wide");
+        let lay = layout_of(&wide);
+        assert_eq!((lay.lines.len(), lay.glyphs.len()), (3, 3), "one character a line");
+        assert!(make("HIH", true, &|r| r.h_scale = 9.99).cached.is_none(), "Fireworks CS");
+        // Alignment: past the right edge, both or the left.
+        let middle = |align: u8| {
+            let g = layout_of(&make("H", false, &|r| (r.align, r.h_scale) = (align, 3.0))).glyphs[0].clone();
+            g.x + g.advance / 2.0
+        };
+        assert!(middle(0) > 111.0 && (middle(1) - 110.0).abs() <= 1.0 && middle(2) < 109.0);
+        // Stretch fills the block, squeezing what is too wide.
+        let g = layout_of(&make("H", false, &|r| (r.align, r.h_scale) = (4, 3.0))).glyphs[0].clone();
+        assert!((g.advance - 20.0).abs() < 0.01, "{}", g.advance);
+        // Ending a paragraph, it leaves the break a line of its own.
+        let lines = |s: &str| layout_of(&make(s, false, &|r| r.h_scale = 3.0)).lines.len();
+        assert_eq!((lines("H"), lines("H\rH"), lines("HH")), (1, 3, 2));
+    }
+
     /// The space after a paragraph is below it, taken from its end; space before, above it
     /// (Fireworks MX and CS6, 2026-12-17: three 30 px paragraphs).
     #[test]

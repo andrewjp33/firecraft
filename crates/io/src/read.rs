@@ -825,12 +825,10 @@ fn text_attrs(nodes: &[&Node], base: &TextRun, cs: bool, cs_styles: bool) -> Tex
             "LED" => r.leading = n.as_float().unwrap_or(r.leading),
             "LDM" => r.leading_px = n.as_int().unwrap_or(0) != 0,
             "JST" => {
-                let v = n.as_int().unwrap_or(0);
-                r.align = if v & 0x0f >= 4 {
-                    (v & 0x10) as u8
-                } else {
-                    v.clamp(0, 4) as u8
-                };
+                // 0 to 4, Stretch (4) too: Fireworks MX keeps it (measured 2026-12-17; Fireworks CS6
+                // has no Stretch to store). Vertical text's may have 0x10 added.
+                let v = n.as_int().unwrap_or(0) & 0x0f;
+                r.align = if v <= 4 { v as u8 } else { 0 };
             }
             "PIN" => r.indent = n.as_float().unwrap_or(r.indent),
             "PSB" => r.space_before = n.as_float().unwrap_or(r.space_before),

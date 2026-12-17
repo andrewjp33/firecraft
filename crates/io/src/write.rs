@@ -2762,6 +2762,29 @@ mod primitive_tests {
     }
 
     #[test]
+    fn every_alignment_survives_a_save() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        t.edited = true;
+        for align in 0..=4 {
+            t.runs = vec![firecraft_doc::TextRun {
+                text: "Aligned".into(),
+                align,
+                ..super::default_run(&t)
+            }];
+            for mx_text in [false, true] {
+                let mut doc = doc_with_text(t.clone(), Some(raw.clone()));
+                doc.mx_text = mx_text;
+                let back = round_trip(&doc);
+                let ElementKind::Text(b) = &first(&back).kind else {
+                    panic!("text")
+                };
+                assert_eq!(b.runs[0].align, align, "Legacy text: {mx_text}");
+            }
+        }
+    }
+
+    #[test]
     fn made_up_bold_is_kept_apart_from_the_face() {
         let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         let mut t = crate::read::text_from_node(&raw);

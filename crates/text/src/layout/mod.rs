@@ -678,14 +678,35 @@ impl<'a> Builder<'a> {
                 } else {
                     items[end].char_index
                 };
+                // After a character wider than the block that ends a paragraph, Fireworks MX has no
+                // room for the paragraph's break either: it goes on a line of its own (measured
+                // 2026-12-17).
+                let lone_break = match chunk.as_slice() {
+                    [it] if self.block.em_box_lines && !self.block.column_wrap && !it.tab => {
+                        let break_at = it.char_index + it.char_len;
+                        (end >= items.len() && it.adv - it.trk > width + 1e-9 && l.chars.end > break_at)
+                            .then_some((it.run, break_at))
+                    }
+                    _ => None,
+                };
                 out.push(RawLine {
                     items: chunk,
                     meta_run: l.meta_run,
                     para_start: first && l.para_start,
-                    chars: c0..c1,
-                    wrapped: end < items.len(),
-                    last_of_paragraph: end >= items.len() && l.last_of_paragraph,
+                    chars: c0..lone_break.map_or(c1, |(_, at)| at),
+                    wrapped: end < items.len() || lone_break.is_some(),
+                    last_of_paragraph: end >= items.len() && lone_break.is_none() && l.last_of_paragraph,
                 });
+                if let Some((run, at)) = lone_break {
+                    out.push(RawLine {
+                        items: Vec::new(),
+                        meta_run: run,
+                        para_start: false,
+                        chars: at..c1,
+                        wrapped: false,
+                        last_of_paragraph: l.last_of_paragraph,
+                    });
+                }
                 first = false;
                 start = end;
             }
@@ -879,9 +900,10 @@ impl<'a> Builder<'a> {
             // Pfadtext ist einzeilig: Umbrüche entfallen
             lines = join_for_path(lines, n_chars);
         }
-        // TW-40 (Q-15, TX1 10 px breit, 18/24 pt): Ist ein Zeichen breiter als der feste Textrahmen,
-        // setzt das Original gar nichts – keine Tinte, und „In Pfade konvertieren“ ändert nichts
-        let too_narrow = fixed && {
+        // Fireworks CS draws nothing of a block that one of its characters is too wide for (CS6,
+        // measured 2026-12-17, as TW-40 found). Fireworks MX, and so FireCraft's own text, gives
+        // such a character a line of its own, sticking out of the block.
+        let too_narrow = fixed && !b.em_box_lines && {
             let width = (b.bounds.right - b.bounds.left) as f64;
             lines
                 .iter()
@@ -1520,9 +1542,10 @@ fn letter_space_line(items: &mut [Item], order: &[usize], xs: &mut [f64], extra:
 }
 
 /// Fireworks MX's Stretch: the line's glyphs drawn wider so that its `natural` width (without
-/// spaces ending it) fills `width`. Returns the factor (1 when the line already fills it).
+/// spaces ending it) fills `width`, or narrower for a character wider than that (measured
+/// 2026-12-17). Returns the factor.
 fn stretch_line(items: &mut [Item], order: &[usize], xs: &mut [f64], width: f64, natural: f64) -> f64 {
-    if natural <= 0.0 || width <= natural {
+    if natural <= 0.0 || width <= 0.0 {
         return 1.0;
     }
     let s = width / natural;
