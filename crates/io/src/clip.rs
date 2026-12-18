@@ -207,19 +207,19 @@ pub fn pasted_image_origin(area: (f64, f64, f64, f64), size: (u32, u32)) -> (i64
 
 /// The size (pixels) and resolution of the picture in clipboard data, as File > New in
 /// Fireworks MX starts from it (measured 2026-11-16 by opening File > New with a picture on the
-/// clipboard):
+/// clipboard), but for the unit of other programs' pictures:
 /// * a Fireworks PNG: its document's resolution and unit (`RESf`, `RSUi`): 2540 Pixels/Inch,
 ///   28.9899 Pixels/cm, though their `pHYs` say 1000 and 28 px/cm;
-/// * another PNG: `pHYs` as pixels/cm (5906 px/m -> 59.06 Pixels/cm); without `pHYs`
-///   28.34 Pixels/cm (Fireworks' 72 ppi as `pHYs` writes it: 2834 px/m).
+/// * another PNG: its `pHYs` as [`resolution_from_ppm`](crate::resolution_from_ppm) reads it
+///   (7559 px/m: 192 Pixels/Inch, where Fireworks MX shows 75.59 Pixels/cm); without `pHYs` 72
+///   Pixels/Inch (Fireworks MX: the same as 28.34 Pixels/cm).
 ///
-/// A DIB's pixels/metre is taken the same way (unmeasured: under Wine, MX only reads `PNG`);
-/// other formats give their size at 28.34 Pixels/cm.
+/// A DIB's pixels/metre is taken the same way; other formats give their size at 72 Pixels/Inch.
 pub fn clipboard_image_info(bytes: &[u8]) -> Option<(u32, u32, crate::Resolution)> {
-    let default = (f64::from(crate::png_ppm((72.0, false))) / 100.0, true);
+    let default = (72.0, false);
     let be = |at: usize| -> Option<u32> { Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?)) };
     let le = |b: &[u8], at: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?)) };
-    let per_cm = |per_metre: u32| (per_metre > 0).then(|| (f64::from(per_metre) / 100.0, true));
+    let stored = |per_metre: u32| (per_metre > 0).then(|| crate::resolution_from_ppm(per_metre));
     if bytes.starts_with(b"\x89PNG") {
         let (w, h) = (be(16)?, be(20)?);
         if let Ok(fw) = firecraft_fwpng::FwPng::read(bytes)
@@ -237,7 +237,7 @@ pub fn clipboard_image_info(bytes: &[u8]) -> Option<(u32, u32, crate::Resolution
                 break;
             }
             if kind == b"pHYs" && bytes.get(at + 16) == Some(&1) {
-                res = be(at + 8).and_then(per_cm);
+                res = be(at + 8).and_then(stored);
             }
             at += 12 + len as usize;
         }
@@ -246,7 +246,7 @@ pub fn clipboard_image_info(bytes: &[u8]) -> Option<(u32, u32, crate::Resolution
     let dib = if bytes.starts_with(b"BM") { bytes.get(14..)? } else { bytes };
     if !bytes.starts_with(&[0xff, 0xd8, 0xff]) && le(dib, 0).is_some_and(|n| n >= 40) {
         let (w, h) = (le(dib, 4)? as i32, le(dib, 8)? as i32);
-        let res = le(dib, 24).and_then(per_cm).unwrap_or(default);
+        let res = le(dib, 24).and_then(stored).unwrap_or(default);
         return (w > 0 && h != 0).then_some((w.unsigned_abs(), h.unsigned_abs(), res));
     }
     let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes))
@@ -368,19 +368,19 @@ mod tests {
     #[test]
     fn picture_size_and_resolution_from_headers() {
         let img = RgbaImage::new(123, 45, Rgba::new(0, 90, 200, 255));
-        // A plain PNG: pHYs as pixels/cm.
+        // A plain PNG: pHYs, as the whole pixels/inch it was made from.
         let png = crate::encode_png(&img, 150.0).expect("png");
-        assert_eq!(clipboard_image_info(&png), Some((123, 45, (59.05, true))));
-        // A screenshot DIB without a resolution: Fireworks' 72 ppi, 28.34 px/cm.
+        assert_eq!(clipboard_image_info(&png), Some((123, 45, (150.0, false))));
+        // A screenshot DIB without a resolution: 72 ppi.
         let mut dib = vec![0u8; 40];
         dib[0] = 40;
         dib[4..8].copy_from_slice(&1920i32.to_le_bytes());
         dib[8..12].copy_from_slice(&1080i32.to_le_bytes());
-        assert_eq!(clipboard_image_info(&dib), Some((1920, 1080, (28.34, true))));
+        assert_eq!(clipboard_image_info(&dib), Some((1920, 1080, (72.0, false))));
         // A top-down DIB's height is negative.
         dib[8..12].copy_from_slice(&(-1080i32).to_le_bytes());
         dib[24..28].copy_from_slice(&3780u32.to_le_bytes());
-        assert_eq!(clipboard_image_info(&dib), Some((1920, 1080, (37.8, true))));
+        assert_eq!(clipboard_image_info(&dib), Some((1920, 1080, (96.0, false))));
         assert_eq!(clipboard_image_info(b"nothing"), None);
     }
 

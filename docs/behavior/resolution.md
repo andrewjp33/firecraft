@@ -80,12 +80,17 @@ FireCraft: `firecraft_io::jfif_dpi` (it used to round, 72.5 -> 73). FirePixel ro
 * **Fireworks PNG**: `RESf` and `RSUi` from the tree; `pHYs` is ignored.
 * **Flat PNG** (File > Open, 2026-11-10): `pHYs` is shown in **pixels/cm**, `ppm / 100`
   (5905 px/m -> 59.05 pixels/cm, `RSUi` 1). A 2834 px/m file therefore opens as 28.34 px/cm,
-  not 72 ppi.
+  not 72 ppi. **FireCraft differs** (the user's choice, 2026-12-18; `firecraft_io::resolution_from_ppm`,
+  also for File > New from the clipboard): pixels/inch when that is a whole number, allowing for
+  the metre's rounding (7559 px/m, a 192 ppi screenshot, is 192 Pixels/Inch, not 75.59
+  Pixels/cm; 2834 and 2835 are 72), or when neither unit gives one; pixels/cm when only that is
+  whole (3000 px/m: 30). Saving then keeps the file's `pHYs`; from 75.59 pixels/cm Fireworks' rule
+  writes 7500.
 * **JPEG**: JFIF density (300 -> 300 pixels/inch). **TIFF**: XResolution (200 -> 200).
   **Targa, BMP**: 72 ppi. See [opening-files.md](opening-files.md).
 * **Flat PNG without `pHYs`**: File > New from the clipboard shows 28.34 pixels/cm, Fireworks'
-  72 ppi as `pHYs` gives it (2834 px/m). FireCraft's File > Open gives such a file 72 ppi;
-  what Fireworks' File > Open does with it is unmeasured.
+  72 ppi as `pHYs` gives it (2834 px/m). FireCraft shows 72 pixels/inch there, as its File > Open
+  gives such a file; what Fireworks' File > Open does with it is unmeasured.
 
 ## File > New
 
@@ -101,7 +106,8 @@ picture's own unit (details in [clipboard.md](clipboard.md)):
 | PNG without `pHYs` | 28.34 Pixels/cm |
 | nothing | the last document's settings |
 
-FireCraft: `firecraft_io::clipboard_image_info` (a DIB's pixels/metre is read like `pHYs`;
+FireCraft shows the PNGs without a Fireworks document in pixels/inch where that is whole (150; 72
+without `pHYs`), see Reading above: `firecraft_io::clipboard_image_info` (a DIB's pixels/metre is read like `pHYs`;
 unmeasured in Fireworks, which under Wine only reads the clipboard's PNG).
 
 ### Changing the unit

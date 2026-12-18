@@ -170,7 +170,9 @@ in the picture's own resolution unit:
 Changing the dialog's unit converts the number with Fireworks' own rounding; see
 [resolution.md](resolution.md).
 
-The canvas color stays as last used. FireCraft does the same
+The canvas color stays as last used. FireCraft does the same, except that it gives other programs'
+pictures in pixels/inch where that is a whole number (72 and 150 in the first two rows; see
+[resolution.md](resolution.md#reading))
 (`firecraft_io::clipboard_image_info`; DIBs by their pixels/metre like PNG, unmeasured) and has
 the same Pixels/Inch | Pixels/cm choice. Its additions: a copied image file gives its size and
 the resolution File > Open would give it; in the browser its own copied objects give their

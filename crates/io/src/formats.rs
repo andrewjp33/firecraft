@@ -464,7 +464,8 @@ fn webp_layout(bytes: &[u8]) -> Result<Layout> {
     Ok(single(decode_with_image(bytes, image::ImageFormat::WebP)?, true, (72.0, false)))
 }
 
-/// Resolution from a PNG's `pHYs`: Fireworks MX shows it in pixels/cm (the unit PNG stores).
+/// Resolution from a PNG's `pHYs` (Fireworks MX shows it in pixels/cm, the unit PNG stores; see
+/// [`resolution_from_ppm`](crate::resolution_from_ppm)).
 fn png_resolution(bytes: &[u8]) -> (f64, bool) {
     let dec = png::Decoder::new(Cursor::new(bytes));
     let dims = dec.read_info().ok().and_then(|r| r.info().pixel_dims);
@@ -473,7 +474,7 @@ fn png_resolution(bytes: &[u8]) -> (f64, bool) {
             xppu,
             unit: png::Unit::Meter,
             ..
-        }) if xppu > 0 => (f64::from(xppu) / 100.0, true),
+        }) if xppu > 0 => crate::resolution_from_ppm(xppu),
         _ => (72.0, false),
     }
 }
@@ -930,23 +931,24 @@ mod tests {
     }
 
     #[test]
-    fn png_resolution_is_kept_in_pixels_per_cm() {
-        let mut out = Vec::new();
-        {
+    fn png_resolution_is_whole_where_it_can_be() {
+        for (ppm, resolution) in [(5905, (150.0, false)), (7559, (192.0, false)), (3000, (30.0, true))] {
+            let mut out = Vec::new();
             let mut enc = png::Encoder::new(&mut out, 1, 1);
             enc.set_color(png::ColorType::Rgba);
             enc.set_pixel_dims(Some(png::PixelDimensions {
-                xppu: 5905,
-                yppu: 5905,
+                xppu: ppm,
+                yppu: ppm,
                 unit: png::Unit::Meter,
             }));
             if let Ok(mut w) = enc.write_header() {
                 w.write_image_data(&[1, 2, 3, 255]).unwrap_or_default();
             }
+            let doc = open_flat(&out, None).unwrap_or_else(|e| unreachable!("{e}"));
+            assert_eq!((doc.resolution, doc.resolution_cm), resolution, "{ppm} px/m");
+            // Saved, the picture says what it said.
+            assert_eq!(crate::png_ppm((doc.resolution, doc.resolution_cm)), ppm);
         }
-        let doc = open_flat(&out, None).unwrap_or_else(|e| unreachable!("{e}"));
-        assert!(doc.resolution_cm);
-        assert!((doc.resolution - 59.05).abs() < 1e-9);
     }
 
     fn frame(rect: (i32, i32, u32, u32), color: Rgba, dispose: gif::DisposalMethod) -> GifFrame {

@@ -53,6 +53,26 @@ pub fn png_ppm((value, cm): Resolution) -> u32 {
     u32::try_from(ppm).unwrap_or(u32::MAX)
 }
 
+/// The resolution `ppm` pixels/metre (a PNG's `pHYs`, a DIB) stands for. The unit is pixels/inch
+/// when that is a whole number, allowing for the metre's rounding (7559 is 192 ppi, 2834 and 2835
+/// are 72), or when neither unit gives one; pixels/cm when only that is whole (3000 is 30). The
+/// user's choice (2026-12-18): Fireworks MX shows `ppm / 100` pixels/cm for all but its own files
+/// (75.59 for a 192 ppi screenshot), and then writes 7500 on saving, dropping the fraction.
+pub fn resolution_from_ppm(ppm: u32) -> Resolution {
+    let exact = f64::from(ppm) * 0.0254;
+    let whole = exact.round();
+    // As programs write it: cut down (Fireworks) or rounded (Windows).
+    let written = whole / 0.0254;
+    let is = |v: f64| (v - f64::from(ppm)).abs() < 1e-6;
+    if whole >= 1.0 && (is((written + 1e-6).floor()) || is(written.round())) {
+        (whole, false)
+    } else if ppm > 0 && ppm.is_multiple_of(100) {
+        (f64::from(ppm / 100), true)
+    } else {
+        ((exact * 100.0).round() / 100.0, false)
+    }
+}
+
 /// The JFIF density (dots per inch) Fireworks MX writes in an exported JPEG: always per inch,
 /// truncated (measured: 72.5 ppi -> 72, 254 -> 254; 28.99 px/cm -> 73, 28.35 px/cm -> 72).
 pub fn jfif_dpi((value, cm): Resolution) -> u16 {
@@ -110,6 +130,23 @@ pub fn encode_png_at(img: &RgbaImage, res: Resolution) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod resolution_tests {
     use super::*;
+
+    #[test]
+    fn metres_read_as_whole_pixels_per_inch() {
+        // Every whole ppi comes back, cut down or rounded, and is saved as it was cut down.
+        for ppi in 1..=2540u32 {
+            let cut = png_ppm((f64::from(ppi), false));
+            let rounded = (f64::from(ppi) / 0.0254).round() as u32;
+            assert_eq!(resolution_from_ppm(cut), (f64::from(ppi), false), "{cut}");
+            assert_eq!(resolution_from_ppm(rounded), (f64::from(ppi), false), "{rounded}");
+        }
+        // A 200% screen's screenshot.
+        assert_eq!(resolution_from_ppm(7559), (192.0, false));
+        // Whole in pixels/cm only, and in neither.
+        assert_eq!(resolution_from_ppm(3000), (30.0, true));
+        assert_eq!(resolution_from_ppm(2800), (28.0, true));
+        assert_eq!(resolution_from_ppm(3801), (96.55, false));
+    }
 
     #[test]
     fn png_ppm_matches_fireworks_mx() {
