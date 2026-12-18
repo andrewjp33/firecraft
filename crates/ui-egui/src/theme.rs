@@ -636,17 +636,106 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind, accent: Option<Color32>) {
 /// egui's bundled fonts (its `default_fonts` feature is off): Ubuntu Light, whose hairline
 /// strokes were hard to read at FireCraft's small sizes, Hack for monospaced text, which
 /// FireCraft doesn't show, and egui's logo icons, which it doesn't use. Regular covers the same
-/// characters as Light, so nothing falls back.
+/// characters as Light. It has no CJK glyphs, so a system CJK font follows it as a fallback
+/// ([`cjk_fallback`]): the Japanese interface, and Japanese file or layer names in any
+/// interface language, would otherwise draw as boxes.
 pub const UI_FONT: &[u8] = include_bytes!("../fonts/Ubuntu-Regular.ttf");
 
 /// Give egui its fonts. The host calls this before the first frame: egui has none of its own.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut defs = egui::FontDefinitions::empty();
     defs.font_data.insert("Ubuntu-Regular".to_owned(), std::sync::Arc::new(egui::FontData::from_static(UI_FONT)));
+    let mut families = vec!["Ubuntu-Regular".to_owned()];
+    if let Some(fallback) = cjk_fallback() {
+        defs.font_data.insert("CJK-Fallback".to_owned(), std::sync::Arc::new(fallback));
+        families.push("CJK-Fallback".to_owned());
+    }
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        defs.families.insert(family, vec!["Ubuntu-Regular".to_owned()]);
+        defs.families.insert(family, families.clone());
     }
     ctx.set_fonts(defs);
+}
+
+/// A system font with Japanese glyphs, as egui font data, for the characters Ubuntu lacks.
+/// The usual system fonts are looked for by file first, so the common case costs one file
+/// read; failing that, the indexed system fonts are searched by family. `None` where no
+/// such font is installed, and in the browser, which cannot read the system's font files
+/// (there the Japanese interface still needs a bundled or locally granted font).
+fn cjk_fallback() -> Option<egui::FontData> {
+    use firecraft_text::FontDb;
+
+    fn from_db(db: &FontDb) -> Option<egui::FontData> {
+        // The families to prefer, in order: each platform's standard Japanese sans first.
+        const FAMILIES: &[&str] = &[
+            "Yu Gothic",
+            "Meiryo",
+            "MS PGothic",
+            "MS Gothic",
+            "BIZ UDPGothic",
+            "Hiragino Sans",
+            "Hiragino Kaku Gothic ProN",
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "IPAexGothic",
+            "IPAGothic",
+            "TakaoPGothic",
+            "VL PGothic",
+        ];
+        for family in FAMILIES {
+            let Some((id, _)) = db.find_family(family, false, false) else {
+                continue;
+            };
+            let Some(font) = db.load(id) else {
+                continue;
+            };
+            if font.has_glyph('あ') && font.has_glyph('漢') {
+                let mut data = egui::FontData::from_owned(font.data().to_vec());
+                data.index = font.index();
+                return Some(data);
+            }
+        }
+        None
+    }
+
+    // The files the standard fonts ship in, per platform (none in the browser).
+    #[allow(unused_mut)]
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if cfg!(target_os = "windows") {
+        let windir = std::env::var_os("WINDIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+        for file in ["YuGothR.ttc", "YuGothM.ttc", "meiryo.ttc", "msgothic.ttc", "BIZ-UDGothicR.ttc"] {
+            candidates.push(windir.join("Fonts").join(file));
+        }
+    } else if cfg!(target_os = "macos") {
+        for file in ["ヒラギノ角ゴシック W3.ttc", "ヒラギノ角ゴシック W4.ttc"] {
+            candidates.push(std::path::PathBuf::from("/System/Library/Fonts").join(file));
+            candidates.push(std::path::PathBuf::from("/System/Library/Fonts/Supplemental").join(file));
+        }
+    } else if cfg!(unix) {
+        for file in [
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansJP-Regular.otf",
+            "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+            "/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf",
+            "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+            "/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf",
+        ] {
+            candidates.push(std::path::PathBuf::from(file));
+        }
+    }
+    let mut db = FontDb::new();
+    for path in &candidates {
+        db.add_file(path);
+    }
+    if let Some(data) = from_db(&db) {
+        return Some(data);
+    }
+    // Nothing in the usual places: search every installed font by family. Registering the
+    // interface font first keeps it in the shared index this builds, as the app expects.
+    FontDb::register_bundled(UI_FONT);
+    from_db(&FontDb::shared())
 }
 
 /// Modern: paints the window's gradient backdrop (behind the panels and cards).

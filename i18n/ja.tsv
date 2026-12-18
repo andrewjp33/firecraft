@@ -1,0 +1,1226 @@
+# 日本語 (ja) interface catalog for FireCraft.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "…" in one needs one in the other.
+#   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+#
+# Clean room: every entry was written from the plain meaning of the English text in ordinary
+# computing vocabulary. No other product's localisation, string table or translated UI was
+# consulted or copied; add entries the same way.
+
+@id	language.name	日本語
+
+# Shared with the other Craft apps (storytold/craft-i18n, locales/ja/common.tsv).
+	Adaptive	アダプティブ
+	Add	追加
+	Align	整列
+	Align left	左揃え
+	Align right	右揃え
+	All	すべて
+	All files	すべてのファイル
+	Angle	角度
+	Angle:	角度:
+	Animation	アニメーション
+	Anti-Alias	アンチエイリアス
+	Anti-alias	アンチエイリアス
+	Apply	適用
+	Arrange	重ね順
+	Auto	自動
+	Basic	基本
+	Bicubic	バイキュービック
+	Bitmap	ビットマップ
+	Black & White	白黒
+	Blue	ブルー
+	Blur	ぼかし
+	Bold	太字
+	Bottom	下
+	Brightness	明るさ
+	Bring Forward	前面へ
+	Bring to Front	最前面へ
+	Cancel	キャンセル
+	Canvas	キャンバス
+	Cascade	重ねて表示
+	Center	中央
+	Centimeters	センチメートル
+	Classic	クラシック
+	Clear	クリア
+	Clear Recent Files	最近使ったファイルを消去
+	Close	閉じる
+	Color	色
+	Color Burn	焼き込みカラー
+	Color Dodge	覆い焼きカラー
+	Colorize	カラー化
+	Colors:	カラー数:
+	Cone	円錐
+	Contrast	コントラスト
+	Copy	コピー
+	Current	現在
+	Curves	トーンカーブ
+	Custom	カスタム
+	Cut	切り取り
+	Darken	比較 (暗)
+	Dashed	破線
+	Default	既定
+	Delete	削除
+	Delete Layer	レイヤーを削除
+	Depth	深さ
+	Deselect	選択を解除
+	Diamond	ひし形
+	Difference	差の絶対値
+	Direction	方向
+	Direction:	方向:
+	Discard	破棄
+	Distance	距離
+	Distort	ゆがみ
+	Document	文書
+	Done	完了
+	Dots	点線
+	Dotted	点線
+	Down	下
+	Drop Shadow	ドロップシャドウ
+	Duplicate	複製
+	Edge	エッジ
+	Edit	編集
+	Editing	編集
+	Ellipse	楕円形
+	Emboss	エンボス
+	Erase	消去
+	Exact	正確
+	Exclusion	除外
+	Exit	終了
+	Feather	ぼかし
+	File	ファイル
+	Fill	塗り
+	Fill:	塗り:
+	Flip Horizontal	左右反転
+	Flip Vertical	上下反転
+	Font	フォント
+	Free Transform	自由変形
+	Gaussian Blur	ぼかし (ガウス)
+	Glow	グロー
+	Gradient	グラデーション
+	Graphic	グラフィック
+	Grayscale	グレースケール
+	Green	グリーン
+	Group	グループ
+	Guides	ガイド
+	Hard Light	ハードライト
+	Height	高さ
+	Height:	高さ:
+	Help	ヘルプ
+	Hide All	すべて非表示
+	History	履歴
+	Hue	色相
+	Image Size	イメージサイズ
+	Images	画像
+	Inches	インチ
+	Input:	入力:
+	Insert	挿入
+	Inside	内側
+	Interlaced	インターレース
+	Invert	反転
+	Invert Mask	マスクを反転
+	Italic	斜体
+	Justify	両端揃え
+	Language	言語
+	Language:	言語:
+	Layers	レイヤー
+	Left	左
+	Length	長さ
+	Levels	レベル数
+	Lighten	比較 (明)
+	Lightness	明度
+	Line	直線
+	Linear	直線
+	Linear Burn	焼き込み (リニア)
+	Locked	ロック
+	Luminance	輝度
+	Luminosity	輝度
+	Magic Wand Tool	自動選択ツール
+	Magnification	倍率
+	Mask	マスク
+	Maximize	最大化
+	Minimize	最小化
+	Modern	モダン
+color math	High precision	高精度
+color math	Classic	クラシック
+perspective	Classic	クラシック
+	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	高精度: Fireworksの計算式（描画モード、色相/彩度）をより正確に計算し、色を滑らかにします。クラシック: Fireworks MXが計算する色そのままです。Fireworks自体は常に独自の計算で描画します。
+text mode	Modern	モダン
+text mode	Legacy	レガシー
+	Modify	変更
+	Move	移動
+	Multiply	乗算
+	Name:	名前:
+	New Document	新規ドキュメント
+	New Layer	新規レイヤー
+	No document	ドキュメントがありません
+	Noise	ノイズ
+	None	なし
+	Normal	通常
+	OK	OK
+	Off	オフ
+	Offset	オフセット
+	Opacity	不透明度
+	Opacity:	不透明度:
+	Open Recent	最近使ったファイルを開く
+	Options	オプション
+	Orientation	方向
+	Original	オリジナル
+	Other	その他
+	Outline	アウトライン
+	Output:	出力:
+	Outside	外側
+	Overlay	オーバーレイ
+	Paste	貼り付け
+	Path	パス
+	Pattern	パターン
+	Pen	ペン
+	Pencil	鉛筆
+	Percent	パーセント
+	Pixels	ピクセル
+	Position	位置
+	Preferences	環境設定
+	Preset:	プリセット:
+	Preview	プレビュー
+	Properties	プロパティ
+	Radial	円形
+	Radius	半径
+	Radius:	半径:
+	Random	ランダム
+	Range	範囲
+	Rectangle	長方形
+	Red	レッド
+	Reflected	反射形
+	Rename	名前を変更
+	Replace	置換
+	Reset	リセット
+	Resolution:	解像度:
+	Restore	復元
+	Reverse	反転
+	Revert	保存済みの状態に戻す
+	Right	右
+	Rotate	回転
+	Rotate:	回転:
+	Rotation:	回転:
+	Saturation	彩度
+	Save	保存
+	Scale	拡大・縮小
+	Scale:	拡大・縮小:
+	Screen	スクリーン
+	Select	選択
+	Select All	すべて選択
+	Send Backward	背面へ
+	Send to Back	最背面へ
+	Sensitivity	感度
+	Shadow	シャドウ
+	Shape	シェイプ
+	Sharpen	シャープ
+	Size	サイズ
+	Size:	サイズ:
+	Skew	歪み
+	Smoothness	滑らかさ
+	Soft	ソフト
+	Soft Light	ソフトライト
+	Soften	ぼかし
+	Softness	柔らかさ
+	Source	ソース
+	Spacing	間隔
+	Spacing:	間隔:
+	Square	四角形
+	Stretch	引き伸ばし
+	Stroke	線
+	Style	スタイル
+	Style:	スタイル:
+	Symbol	シンボル
+	System	システム
+	Taper	テーパー
+	Text	テキスト
+	UPPERCASE	すべて大文字
+	lowercase	すべて小文字
+	Title Case	単語の先頭のみ大文字
+	Uppercase	大文字
+	Lowercase	小文字
+	Use Language for Text Case	文字種変換に言語の規則を使う
+	Changes case by the selected language's rules (Turkish İ and ı, for example). Off: as Fireworks CS6 does.	選択した言語の規則で大文字・小文字を変換します（例: トルコ語のİとı）。オフ: Fireworks CS6と同じ動作になります。
+	Text:	テキスト:
+	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	モダン: Fireworks CS4以降とFireCraft向けです。フォントのスタイルがそのまま保持されます。レガシー: MXなど古いバージョンのFireworksでも開くファイル向けです。Fireworks CS4以降では、このようなテキストの更新を求められます。古いバージョンのファイルはレガシーとして、それ以外はモダンとして開きます。
+	Texture	テクスチャ
+	Theme	テーマ
+	Threshold	しきい値
+	Tint	濃度
+	Tolerance:	許容値:
+	Tools	ツール
+	Top	上
+	Transform	変形
+	Transparent	透明
+	Type:	種類:
+	Underline	下線
+	Ungroup	グループ解除
+	Uniform	縦横比を固定
+	Unsharp Mask	アンシャープマスク
+	Up	上へ
+	Version {version}	バージョン {version}
+	Vertical	縦
+	View	表示
+	Web	Web
+	Wet	ウェット
+	White	白
+	Width	幅
+	Width:	幅:
+	Window	ウィンドウ
+	Windows	Windows
+	Workspace	ワークスペース
+	Zoom In	ズームイン
+	Zoom Out	ズームアウト
+@plural	{n} item|{n} items	{n} 項目
+
+# Key names in shortcuts, as this language's keyboards label them.
+key	Ctrl	Ctrl
+key	Shift	Shift
+key	Backspace	Backspace
+key	Up	上
+key	Down	下
+key	Left	左
+key	Right	右
+
+# FireCraft's own strings.
+	(custom)	（カスタム）
+	(Original)	（オリジナル）
+	1 (fastest)	1（最速）
+	1-Pixel Hard	1ピクセル・ハード
+	1-Pixel Soft	1ピクセル・ソフト
+	2-Up	2アップ
+	3D Glow	3Dグロー
+	4-Up	4アップ
+	7 (smallest, slow)	7（最小、低速）
+	9-slice scaling guides	9スライス拡大・縮小ガイド
+	9-slice Scaling tool	9スライス拡大・縮小ツール
+	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	インストール済みフォントのほかに使う .ttf または .otf フォントのフォルダーです。バックアップのフォントなどに使えます。
+	A mask already exists. Do you want to replace the mask or add to the existing mask?	マスクが既にあります。マスクを置き換えますか、それとも既存のマスクに追加しますか？
+	About FireCraft	FireCraftについて
+	Accent color:	アクセントカラー:
+	Add an effect	効果を追加
+	Add Color	色を追加
+	Add Color to Transparency	透明にする色を追加
+	Add Color...	色を追加...
+	Add Effect	効果を追加
+	Add Mask	マスクを追加
+	Add Mask (Reveal All): a white bitmap mask to paint on	マスクを追加（すべて表示）: 描画用の白いビットマップマスク
+	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	マスクを追加（選択範囲を表示）: 矩形選択の範囲を表示するビットマップマスク
+	Add Point	ポイントを追加
+	Adding, removing and timing frames is on the roadmap.	フレームの追加・削除とタイミング設定は今後の予定です。
+	Adjust Color	色を調整
+	Affected by:	影響を受ける対象:
+	Air Brush	エアブラシ
+	Align bottom	下揃え
+	Align bottom edge	下端を揃える
+	Align horizontal center	水平方向の中央を揃える
+	Align left edge	左端を揃える
+	Align Points	ポイントを整列
+	Align right edge	右端を揃える
+	Align stroke inside	線を内側に揃える
+	Align stroke outside	線を外側に揃える
+	Align top	上揃え
+	Align top edge	上端を揃える
+	Align vertical center	垂直方向の中央を揃える
+	Align with layer	レイヤーに揃える
+	Align:	整列:
+	Alpha channel	アルファチャンネル
+	Alpha Quality:	アルファ画質:
+	Alpha Transparency	アルファ透明度
+	Altitude	高度
+	An open-source web graphics editor in the spirit of Macromedia Fireworks MX.	Macromedia Fireworks MXの精神を受け継ぐ、オープンソースのWebグラフィックスエディターです。
+	Anchor {position}	アンカー {position}
+	Anchor:	基準位置:
+	Anchors	アンカー
+	Anchors:	アンカー:
+	Animate	アニメーション
+	Animate Selection...	選択範囲をアニメーション...
+	Animated GIF	アニメーション GIF
+	Animated GIF WebSnap 128	アニメーションGIF WebSnap 128
+	Anti-alias:	アンチエイリアス:
+	Anti-Aliased	アンチエイリアスあり
+	Anti-aliased	アンチエイリアス
+	Apply mask before removing?	削除する前にマスクを適用しますか？
+	Apply to selected anchors and control points.	選択したアンカーポイントとコントロールポイントに適用します。
+	Apply to the preceding control points of the selected anchors.	選択したアンカーポイントの前にあるコントロールポイントに適用します。
+	Apply to the succeeding control points of the selected anchors.	選択したアンカーポイントの後にあるコントロールポイントに適用します。
+	Applying filters will convert the selection to a bitmap. Continue?	フィルターを適用すると、選択範囲はビットマップに変換されます。続けますか？
+	Asks the browser for permission to use this computer's fonts.	このコンピューターのフォントを使う許可をブラウザーに求めます。
+	Aspect:	縦横比:
+	Assets (Library)	アセット（ライブラリ）
+	Attach to Path	パスに沿わせる
+	Auto Crop	自動切り抜き
+	Auto Difference	自動差分
+	Auto Erase	自動消去
+	Auto Kern	自動カーニング
+	Auto Levels	自動レベル補正
+	B	B
+	Back to 100%: the system's display scaling	100%に戻す: システムの表示スケーリング
+	Bamboo	竹
+	Bars	バー
+	Baseline:	ベースライン:
+paragraph	Indent:	インデント:
+paragraph	Before:	前:
+paragraph	After:	後:
+	Paragraph indent: moves its first line in	段落インデント: 1行目を内側へ移動します
+	Space before the paragraph	段落前の間隔
+	Space after the paragraph	段落後の間隔
+	Paragraph Indent	段落インデント
+	Space Before Paragraph	段落前のアキ
+	Space After Paragraph	段落後のアキ
+	Baseline shift: raises the characters, or lowers them when negative	ベースラインシフト: 文字を上に移動します。負の値では下に移動します
+	Basic Dash	基本の破線
+	Bedrock color	岩盤色
+	Bevel and Emboss	ベベルとエンボス
+	Bevel width	ベベルの幅
+	Bilinear	バイリニア
+	Bit-compatible with Fireworks MX: edge strength equals Tolerance	Fireworks MXとビット単位で互換: エッジの強さは許容値と等しくなります
+	Bitmap mask	ビットマップマスク
+	Bitmap Via Copy	コピーしてビットマップ化
+	Bitmap Via Cut	切り取ってビットマップ化
+	Black, White	黒、白
+	Blend mode	描画モード
+	Blue, Red, Yellow	青、赤、黄
+	Blue, Yellow, Blue	青、黄、青
+	Blur More	ぼかし (強)
+	Break Apart	分解
+	Brightness/Contrast	明るさ・コントラスト
+	Brightness/Contrast...	明るさ/コントラスト...
+	Bristle	剛毛
+	Broad Splatter	広い飛沫
+	Browse...	参照...
+	Brush tool	ブラシツール
+	Build the color table for the document as it is now	現在のドキュメントの状態でカラーテーブルを作成します
+	Build-up	重ね塗り
+	Button	ボタン
+	Button preset	ボタンプリセット
+	Calligraphy	カリグラフィ
+	Can't paste the clipboard's attributes: {error}	クリップボードの属性を貼り付けられません: {error}
+	Can't paste the clipboard's image: {error}	クリップボードの画像を貼り付けられません: {error}
+	Can't paste the clipboard's picture: {error}	クリップボードのピクチャーを貼り付けられません: {error}
+	Can't paste {what}	{what}を貼り付けられません
+	Can't Redo	やり直しできません
+	Can't Undo	取り消しできません
+	Canvas Color	キャンバスカラー
+	Canvas Color...	キャンバスの色...
+	Canvas Size	キャンバスサイズ
+	Canvas Size...	キャンバスサイズ...
+	Canvas:	キャンバス:
+	CCW	反時計回り
+	Center Horizontal	水平方向の中央
+	Center stroke on path	線をパスの中央に揃える
+	Center Vertical	垂直方向の中央
+	Center vertically	垂直方向の中央
+	Centered Horizontally	水平方向に中央揃え
+	Centered Vertically	垂直方向に中央揃え
+	Chameleon	カメレオン
+	Changing a color here makes it a two-color, opaque gradient	ここで色を変更すると、不透明な2色グラデーションになります
+	Changing the Edge redoes the selection this tool just made	エッジを変更すると、このツールで今作成した選択範囲が作り直されます
+	Changing Tolerance or Edge redoes the selection the Magic Wand just made	許容値またはエッジを変更すると、自動選択で今作成した選択範囲が作り直されます
+	Channel:	チャンネル:
+	Charcoal	木炭
+	Chisel Hard	チゼルハード
+	Chisel Soft	チゼルソフト
+	Choke	境界のぼかし幅
+	Classic Dark	クラシックダーク
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	クラシック: Fireworks MXの見た目です。クラシックダーク: 同じ見た目を濃いグレーにしたものです。モダン: 角の丸いカード、柔らかなグラデーション、濃い色のツールサイドバーです。モダンダーク: 同じ見た目を濃いグレーにしたものです。
+	Click a swatch, or a color in the Preview (Esc: cancel).	スウォッチ、またはプレビュー内の色をクリックしてください（Esc: キャンセル）。
+	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	クリックするとグループまたはマスク内のこのオブジェクトを選択します。ダブルクリックで名前を変更し、ドラッグで並べ替えたり、グループやマスクの外へ移動したりできます
+	Click: zoom in    Right-click or Alt+click: zoom out	クリック: 拡大    右クリックまたはAlt+クリック: 縮小
+	Clockwise	時計回り
+	Clone	クローン
+	Close mask objects	マスクオブジェクトを閉じる
+	Close Path	パスを閉じる
+	Close {name}	{name}を閉じる
+	Cobalt Blue	コバルトブルー
+	Color Fill	色の塗り
+	Color math:	色の計算:
+	Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Fireworksのファイルは、クラシックな色計算とパースペクティブシンボルで開くため、保存時と同じ見た目になります。各設定はプロパティインスペクターでドキュメントごとに変更できます。
+	Color Overlay	カラーオーバーレイ
+	Color table	カラーテーブル
+	Colored Pencil	色鉛筆
+	Coming soon (Preview works)	近日対応予定（プレビューは動作します）
+	Commands	コマンド
+	Complementary	補色
+	Cone - Inverted	円錐 - 反転
+	Confetti	紙吹雪
+	Constrain Proportions	縦横比を固定
+	Scale Attributes	属性も拡大・縮小
+	Strokes, fills and effects scale with the objects. Off: they stay as they were.	線、塗り、効果もオブジェクトに合わせて拡大・縮小します。オフ: そのままの大きさを保ちます。
+	Scale strokes and effects	線と効果も拡大・縮小
+	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	オブジェクトを拡大・縮小、回転、傾斜、変形、サイズ変更すると、線と効果も追従します。数値による変形には専用の設定があり、画像サイズでは常に拡大・縮小されます。
+	Scale textures	テクスチャも拡大・縮小
+	Scale Textures	テクスチャも拡大・縮小
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	線と塗りのテクスチャは、画像サイズの変更も含め、オブジェクトに合わせて拡大・縮小・回転します。オフ: Fireworksと同様、大きさはそのままで移動だけします。
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	テクスチャは今回の変形でのみ、オブジェクトに合わせて拡大・縮小・回転します。初期値は環境設定 > テクスチャも拡大・縮小 で決まります。
+	Continue Path	パスを続ける
+	Contour	輪郭
+	Convert Marquee to Path	矩形選択をパスに変換
+	Convert Marquee to Path...	矩形選択をパスに変換...
+	Convert Path to Marquee	パスを矩形選択に変換
+	Convert Path to Marquee...	パスを矩形選択に変換...
+	Convert Point	ポイントを変換
+	Convert to Alpha	アルファに変換
+	Convert to Paths	パスに変換
+	Convert to Symbol	シンボルに変換
+	Convert to Symbol...	シンボルに変換...
+	Copper	銅
+	Copy HEX value	HEX値をコピー
+	Copy RGB value	RGB値をコピー
+	Copy shared data from "{layer}" to the current frame or to all frames?	"{layer}" の共有データを、現在のフレームにコピーしますか、それともすべてのフレームにコピーしますか？
+	Corner angle:	コーナーの角度:
+	Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.	ドラッグ＆ドロップできませんでした。\nシンボルは他のシンボルを含めますが、自分自身のコピーは含められません。
+	Could not load the palette {file}: {error}	パレット {file} を読み込めませんでした: {error}
+	Could not open {file}: {error}	{file} を開けませんでした: {error}
+	Could not read {file}: {error}	{file} を読み取れませんでした: {error}
+	Could not revert to {file}: {error}	{file} に戻せませんでした: {error}
+	Could not save the palette: {error}	パレットを保存できませんでした: {error}
+	Counter-clockwise	反時計回り
+	Crayon	クレヨン
+	Creamy	クリーミー
+	Crisp Anti-Alias	くっきりしたアンチエイリアス
+	Crop Document	ドキュメントを切り抜く
+	Crop Selected Bitmap	選択したビットマップを切り抜く
+	Crop the bitmap	ビットマップを切り抜く
+	Crop the document	ドキュメントを切り抜く
+	Crop tool	切り抜きツール
+	Current Size:	現在のサイズ:
+	Curves...	カーブ...
+	Custom...	カスタム...
+	CW	時計回り
+	Dark Marker	ダークマーカー
+	Darken deep areas	暗い部分をさらに暗くする
+	Dashed:	破線:
+	Defaults	既定値
+	Delete Color	色を削除
+	Delete Effect	効果を削除
+	Delete Mask	マスクを削除
+	Delete Mask...	マスクを削除...
+	Delete Points	ポイントを削除
+	Delete the selected effect	選択した効果を削除
+	Delete the symbol and its instances	シンボルとそのインスタンスを削除
+	Detach from Path	パスから切り離す
+	Disable Mask	マスクを無効化
+	Distort tool	変形ツール
+	Distribute bottom edge	下端で分布
+	Distribute Heights	高さを分布
+	Distribute horizontal center	水平方向の中央で分布
+	Distribute left edge	左端で分布
+	Distribute right edge	右端で分布
+	Distribute top edge	上端で分布
+	Distribute vertical center	垂直方向の中央で分布
+	Distribute Widths	幅を分布
+	Distribute:	分布:
+	Dither:	ディザ:
+	Documents in Tabs	ドキュメントをタブで表示
+	Don't show again	次回から表示しない
+	Double Dash	二重破線
+	Double-click to rename	ダブルクリックで名前を変更
+	Double-click to rename; drag to move (also to another layer, or into a group or mask)	ダブルクリックで名前を変更、ドラッグで移動（別のレイヤー、グループ、マスクの中へも移動できます）
+	Double-click to rename; drag to reorder	ダブルクリックで名前を変更、ドラッグで並べ替え
+	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	ドラッグで囲む: その範囲に合わせてズーム    Ctrl+ホイール: ポインター位置でズーム
+	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	ハンドルをドラッグしてサイズ変更（Shift: 縦横比を固定、Alt: 中心から、Ctrl: サブピクセル単位）。
+	Drag a side handle to slant; a corner handle to taper (perspective).	辺のハンドルをドラッグすると傾斜、角のハンドルをドラッグすると先細り（遠近）になります。
+	Drag across an object to set the gradient's start and direction.	オブジェクト上をドラッグして、グラデーションの開始位置と方向を設定します。
+	Drag any corner or side handle freely.	角や辺のハンドルを自由にドラッグできます。
+	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	角や辺のハンドルを自由にドラッグできます。\nボックス内: 移動（Ctrl: サブピクセル単位）。ボックス外: 回転（Shift: 15度刻み）。
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	ボックス内をドラッグすると整数ピクセル単位で移動（Ctrl: サブピクセル単位）、ボックス外をドラッグするとピボットを中心に回転（Shift: 15度刻み）します。ピボットをドラッグすると移動でき、ボックスの角・辺・中心にスナップします（Ctrl: スナップなし、Shift: ピボットの下にあるハンドルをつかむ）。
+	Drag on the canvas to draw a crop box.	キャンバス上をドラッグして切り抜き範囲を描きます。
+	Drag onto the canvas to place an instance; double-click to rename	キャンバスへドラッグしてインスタンスを配置、ダブルクリックで名前を変更
+	Drag to move it up or down the list	ドラッグしてリスト内で上下に移動
+	Drag to scroll the view    Mouse wheel: scroll	ドラッグで表示をスクロール    マウスホイール: スクロール
+	Draw fill color over stroke	線の上に塗りの色を描く
+	Draw only outside selection	選択範囲の外側だけに描く
+	Draw the mask path's fill and stroke under the objects	マスクパスの塗りと線をオブジェクトの下に描く
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	各フレームには、そのフレームが描くピクセル用に作られた専用のカラーテーブル（色数の上限まで）が割り当てられるため、アニメーション全体では256色を超えて表示できます。自動切り抜きと自動差分を使うと、各テーブルは変化した部分だけをカバーすれば済みます。Web 216、Windows、Macintoshで、パレットの色数より少ない色数を指定した場合、各フレームには最も合うパレット項目が選ばれます。書き出しには時間がかかります。ディザを使うと、フレームが描き直す領域がフレーム間でちらつくことがあります（自動差分では変化のないピクセルはそのままです）。
+	Each frame only covers the area that changed since the previous frame	各フレームは、前のフレームから変化した領域だけをカバーします
+	Edge coverage from the image itself, independent of Tolerance	許容値とは関係なく、画像自体から求めたエッジのカバー率
+	Edge effect:	エッジ効果:
+	Edge mode	エッジモード
+	Edge shape	エッジの形状
+	Edge texture:	エッジのテクスチャ:
+	Edge width	エッジの幅
+	Edge:	エッジ:
+	Edit Bitmap	ビットマップを編集
+	Edit Color	色を編集
+	Edit Color...	色を編集...
+	Edit Effect	効果を編集
+	Edit Gradient	グラデーションを編集
+	Edit Parameter	パラメーターを編集
+	Edit settings	設定を編集
+	Edit Stroke	線を編集
+	Edit Symbol	シンボルを編集
+	Edit Symbol...	シンボルを編集...
+	Edit Text	テキストを編集
+	Edit the effect: {where}	効果を編集: {where}
+	Edit...	編集...
+	Edited (was {color})	編集済み（元は {color}）
+	Editor...	エディター...
+	Effect On/Off	効果のオン／オフ
+	Effects:	効果:
+	Ellipse tool	楕円形ツール
+	Emerald Green	エメラルドグリーン
+	Empty Bitmap	空のビットマップ
+	Enable 9-slice scaling guides	9スライス拡大・縮小ガイドを有効化
+	Enable Mask	マスクを有効化
+	Eraser tool	消しゴムツール
+	Escape removes the box. Dragging past the canvas makes it bigger.	Escキーでボックスを消します。キャンバスの外までドラッグすると大きくなります。
+	Evenly	均等に
+	Exit Bitmap Mode	ビットマップモードを終了
+	Export failed: {error}	書き出しに失敗しました: {error}
+	Export optimizes the PNG further (smaller than shown).	書き出し時にPNGがさらに最適化されます（表示より小さくなります）。
+	Export...	書き出し...
+	Exported {file}	{file} を書き出しました
+	Eyedropper tool	スポイトツール
+	Feather Selection	選択範囲の境界をぼかす
+	Feather...	境界をぼかす...
+	Feature size	特徴のサイズ
+	Felt Tip	フェルトペン
+	File > New ({new})   |   File > Open ({open})   |   or drop a PNG here	ファイル > 新規（{new}）   |   ファイル > 開く（{open}）   |   またはPNGをここにドロップ
+	Fill Edge	塗りのエッジ
+	Fill Options	塗りのオプション
+	Fill over stroke	線の上に塗る
+	Fill Selection	選択範囲を塗りつぶす
+	Fill Texture	塗りのテクスチャ
+	Fill the whole pixel selection instead of the similar pixels in it	その中の似たピクセルではなく、ピクセル選択範囲全体を塗りつぶします
+	Filters	フィルター
+	Find Edges	輪郭検出
+	Finish editing the symbol and return to the document	シンボルの編集を終えてドキュメントに戻る
+anti-alias	Smooth	スムーズ
+	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	FireCraftはシステムのダークモード／ライトモードを検出できませんでした。テーマは選択したままになります。
+	Fireworks (FireCraft's own)	Fireworks（FireCraft独自）
+	Fireworks compatibility	Fireworks互換性
+	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	FireworksはAdobeの商標です。FireCraftは独立したクリーンルームプロジェクトです。
+anti-alias	Classic	クラシック
+	Fireworks PNG	Fireworks PNG
+	Fireworks' blue, #3399FF	Fireworksの青、#3399FF
+	Fireworks' textures found.	Fireworksのテクスチャが見つかりました。
+	Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.	Fireworksのテクスチャが見つかりません: FireCraftの内蔵テクスチャとドキュメント内のテクスチャが表示されます。
+	Fireworks' textures: set its folder\nin Edit > Preferences	Fireworksのテクスチャ: そのフォルダーを\n編集 > 環境設定で設定してください
+	Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.	Fireworks: FireCraft独自のカーソルで、どのシステムでも同じです（黒いポインター、白いサブセレクト、回転、サイズ変更...）。システム: 存在する場合はシステムのカーソルを使います。
+	First frame	最初のフレーム
+	Fit All	すべてをフィット
+	Fixed Ratio	縦横比を固定
+	Fixed Size	サイズを固定
+	Flat	フラット
+	Flatten Layers	レイヤーを統合
+	Flatten Selection	選択範囲を統合
+	Flow rate:	流量:
+	Fluid Splatter	液体の飛沫
+	Folders	フォルダー
+	Folds	折り目
+	Fonts folder:	フォントフォルダー:
+	Frame 1	フレーム 1
+	Frame 2	フレーム 2
+	Frame delay (1/100 s)	フレームの遅延（1/100秒）
+	Frame {n}	フレーム {n}
+	Frames	フレーム
+	Frames and History	フレームと履歴
+	Frames:	フレーム:
+	from {width} x {height}  |  result stays Fireworks MX compatible	{width} x {height} から  |  結果はFireworks MX互換のままです
+	Full-resolution color	フル解像度の色
+	Fur	毛皮
+	Gaussian	ガウス
+	Gaussian Blur...	ガウスぼかし...
+	GIF Adaptive 256	GIF 適応 256
+	GIF image	GIF画像
+	Gloss contour	光沢の輪郭
+	Gradient or pattern (kept; drawn as a color)	グラデーションまたはパターン（保持され、色として描画されます）
+	Gradient Overlay	グラデーションオーバーレイ
+	Gradient tool	グラデーションツール
+	Graphite	グラファイト
+	Group as Mask	マスクとしてグループ化
+	Group the pasted objects with the mask	貼り付けたオブジェクトをマスクとグループ化する
+	H	H
+	Half Round	半円
+	Halftone Dots	ハーフトーンのドット
+	Halftone Lines	ハーフトーンのライン
+	Hand tool	手のひらツール
+	Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, Ctrl gives sub-pixel sizes.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping).	ハンドルで整数ピクセル単位にサイズ変更します: Shiftで比率を保持、Altで中心から拡大・縮小、Ctrlでサブピクセルサイズになります。\nボックスの内側: 移動（Ctrl: サブピクセル）。外側: 回転（Shift: 15度刻み）。ピボット: ドラッグで移動（Ctrl: スナップなし）。
+	Hard Dash	ハードダッシュ
+	Hard Edge	硬いエッジ
+	Hard Line	硬いライン
+	Hard Rounded	硬い丸み
+	Harsh Wet	強いウェット
+	Heavy	ヘビー
+	Heavy Dash	太いダッシュ
+	Height scale	高さの倍率
+	Height: scales the selection, keeping its top	高さ: 上端を固定して選択範囲を拡大・縮小します
+	Hide Panels	パネルを隠す
+	Hide Selection	選択範囲を非表示
+	Highlight brightness	ハイライトの明るさ
+	Highlight color	ハイライトの色
+	Highlight mode	ハイライトモード
+	Highlight opacity	ハイライトの不透明度
+	Highlight size	ハイライトのサイズ
+	Highlighted	ハイライト表示
+	Highlighter	蛍光ペン
+	Horizontal, left to right	水平、左から右
+	Horizontal, right to left	水平、右から左
+	Horizontal:	水平方向:
+	How far the path may stray from the marquee's edge: less follows it more closely, with more points	パスが選択範囲のエッジからどれだけ離れてよいか: 小さいほどエッジに近く沿い、ポイントが増えます
+	How large the whole interface is drawn. 100%: as the system's display scaling draws it.	インターフェース全体を描画する大きさです。100%: システムの表示スケーリングで描画される大きさです。
+	Hue/Saturation	色相・彩度
+	Hue/Saturation...	色相・彩度...
+	I	I
+	Ignore specks under:	次のサイズ未満の斑点を無視:
+	Image Size...	画像サイズ...
+	in pixels	ピクセル単位
+	In the Parameters panel (Shift+click to remove it)	パラメーターパネル内（Shift+クリックで削除）
+	Inclination	傾き
+	Index Transparency	インデックス透明度
+	Ink amount	インク量
+	Ink amount:	インク量:
+	Inner Bevel	内側ベベル
+	Inner Glow	光彩 (内側)
+	Inner Shadow	シャドウ (内側)
+	Input Levels:	入力レベル:
+	Insert Empty Bitmap	空のビットマップを挿入
+	Insert Instance	インスタンスを挿入
+	Inset	インセット
+	Inset Emboss	凹みエンボス
+	Inside marquee	選択範囲の内側
+	Installed Fonts	インストール済みフォント
+	Instance Properties	インスタンスのプロパティ
+	Interpolation:	補間方法:
+	Invalid selection. Please try again.	無効な選択です。もう一度お試しください。
+	Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a bitmap mask (pixels can't invert a path). Press again to invert back	マスクを反転します: 表示されている部分が隠れ、残りが表示されます。ベクターマスクはビットマップマスクになります（ピクセルではパスを反転できません）。もう一度押すと元に戻ります
+	Invert the mask: what it shows is hidden and the rest shows. Press again to invert back	マスクを反転します: 表示されている部分が隠れ、残りが表示されます。もう一度押すと元に戻ります
+	Inverted	反転
+	Islands and holes smaller than this are left out	これより小さい島と穴は除外されます
+	It shows the content by its alpha channel.	アルファチャンネルによって内容を表示します。
+	It shows the content by its grayscale.	グレースケールによって内容を表示します。
+	It shows the content inside its path outline.	パスの輪郭の内側の内容を表示します。
+	JavaScript commands (Fireworks API) are on the roadmap.	JavaScriptコマンド（Fireworks API）はロードマップにあります。
+	Jitter	ジッター
+	JPEG - Better Quality	JPEG - 高画質
+	JPEG - Smaller File	JPEG - 小さいファイル
+	JPEG image	JPEG画像
+	JPEG XL image	JPEG XL画像
+	Justified	両端揃え
+	Justified Vertically	縦方向に両端揃え
+	Justify vertically	縦方向に両端揃え
+	Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does	マスクとオブジェクトを別々のオブジェクトとして保持します（複数のオブジェクトはグループとして）。変更 > グループ解除 と同じです
+	Keep what shows now, as a bitmap	現在表示されているものをビットマップとして保持します
+	Kept in the file; FireCraft doesn't render this effect yet	ファイルに保持されます。FireCraftはこの効果をまだ描画しません
+	Kerning:	カーニング:
+	Knock out	ノックアウト
+	Larger	大きく
+	Lasso tool	投げ縄ツール
+	Last frame	最後のフレーム
+	Layer Change	レイヤーの変更
+	Layer knocks out drop shadow	レイヤーがドロップシャドウをノックアウトする
+	Leading:	行送り:
+	Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX does by default. Off: the whole palette is written, e.g. for images that must share one.	ピクセルで使われていないパレットの色をファイルから除外します（ロックされた色は残ります）。Fireworks MXのデフォルトと同じです。オフ: パレット全体が書き込まれます。たとえば、1つのパレットを共有しなければならない画像用です。
+	Levels...	レベル補正...
+	Light Marker	ライトマーカー
+	Line tool	直線ツール
+	Linear Dodge	リニア覆い焼き
+	Link Mask	マスクをリンク
+	Link with layer	レイヤーとリンク
+	Linked: the mask moves with the objects. Click to unlink	リンク中: マスクはオブジェクトと一緒に移動します。クリックでリンクを解除
+	Live marquee	ライブ選択範囲
+	Load a palette: a color table (.act), or the colors of a GIF or PNG 8	パレットを読み込む: カラーテーブル（.act）、またはGIFやPNG 8の色
+	Load Palette...	パレットを読み込む...
+	Lock Color	色をロック
+	Lock/Unlock Layer	レイヤーをロック／ロック解除
+	Lock/Unlock Object	オブジェクトをロック／ロック解除
+	Loops:	ループ回数:
+	Lossless	可逆圧縮
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	書き出し時の可逆再圧縮です。OptiPNGの-oレベルと同様で、レベルが高いほどフィルター、ビット深度、パレット削減を多く試し、より強く圧縮します。7ではZopfliが追加され、大きな画像では長時間かかることがあります。ピクセルは決して変わりません。
+	Lumpy	でこぼこ
+	Magic Wand tool	自動選択ツール
+	Maintain Appearance	外観を保持
+	Maintain Appearance keeps the text as saved. Text you edit uses a replacement font.	外観を保持すると、テキストは保存された状態のままになります。編集したテキストには代替フォントが使われます。
+	Margin	余白
+	Marquee tool	矩形選択ツール
+	Mask Fill and Stroke	マスクの塗りと線
+	Mask Mode	マスクモード
+	Mask:	マスク:
+	Match height	高さを揃える
+	Match Size:	サイズを揃える:
+	Match width	幅を揃える
+	Match width and height	幅と高さを揃える
+	Matte:	マット:
+	Maximize colors per frame	フレームあたりの色数を最大化
+	Merge Down	下のレイヤーと結合
+	Missing Fonts	見つからないフォント
+	Modern Dark	モダンダーク
+	Modify Canvas	キャンバスを変更
+	Modify Marquee	選択範囲を変更
+	Mouse highlight	マウスのハイライト
+	Move down (applied later)	下へ移動（後で適用）
+	Move Fill Handle	塗りハンドルを移動
+	Move Handle	ハンドルを移動
+	Move Parameter	パラメーターを移動
+	Move Points	ポイントを移動
+	Move up (applied earlier)	上へ移動（先に適用）
+	Move:	移動:
+	Nearest Neighbor	ニアレストネイバー
+	New Bitmap Image	新規ビットマップ画像
+	New Bitmap Via Copy	コピーして新規ビットマップ
+	New Bitmap Via Cut	切り取って新規ビットマップ
+	New documents:	新規ドキュメント:
+	New Image	新規画像
+	New Size:	新しいサイズ:
+	New...	新規...
+	Next frame (Ctrl+Page Down)	次のフレーム (Ctrl+Page Down)
+	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	色差サブサンプリングなし（Fireworks MXがJPEGを書き出す方式）; オフ: より小さい4:2:0ファイル
+	No control for this setting yet	この設定のコントロールはまだありません
+	No document is open.	開いているドキュメントがありません。
+	No document open. File > New ({new}) or File > Open ({open}), or drop a PNG here.	ドキュメントが開いていません。ファイル > 新規 ({new}) またはファイル > 開く ({open}) を使うか、PNGをここにドロップしてください。
+	No effects. Click + to add one.	効果はありません。+をクリックして追加してください。
+	No files opened or saved yet	開いたり保存したりしたファイルはまだありません
+	No Fill	塗りなし
+	No Smoothing	スムージングなし
+	No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).	シンボルはありません。オブジェクトを選択してF8キーを押してください（変更 > シンボル > シンボルに変換）。
+	No Transparency	透明なし
+	Not available in the browser version yet	ブラウザー版ではまだ利用できません
+	Not for Black & White (always the same two colors) or a custom palette (one color table)	白黒（常に同じ2色）やカスタムパレット（カラーテーブル1つ）には適用されません
+	Not implemented yet	まだ実装されていません
+	Not Transparent	透明にしない
+	Numeric Transform	数値で変形
+	Numeric Transform...	数値で変形...
+	Off:	オフ:
+	Off: check the box to use it.	オフ: 使用するにはチェックボックスをオンにしてください。
+	Offset X	X 軸オフセット
+	Offset Y	Yオフセット
+	Oil	油絵具
+	On:	オン:
+	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	オン: ドラッグ、拡大・縮小、回転、傾斜、変形の間、オブジェクトがポインターに追従します。オフ: 輪郭またはボックスだけが移動し、キャンバスは離したときに再描画されます（遅いコンピューターでは軽くなります）。
+	Opacity {percent}%	不透明度 {percent}%
+	Open a document and select objects to scale.	ドキュメントを開き、拡大・縮小するオブジェクトを選択してください。
+	Open documents in tabs (instead of separate document windows)	ドキュメントをタブで開く（個別のドキュメントウィンドウの代わり）
+	Open mask objects	マスクオブジェクトを開く
+	Open the symbol in the Symbol Editor	シンボルエディターでシンボルを開く
+	Open the symbol in the Symbol Editor (or double-click the instance)	シンボルエディターでシンボルを開く（またはインスタンスをダブルクリック）
+	Open {name}	{name}を開く
+	Open...	開く...
+	Optimize	最適化
+	Optimize and Align	最適化と整列
+	Optimize PNG:	PNGを最適化:
+	Options menu	オプションメニュー
+	Other...	その他...
+	Outer Bevel	外側ベベル
+	Outer Glow	光彩 (外側)
+	Outline in red the object the Pointer (or Subselection tool) would select under the mouse.	ポインター（またはサブセレクトツール）がマウス下で選択するオブジェクトを赤で囲みます。
+	Output Levels:	出力レベル:
+	Outside marquee	選択範囲の外側
+	Oval Marquee tool	楕円形選択ツール
+	Overall opacity	全体の不透明度
+	Paint Bucket tool	塗りつぶしツール
+	Paint Splatter	ペイントスプラッター
+	Palette	パレット
+	Palette colors this close to a Web 216 color snap to it	Web 216カラーにこの距離まで近いパレットの色は、その色にスナップします
+	Palettes	パレット
+	Panels (Optimize, Layers, Frames, History...)	パネル（最適化、レイヤー、フレーム、履歴...）
+	Parameter	パラメーター
+	Parameters	パラメーター
+	Part of the Craft family of apps. MIT OR Apache-2.0.	Craftアプリファミリーの1つです。MIT OR Apache-2.0.
+	Paste as Mask	マスクとして貼り付け
+	Paste Attributes	属性を貼り付け
+	Paste Inside	内側に貼り付け
+	Pastel	パステル
+	Pastels	パステル
+	Path outline	パスの輪郭
+	Pattern Overlay	パターンオーバーレイ
+	Pattern:	パターン:
+	Patterns folder:	パターンフォルダー:
+	Pen tool	ペンツール
+	Pencil tool	鉛筆ツール
+	Perspective symbols:	遠近法シンボル:
+	Pillow Emboss	ピローエンボス
+	Pixel Dimensions:	ピクセル寸法:
+	Pixel radius	ピクセル半径
+	Pixel correct	ピクセル単位で正確
+	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	ピクセル正確: シンボル全体が真の遠近法で変形されます。クラシック: 代わりにパスとグラデーションハンドルが移動します（Fireworks MXの描画方式）。
+	pixels	ピクセル
+	Pixels a frame doesn't change are left transparent, so the file is smaller	フレームで変化しないピクセルは透明のままになるため、ファイルが小さくなります
+	Pixels/cm	ピクセル/cm
+	Pixels/Inch	ピクセル/インチ
+	Place an instance in the middle of the canvas	キャンバスの中央にインスタンスを配置
+	Placement	配置
+	Plain	プレーン
+	Play/Stop	再生/停止
+	Please select an object with a stroke first.	先に線のあるオブジェクトを選択してください。
+	PNG image	PNG画像
+	Pointer tool	ポインターツール
+	Polygon Lasso tool	多角形投げ縄ツール
+	Popularity	人気度
+	Precise	精密
+	Preferences...	環境設定...
+	Preserve Transparency	透明部分を保持
+	Pressing on a pixel of the stroke color draws in the fill color	線の色のピクセルを押すと、塗りの色で描画します
+	Pressure:	筆圧:
+	Preview shows the export and its file size.	プレビューには書き出し結果とそのファイルサイズが表示されます。
+	Previous frame (Ctrl+Page Up)	前のフレーム (Ctrl+Page Up)
+	Print Size:	印刷サイズ:
+	Progressive JPEG	プログレッシブJPEG
+	Quality of the transparency (100 keeps it exact)	透明度の画質（100で正確に保持）
+	Quality:	画質:
+	Quill	羽根ペン
+	Quit FireCraft	FireCraftを終了
+	Quit Without Saving	保存せずに終了
+	Raised	浮き出し
+	Raised Emboss	浮き出しエンボス
+	Rake	熊手
+	Random seed	ランダムシード
+	Random:	ランダム:
+	ratio	比率
+	Read Dark Mode from System	システムからダークモードを読み取る
+	Read dark mode from system	システムからダークモードを読み取る
+	Rebuild	再構築
+	Rebuild Color Table	カラーテーブルを再構築
+	Rebuild to show the colors	色を表示するために再構築
+	Rectangle Roundness	長方形の丸み
+	Rectangle roundness:	長方形の丸み:
+	Rectangle tool	長方形ツール
+	Red, Blue	赤、青
+	Red, Green, Blue	赤、緑、青
+	Redo {step}	{step}をやり直す
+	Remove All Edits	すべての編集を削除
+	Remove Animation	アニメーションを削除
+	Remove Color from Transparency	透明色の指定から色を削除
+	Remove Edit	編集を削除
+	Remove from the Parameters panel (the setting keeps its value)	パラメーターパネルから削除（設定値は保持されます）
+	Remove Parameter	パラメーターを削除
+	Remove the mask; the objects show whole	マスクを削除します。オブジェクトが全体表示されます
+	Remove unused colors	未使用の色を削除
+	Rename Parameter	パラメーターの名前を変更
+	Reorder Effects	効果の順序を変更
+	Repeat Filter	フィルターを繰り返す
+	Repeat {filter}	{filter}を繰り返す
+	Replace Fonts	フォントを置換
+	Replace the instance with the symbol's objects	インスタンスをシンボルのオブジェクトに置き換える
+	Replay	再生
+	Replaying steps is on the roadmap	手順の再生はロードマップにあります
+	Resample Image	画像を再サンプリング
+	Reset Guides	ガイドをリセット
+	Resize	サイズを変更
+	Resize Text	テキストのサイズを変更
+	Restore (show documents in windows)	復元（ドキュメントをウィンドウで表示）
+	Reveal All	すべて表示
+	Reveal Selection	選択範囲を表示
+	Reverse Direction	方向を逆転
+	Revert to the last saved version of "{name}"?	"{name}"を最後に保存したバージョンに戻しますか？
+	Ribbon	リボン
+	Ring	リング
+	Ripples	波紋
+	Rotate 180°	180°回転
+	Rotate 90° CCW	左へ90°回転
+	Rotate 90° CW	時計回りに 90°回転
+	Rotate Around Path	パスに沿って回転
+	Rough	粗い
+	Round	丸型
+	Rounds off pixel steps before the curves are fitted	曲線を当てはめる前にピクセルの段差を丸めます
+	Ruffle	フリル
+	Satin	サテン
+	Save As...	名前を付けて保存...
+	Save failed: {error}	保存に失敗しました: {error}
+	Save Palette...	パレットを保存...
+	Saved the palette as {file}	パレットを {file} として保存しました
+	Scale to:	拡大・縮小率:
+	Scale tool	拡大・縮小ツール
+	Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly.	拡大・縮小したインスタンスは角のサイズを保持します（Fireworks CS）。Fireworks MXではファイルを開き、シンボルを通常どおり拡大・縮小します。
+	Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them.	拡大・縮小したインスタンスは角のサイズを保持します（Fireworks CS）。ガイドはシンボルエディターで移動してください。Fireworks MXでは無視されます。
+	Scaling:	拡大・縮小:
+	Scatter	散布
+	Seamless tile	シームレスタイル
+	Select Behind tool	背面選択ツール
+	Select Inverse	選択範囲を反転
+	Select one or more objects first.	まず1つ以上のオブジェクトを選択してください。
+	Select one or more objects, then drag the guides and the corner handle.	1つ以上のオブジェクトを選択してから、ガイドと角のハンドルをドラッグしてください。
+	Select Pixels	ピクセルを選択
+	Select Transparent Color	透明色を選択
+	Set every setting back to its default	すべての設定を初期値に戻す
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	ピクセル変換アルゴリズムの初期値を設定します。オブジェクトの拡大・縮小、回転、傾斜、変形時にビットマップをどのようにリサンプリングするかです。画像サイズには個別の設定があります。
+	Settings...	設定...
+	Settings:	設定:
+	Shade interior	内側に陰影
+	Shadow and Glow	影とグロー
+	Shadow color	影の色
+	Shadow mode	影のモード
+	Shadow opacity	影の不透明度
+	Share This Layer	このレイヤーを共有
+	Shared across frames	フレーム間で共有
+	Sharing layer "{layer}" will delete any objects on that layer in frames other than the current frame. OK to proceed?	レイヤー「{layer}」を共有すると、現在のフレーム以外のフレームにあるそのレイヤーのオブジェクトが削除されます。続行しますか？
+	Sharpen amount (%)	シャープの量 (%)
+	Sharpen More	シャープ (強)
+	Shift+click a value's name in an effect's settings to show it here.	効果の設定で値の名前をShift+クリックすると、ここに表示されます。
+	Shift+click: show in the Parameters panel	Shift+クリック: パラメーターパネルに表示
+	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: 選択範囲に追加   Alt: 選択範囲から除外   Shift+Alt: 交差部分を選択
+	Show fill and stroke	塗りと線を表示
+	Show Font	フォントを表示
+	Show object	オブジェクトを表示
+	Show objects while moving them	移動中もオブジェクトを表示
+	Show or hide the mask and the objects it masks	マスクと、マスクされるオブジェクトの表示／非表示
+	Show or hide the objects in this group	このグループ内のオブジェクトの表示／非表示
+	Show or hide the objects the mask is made of	マスクを構成するオブジェクトの表示／非表示
+	Show Panels	パネルを表示
+	Show Size & Color	サイズと色を表示
+	Show Swatch Feedback	スウォッチのフィードバックを表示
+	Show/Hide Layer	レイヤーの表示／非表示
+	Show/Hide Object	オブジェクトの表示／非表示
+	Show/hide this effect	この効果の表示／非表示
+	Side handle: slant. Corner handle: taper (perspective).\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	辺のハンドル: 傾斜。角のハンドル: 先細り（遠近）。\nボックス内: 移動（Ctrl: サブピクセル）。ボックス外: 回転（Shift: 15度刻み）。
+	Silver	シルバー
+	Skew Horizontal	水平方向に傾斜
+	Skew tool	傾斜ツール
+	Skew Vertical	垂直方向に傾斜
+	Sloped	傾斜
+	Smaller	小さく
+	Smear color from edges	端から色をにじませる
+	Smooth	滑らか
+	Smooth Anti-Alias	滑らかなアンチエイリアス
+	Smooth Neon	スムースネオン
+	Smoother alpha	より滑らかなアルファ
+	Smoothing:	スムージング:
+	Smooths the edges of the lines you draw	描く線のエッジを滑らかにします
+	Snap to Web Safe	Webセーフカラーにスナップ
+	Soft Line	ソフトライン
+	Soft Rounded	柔らかい丸み
+	Softer	より柔らかく
+	Solid	単色
+	Sort by Luminance	輝度順に並べ替え
+	Sort by Popularity	人気順に並べ替え
+	Sort by:	並べ替え:
+	Source:	ソース:
+	Space between objects: Evenly, or a gap in pixels	オブジェクト間の間隔: 均等、またはピクセル単位の間隔
+	Space evenly horizontally	水平方向に均等配置
+	Space evenly vertically	垂直方向に均等配置
+	Space:	間隔:
+	Spectrum	スペクトル
+	Speed:	速度:
+	Splatter	飛沫
+	Spread	スプレッド
+	Squares	四角形
+	Starburst	スターバースト
+	Strands	毛束
+	Stretch each of red, green and blue to the full range	赤・緑・青の各チャンネルを全範囲に引き伸ばす
+	Stretch vertically	垂直方向に引き伸ばす
+	Stretched	引き伸ばし
+	Stretched Vertically	垂直方向に引き伸ばし
+	Stroke centered	線を中央に配置
+	Stroke Edge	線のエッジ
+	Stroke Emboss	線のエンボス
+	Stroke inside	線を内側に配置
+	Stroke Options...	線のオプション...
+	Stroke outside	線を外側に配置
+	Stroke Placement	線の配置
+	Stroke Position	線の位置
+	Stroke property:	線のプロパティ:
+	Stroke Size	ストロークのサイズ
+	Stroke Texture	線のテクスチャ
+	Strong Anti-Alias	強いアンチエイリアス
+	Subselect	サブセレクト
+	Subselection tool	サブセレクトツール
+	Superselect	スーパーセレクト
+	Symbol Properties	シンボルのプロパティ
+	Symbol: {name}	シンボル: {name}
+	System color picker	システムのカラーピッカー
+	System language ({language})	システムの言語 ({language})
+	Technique	テクニック
+	Text Align	テキストの配置
+	Text Anti-Alias	テキストのアンチエイリアス
+	Text Baseline	テキストのベースライン
+	Text Change	テキストの変更
+	Text Color	テキストの色
+	Text Editor	テキストエディター
+	Text Font	テキストのフォント
+	Text Kerning	テキストのカーニング
+	Text Leading	テキストの行送り
+	Text Offset	テキストのオフセット
+	Text offset:	テキストのオフセット:
+	Text Orientation	組み方向
+	Text Scale	テキストの拡大・縮小
+	Text Size	テキストのサイズ
+	Text Style	テキストのスタイル
+	Text tool	テキストツール
+	Texture:	テクスチャ:
+	Textured	テクスチャ付き
+	Textured Bristle	質感のある剛毛
+	Textures folder:	テクスチャフォルダー:
+	The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?	このシンボルのアニメーションは、ドキュメントの最後のフレームを超えています。\n新しいフレームを自動的に追加しますか？
+	The browser didn't let FireCraft read the clipboard ({error}). Ctrl+V pastes without asking.	ブラウザーがFireCraftによるクリップボードの読み取りを許可しませんでした（{error}）。Ctrl+Vでは確認なしに貼り付けられます。
+	The clipboard has no picture to paste.	クリップボードに貼り付けられる画像がありません。
+	The clipboard holds a picture, not objects: there are no attributes to paste.	クリップボードにあるのはオブジェクトではなく画像です。貼り付けられる属性がありません。
+	The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable.	選択中のモードやトグルの色です（Classicテーマでは現在のリスト行とメニュー項目の色でもあります）。明るい色の上では、その上のテキストが黒くなり、読みやすさを保ちます。
+	The color semi-transparent edges are blended onto where the format can't keep them (for an image going on that background color). None (as in Fireworks MX): edges keep their own color, and fully transparent areas become the canvas color, or white.	形式が半透明のエッジを保持できない場合に、そのエッジを合成する先の色です（その背景色の上に置く画像用）。なし（Fireworks MXと同様）: エッジは自身の色を保ち、完全に透明な領域はキャンバスの色、または白になります。
+	The Configuration/Patterns folder of an installed Fireworks (MX to CS6).	インストール済みFireworks（MX〜CS6）のConfiguration/Patternsフォルダーです。
+	The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders.	インストール済みFireworks（MX〜CS6）のConfiguration/Texturesフォルダーです。空の場合、FireCraftは通常のインストールフォルダーを探します。
+	The mask shows the objects by its brightness: white shows, black hides	マスクは明るさによってオブジェクトを表示します。白で表示、黒で非表示になります
+	The mask shows the objects inside its path, ignoring its fill and stroke	マスクは塗りと線を無視して、パス内側のオブジェクトを表示します
+	The mask shows the objects where it is opaque	マスクは不透明な部分でオブジェクトを表示します
+	The objects this mask is made of, grouped by their own mask: click to select them all	このマスクを構成するオブジェクトです。自身のマスクごとにグループ化されています。クリックするとすべて選択します
+	The pasted objects become the mask	貼り付けたオブジェクトがマスクになります
+	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	パターンはFireCraftの代替品で描画されます。元のパターンは同梱できません
+	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	選択範囲の境界です。ここから選択ピクセルを拡大・縮小したり移動したりする機能はまだ実装されていません。
+	The texture makes the fill transparent instead of lighter	テクスチャにより、塗りが明るくなるのではなく透明になります
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Webレイヤーにはホットスポットとスライスのオブジェクトが含まれます。名前の変更、共有の解除、複製、削除はできません。
+	Theme:	テーマ:
+	These documents have unsaved changes:	次のドキュメントには未保存の変更があります:
+	Thick	太線
+	Thin	細い
+	This document uses fonts that aren't on this computer.	このドキュメントは、このコンピューターにないフォントを使用しています。
+	This effect has no settings FireCraft can edit yet.	この効果には、FireCraftでまだ編集できる設定がありません。
+	this file can't be opened again from here	このファイルはここから再度開けません
+	This mask's own mask is linked: its objects move together. Click to unlink	このマスク自体のマスクはリンクされています: オブジェクトが一緒に移動します。クリックしてリンクを解除
+	This mask's own mask is unlinked: its objects move alone. Click to link	このマスク自体のマスクはリンクされていません: オブジェクトだけが移動します。クリックしてリンク
+	This session uses {scale}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it.	このセッションでは起動オプション --ui-scale の {scale}% を使用しています（保存された設定: {saved}%）。ここで倍率を選ぶと適用され、保存されます。
+	Tile Horizontal	並べて表示（上下）
+	Tile Vertical	並べて表示（左右）
+	Times the animation plays; 0 = forever	アニメーションの再生回数。0 = 無限
+	Tip spacing:	筆先の間隔:
+	Tips:	筆先:
+	To Canvas	キャンバスに合わせる
+	To Canvas:	キャンバスに合わせる:
+	To paste text, click in a text block with the Text tool, then paste.	テキストを貼り付けるには、テキストツールでテキストブロック内をクリックしてから貼り付けてください。
+	Tool cursors:	ツールのカーソル:
+	Toothpaste	歯磨き粉
+	Torn Paper	破れた紙
+	Toxic Waste	有毒廃棄物
+	Transparent fill	透明な塗り
+	Triple Dash	三重の破線
+	Turn this effect on or off	この効果のオン/オフを切り替える
+	Turns sharper than this become corners (180°: none)	これより鋭い曲がりは角になります（180°: なし）
+	U	U
+	UI Scale:	UIの倍率:
+	Undo Steps:	取り消しのステップ数:
+	Undo {step}	{step} の取り消し
+	Unlink Mask	マスクのリンクを解除
+	Unlinked: the objects move without their mask. Click to link	リンク解除中: オブジェクトはマスクなしで移動します。クリックしてリンク
+	Unlock All Colors	すべての色のロックを解除
+	Unlock Color	色のロックを解除
+	Unnatural	不自然
+	Unsharp Mask...	アンシャープマスク...
+	Unsorted	未ソート
+	Use global light (120°)	全体の光源を使用（120°）
+	Use Installed Fonts...	インストール済みフォントを使用...
+	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	システムのダークモード設定に合わせてテーマのライト版またはダーク版（Classic または Classic Dark、Modern または Modern Dark）を使用し、設定が変わったら切り替えます。
+	Variation:	バリエーション:
+	Vector	ベクター
+	Vector mask	ベクターマスク
+	Vector mask (path outline)	ベクターマスク（パスの輪郭）
+	Vein color	脈模様の色
+	Vein coverage	脈模様の範囲
+	Vein roughness	脈模様の粗さ
+	Vein size	脈模様のサイズ
+	Vein thickness	脈模様の太さ
+	Vertical, left to right	縦書き、左から右
+	Vertical, right to left	縦書き、右から左
+	Vertical:	垂直方向:
+	Violet, Orange	紫、オレンジ
+	Viscous Alien Paint	粘り気のあるエイリアンペイント
+	W	W
+	Watercolor	水彩画
+	Waves	波
+	Wavy Gravy	波状グレービー
+	Web Dither	Webディザ
+	Web safe	Webセーフ
+	WebP image	WebP画像
+	WebSnap Adaptive	WebSnap アダプティブ
+	WebSnap tolerance:	WebSnapの許容値:
+	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	色とその透明度がすべて色数に収まらない場合、Fireworks MXのように16段階に丸めるのではなく、すべての透明度を保持します（柔らかい境界が滑らかになりますが、色は少し粗くなります）。すべて収まる場合、透明度は常に正確に保持されます。
+	White Neon	白いネオン
+	White Neon Off-Center	中心からずれた白いネオン
+	White, Black	白、黒
+	Width: scales the selection, keeping its left side	幅: 左辺を固定して選択範囲を拡大・縮小します
+	Yarn	毛糸
+	Zoom tool	ズームツール
+	{action} (click a swatch, or the Preview)	{action}（スウォッチまたはプレビューをクリック）
+	{action}: Enter or double-click.	{action}: Enterキーまたはダブルクリック。
+	{current} of {limit} steps	{limit} ステップ中 {current} ステップ
+	{effect} on {object}	{object} に対する {effect}
+	{effect} on {object}, in symbol {symbol}	シンボル {symbol} 内の {object} に対する {effect}
+	{mask} ({name}): {mode} Click to select it; double-click to rename it.	{mask}（{name}）: {mode} クリックして選択、ダブルクリックで名前を変更します。
+	{mask}: click to select the mask	{mask}: クリックしてマスクを選択
+	{mask}: click to select this mask's mask	{mask}: クリックしてこのマスクのマスクを選択
+	{panel} Options	{panel} のオプション
+	{points} in {contours}	{contours} 中の {points}
+@plural	Group: {n} object|Group: {n} objects	グループ: {n} 個のオブジェクト
+@plural	{n} byte|{n} bytes	{n} バイト
+@plural	{n} color|{n} colors	{n} 色
+@plural	{n} contour|{n} contours	{n} 個の輪郭
+@plural	{n} installed font family available.|{n} installed font families available.	インストール済みフォントファミリーが {n} 件利用できます。
+@plural	{n} object|{n} objects	{n} 個のオブジェクト
+@plural	{n} pixel|{n} pixels	{n} ピクセル
+@plural	{n} point|{n} points	{n} 個のポイント
+@plural	{n} stop|{n} stops	{n} 個のストップ
+	Brush Tool	ブラシツール
+	Colors	カラー
+	Default stroke/fill colors	線／塗りの既定色
+	Eraser Tool	消しゴムツール
+	No fill	塗りなし
+	Pencil Tool	鉛筆ツール
+	Press and hold for more tools (right-click: {tool})	長押しで他のツールを表示（右クリック: {tool}）
+	Set Default Colors	既定の色に設定
+	Swap Colors	色を入れ替え
+	Swap stroke/fill colors	線と塗りの色を入れ替え
+	not yet implemented	まだ実装されていません
+	W:	W:
+	H:	H:
+	Alter Path	パスを変更
+	Batch Process...	バッチ処理...
+	Blur tool	ぼかしツール
+	Border Marquee...	選択範囲の境界...
+	Check Spelling...	スペルチェック...
+	Combine Paths	パスを結合
+	Contract Marquee...	選択範囲を縮小...
+	Duplicate Layer...	レイヤーを複製...
+	Edit Mask	マスクを編集
+	Exit Full Screen Mode	全画面モードを終了
+	Expand Marquee...	選択範囲を拡張...
+	Export Preview...	書き出しプレビュー...
+	Export Select Slice...	選択したスライスを書き出し...
+	Export Wizard...	書き出しウィザード...
+	Find and Replace...	検索と置換...
+	Fit Canvas	キャンバスを内容に合わせる
+	Fit Selection	選択範囲に合わせる
+	Freeform tool	フリーフォームツール
+	From Web Layer	Webレイヤーから
+	Grid	グリッド
+	HTML Setup...	HTML設定...
+	Hide Edges	エッジを隠す
+	Import...	読み込み...
+	Insert Hotspot	ホットスポットを挿入
+	Insert New Button...	新しいボタンを挿入...
+	Insert New Symbol...	新しいシンボルを挿入...
+	Insert Slice	スライスを挿入
+	Keyboard Shortcuts...	キーボードショートカット...
+	Knife tool	ナイフツール
+	Layer	レイヤー
+	Layer {n}	レイヤー {n}
+	Libraries	ライブラリ
+	Lock All	すべてロック
+	Manage Saved Commands...	保存したコマンドを管理...
+	Pop-up Menu	ポップアップメニュー
+	Preview in Browser	ブラウザーでプレビュー
+	Print...	印刷...
+	Reconstitute Table...	テーブルを再構成...
+	Rectangle Hotspot tool	長方形ホットスポットツール
+	Restore Selection	選択範囲を復元
+	Rubber Stamp tool	スタンプツール
+	Rulers	定規
+	Run Script...	スクリプトを実行...
+	Save Selection	選択範囲を保存
+	Save a Copy...	コピーを保存...
+	Scan	スキャン
+	Select Similar	類似を選択
+	Selective JPEG	JPEGマスク
+	Show All	すべてを表示
+	Single Layer Editing	単一レイヤー編集
+	Slice tool	スライスツール
+	Smooth Marquee...	選択範囲を滑らかに...
+	Spelling Setup...	スペルチェック設定...
+	Thumbnail Options...	サムネイルのオプション...
+	Tween Instances...	インスタンスを補間...
+	Unlock All	すべてをロック解除
+	Untitled-1.png	無題-1.png
+	Update HTML...	HTMLを更新...
+	Web Layer	Webレイヤー
+	Untitled-{n}.png	無題-{n}.png

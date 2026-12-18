@@ -61,15 +61,17 @@ Adapted:
 
 ## Interface translations
 
-- `i18n/<locale>.tsv`: FireCraft's interface catalogs (German, Spanish, French, Italian, Russian,
-  Turkish), read with the Craft apps' `craft-i18n` crate (storytold/craft-libs) in the catalog
-  format of storytold/craft-i18n. Clean room: written from the plain meaning of the English; no
-  other product's localisation, string table or translated interface was consulted or copied.
+- `i18n/<locale>.tsv`: FireCraft's interface catalogs (German, Spanish, French, Italian, Japanese,
+  Russian, Turkish), read with the Craft apps' `craft-i18n` crate (storytold/craft-libs) in the
+  catalog format of storytold/craft-i18n. Clean room: written from the plain meaning of the
+  English; no other product's localisation, string table or translated interface was consulted
+  or copied.
 - The rows under "Shared with the other Craft apps" are taken from storytold/craft-i18n
-  (`locales/<locale>/common.tsv` at commit 623fee1, MIT OR Apache-2.0); a few of them were
-  reworded for FireCraft's terms.
+  (`locales/<locale>/common.tsv` at commit 623fee1, MIT OR Apache-2.0; Japanese at commit
+  f8a564f); a few of them were reworded for FireCraft's terms.
 - FireCraft's own rows were drafted with AI assistance (Claude) on 2026-12-13 and have not yet
-  been reviewed by native speakers. Corrections are welcome.
+  been reviewed by native speakers. The Japanese rows were drafted with AI assistance (Muse)
+  on 2026-12-18. Corrections are welcome.
 
 ## Third-party libraries
 
