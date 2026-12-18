@@ -69,8 +69,8 @@ round trip and save checks. A FireCraft save re-saved in Fireworks (`*_fc*_cs5`,
 Fireworks opens it right) has Fireworks' render again and counts. Since 2026-11-24, so earlier
 runs' averages include FireCraft's own saves (95.9% then, 95.2% without them).
 
-As of 2026-12-17 (v0.5.2): 117 Fireworks-saved reference files average 96.7%: 73 match 100%, 17
-more are above 99%, 15 are between 90% and 99% and 12 are below 90%; all 157 files round-trip
+As of 2026-12-18 (v0.5.2): 118 Fireworks-saved reference files average 96.7%: 74 match 100%, 17
+more are above 99%, 15 are between 90% and 99% and 12 are below 90%; all 161 files round-trip
 losslessly and re-open to the same render after a FireCraft save. Of v0.5.1's files two score
 better (hd.png 98.0 to 99.2%, mechscene3 61.5 to 64.9%) and none worse.
 

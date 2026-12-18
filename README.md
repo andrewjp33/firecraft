@@ -45,8 +45,8 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 117 Fireworks reference files, scored against Fireworks' own render of each
-file (17 December 2026): 73 match 100%, 17 more are above 99%, 15 are between 90% and 99%, and 12
+**Rendering parity** on 118 Fireworks reference files, scored against Fireworks' own render of each
+file (18 December 2026): 74 match 100%, 17 more are above 99%, 15 are between 90% and 99%, and 12
 are below 90%. The average is 96.7%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
@@ -63,7 +63,7 @@ Highlights of recent work (the full list is in the release notes):
   you like (Preferences, Numeric Transform).
 - **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
   and zooming keeps the middle of the view in place.
-- **Faster dragging and hovering** in complex documents.
+- **Faster dragging and hovering** in complex documents, and with strongly distorted text.
 - **Interface languages**: English, German, Spanish, French, Italian, Russian and Turkish
   (Help > Language), starting in the system's or browser's language.
 - **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
