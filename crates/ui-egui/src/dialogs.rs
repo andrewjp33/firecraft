@@ -22,6 +22,9 @@ pub struct Dialogs {
     /// Fonts a document needs that aren't here: (missing, replacement chosen).
     pub missing_fonts: Option<Vec<(String, String)>>,
     pub new_doc: bool,
+    /// What the New Document dialog opened with (width, height, resolution, per cm), while the
+    /// browser may still be reading the clipboard's picture: its size goes in if nothing was changed.
+    pub new_doc_opened: Option<(u32, u32, f64, bool)>,
     pub new_w: u32,
     pub new_h: u32,
     pub new_res: f64,
@@ -462,6 +465,7 @@ impl Default for Dialogs {
             message: None,
             missing_fonts: None,
             new_doc: false,
+            new_doc_opened: None,
             new_w: 660,
             new_h: 440,
             new_res: 72.0,

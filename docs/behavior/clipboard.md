@@ -174,7 +174,12 @@ The canvas color stays as last used. FireCraft does the same
 (`firecraft_io::clipboard_image_info`; DIBs by their pixels/metre like PNG, unmeasured) and has
 the same Pixels/Inch | Pixels/cm choice. Its additions: a copied image file gives its size and
 the resolution File > Open would give it; in the browser its own copied objects give their
-bounds.
+bounds, and so does another application's picture where the visitor has already allowed the site
+to read the clipboard (Edit > Paste asks for it; Chrome and Edge remember it). The dialog never
+asks: it looks at the `clipboard-read` permission first (`peekClipboardPicture` in
+`apps/firecraft-web`). Firefox and Safari ask at every read and don't know that permission, so
+there the dialog keeps the last document's settings. The size arrives a moment after the dialog
+opens and goes in only if none of its values were changed by then.
 
 ## Resolution
 

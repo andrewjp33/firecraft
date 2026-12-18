@@ -262,6 +262,19 @@ export async function readClipboardPicture() {
   return null;
 }
 
+// File > New: the same, but only where the visitor has allowed reading the clipboard before, so
+// nothing is ever asked (Chrome and Edge remember it; Firefox and Safari ask at every read and
+// don't know this permission). Null otherwise, or when it can't be read now.
+export async function peekClipboardPicture() {
+  try {
+    if (!clipboardReadable() || !navigator.permissions) return null;
+    if ((await navigator.permissions.query({ name: "clipboard-read" })).state !== "granted") return null;
+    return await readClipboardPicture();
+  } catch {
+    return null;
+  }
+}
+
 export function canPickSave() {
   return !!window.showSaveFilePicker;
 }
@@ -379,6 +392,8 @@ export async function writeTo(handle, bytes) {
         fn clipboard_readable() -> bool;
         #[wasm_bindgen(js_name = readClipboardPicture)]
         fn read_clipboard_picture() -> Promise;
+        #[wasm_bindgen(js_name = peekClipboardPicture)]
+        fn peek_clipboard_picture() -> Promise;
         #[wasm_bindgen(js_name = keepRecent)]
         fn keep_recent(paths: &js_sys::Array, entries: &js_sys::Array) -> Promise;
         #[wasm_bindgen(js_name = reopenFile)]
@@ -483,6 +498,14 @@ export async function writeTo(handle, bytes) {
         fn finish_save(&self, status: SaveStatus) {
             *self.saved.borrow_mut() = Some(status);
             self.ctx.request_repaint();
+        }
+    }
+
+    /// What `readClipboardPicture` found.
+    fn clipboard_picture(read: &JsValue) -> ClipboardPicture {
+        ClipboardPicture {
+            picture: Uint8Array::new(&field(read, "bytes")).to_vec(),
+            html: field(read, "html").as_string(),
         }
     }
 
@@ -650,13 +673,22 @@ export async function writeTo(handle, bytes) {
             spawn_local(async move {
                 let read = match JsFuture::from(reading).await {
                     Ok(read) if read.is_null() => Ok(None),
-                    Ok(read) => Ok(Some(ClipboardPicture {
-                        picture: Uint8Array::new(&field(&read, "bytes")).to_vec(),
-                        html: field(&read, "html").as_string(),
-                    })),
+                    Ok(read) => Ok(Some(clipboard_picture(&read))),
                     Err(e) => Err(error_text(&e)),
                 };
                 shared.finish_paste(HostPaste::Read(read));
+            });
+        }
+
+        fn peek_clipboard(&mut self) {
+            let reading = peek_clipboard_picture();
+            let shared = self.shared.clone();
+            spawn_local(async move {
+                if let Ok(read) = JsFuture::from(reading).await
+                    && !read.is_null()
+                {
+                    shared.finish_paste(HostPaste::NewDocument(clipboard_picture(&read)));
+                }
             });
         }
 

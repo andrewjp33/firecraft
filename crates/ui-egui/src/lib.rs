@@ -187,6 +187,10 @@ pub trait Platform {
     /// Start reading a picture from the system clipboard (Edit > Paste in the browser). The
     /// answer arrives through [`Platform::take_pasted`] as [`HostPaste::Read`].
     fn read_clipboard(&mut self) {}
+    /// Start reading the system clipboard's picture for File > New, only where the user has
+    /// already allowed it: never a question. The answer, if there's a picture, arrives through
+    /// [`Platform::take_pasted`] as [`HostPaste::NewDocument`]. (The desktop reads it directly.)
+    fn peek_clipboard(&mut self) {}
     /// Put copied objects' PNG on the system clipboard as a picture, for the host to do itself
     /// (the browser's Clipboard API; the desktop uses `firecraft_sysclip`). False if it can't, and
     /// FireCraft puts a note there instead.
@@ -228,6 +232,8 @@ pub enum HostPaste {
     /// The answer to [`Platform::read_clipboard`]: a picture, none on the clipboard, or why
     /// the clipboard could not be read.
     Read(Result<Option<ClipboardPicture>, String>),
+    /// The answer to [`Platform::peek_clipboard`]: the picture File > New takes its size from.
+    NewDocument(ClipboardPicture),
 }
 
 /// A picture the browser read from the system clipboard, and the HTML copied with it. A browser
@@ -1731,6 +1737,50 @@ mod prefs_tests {
         fn save_file(&mut self, _: &str, _: &[u8]) -> SaveStatus {
             SaveStatus::Cancelled
         }
+    }
+
+    /// File > New in a browser that may read the clipboard: the picture's size goes into the
+    /// dialog once it's read, unless the user has changed a value or closed it by then.
+    #[test]
+    fn new_document_takes_the_size_of_a_picture_read_later() {
+        struct Browser(Vec<HostPaste>);
+        impl Platform for Browser {
+            fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
+                None
+            }
+            fn save_file(&mut self, _: &str, _: &[u8]) -> SaveStatus {
+                SaveStatus::Cancelled
+            }
+            fn take_pasted(&mut self) -> Vec<HostPaste> {
+                std::mem::take(&mut self.0)
+            }
+        }
+        let image = firecraft_raster::RgbaImage::new(123, 45, firecraft_raster::Rgba::WHITE);
+        let doc = firecraft_doc::Document::from_image(image, None);
+        let png = firecraft_io::save_fireworks_png(&doc).expect("a PNG");
+        let opened = || {
+            let picture = ClipboardPicture { picture: png.clone(), html: None };
+            let mut app = FireCraftApp::new(Box::new(Browser(vec![HostPaste::NewDocument(picture)])));
+            // (Not the test machine's clipboard.)
+            app.dialogs.new_doc = true;
+            (app.dialogs.new_w, app.dialogs.new_h) = (660, 440);
+            let dl = &app.dialogs;
+            app.dialogs.new_doc_opened = Some((dl.new_w, dl.new_h, dl.new_res, dl.new_res_cm));
+            app
+        };
+        let mut app = opened();
+        menus::host_pastes(&mut app);
+        assert_eq!((app.dialogs.new_w, app.dialogs.new_h, app.dialogs.new_res), (123, 45, 72.0));
+        // Typed in already: left alone.
+        let mut app = opened();
+        app.dialogs.new_h = 500;
+        menus::host_pastes(&mut app);
+        assert_eq!((app.dialogs.new_w, app.dialogs.new_h), (660, 500));
+        // Closed: nothing changes, and nothing is pasted.
+        let mut app = opened();
+        app.dialogs.new_doc = false;
+        menus::host_pastes(&mut app);
+        assert_eq!((app.dialogs.new_w, app.session.docs.len()), (660, 0));
     }
 
     #[test]

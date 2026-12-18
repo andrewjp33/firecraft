@@ -1537,6 +1537,27 @@ pub(crate) fn open_new_doc(app: &mut FireCraftApp) {
             (dl.new_res, dl.new_res_cm) = (r.clamp(1.0, 100_000.0), cm);
         }
     }
+    let dl = &mut app.dialogs;
+    dl.new_doc_opened = Some((dl.new_w, dl.new_h, dl.new_res, dl.new_res_cm));
+    app.platform.peek_clipboard();
+}
+
+/// The clipboard's picture (file bytes), read by the browser after the New Document dialog
+/// opened: its size and resolution go in, unless the dialog is gone or its values were changed.
+fn new_doc_from_picture(app: &mut FireCraftApp, bytes: &[u8]) {
+    let dl = &mut app.dialogs;
+    let opened = dl.new_doc_opened.take();
+    if !dl.new_doc || opened != Some((dl.new_w, dl.new_h, dl.new_res, dl.new_res_cm)) {
+        return;
+    }
+    let Some((w, h, (res, cm))) = firecraft_io::clipboard_image_info(bytes) else { return };
+    // FireCraft's own copy coming back: the dialog has its size, and its document's resolution,
+    // which a browser drops from a picture.
+    if app.clipboard_picture.as_ref().is_some_and(|p| (p.width(), p.height()) == (w, h)) {
+        return;
+    }
+    (dl.new_w, dl.new_h) = (w.clamp(1, 32000), h.clamp(1, 32000));
+    (dl.new_res, dl.new_res_cm) = (res.clamp(1.0, 100_000.0), cm);
 }
 
 /// The size (and resolution, if known) of what Edit > Paste would bring in.
@@ -1877,6 +1898,11 @@ pub(crate) fn host_pastes(app: &mut FireCraftApp) {
             crate::HostPaste::Picture(picture) => {
                 if let Some(bytes) = picture.into_bytes() {
                     paste_picture(app, PasteKind::Paste, &bytes);
+                }
+            }
+            crate::HostPaste::NewDocument(picture) => {
+                if let Some(bytes) = picture.into_bytes() {
+                    new_doc_from_picture(app, &bytes);
                 }
             }
             crate::HostPaste::Read(read) => {
