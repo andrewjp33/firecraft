@@ -6,7 +6,7 @@ use firecraft_raster::gradient::Gradient;
 use firecraft_raster::nine::{AxisMap, resample};
 use firecraft_raster::path::{Pt, fill_feathered_from, flatten_cubic};
 use firecraft_raster::pattern::{PatternFill, web_dither_at};
-use firecraft_raster::transform::{Affine, Resample, sample, transform_image_with};
+use firecraft_raster::transform::{Affine, Resample, sample, transform_image_in, transform_image_with};
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
 
 use crate::{MAX_SYMBOL_DEPTH, RenderCtx};
@@ -920,6 +920,17 @@ impl Default for MaskFlags {
     }
 }
 
+/// How far from its middle text in perspective is drawn, canvas pixels: text that reaches the
+/// perspective's horizon would go on for ever.
+pub const PERSPECTIVE_REACH: f64 = 2048.0;
+
+/// The canvas pixels (left, top, right, bottom) that text in perspective with its middle at
+/// (`x`, `y`) is drawn on.
+pub fn perspective_window(x: f64, y: f64) -> (i64, i64, i64, i64) {
+    let at = |v: f64| v.clamp(-1e9, 1e9).round() as i64;
+    (at(x - PERSPECTIVE_REACH), at(y - PERSPECTIVE_REACH), at(x + PERSPECTIVE_REACH), at(y + PERSPECTIVE_REACH))
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ElementKind {
     Bitmap(Bitmap),
@@ -1316,7 +1327,17 @@ impl Element {
         match &mut self.kind {
             ElementKind::Text(t) => {
                 if let Some(b) = &mut t.cached {
-                    map_bitmap(b);
+                    if m.is_affine() {
+                        map_bitmap(b);
+                    } else {
+                        // In perspective only as much as text is drawn (see `PERSPECTIVE_REACH`).
+                        let (w, h) = (f64::from(b.image.width()), f64::from(b.image.height()));
+                        let (cx, cy) = m.apply(b.x as f64 + w / 2.0, b.y as f64 + h / 2.0);
+                        let window = perspective_window(cx, cy);
+                        if let Some((img, x, y)) = transform_image_in(&b.image, b.x, b.y, m, method, Some(window)) {
+                            *b = Bitmap { x, y, image: img };
+                        }
+                    }
                 }
                 t.map_textures(m, reshaped);
                 // As in Fireworks MX, the block and its formatting stay as they were and the

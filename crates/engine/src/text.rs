@@ -5,7 +5,7 @@
 use firecraft_doc::element::apply_fill_texture;
 use firecraft_doc::{Bitmap, Element, ElementKind, Fill, Text, TextRun};
 use firecraft_raster::pattern::web_dither_at;
-use firecraft_raster::transform::{Affine, transform_image};
+use firecraft_raster::transform::Affine;
 use firecraft_raster::{Rgba, RgbaImage};
 use firecraft_text::support::{Rect, Rgba8};
 use firecraft_text::{
@@ -169,14 +169,15 @@ pub fn from_block(t: &Text, x: f64, y: f64) -> (f64, f64) {
 
 /// The text drawn with the fonts available here, through its matrix.
 pub fn rasterize(t: &Text) -> Option<Bitmap> {
+    let m = t.matrix;
+    if !m.is_affine() {
+        return in_perspective(t);
+    }
     if t.stroke.is_some() {
-        return stroked(t);
+        return draw_characters(t, character_paths(t, to_paths(t)), None);
     }
     let mut layout = layout_of(t);
-    let m = t.matrix;
-    let warp = m != Affine::IDENTITY && !m.is_affine();
-    // Glyph outlines follow an affine matrix exactly; a perspective one bends the flat drawing.
-    if m != Affine::IDENTITY && m.is_affine() {
+    if m != Affine::IDENTITY {
         let k = m.i;
         let tm = firecraft_text::raster::Affine {
             a: m.a / k,
@@ -211,12 +212,7 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
         );
     }
     let (x, y) = (i64::from(b.left), i64::from(b.top));
-    let mut drawn = if warp {
-        let (image, x, y) = transform_image(&image, x, y, &m)?;
-        Bitmap { x, y, image }
-    } else {
-        Bitmap { x, y, image }
-    };
+    let mut drawn = Bitmap { x, y, image };
     if let Some(f) = &t.fill {
         shade(&mut drawn, f);
     }
@@ -225,8 +221,8 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
 
 /// The text's characters as path objects. Like Fireworks MX's, they're marked as text outlines
 /// (`PTTi` 1): a centred stroke of 1 px or less on them is drawn inside.
-fn character_paths(t: &Text) -> Vec<Element> {
-    to_paths(t)
+fn character_paths(t: &Text, paths: Vec<firecraft_doc::Path>) -> Vec<Element> {
+    paths
         .into_iter()
         .map(|p| {
             let mut e = Element::new(ElementKind::Path(p));
@@ -242,16 +238,159 @@ fn character_paths(t: &Text) -> Vec<Element> {
         .collect()
 }
 
-/// Stroked text, drawn as Fireworks MX draws it: as its Convert to Paths result, each character
-/// filled from its outline and stroked in turn (MX's own stroked text and its converted paths
-/// differ by a handful of pixels).
-fn stroked(t: &Text) -> Option<Bitmap> {
-    let s = t.stroke.as_ref()?;
-    let group = Element::new(ElementKind::Group(character_paths(t)));
+/// Whether object `e`, transformed by `m`, is text in perspective that can be drawn afresh (as
+/// Fireworks MX does), its fonts being here.
+pub(crate) fn drawn_in_perspective(e: &Element, m: &Affine) -> bool {
+    matches!(&e.kind, ElementKind::Text(t)
+        if !t.on_path && t.path.is_none() && !m.then(&t.matrix).is_affine() && (t.edited || !fonts_missing(t)))
+}
+
+/// Object `e` transformed by `m`; with `redraw`, text drawn afresh through its new matrix
+/// instead of its picture resampled.
+pub(crate) fn transformed(
+    e: &Element,
+    m: &Affine,
+    method: firecraft_raster::transform::Resample,
+    attrs: firecraft_doc::Attributes,
+    redraw: bool,
+) -> Element {
+    let mut out = e.clone();
+    match &mut out.kind {
+        ElementKind::Text(t) if redraw => t.cached = None,
+        _ => {}
+    }
+    out.transform_by_attrs(m, method, attrs);
+    if redraw && let ElementKind::Text(t) = &mut out.kind {
+        refresh(t);
+    }
+    out
+}
+
+/// Text in perspective: its characters' outlines through the matrix, as Fireworks MX draws it
+/// (sharp however much it's enlarged). A perspective has a horizon, where it goes on for ever: only
+/// the side the middle of the text is on is drawn, as far as [`perspective_window`] (Fireworks MX
+/// draws nonsense for text across its horizon, measured 2026-12-18).
+fn in_perspective(t: &Text) -> Option<Bitmap> {
+    let m = t.matrix;
+    let mut flat = t.clone();
+    flat.matrix = Affine::IDENTITY;
+    let middle = ((t.rect.0 + t.rect.2) / 2.0, (t.rect.1 + t.rect.3) / 2.0);
+    let depth = |(x, y): (f64, f64)| m.g * x + m.h * y + m.i;
+    let here = depth(middle);
+    if here.abs() < 1e-12 {
+        return None;
+    }
+    // 1 at the middle of the text, 0 at the horizon.
+    let depth = |p: (f64, f64)| depth(p) / here;
+    const NEAREST: f64 = 1.0 / 256.0;
+    let (cx, cy) = m.apply(middle.0, middle.1);
+    let window = firecraft_doc::element::perspective_window(cx, cy);
+    // What is cut off there is cut past the edge, where its stroke doesn't show.
+    let past = t.stroke.as_ref().map_or(0.0, firecraft_doc::stroke_fw::margin) + 8.0;
+    let sides = [
+        (window.0 as f64 - past, window.1 as f64 - past),
+        (window.2 as f64 + past, window.3 as f64 + past),
+    ];
+    let [(l, top), (r, b)] = sides;
+    let shown = |(x, y): (f64, f64)| x >= l && x <= r && y >= top && y <= b;
+    let mut paths = to_paths(&flat);
+    for path in &mut paths {
+        for c in &mut path.contours {
+            let whole = c.points.iter().all(|p| {
+                [(p.x, p.y), (p.x + p.pred.0, p.y + p.pred.1), (p.x + p.succ.0, p.y + p.succ.1)]
+                    .into_iter()
+                    .all(|q| depth(q) >= NEAREST && shown(m.apply(q.0, q.1)))
+            });
+            if whole {
+                for p in &mut c.points {
+                    let at = m.apply(p.x, p.y);
+                    let (pred, succ) = (
+                        m.apply(p.x + p.pred.0, p.y + p.pred.1),
+                        m.apply(p.x + p.succ.0, p.y + p.succ.1),
+                    );
+                    p.pred = (pred.0 - at.0, pred.1 - at.1);
+                    p.succ = (succ.0 - at.0, succ.1 - at.1);
+                    (p.x, p.y) = at;
+                }
+            } else {
+                *c = cut_contour(c, &m, &depth, NEAREST, (l, top, r, b));
+            }
+        }
+        path.contours.retain(|c| c.points.len() > 2);
+    }
+    paths.retain(|p| !p.contours.is_empty());
+    draw_characters(t, character_paths(t, paths), Some(window))
+}
+
+/// An outline through a perspective matrix, cut where its `depth` falls to `nearest` and at the
+/// sides of `area` (left, top, right, bottom): straight lines, fine enough to look curved enlarged.
+fn cut_contour(
+    c: &firecraft_doc::Contour,
+    m: &Affine,
+    depth: &dyn Fn((f64, f64)) -> f64,
+    nearest: f64,
+    area: (f64, f64, f64, f64),
+) -> firecraft_doc::Contour {
+    const FINER: f64 = 16.0;
+    let mut big = c.clone();
+    for p in &mut big.points {
+        (p.x, p.y) = (p.x * FINER, p.y * FINER);
+        p.pred = (p.pred.0 * FINER, p.pred.1 * FINER);
+        p.succ = (p.succ.0 * FINER, p.succ.1 * FINER);
+    }
+    let outline: Vec<(f64, f64)> = big.flatten(0.0, 0.0).iter().map(|p| (p.0 / FINER, p.1 / FINER)).collect();
+    let mut pts = cut_polygon(&outline, &|p| depth(p) - nearest);
+    for p in &mut pts {
+        *p = m.apply(p.0, p.1);
+    }
+    let (l, top, r, b) = area;
+    pts = cut_polygon(&pts, &|p| p.0 - l);
+    pts = cut_polygon(&pts, &|p| r - p.0);
+    pts = cut_polygon(&pts, &|p| p.1 - top);
+    pts = cut_polygon(&pts, &|p| b - p.1);
+    firecraft_doc::Contour {
+        closed: true,
+        points: pts
+            .into_iter()
+            .map(|(x, y)| firecraft_doc::BezierPoint { x, y, pred: (0.0, 0.0), succ: (0.0, 0.0) })
+            .collect(),
+    }
+}
+
+/// The part of a polygon where `inside` (linear along its sides) isn't negative.
+fn cut_polygon(pts: &[(f64, f64)], inside: &dyn Fn((f64, f64)) -> f64) -> Vec<(f64, f64)> {
+    let mut out = Vec::with_capacity(pts.len() + 4);
+    let Some(&last) = pts.last() else { return out };
+    let (mut a, mut da) = (last, inside(last));
+    for &b in pts {
+        let db = inside(b);
+        if (da < 0.0) != (db < 0.0) {
+            let k = da / (da - db);
+            out.push((a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k));
+        }
+        if db >= 0.0 {
+            out.push(b);
+        }
+        (a, da) = (b, db);
+    }
+    out
+}
+
+/// Text drawn from its characters' paths, within `window` if given. Stroked text is drawn this way
+/// as Fireworks MX draws it: as its Convert to Paths result, each character filled from its outline
+/// and stroked in turn (MX's own stroked text and its converted paths differ by a handful of pixels).
+fn draw_characters(t: &Text, chars: Vec<Element>, window: Option<(i64, i64, i64, i64)>) -> Option<Bitmap> {
+    let group = Element::new(ElementKind::Group(chars));
     let (x, y, w, h) = group.bounds()?;
-    let m = firecraft_doc::stroke_fw::margin(s).ceil() + 2.0;
-    let (x0, y0) = ((x - m).floor() as i64, (y - m).floor() as i64);
-    let (x1, y1) = ((x + w + m).ceil() as i64, (y + h + m).ceil() as i64);
+    let m = t.stroke.as_ref().map_or(0.0, |s| firecraft_doc::stroke_fw::margin(s).ceil()) + 2.0;
+    let (mut x0, mut y0) = ((x - m).floor() as i64, (y - m).floor() as i64);
+    let (mut x1, mut y1) = ((x + w + m).ceil() as i64, (y + h + m).ceil() as i64);
+    if let Some((l, top, r, b)) = window {
+        (x0, y0, x1, y1) = (x0.max(l), y0.max(top), x1.min(r), y1.min(b));
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+    }
     let (w, h) = (
         (x1 - x0).clamp(1, 16_384) as u32,
         (y1 - y0).clamp(1, 16_384) as u32,
@@ -1451,7 +1590,7 @@ impl DocState {
             for r in refs {
                 let Some(e) = s.element_mut(r) else { continue };
                 let ElementKind::Text(t) = &e.kind else { continue };
-                let children = character_paths(t);
+                let children = character_paths(t, to_paths(t));
                 e.kind = ElementKind::Group(children);
                 e.raw = None;
                 e.name = None;
@@ -1883,6 +2022,64 @@ mod tests {
         set(&mut d, &|r| set_bold(r, true, false));
         d.set_mx_text(true);
         assert_eq!((font_label(&run(&d)).1.as_deref(), run(&d).faux_bold), (Some("Bold"), false));
+    }
+
+    /// Text across a perspective's horizon (the user's textTest3_1_fc.png, 2026-12-18) made a
+    /// picture of 10463 x 9443 pixels at every step of a drag. Only its side of the horizon is
+    /// drawn, near its middle; text that stays clear of the horizon is drawn whole.
+    #[test]
+    fn perspective_text_keeps_to_its_side_of_the_horizon() {
+        let m = Affine {
+            a: 0.032657,
+            b: 0.114018,
+            c: -0.002963,
+            d: -0.014549,
+            e: -7.831301,
+            f: -15.583565,
+            g: 0.000132,
+            h: 0.0,
+            i: -0.022233,
+        };
+        let stroke = firecraft_doc::Stroke::from_preset(
+            Rgba::new(255, 0, 0, 255),
+            firecraft_doc::brush_presets::default_index(),
+            17.0,
+        );
+        for stroke in [None, Some(stroke)] {
+            let mut t = new_text((131.7, 121.8, 144.1, 357.5), false, &ToolOptions::default());
+            insert(&mut t, 0, "hj\rok", None);
+            t.runs.iter_mut().for_each(|r| r.size = 83.0);
+            t.matrix = m;
+            let wide = stroke.as_ref().map_or(0.0, firecraft_doc::stroke_fw::margin);
+            t.stroke = stroke;
+            refresh(&mut t);
+            let b = t.cached.as_ref().expect("drawn");
+            assert!(b.image.width() <= 4096 && b.image.height() <= 4096);
+            // Every pixel comes from in front of the horizon (x = 168.4 in the block).
+            let w = i64::from(b.image.width());
+            let inked = b.image.pixels().iter().enumerate().filter(|(_, p)| p.a > 0);
+            let mut count = 0;
+            for (i, _) in inked {
+                let (x, y) = (b.x + i as i64 % w, b.y + i as i64 / w);
+                let near = (0..8).any(|k| {
+                    let turn = f64::from(k) * std::f64::consts::FRAC_PI_4;
+                    let at = (x as f64 + 0.5 + wide * turn.cos(), y as f64 + 0.5 + wide * turn.sin());
+                    to_block(&t, at.0, at.1).0 < 169.0
+                });
+                assert!(near, "{x}, {y}");
+                count += 1;
+            }
+            assert!(count > 1000, "{count}");
+        }
+        // Clear of the horizon the drawing is the whole text, whatever the size.
+        let mut t = new_text((20.0, 20.0, 320.0, 60.0), true, &ToolOptions::default());
+        insert(&mut t, 0, "Near", None);
+        t.runs.iter_mut().for_each(|r| r.size = 40.0);
+        t.matrix = Affine { b: 0.1, g: -0.0031, ..Affine::IDENTITY };
+        refresh(&mut t);
+        let b = t.cached.as_ref().expect("drawn");
+        let ends = t.matrix.apply(t.rect.2, t.rect.3).0;
+        assert!((b.x as f64 + f64::from(b.image.width()) - ends).abs() < 12.0, "{} {ends}", b.image.width());
     }
 
     /// A baseline shift raises (or lowers) the characters that have it; the line and its other

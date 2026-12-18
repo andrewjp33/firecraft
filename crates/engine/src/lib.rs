@@ -1721,9 +1721,10 @@ impl DocState {
         let (method, attrs) = (self.interpolation, self.transform_attributes());
         for (r, orig) in originals {
             if let Some(e) = self.element_mut(*r) {
-                let mut t = orig.clone();
-                t.transform_by_attrs(m, method, attrs);
-                *e = t;
+                // Text in perspective is drawn afresh: bending its picture took up to 20 times as
+                // long, for a blurred one.
+                let redraw = text::drawn_in_perspective(orig, m);
+                *e = text::transformed(orig, m, method, attrs, redraw);
             }
         }
         self.touch();
@@ -1785,7 +1786,12 @@ impl DocState {
         m: &firecraft_raster::transform::Affine,
     ) {
         for (r, orig, img, x, y) in baked {
-            let Some((img, x, y)) = firecraft_raster::transform::transform_image(img, *x, *y, m) else {
+            // Only what the canvas shows: in strong perspective the rest can be enormous.
+            let canvas = (0, 0, i64::from(self.doc.width), i64::from(self.doc.height));
+            let method = firecraft_raster::transform::Resample::Bilinear;
+            let Some((img, x, y)) =
+                firecraft_raster::transform::transform_image_in(img, *x, *y, m, method, Some(canvas))
+            else {
                 continue;
             };
             // Drawn in place of the object, which stays what it is (Layers panel, Property
@@ -1828,15 +1834,10 @@ impl DocState {
         self.edit(label, |s| {
             for (r, orig) in items {
                 if let Some(e) = s.element_mut(r) {
-                    let mut t = orig;
-                    t.transform_by_attrs(&m, method, attrs);
                     // Edited text is drawn again through its new matrix rather than resampled.
-                    if let ElementKind::Text(text) = &mut t.kind
-                        && text.edited
-                    {
-                        crate::text::refresh(text);
-                    }
-                    *e = t;
+                    let edited = matches!(&orig.kind, ElementKind::Text(t) if t.edited);
+                    let redraw = edited || text::drawn_in_perspective(&orig, &m);
+                    *e = text::transformed(&orig, &m, method, attrs, redraw);
                 }
             }
         });

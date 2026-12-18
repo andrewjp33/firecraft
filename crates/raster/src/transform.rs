@@ -330,17 +330,37 @@ pub fn transform_image_with(
     m: &Affine,
     method: Resample,
 ) -> Option<(RgbaImage, i64, i64)> {
+    transform_image_in(img, x, y, m, method, None)
+}
+
+/// [`transform_image_with`], only the part within `window` (left, top, right, bottom): strong
+/// perspective can spread a small picture over a hundred million pixels, few of them on the canvas.
+/// With nothing in the window, a single transparent pixel there.
+pub fn transform_image_in(
+    img: &RgbaImage,
+    x: i64,
+    y: i64,
+    m: &Affine,
+    method: Resample,
+    window: Option<(i64, i64, i64, i64)>,
+) -> Option<(RgbaImage, i64, i64)> {
     let inv = m.invert()?;
     let (bx, by, bw, bh) = m.map_rect(x as f64, y as f64, img.width() as f64, img.height() as f64);
     // A tolerance keeps float noise (an exact 90 degree turn landing on 9.999999) from adding
     // an empty row or column.
     const EPS: f64 = 1e-6;
-    let (x0, y0) = ((bx + EPS).floor() as i64, (by + EPS).floor() as i64);
-    let (w, h) = (
-        (bx + bw - EPS).ceil() as i64 - x0,
-        (by + bh - EPS).ceil() as i64 - y0,
-    );
-    if w <= 0 || h <= 0 || w * h > 1 << 28 {
+    // (Next to a perspective's horizon the bounds can be beyond any number of pixels.)
+    let px = |v: f64| v.clamp(-1e12, 1e12) as i64;
+    let (mut x0, mut y0) = (px((bx + EPS).floor()), px((by + EPS).floor()));
+    let (mut x1, mut y1) = (px((bx + bw - EPS).ceil()), px((by + bh - EPS).ceil()));
+    if let Some((l, t, r, b)) = window {
+        (x0, y0, x1, y1) = (x0.max(l), y0.max(t), x1.min(r), y1.min(b));
+        if x1 <= x0 || y1 <= y0 {
+            return Some((RgbaImage::new(1, 1, Rgba::TRANSPARENT), l, t));
+        }
+    }
+    let (w, h) = (x1 - x0, y1 - y0);
+    if w <= 0 || h <= 0 || w.saturating_mul(h) > 1 << 28 {
         return None;
     }
     let mut out = RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT);
@@ -798,6 +818,30 @@ mod tests {
     /// A 1-pixel checkerboard shrunk to a quarter: every source pixel under an output pixel
     /// counts, so it comes out an even grey, straight or turned (the former 4 x 4 sample hit a
     /// few pixels and left black and white patches).
+    /// A window only leaves out what is outside it.
+    #[test]
+    fn a_windowed_transform_is_a_part_of_the_whole() {
+        let mut img = RgbaImage::new(40, 30, Rgba::TRANSPARENT);
+        for y in 0..30 {
+            for x in 0..40 {
+                img.set(x, y, Rgba::new((x * 6) as u8, (y * 8) as u8, 90, 255));
+            }
+        }
+        let m = Affine { b: 0.2, c: 0.3, g: 0.004, ..Affine::IDENTITY };
+        let (all, ax, ay) = transform_image(&img, 5, 5, &m).expect("drawn");
+        let window = (12, 9, 30, 21);
+        let (part, x0, y0) = transform_image_in(&img, 5, 5, &m, Resample::Bilinear, Some(window)).expect("drawn");
+        assert_eq!((x0, y0, part.width(), part.height()), (12, 9, 18, 12));
+        for y in 9..21 {
+            for x in 12..30 {
+                assert_eq!(part.get(x - x0, y - y0), all.get(x - ax, y - ay));
+            }
+        }
+        // Nothing there: a clear pixel, not no result.
+        let (none, ..) = transform_image_in(&img, 5, 5, &m, Resample::Bilinear, Some((900, 900, 950, 950))).expect("empty");
+        assert_eq!((none.width(), none.get(0, 0).map(|p| p.a)), (1, Some(0)));
+    }
+
     #[test]
     fn shrinking_averages_the_footprint() {
         let mut img = RgbaImage::new(64, 64, Rgba::BLACK);

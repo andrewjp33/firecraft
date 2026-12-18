@@ -110,6 +110,17 @@ Path. FireCraft's drawing of MX's on-path text has the right geometry in all fou
 reversed; the remaining drift along the line is MX's small-size character widths (see Convert to Paths). Fireworks CS
 text in a path (`TFTi` 3) is still shown from its stored image only.
 
+## Text in perspective
+
+Text with a perspective transform (Distort, Skew's corners) is drawn from its characters' outlines through the matrix, as
+Fireworks MX draws it: sharp however much it's enlarged (measured 2026-12-18, `probes/text_horizon`; FireCraft used to bend
+the flat drawing, which blurred). A perspective has a *horizon*, a line where it runs off to infinity, and a strong warp can
+put it across the text. Fireworks MX draws nonsense there (nothing on the canvas in the probe). FireCraft draws the side
+the middle of the text is on, up to 2048 px from that middle (`PERSPECTIVE_REACH`): before, such a text (the user's
+`textTest3_1_fc.png`) made a picture of 10463 x 9443 px at every step of a drag, 2.3 to 2.8 s in a debug build, now 0.08
+to 0.14 s. While it's dragged with the transform tools it is drawn afresh at each step too. Bitmaps and symbols warp as
+before, across the horizon too. `crates/engine/examples/text_time.rs` times a document's texts (STROKE, DISTORT).
+
 ## Text Editor
 
 Text > Editor... (Ctrl+Shift+E, from Fireworks MX's shortcut file) opens MX's Text Editor on the selected text object:
