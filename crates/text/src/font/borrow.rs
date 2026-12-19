@@ -2,14 +2,24 @@
 //! Arial is drawn with a Japanese font's glyphs. The text keeps its font (and so does the file);
 //! only the glyphs come from elsewhere. Fireworks MX does this through Windows
 //! (docs/behavior/text.md, "Characters the font lacks").
+//!
+//! On the desktop the operating system says which of its fonts has a character
+//! ([`FontDb::set_system_lender`]). A browser only lists the fonts' names, so there (and in tools
+//! without a window) the usual fonts are looked for by name.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::{Font, FontDb};
 
-// The order within each list: Windows' own choice for Fireworks MX first (by the look and the
-// widths of fallbackFonts.png), then Windows', macOS's and Linux's usual fonts.
+/// Asks the operating system for a font that has a character.
+type SystemLender = Box<dyn Fn(char) -> Option<Arc<Font>> + Send + Sync>;
+
+static SYSTEM: OnceLock<SystemLender> = OnceLock::new();
+
+// The usual fonts of Windows, macOS and Linux, for where the system can't be asked. The first
+// Japanese and the first Korean one are Windows' own choice for Fireworks MX (by the look and the
+// widths of fallbackFonts.png): see [`Script::fireworks`].
 const JAPANESE: &[&str] = &[
     "MS UI Gothic",
     "MS PGothic",
@@ -100,7 +110,17 @@ impl Script {
         }
     }
 
-    /// The fonts to borrow from, best first.
+    /// What Windows gives Fireworks MX for the script, tried before the system's own answer so
+    /// text looks as it does there (Windows may name newer fonts now). Only Windows has them.
+    fn fireworks(self) -> Option<&'static str> {
+        match self {
+            Script::Kana | Script::Han => JAPANESE.first().copied(),
+            Script::Hangul => KOREAN.first().copied(),
+            Script::Other => None,
+        }
+    }
+
+    /// The usual fonts to borrow from, best first.
     fn families(self) -> Vec<&'static str> {
         let lists: &[&[&'static str]] = match self {
             Script::Kana => &[JAPANESE, CHINESE],
@@ -127,40 +147,108 @@ pub fn is_borrowed(ch: char) -> bool {
         ))
 }
 
-/// A family for each of `chars` (the characters of one text its font lacks): per script, the
-/// first that has them all, so a line of Chinese doesn't mix fonts; failing that the first that
-/// has each. Characters no family has are left out.
-fn choose<'a>(
-    chars: &[char],
-    families: impl Fn(Script) -> Vec<&'a str>,
-    has: impl Fn(&str, char) -> bool,
-) -> Vec<(char, &'a str)> {
-    let mut out = Vec::new();
+/// Where fonts to borrow from come from; `F` is a font.
+trait Lenders<F> {
+    fn has(&self, font: &F, ch: char) -> bool;
+    /// Fireworks MX's font for the script.
+    fn fireworks(&self, script: Script) -> Option<F>;
+    /// The system's font for a character.
+    fn system(&self, ch: char) -> Option<F>;
+    /// The first of the script's usual fonts that is here and has all of `chars`.
+    fn listed(&self, script: Script, chars: &[char]) -> Option<F>;
+
+    /// One font with all of `chars`, which start with one of `script`.
+    fn with_all(&self, script: Script, chars: &[char]) -> Option<F> {
+        let all = |f: &F| chars.iter().all(|&c| self.has(f, c));
+        self.fireworks(script)
+            .filter(all)
+            .or_else(|| self.system(*chars.first()?).filter(all))
+            .or_else(|| self.listed(script, chars))
+    }
+}
+
+/// `chars` by script. Han characters go with the kana or Hangul beside them, so Japanese is
+/// drawn with one font rather than a Japanese and a Chinese one.
+fn groups(chars: &[char]) -> Vec<(Script, Vec<char>)> {
+    let mut groups: Vec<(Script, Vec<char>)> = Vec::new();
     for script in Script::ALL {
-        let wanted: Vec<char> = chars.iter().copied().filter(|&c| Script::of(c) == script).collect();
-        if wanted.is_empty() {
+        let mut of: Vec<char> = chars.iter().copied().filter(|&c| Script::of(c) == script).collect();
+        if of.is_empty() {
             continue;
         }
-        let families = families(script);
-        let all = families.iter().find(|f| wanted.iter().all(|&c| has(f, c)));
-        for c in wanted {
-            if let Some(f) = all.or_else(|| families.iter().find(|f| has(f, c))) {
-                out.push((c, *f));
-            }
+        match groups.first_mut() {
+            Some((_, first)) if script == Script::Han => first.append(&mut of),
+            _ => groups.push((script, of)),
+        }
+    }
+    groups
+}
+
+/// A font for each of `chars` (the characters of one text its font lacks): one for a whole group
+/// when some font has it all, else each character's own. Characters no font has are left out.
+fn choose<F: Clone>(chars: &[char], from: &impl Lenders<F>) -> Vec<(char, F)> {
+    let mut out = Vec::new();
+    for (script, chars) in groups(chars) {
+        if let Some(font) = from.with_all(script, &chars) {
+            out.extend(chars.into_iter().map(|c| (c, font.clone())));
+        } else {
+            out.extend(chars.into_iter().filter_map(|c| Some((c, from.with_all(Script::of(c), &[c])?))));
         }
     }
     out
 }
 
+/// A database's fonts and the system's, in one style.
+struct Styled<'a> {
+    db: &'a FontDb,
+    bold: bool,
+    italic: bool,
+}
+
+impl Styled<'_> {
+    fn family(&self, name: &str) -> Option<Arc<Font>> {
+        let (id, _) = self.db.find_family(name, self.bold, self.italic)?;
+        self.db.load(id)
+    }
+}
+
+impl Lenders<Arc<Font>> for Styled<'_> {
+    fn has(&self, font: &Arc<Font>, ch: char) -> bool {
+        font.has_glyph(ch)
+    }
+
+    fn fireworks(&self, script: Script) -> Option<Arc<Font>> {
+        self.family(script.fireworks()?)
+    }
+
+    fn system(&self, ch: char) -> Option<Arc<Font>> {
+        let font = SYSTEM.get()?(ch)?;
+        // The system gives the regular face: the family's bold or italic one when asked for.
+        let styled = (self.bold || self.italic).then(|| self.family(font.family())).flatten();
+        Some(styled.filter(|f| f.has_glyph(ch)).unwrap_or(font))
+    }
+
+    fn listed(&self, script: Script, chars: &[char]) -> Option<Arc<Font>> {
+        script
+            .families()
+            .into_iter()
+            .filter_map(|name| self.family(name))
+            .find(|f| chars.iter().all(|&c| f.has_glyph(c)))
+    }
+}
+
 impl FontDb {
+    /// How to ask the operating system for a font that has a character. Set once, by the desktop
+    /// app; the answers should be kept (text is laid out often).
+    pub fn set_system_lender(lender: impl Fn(char) -> Option<Arc<Font>> + Send + Sync + 'static) {
+        // A second call (the window made again with another renderer) keeps the first.
+        let _ = SYSTEM.set(Box::new(lender));
+    }
+
     /// Fonts to draw `chars` with, characters the text's own font lacks. Characters no font here
     /// has are left out (they stay the font's own box).
     pub fn borrow(&self, chars: &[char], bold: bool, italic: bool) -> HashMap<char, Arc<Font>> {
-        let font = |family: &str| self.find_family(family, bold, italic).and_then(|(id, _)| self.load(id));
-        choose(chars, Script::families, |f, c| font(f).is_some_and(|f| f.has_glyph(c)))
-            .into_iter()
-            .filter_map(|(c, family)| Some((c, font(family)?)))
-            .collect()
+        choose(chars, &Styled { db: self, bold, italic }).into_iter().collect()
     }
 
     /// The families that may have `ch`, best first: what to load where fonts have to be asked
@@ -191,20 +279,56 @@ mod tests {
         assert!(!not.into_iter().any(is_borrowed));
     }
 
+    /// Fonts by name, each with its characters; `system` answers with the first that has one.
+    struct Fake {
+        fireworks: Option<&'static str>,
+        system: &'static [&'static str],
+        listed: &'static [&'static str],
+    }
+
+    impl Lenders<&'static str> for Fake {
+        fn has(&self, font: &&'static str, ch: char) -> bool {
+            match *font {
+                "Japan" => "日本語レ".contains(ch),
+                "China" => "日本们".contains(ch),
+                _ => "한日".contains(ch),
+            }
+        }
+        fn fireworks(&self, script: Script) -> Option<&'static str> {
+            self.fireworks.filter(|_| script != Script::Hangul)
+        }
+        fn system(&self, ch: char) -> Option<&'static str> {
+            self.system.iter().copied().find(|f| self.has(f, ch))
+        }
+        fn listed(&self, _: Script, chars: &[char]) -> Option<&'static str> {
+            self.listed.iter().copied().find(|f| chars.iter().all(|&c| self.has(f, c)))
+        }
+    }
+
+    fn pick(text: &str, from: &Fake) -> Vec<(char, &'static str)> {
+        choose(&text.chars().collect::<Vec<_>>(), from)
+    }
+
     #[test]
-    fn one_font_draws_a_script_when_it_has_all_of_it() {
-        let families = |s| if s == Script::Han { vec!["Japan", "China"] } else { vec!["Korea"] };
+    fn one_font_draws_a_text_when_it_has_all_of_it() {
+        // The browser: only the usual fonts by name.
+        let listed = Fake { fireworks: None, system: &[], listed: &["Japan", "China", "Korea"] };
+        assert_eq!(pick("日本", &listed), [('日', "Japan"), ('本', "Japan")]);
         // 们 is simplified Chinese: the Japanese font lacks it, so the Chinese one draws both.
-        let has = |f: &str, c: char| match f {
-            "Japan" => "日本語".contains(c),
-            "China" => "日本们".contains(c),
-            _ => c == '한',
-        };
-        let pick = |s: &str| choose(&s.chars().collect::<Vec<_>>(), families, has);
-        assert_eq!(pick("日本"), [('日', "Japan"), ('本', "Japan")]);
-        assert_eq!(pick("日们"), [('日', "China"), ('们', "China")]);
-        // Neither has all: each character from the first that has it, and none for the rest.
-        assert_eq!(pick("語们龍"), [('語', "Japan"), ('们', "China")]);
-        assert_eq!(pick("日한"), [('한', "Korea"), ('日', "Japan")]);
+        assert_eq!(pick("日们", &listed), [('日', "China"), ('们', "China")]);
+        // None has all: each character from the first that has it, and nothing for the rest.
+        assert_eq!(pick("語们龍", &listed), [('語', "Japan"), ('们', "China")]);
+    }
+
+    #[test]
+    fn the_system_is_asked_before_the_list_and_after_fireworks_own_font() {
+        let system = Fake { fireworks: None, system: &["China", "Japan", "Korea"], listed: &["Japan"] };
+        assert_eq!(pick("日", &system), [('日', "China")]);
+        // Kana decides the font of the Han characters beside it, Hangul too.
+        assert_eq!(pick("日レ", &system), [('レ', "Japan"), ('日', "Japan")]);
+        assert_eq!(pick("日한", &system), [('한', "Korea"), ('日', "Korea")]);
+        let windows = Fake { fireworks: Some("Japan"), ..system };
+        assert_eq!(pick("日", &windows), [('日', "Japan")]);
+        assert_eq!(pick("日们", &windows), [('日', "China"), ('们', "China")]);
     }
 }

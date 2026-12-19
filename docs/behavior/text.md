@@ -412,16 +412,23 @@ this. In MX any transform (scale, skew, distort) turns the borrowed characters i
 
 * Only characters the text's font lacks are borrowed, so text that drew right is unchanged. Not borrowed: ASCII,
   spaces, controls and joiners, combining accents, private-use characters.
-* Each script has its list of fonts, Windows' choice first, then Windows', macOS's and Linux's usual ones. The first
-  that has all of a text's characters of that script draws them, so simplified Chinese doesn't mix a Japanese and a
-  Chinese font; failing that, each character comes from the first that has it. With none, the font's box shows as before.
+* On the desktop **the operating system names the font** (DirectWrite, Core Text or fontconfig, through
+  `egui_system_font_provider`; apps/firecraft/src/system_fonts.rs), whatever the script. Tried before it, where they
+  are installed (Windows): MS UI Gothic and Gulim, to look as in Fireworks MX.
+* One font draws all of a text's borrowed characters of a script when it has them, so simplified Chinese doesn't mix a
+  Japanese and a Chinese font; Han characters go with the kana or Hangul beside them. Failing that, each character gets
+  its own. With none, the font's box shows as before.
 * Bold and italic use the other font's own face when it has one, else they are made up, as for any font.
 * Line heights, the text's frame and underlines go by the text's own font (`PositionedGlyph::line_font`).
 * Arabic and Indic letters are borrowed one by one, without joining.
-* In the browser the fonts have to be there: with **Use Installed Fonts...** allowed, the first suitable one is
-  fetched when text needs it (`engine::text::wanted_lenders`); a chosen Fonts folder works too.
+* A browser can't be asked: it draws missing characters itself, but only as pictures, and text needs outlines. With
+  **Use Installed Fonts...** allowed it lists the fonts' names, not what they contain, so FireCraft looks for the usual
+  fonts of each system by name (the lists in `borrow.rs`, also used by tools without a window) and fetches the first one
+  that is there when text needs it (`engine::text::wanted_lenders`). A chosen Fonts folder works too.
 
-This is separate from the interface (menus, layer names), which egui draws.
+**The interface** (menus, layer and file names) needs no list anywhere: on the desktop egui asks the same provider, a
+font being read when a character first needs it, and in the browser it has the browser draw the character (no permission
+needed).
 
 ## Using the tool
 

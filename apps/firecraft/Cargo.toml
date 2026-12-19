@@ -13,6 +13,8 @@ workspace = true
 firecraft-ui-egui = { workspace = true }
 eframe = { workspace = true, features = ["wgpu", "glow", "wayland", "x11", "accesskit", "persistence"] }
 egui = { workspace = true }
+egui_system_font_provider = { workspace = true }
+firecraft-text = { workspace = true }
 rfd = { workspace = true }
 pollster = "0.4"
 log = { workspace = true }

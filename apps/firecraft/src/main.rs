@@ -7,6 +7,7 @@
 #[cfg(target_os = "linux")]
 mod linux_dark;
 mod splash;
+mod system_fonts;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -172,6 +173,8 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
         // FireCraft handles Ctrl+X/C/V: objects go to the system clipboard in Fireworks MX's
         // format (text fields still get their keys, see `raw_input_hook`).
         clipboard_shortcuts: false,
+        // Added in `system_fonts`, shared with document text.
+        system_font_fallback: false,
         ..Default::default()
     };
     if renderer == eframe::Renderer::Wgpu && std::env::var_os("WGPU_BACKEND").is_none()
@@ -190,6 +193,7 @@ fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> efra
             #[cfg(target_os = "linux")]
             linux_dark::start(&cc.egui_ctx);
             firecraft_ui_egui::theme::install_fonts(&cc.egui_ctx);
+            system_fonts::install(&cc.egui_ctx);
             let mut app = FireCraftApp::new(Box::new(Desktop));
             app.set_clipboard_keys(true);
             if let Some(storage) = cc.storage {

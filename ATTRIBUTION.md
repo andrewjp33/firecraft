@@ -70,8 +70,8 @@ Adapted:
   (`locales/<locale>/common.tsv` at commit 623fee1, MIT OR Apache-2.0; Japanese at commit
   f8a564f); a few of them were reworded for FireCraft's terms.
 - FireCraft's own rows were drafted with AI assistance (Claude) on 2026-12-13 and have not yet
-  been reviewed by native speakers. The Japanese rows were drafted with AI assistance (Muse)
-  on 2026-12-18. Corrections are welcome.
+  been reviewed by native speakers. The Japanese ones were contributed by motoisan: drafted with
+  AI assistance (Muse) on 2026-12-18 and reviewed by a native speaker. Corrections are welcome.
 
 ## Third-party libraries
 
@@ -85,4 +85,6 @@ their notices; among them:
   Apache-2.0; it and its `jxl-jbr` are vendored in `vendor/` with one dependency version changed
   (`vendor/README.md`). Their Brotli decoder, `brotli-decompressor`: BSD-3-Clause or MIT.
 - `oxipng` (PNG optimizer): MIT, with libdeflate (MIT) and `zopfli` (Apache-2.0).
+- `egui_system_font_provider` and `fontique` (finding installed fonts): MIT or Apache-2.0, with
+  `yeslogic-fontconfig-sys` (MIT) on Linux.
 
