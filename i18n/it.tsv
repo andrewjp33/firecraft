@@ -1226,9 +1226,10 @@ anti-alias	Classic	Classico
 	Fonts Folder	Cartella dei font
 	Shows how to choose the folder with this computer's fonts.	Mostra come scegliere la cartella con i font di questo computer.
 	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Questo browser non può usare da solo i font del computer, ma può leggerli da una cartella:
-	In the window that opens, paste this path into the Folder box and choose the folder.	Nella finestra che si apre, incolla questo percorso nella casella Cartella e scegli la cartella.
+	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	In Esplora file, apri questo percorso e trascina da lì la cartella Fonts su questa pagina. Oppure copia la cartella e incollala qui con Ctrl+V.
 	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Nella finestra che si apre, premi Cmd+Maiusc+G, incolla questo percorso e scegli la cartella.
 	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Nella finestra che si apre, premi Ctrl+L, incolla questo percorso e scegli la cartella.
-	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Il browser potrebbe chiedere se caricare i file. Nulla lascia questo computer: FireCraft legge i font qui e ne conserva una copia nel browser.
+	The browser may ask whether to upload the files.	Il browser potrebbe chiedere se caricare i file.
+	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Nulla lascia questo computer: FireCraft legge i font qui e ne conserva una copia nel browser.
 	Copy Path	Copia percorso
 	Choose Folder...	Scegli cartella...

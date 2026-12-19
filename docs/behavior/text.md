@@ -396,8 +396,11 @@ text picks the real font up again once it is available. In the browser, **Use In
 the font lists while the computer's fonts aren't there, in Preferences and Missing Fonts) asks for permission to use the computer's fonts, in browsers that offer it (Chrome and Edge). Names
 are listed at once and each font's data is fetched when something needs it; the permission lasts between visits. The
 Fonts folder works everywhere, and can be the computer's own: in browsers that can't hand the fonts over (Firefox,
-Safari), Use Installed Fonts... shows its path (`C:\Windows\Fonts`, `/System/Library/Fonts`, `/usr/share/fonts`) and how
-to choose it. Only the fonts' names are read then, subfolders included; a font is read when text needs it, and the
+Safari), Use Installed Fonts... shows its path (`/System/Library/Fonts`, `/usr/share/fonts`) and how to choose it. On
+Windows the folder is **dropped on the page or pasted** instead, from File Explorer (`C:\Windows`): no browser's folder or
+file window opens Windows' Fonts folder ("not valid", "You don't have permission"). Any folder with fonts can be dropped
+or pasted, at any time. Measured by the user on Windows 11, 2026-12-19: the folder itself gives Firefox 162 all 340
+fonts; its 430 files selected instead crash Firefox when dropped, and only one arrives when pasted. Only the fonts' names are read then, subfolders included; a font is read when text needs it, and the
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19).
 A font that isn't there is replaced with Arial, Liberation Sans, Helvetica or DejaVu Sans, else Ubuntu. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
 

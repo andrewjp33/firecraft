@@ -207,6 +207,46 @@ async function chooseFonts(kind, chosen) {
   return { folder: files[0].webkitRelativePath.split("/")[0], fonts };
 }
 
+// The files in a dropped or pasted folder, with the paths a chosen folder's files have.
+async function filesUnder(entry) {
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    Object.defineProperty(file, "webkitRelativePath", { value: entry.fullPath.replace(/^\//, "") });
+    return [file];
+  }
+  const reader = entry.createReader();
+  const files = [];
+  for (;;) {
+    // A browser gives a folder's entries some at a time.
+    const some = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+    if (some.length === 0) return files;
+    for (const under of await Promise.all(some.map(filesUnder))) files.push(...under);
+  }
+}
+
+// A folder dropped on the page or pasted is the Fonts folder: the way to Windows' own, which no
+// browser's folder window opens. onFonts gets what chooseFonts gives; other drops and pastes go on as
+// they were.
+export function listenForFontFolders(kind, onFonts, onError) {
+  const take = (event, data) => {
+    const folders = Array.from((data && data.items) || [])
+      .map((item) => (item.kind === "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null))
+      .filter((entry) => entry && entry.isDirectory);
+    if (folders.length === 0) return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    Promise.all(folders.map(filesUnder))
+      .then((files) => chooseFonts(kind, [].concat(...files)))
+      .then(onFonts, onError);
+    return true;
+  };
+  document.addEventListener("paste", (event) => take(event, event.clipboardData), true);
+  document.addEventListener("drop", (event) => {
+    // eframe doesn't see this drop: tell it the drag is over.
+    if (take(event, event.dataTransfer)) event.target.dispatchEvent(new DragEvent("dragleave"));
+  }, true);
+}
+
 // Keep a copy for later visits, written file by file while the fonts can be used already. Choosing
 // another folder ends it.
 let storing = 0;
@@ -237,10 +277,12 @@ export async function storedFonts(kind) {
   }
 }
 
-// The whole font file `index` of the Fonts folder: [{ name, bytes }].
-export async function readFolderFont(index) {
-  const file = folderFonts[index];
-  return file ? [{ name: `${index}/${file.name}`, bytes: await readBytes(file) }] : [];
+// These files of the Fonts folder, whole: [{ name, bytes }]. All of a family's styles together: with
+// only Arial Bold there for a moment, text in Arial would become bold.
+export async function readFolderFonts(indices) {
+  const files = folderFonts;
+  return Promise.all(Array.from(indices).filter((i) => files[i]).map(async (i) =>
+    ({ name: `${i}/${files[i].name}`, bytes: await readBytes(files[i]) })));
 }
 
 // The computer's installed fonts (Chrome and Edge, with the visitor's permission).
@@ -475,8 +517,10 @@ export async function writeTo(handle, bytes) {
         fn stored_files(kind: &str) -> Promise;
         #[wasm_bindgen(js_name = storedFonts)]
         fn stored_fonts(kind: &str) -> Promise;
-        #[wasm_bindgen(js_name = readFolderFont)]
-        fn read_folder_font(index: u32) -> Promise;
+        #[wasm_bindgen(js_name = listenForFontFolders)]
+        fn listen_for_font_folders(kind: &str, on_fonts: &Closure<dyn Fn(JsValue)>, on_error: &Closure<dyn Fn(JsValue)>);
+        #[wasm_bindgen(js_name = readFolderFonts)]
+        fn read_folder_fonts(indices: &[u32]) -> Promise;
         #[wasm_bindgen(js_name = canUseLocalFonts)]
         fn can_use_local_fonts() -> bool;
         #[wasm_bindgen(js_name = localFontsGranted)]
@@ -660,6 +704,12 @@ export async function writeTo(handle, bytes) {
             self.ctx.request_repaint();
         }
 
+        /// The Fonts folder was chosen, dropped or pasted (`chooseFonts`' answer).
+        fn finish_fonts(&self, picked: &JsValue) {
+            self.set_folder_fonts(&field(picked, "fonts"));
+            self.finish_folder(FolderKind::Fonts, Ok(text_field(picked, "folder")));
+        }
+
         fn finish_paste(&self, pasted: HostPaste) {
             self.pasted.borrow_mut().push(pasted);
             self.ctx.request_repaint();
@@ -721,6 +771,18 @@ export async function writeTo(handle, bytes) {
                 listen_for_pictures(&accepts, &on_picture);
                 accepts.forget();
                 on_picture.forget();
+            }
+            // A folder of fonts dropped on the page or pasted.
+            {
+                let shared = browser.shared.clone();
+                let on_fonts = Closure::<dyn Fn(JsValue)>::new(move |picked: JsValue| shared.finish_fonts(&picked));
+                let shared = browser.shared.clone();
+                let on_error = Closure::<dyn Fn(JsValue)>::new(move |e: JsValue| {
+                    shared.finish_folder(FolderKind::Fonts, Err(error_text(&e)));
+                });
+                listen_for_font_folders(storage_name(FolderKind::Fonts), &on_fonts, &on_error);
+                on_fonts.forget();
+                on_error.forget();
             }
             // Permission given on an earlier visit: no need to ask again.
             {
@@ -921,12 +983,9 @@ export async function writeTo(handle, bytes) {
             spawn_local(async move {
                 match JsFuture::from(picking).await {
                     Ok(picked) if picked.is_null() => {}
+                    Ok(picked) if kind == FolderKind::Fonts => shared.finish_fonts(&picked),
                     Ok(picked) => {
-                        if kind == FolderKind::Fonts {
-                            shared.set_folder_fonts(&field(&picked, "fonts"));
-                        } else {
-                            shared.set_folder(kind, folder_entries(&field(&picked, "files")));
-                        }
+                        shared.set_folder(kind, folder_entries(&field(&picked, "files")));
                         shared.finish_folder(kind, Ok(text_field(&picked, "folder")));
                     }
                     Err(e) => shared.finish_folder(kind, Err(error_text(&e))),
@@ -987,8 +1046,9 @@ export async function writeTo(handle, bytes) {
                 }
                 return;
             }
-            for index in self.shared.folder_files_of(name) {
-                let (reading, shared) = (read_folder_font(index), self.shared.clone());
+            let files = self.shared.folder_files_of(name);
+            if !files.is_empty() {
+                let (reading, shared) = (read_folder_fonts(&files), self.shared.clone());
                 spawn_local(async move { shared.add_fonts(reading).await });
             }
         }

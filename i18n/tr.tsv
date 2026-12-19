@@ -1225,9 +1225,10 @@ anti-alias	Classic	Klasik
 	Fonts Folder	Yazı Tipleri Klasörü
 	Shows how to choose the folder with this computer's fonts.	Bu bilgisayarın yazı tiplerinin bulunduğu klasörün nasıl seçileceğini gösterir.
 	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Bu tarayıcı bilgisayarın yazı tiplerini kendi başına kullanamaz, ancak bir klasörden okuyabilir:
-	In the window that opens, paste this path into the Folder box and choose the folder.	Açılan pencerede bu yolu Klasör kutusuna yapıştırın ve klasörü seçin.
+	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Dosya Gezgini'nde bu yolu açın ve Fonts klasörünü oradan bu sayfaya sürükleyin. Ya da klasörü kopyalayıp Ctrl+V ile buraya yapıştırın.
 	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Açılan pencerede Cmd+Shift+G tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
 	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Açılan pencerede Ctrl+L tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
-	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Tarayıcı dosyaların yüklenip yüklenmeyeceğini sorabilir. Hiçbir şey bu bilgisayardan çıkmaz: FireCraft yazı tiplerini burada okur ve tarayıcıda bir kopyasını saklar.
+	The browser may ask whether to upload the files.	Tarayıcı dosyaların yüklenip yüklenmeyeceğini sorabilir.
+	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Hiçbir şey bu bilgisayardan çıkmaz: FireCraft yazı tiplerini burada okur ve tarayıcıda bir kopyasını saklar.
 	Copy Path	Yolu Kopyala
 	Choose Folder...	Klasör Seç...

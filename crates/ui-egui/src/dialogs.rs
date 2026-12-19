@@ -779,32 +779,42 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Where the system keeps its fonts, and how to get there in its folder window.
-fn system_fonts_folder(os: egui::os::OperatingSystem) -> (&'static str, &'static str) {
+/// Where the system keeps its fonts, how to hand them over, and whether the browser's folder
+/// window can.
+fn system_fonts_folder(os: egui::os::OperatingSystem) -> (&'static str, &'static str, bool) {
     use egui::os::OperatingSystem as Os;
     match os {
+        // Windows shows its Fonts folder as a view of its own, which no browser's folder or file
+        // window opens; File Explorer drags and copies the folder itself (Windows 11, 2026-12-19).
         Os::Windows => (
-            "C:\\Windows\\Fonts",
-            tl!("In the window that opens, paste this path into the Folder box and choose the folder."),
+            "C:\\Windows",
+            tl!("In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V."),
+            false,
         ),
         Os::Mac | Os::IOS => (
             "/System/Library/Fonts",
             tl!("In the window that opens, press Cmd+Shift+G, paste this path and choose the folder."),
+            true,
         ),
         _ => (
             "/usr/share/fonts",
             tl!("In the window that opens, press Ctrl+L, paste this path and choose the folder."),
+            true,
         ),
     }
 }
 
 /// Use Installed Fonts... in a browser that can't hand the computer's fonts over (Firefox, Safari):
-/// how to choose their folder instead.
+/// how to give it their folder instead. Closes once the fonts are there.
 fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
     if !app.dialogs.fonts_folder {
         return;
     }
-    let (path, steps) = system_fonts_folder(ctx.os());
+    if app.platform.font_access() == crate::FontAccess::Ready {
+        app.dialogs.fonts_folder = false;
+        return;
+    }
+    let (path, steps, window) = system_fonts_folder(ctx.os());
     let (mut choose, mut close) = (false, false);
     dialog(tl!("Fonts Folder")).show(ctx, |ui| {
         ui.set_max_width(420.0);
@@ -817,10 +827,13 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         });
         ui.label(steps);
         ui.add_space(4.0);
-        ui.weak(tl!("The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser."));
+        if window {
+            ui.weak(tl!("The browser may ask whether to upload the files."));
+        }
+        ui.weak(tl!("Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser."));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            choose = ui.button(tl!("Choose Folder...")).clicked();
+            choose = window && ui.button(tl!("Choose Folder...")).clicked();
             close = ui.button(tl!("Cancel")).clicked();
         });
     });

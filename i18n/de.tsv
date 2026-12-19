@@ -1228,9 +1228,10 @@ anti-alias	Classic	Klassisch
 	Fonts Folder	Schriftenordner
 	Shows how to choose the folder with this computer's fonts.	Zeigt, wie Sie den Ordner mit den Schriften dieses Computers auswählen.
 	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Dieser Browser kann die Schriften des Computers nicht selbst verwenden, sie aber aus einem Ordner lesen:
-	In the window that opens, paste this path into the Folder box and choose the folder.	Fügen Sie diesen Pfad im folgenden Fenster in das Feld „Ordner“ ein und wählen Sie den Ordner aus.
+	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Öffnen Sie diesen Pfad im Datei-Explorer und ziehen Sie den Ordner „Fonts“ von dort auf diese Seite. Oder kopieren Sie den Ordner und fügen Sie ihn hier mit Strg+V ein.
 	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Cmd+Umschalt+G, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
 	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Strg+L, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
-	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Der Browser fragt möglicherweise, ob die Dateien hochgeladen werden sollen. Nichts verlässt diesen Computer: FireCraft liest die Schriften hier und behält eine Kopie im Browser.
+	The browser may ask whether to upload the files.	Der Browser fragt möglicherweise, ob die Dateien hochgeladen werden sollen.
+	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Nichts verlässt diesen Computer: FireCraft liest die Schriften hier und behält eine Kopie im Browser.
 	Copy Path	Pfad kopieren
 	Choose Folder...	Ordner auswählen...
