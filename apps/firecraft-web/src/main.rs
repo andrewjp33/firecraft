@@ -380,13 +380,31 @@ export async function localFontsGranted() {
     return false;
   }
 }
-// What's on offer, without reading any font's data: { families, names }.
+// The families whose names may not be the fonts' own, with those fonts. Windows (DirectWrite) takes
+// weight and width words off a family's name: "Gill Sans Ultra Bold" is the family "Gill Sans" there,
+// which no font file says, so FireCraft couldn't find it once loaded (2026-12-19). A family with a
+// plain font ("Arial", "Cascadia Code Regular") does have that name.
+function unclearFamilies(fonts) {
+  if (!/Windows/.test(navigator.userAgent)) return [];
+  const families = new Map();
+  for (const font of fonts) families.set(font.family, (families.get(font.family) || []).concat(font));
+  return [...families].filter(([family, all]) =>
+    !all.some((f) => f.fullName === family || f.fullName === `${family} Regular`));
+}
+// What's on offer: { families, names, unclear }. Only the fonts of `unclear` families are read, for
+// their own names: [{ family, faces }] (see fontFace; few and small, 32 fonts and 4 MB of Windows 11's).
 export async function queryLocalFontNames() {
   localFonts = await window.queryLocalFonts();
   if (localFonts.length === 0) throw new Error("The browser didn't share any fonts. Check the site's font permission.");
+  const unclear = [];
+  for (const [family, fonts] of unclearFamilies(localFonts)) {
+    const faces = await Promise.all(fonts.map((f) => f.blob().then(fontFaces).catch(() => [])));
+    unclear.push({ family, faces: faces.flat() });
+  }
   return {
     families: [...new Set(localFonts.map((f) => f.family))],
     names: [...new Set(localFonts.flatMap((f) => [f.family, f.postscriptName, f.fullName]))],
+    unclear,
   };
 }
 // Every style of the family with this name: [{ name, bytes }].
@@ -875,8 +893,23 @@ export async function writeTo(handle, bytes) {
             };
             let status = match JsFuture::from(query_local_font_names()).await {
                 Ok(found) => {
-                    let families = strings(&field(&found, "families"));
-                    *self.local_names.borrow_mut() = strings(&field(&found, "names")).into_iter().collect();
+                    let mut families = strings(&field(&found, "families"));
+                    let names: HashSet<String> = strings(&field(&found, "names")).into_iter().collect();
+                    for unclear in js_sys::Array::from(&field(&found, "unclear")).iter() {
+                        // The families its fonts name, if the browser finds fonts by those.
+                        let own: HashSet<String> = js_sys::Array::from(&field(&unclear, "faces"))
+                            .iter()
+                            .flat_map(|face| firecraft_text::Font::names_in(&Uint8Array::new(&face).to_vec()))
+                            .map(|n| n.family)
+                            .filter(|family| names.contains(family))
+                            .collect();
+                        if !own.is_empty() {
+                            let shown = text_field(&unclear, "family");
+                            families.retain(|f| *f != shown);
+                            families.extend(own);
+                        }
+                    }
+                    *self.local_names.borrow_mut() = names;
                     let count = families.len();
                     *self.local_families.borrow_mut() = families;
                     self.folder_revision.set(self.folder_revision.get() + 1);

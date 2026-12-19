@@ -404,6 +404,9 @@ fonts; its 430 files selected instead crash Firefox when dropped, and only one a
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
 a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
 typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps are untried.
+Chrome and Edge on Windows name families as DirectWrite does, without weight and width words ("Gill Sans" for Gill Sans
+Ultra Bold, "Franklin Gothic" for Franklin Gothic Medium). No font file has those names, so the fonts of a family without a
+plain font are read for their own names, which are listed instead (2026-12-19).
 When a text drawn here has Japanese, Korean or Chinese that no font has, the web version offers **Noto Sans JP, KR or SC**
 from its own site (6, 5 and 11 MB, SIL Open Font License; `fetch_fonts.py` gets one exact version for the build), only the
 ones the document needs (`borrow::cjk_needed`: shared characters go with the kana or Hangul in the text, else they are
