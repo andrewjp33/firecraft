@@ -17,9 +17,9 @@ type SystemLender = Box<dyn Fn(char) -> Option<Arc<Font>> + Send + Sync>;
 
 static SYSTEM: OnceLock<SystemLender> = OnceLock::new();
 
-// The usual fonts of Windows, macOS and Linux, for where the system can't be asked. The first
-// Japanese and the first Korean one are Windows 11's own choice for Fireworks MX (measured on
-// fallbackFonts.png with the same fonts): see [`Script::fireworks`].
+// The usual fonts of Windows, macOS and Linux, for where the system can't be asked. The first of
+// each list is Windows 11's own choice for Fireworks MX (measured on fallback_probe.png with the
+// same fonts): see [`Script::fireworks`].
 const JAPANESE: &[&str] = &[
     "MS UI Gothic",
     "MS PGothic",
@@ -52,8 +52,8 @@ const KOREAN: &[&str] = &[
     "UnDotum",
 ];
 const CHINESE: &[&str] = &[
-    "Microsoft YaHei",
     "SimSun",
+    "Microsoft YaHei",
     "Microsoft JhengHei",
     "PMingLiU",
     "MingLiU",
@@ -110,13 +110,14 @@ impl Script {
         }
     }
 
-    /// What Windows gives Fireworks MX for the script, tried before the system's own answer so
-    /// text looks as it does there (Windows may name newer fonts now). Only Windows has them.
-    fn fireworks(self) -> Option<&'static str> {
+    /// What Windows gives Fireworks MX for the script, best first, tried before the system's own
+    /// answer so text looks as it does there. Only Windows has them.
+    fn fireworks(self) -> &'static [&'static str] {
         match self {
-            Script::Kana | Script::Han => JAPANESE.first().copied(),
-            Script::Hangul => KOREAN.first().copied(),
-            Script::Other => None,
+            Script::Kana => &["MS UI Gothic"],
+            Script::Han => &["MS UI Gothic", "SimSun"],
+            Script::Hangul => &["Malgun Gothic"],
+            Script::Other => &[],
         }
     }
 
@@ -147,17 +148,34 @@ pub fn is_borrowed(ch: char) -> bool {
         ))
 }
 
-/// How large a borrowed font is drawn, as a part of the text's size. Windows makes the fonts it
-/// lends Fireworks MX no taller above the baseline than the text's own: Malgun Gothic in Arial
-/// text is 0.832 of its size (fallbackFonts.png). Other fonts, which Fireworks MX wouldn't have
+/// How large a borrowed font is drawn, as a part of the text's size: as Windows scales the fonts
+/// it lends Fireworks MX (see [`windows_scale`]). Other fonts, which Fireworks MX wouldn't have
 /// drawn with, keep the text's size.
 pub fn scale(own: &Font, lent: &Font) -> f64 {
-    let family = lent.family();
-    if !Script::ALL.into_iter().any(|s| s.fireworks() == Some(family)) {
-        return 1.0;
+    match (own.win_line(), lent.win_line()) {
+        (Some(o), Some(l)) => windows_scale(own.family(), o, lent.family(), l),
+        _ => 1.0,
     }
-    match (own.win_ascent(), lent.win_ascent()) {
-        (Some(own), Some(lent)) => (own / lent).min(1.0),
+}
+
+/// Microsoft Sans Serif's line (ascent plus descent), in ems.
+const SANS_SERIF_LINE: f64 = 2318.0 / 2048.0;
+
+/// Windows' scale for a borrowed font, from the families' names and their lines above and below
+/// the baseline in ems. Measured on fallback_probe.png (11 text fonts, 14 sizes; widths exact to
+/// 0.001 em):
+/// - MS UI Gothic and SimSun come linked to Microsoft Sans Serif, which is scaled to a line as
+///   tall as the text font's: 0.987 in Arial, 1.232 in Comic Sans MS;
+/// - Malgun Gothic is made to fit the text font's line above and below the baseline, and never
+///   enlarged: 0.832 in Arial, 0.765 in Courier New;
+/// - fonts Windows links to them directly keep the text's size.
+fn windows_scale(own: &str, own_line: (f64, f64), lent: &str, lent_line: (f64, f64)) -> f64 {
+    let linked = |fonts: &[&str]| fonts.contains(&own);
+    match lent {
+        "MS UI Gothic" | "SimSun" if !linked(&["Tahoma", "Segoe UI"]) => (own_line.0 + own_line.1) / SANS_SERIF_LINE,
+        "Malgun Gothic" if !linked(&["Segoe UI"]) => {
+            (own_line.0 / lent_line.0).min(own_line.1 / lent_line.1).min(1.0)
+        }
         _ => 1.0,
     }
 }
@@ -165,8 +183,8 @@ pub fn scale(own: &Font, lent: &Font) -> f64 {
 /// Where fonts to borrow from come from; `F` is a font.
 trait Lenders<F> {
     fn has(&self, font: &F, ch: char) -> bool;
-    /// Fireworks MX's font for the script.
-    fn fireworks(&self, script: Script) -> Option<F>;
+    /// Fireworks MX's fonts for the script that are here, best first.
+    fn fireworks(&self, script: Script) -> Vec<F>;
     /// The system's font for a character.
     fn system(&self, ch: char) -> Option<F>;
     /// The first of the script's usual fonts that is here and has all of `chars`.
@@ -176,7 +194,8 @@ trait Lenders<F> {
     fn with_all(&self, script: Script, chars: &[char]) -> Option<F> {
         let all = |f: &F| chars.iter().all(|&c| self.has(f, c));
         self.fireworks(script)
-            .filter(all)
+            .into_iter()
+            .find(all)
             .or_else(|| self.system(*chars.first()?).filter(all))
             .or_else(|| self.listed(script, chars))
     }
@@ -232,8 +251,8 @@ impl Lenders<Arc<Font>> for Styled<'_> {
         font.has_glyph(ch)
     }
 
-    fn fireworks(&self, script: Script) -> Option<Arc<Font>> {
-        self.family(script.fireworks()?)
+    fn fireworks(&self, script: Script) -> Vec<Arc<Font>> {
+        script.fireworks().iter().filter_map(|name| self.family(name)).collect()
     }
 
     fn system(&self, ch: char) -> Option<Arc<Font>> {
@@ -294,6 +313,28 @@ mod tests {
         assert!(!not.into_iter().any(is_borrowed));
     }
 
+    #[test]
+    fn borrowed_fonts_are_scaled_as_windows_does_for_fireworks_mx() {
+        // Ascent and descent (usWin...) in ems, and the scales measured on fallback_probe.png.
+        let (gothic, malgun) = ((0.8594, 0.1406), (1.0884, 0.2417));
+        for (own, line, japanese, korean) in [
+            ("Arial", (0.9053, 0.2119), 0.987, 0.832),
+            ("Times New Roman", (0.8911, 0.2163), 0.978, 0.819),
+            ("Verdana", (1.0054, 0.2100), 1.073, 0.871),
+            ("Georgia", (0.9170, 0.2192), 1.004, 0.843),
+            ("Courier New", (0.8325, 0.3003), 1.001, 0.765),
+            ("Comic Sans MS", (1.1021, 0.2915), 1.232, 1.0),
+            ("Segoe UI", (1.0791, 0.2510), 1.0, 1.0),
+            ("Tahoma", (1.0005, 0.2065), 1.0, 0.859),
+        ] {
+            let near = |got: f64, want: f64| assert!((got - want).abs() < 0.006, "{own}: {got} for {want}");
+            near(windows_scale(own, line, "MS UI Gothic", gothic), japanese);
+            near(windows_scale(own, line, "SimSun", gothic), japanese);
+            near(windows_scale(own, line, "Malgun Gothic", malgun), korean);
+            near(windows_scale(own, line, "Noto Sans CJK JP", (1.16, 0.288)), 1.0);
+        }
+    }
+
     /// Fonts by name, each with its characters; `system` answers with the first that has one.
     struct Fake {
         fireworks: Option<&'static str>,
@@ -309,8 +350,8 @@ mod tests {
                 _ => "한日".contains(ch),
             }
         }
-        fn fireworks(&self, script: Script) -> Option<&'static str> {
-            self.fireworks.filter(|_| script != Script::Hangul)
+        fn fireworks(&self, script: Script) -> Vec<&'static str> {
+            self.fireworks.filter(|_| script != Script::Hangul).into_iter().collect()
         }
         fn system(&self, ch: char) -> Option<&'static str> {
             self.system.iter().copied().find(|f| self.has(f, ch))

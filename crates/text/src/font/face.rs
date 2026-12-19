@@ -39,8 +39,8 @@ pub struct Font {
     /// `OS/2.usWinAscent + usWinDescent`: the cell height Windows sizes a font by when asked for a
     /// positive height.
     win_cell: Option<u32>,
-    /// `OS/2.usWinAscent`, font units.
-    win_ascent: Option<u16>,
+    /// `OS/2.usWinAscent` and `usWinDescent`, font units.
+    win_line: Option<(u16, u16)>,
     kern: OnceLock<KernTables>,
     roman_ascent: OnceLock<f64>,
     outlines: Mutex<HashMap<u16, Arc<GlyphOutline>>>,
@@ -157,10 +157,9 @@ impl Font {
             .and_then(|h| Bytes(h).i16(4))
             .unwrap_or(0);
         let typo_ascender = raw.table(Tag::from_bytes(b"OS/2")).and_then(|o| Bytes(o).i16(68));
-        let win_ascent = raw
+        let win_line = raw
             .table(Tag::from_bytes(b"OS/2"))
-            .and_then(|o| Bytes(o).i16(74))
-            .map(|a| a as u16);
+            .and_then(|o| Some((Bytes(o).i16(74)? as u16, Bytes(o).i16(76)? as u16)));
         let win_cell = raw.table(Tag::from_bytes(b"OS/2")).and_then(|o| {
             let (a, d) = (Bytes(o).i16(74)? as u16, Bytes(o).i16(76)? as u16);
             (a > 0 || d > 0).then_some(u32::from(a) + u32::from(d))
@@ -181,7 +180,7 @@ impl Font {
             num_glyphs,
             typo_ascender,
             win_cell,
-            win_ascent,
+            win_line,
             kern: OnceLock::new(),
             roman_ascent: OnceLock::new(),
             outlines: Mutex::new(HashMap::new()),
@@ -290,11 +289,12 @@ impl Font {
         size / units
     }
 
-    /// How high Windows makes the font's line above the baseline, in ems (`usWinAscent`).
-    pub fn win_ascent(&self) -> Option<f64> {
-        self.win_ascent
-            .filter(|&a| a > 0)
-            .map(|a| f64::from(a) / f64::from(self.units_per_em.max(1)))
+    /// How far Windows makes the font's line reach above and below the baseline, in ems.
+    pub fn win_line(&self) -> Option<(f64, f64)> {
+        let em = f64::from(self.units_per_em.max(1));
+        self.win_line
+            .filter(|&(a, d)| a > 0 && d > 0)
+            .map(|(a, d)| (f64::from(a) / em, f64::from(d) / em))
     }
 
     /// The `kern` table's kerning alone (Fireworks MX, through Windows' GDI, ignores GPOS).

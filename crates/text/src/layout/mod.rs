@@ -588,7 +588,12 @@ impl<'a> Builder<'a> {
             let next = items.get(i + 1).filter(|nx| {
                 !nx.tab && Arc::ptr_eq(&nx.font, &items[i].font) && self.attrs(nx.run).size == a.size
             });
-            let extra = if faux_styles(&a, &items[i].font).0 {
+            let borrowed = !Arc::ptr_eq(&items[i].font, &items[i].line_font);
+            let extra = if mx && borrowed && a.bold {
+                // Windows' made-up bold hardly widens the fonts it lends (0.001 em a character,
+                // fallback_probe.png's last row).
+                0.0
+            } else if faux_styles(&a, &items[i].font).0 {
                 FAUX_BOLD_ADVANCE * a.size
             } else {
                 0.0

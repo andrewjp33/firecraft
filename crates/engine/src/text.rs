@@ -1044,7 +1044,9 @@ pub fn refresh(t: &mut Text) {
         let mut wide = t.clone();
         wide.rect.2 = wide.rect.0 + 1e6;
         let measured = layout_of(&wide).lines.iter().map(|l| l.width).fold(0.0, f64::max);
-        t.rect.2 = t.rect.0 + measured.ceil().max(1.0);
+        // Fireworks MX's blocks are 2 px wider than their characters, not rounded (measured on its
+        // own files: fallback_probe.png's 75 texts, welcomeBevel.png, inTransit.png, UIQ.png).
+        t.rect.2 = t.rect.0 + if t.cs_layout { measured.ceil().max(1.0) } else { measured + 2.0 };
     }
     let bottom = f64::from(layout_of(t).frame.bottom);
     t.rect.3 = if bottom > t.rect.1 {
@@ -2699,8 +2701,9 @@ mod tests {
         let r = d.start_new_text(new_text((40.0, 40.0, 41.0, 64.0), true, &opts));
         d.change_text(r, |t| insert(t, 0, "Grow with me", None));
         d.commit_live_edit();
-        d.change_text(r, |t| t.rect.2 = 187.0);
+        // The block measured there, 40 to 187 (made by FireCraft, which rounded its width then).
         d.change_text(r, |t| t.auto_width = false);
+        d.change_text(r, |t| t.rect.2 = 187.0);
         let (x, y, w, h) = d.inspector_bounds(r).expect("a box");
         assert_eq!((x, y, w, h), (36.0, 36.0, 155.0, 32.0));
         let originals = d.selected_elements();

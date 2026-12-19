@@ -405,26 +405,33 @@ Japanese typed in Arial, which has none, is drawn with another font's characters
 **Fireworks MX** does the same through Windows (fallbackFonts.png, saved by MX on the user's Windows PC, 2026-12-18:
 three Arial 40 texts, "日本語", "Fire 日本語 text" and "レイヤー 한국어"). The file has one Arial run with the characters
 in it and no other font's name. The characters are on the same baseline, and the lines stay where Arial puts them.
-Fitted glyph by glyph with that PC's own fonts (Windows 11, 2026-12-18), the fonts are **MS UI Gothic** for Japanese
-(0.0 to 0.1% of the ink off) and **Malgun Gothic** for Korean, both drawn smaller than the text:
 
-* Malgun Gothic about 33 px in Arial 40: its ascent (`usWinAscent`, 1.088 em) made to fit Arial's (0.905), 0.832. Its
-  width in the block agrees (0.831). FireCraft does this (`borrow::scale`). The glyphs themselves fit less well (11-16%
-  off), so its exact size or hinting is still open.
-* MS UI Gothic exactly 39 px, the characters 39.5 px apart, though the block counts 40.1 for each. The ascent rule
-  gives no reduction here, so what makes it 39 is **open**; FireCraft draws it at 40. Next: the user's Windows save of
-  probes/text_fallback/fallback_probe.jsf (14 sizes in Arial, 10 other fonts), compared with the example
-  `text_fit_mx` and `FP_FONT_DIRS` set to the Windows fonts.
+Measured on fallback_probe.png (probes/text_fallback/fallback_probe.jsf run in MX on the user's Windows 11 PC,
+2026-12-18: 14 sizes of Arial, 10 other fonts, bold), with that PC's own fonts (`FP_FONT_DIRS`) and the example
+`text_fit_mx`. The fonts are **MS UI Gothic** for Japanese, **SimSun** for simplified Chinese and **Malgun Gothic** for
+Korean; many glyphs match to 0.0-0.1% of their ink. They are scaled (`borrow::windows_scale`), widths exact to 0.001 em:
 
-Under Wine, MX draws boxes instead, so the oracle can't show this. In MX any transform (scale, skew, distort) turns the
+* MS UI Gothic and SimSun by the text font's line (`usWinAscent` + `usWinDescent`) over Microsoft Sans Serif's (1.132
+  em), the font Windows links them to: 0.987 in Arial, 0.978 in Times New Roman, 1.079 in Calibri, 1.232 in Comic Sans MS.
+* Malgun Gothic so that it fits the text font's line above and below the baseline, never enlarged: 0.832 in Arial,
+  0.871 in Verdana, 0.765 in Courier New.
+* Tahoma (Japanese and Chinese) and Segoe UI (Japanese and Korean), which Windows links to these fonts itself: 1.
+* Bold made up for a borrowed font widens it by only 0.001 em a character (FireCraft: 0).
+
+Open: MX draws the glyphs up to 1-2 quarter pixels smaller than the scale says (39 px, not 39.5, in Arial 40), close to
+what the fonts' `VDMX` tables give at four times the size, but not exactly; Segoe UI's Chinese (1.05, probably another
+font); Korean in Tahoma and Verdana, whose glyphs didn't fit.
+
+Under Wine, MX draws boxes instead, also with the Windows fonts installed there (all but Tahoma, 2026-12-18), so the
+oracle can't show this. In MX any transform (scale, skew, distort) turns the
 borrowed characters into boxes (the user, 2026-12-18); **FireCraft keeps them**, in Convert to Paths too.
 
 * Only characters the text's font lacks are borrowed, so text that drew right is unchanged. Not borrowed: ASCII,
   spaces, controls and joiners, combining accents, private-use characters.
 * On the desktop **the operating system names the font** (DirectWrite, Core Text or fontconfig, through
   `egui_system_font_provider`; apps/firecraft/src/system_fonts.rs), whatever the script. Tried before it, where they
-  are installed (Windows): MS UI Gothic and Malgun Gothic, to look as in Fireworks MX. Only these two are scaled; other
-  fonts keep the text's size.
+  are installed (Windows): MS UI Gothic, SimSun and Malgun Gothic, to look as in Fireworks MX. Only these are scaled;
+  other fonts keep the text's size.
 * One font draws all of a text's borrowed characters of a script when it has them, so simplified Chinese doesn't mix a
   Japanese and a Chinese font; Han characters go with the kana or Hangul beside them. Failing that, each character gets
   its own. With none, the font's box shows as before.
@@ -459,7 +466,8 @@ caret, its changes apply to what you type next.
 A block's height follows its text (measured: `BOT` = top + size x leading x lines). `ATEb` 1 marks a growing block (its
 script call is `dom.setTextAutoExpand`; 0 for one drawn to a width; found 2026-12-18 on fallbackFonts.png, and MX files
 have both). Until then FireCraft read text typed in Fireworks MX as a block of fixed width, which wrapped when an edit
-made it wider, and saved it with 0. It still writes its own `FAWi` 1 too, for older FireCraft versions.
+made it wider, and saved it with 0. A growing block is 2 px wider than its characters, not rounded (all 75 texts of
+fallback_probe.png, and welcomeBevel.png, inTransit.png, UIQ.png). It still writes its own `FAWi` 1 too, for older FireCraft versions.
 
 ## Resizing a text block
 
