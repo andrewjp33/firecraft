@@ -1234,7 +1234,7 @@ anti-alias	Classic	Classique
 	Click **Choose Folder...** below.	Cliquez sur **Choisir un dossier...** ci-dessous.
 	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Dans la fenêtre qui s'ouvre, appuyez sur Cmd+Maj+G, collez **{path}** et appuyez sur Retour.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Choisissez le dossier **Fonts**. Si le navigateur parle d'envoi, acceptez : rien n'est envoyé.
-	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Dans la fenêtre qui s'ouvre, appuyez sur Ctrl+L, collez **{path}** et appuyez sur Entrée.
+	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	Dans la fenêtre qui s'ouvre, appuyez sur Ctrl+L, collez **{path}** et cliquez sur le bouton en bas à droite. N'appuyez pas sur Entrée : cela annule.
 	If the browser asks about uploading, allow it: nothing is sent.	Si le navigateur parle d'envoi, acceptez : rien n'est envoyé.
 	Copy {path}	Copier {path}
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Vos polices sont seulement lues, jamais modifiées ni envoyées. FireCraft en garde une copie dans ce navigateur.

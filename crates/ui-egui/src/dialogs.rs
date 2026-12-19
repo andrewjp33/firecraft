@@ -834,7 +834,8 @@ fn own_fonts_steps(os: egui::os::OperatingSystem) -> (&'static str, [&'static st
             "/usr/share/fonts",
             [
                 choose,
-                tm!("In the window that opens, press Ctrl+L, paste **{path}** and press Enter."),
+                // (Enter there closes GTK's folder window without a folder: tried in Chromium, 2026-12-19)
+                tm!("In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels."),
                 tm!("If the browser asks about uploading, allow it: nothing is sent."),
             ],
             true,

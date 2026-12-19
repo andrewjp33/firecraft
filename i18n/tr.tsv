@@ -1232,7 +1232,7 @@ anti-alias	Classic	Klasik
 	Click **Choose Folder...** below.	Aşağıdaki **Klasör Seç...** düğmesine tıklayın.
 	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Açılan pencerede Cmd+Shift+G tuşlarına basın, **{path}** yolunu yapıştırın ve Return tuşuna basın.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** klasörünü seçin. Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
-	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Açılan pencerede Ctrl+L tuşlarına basın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
+	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	Açılan pencerede Ctrl+L tuşlarına basın, **{path}** yolunu yapıştırın ve sağ alttaki düğmeye tıklayın. Enter tuşuna basmayın: işlemi iptal eder.
 	If the browser asks about uploading, allow it: nothing is sent.	Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
 	Copy {path}	{path} yolunu kopyala
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Yazı tipleriniz yalnızca okunur, asla değiştirilmez veya yüklenmez. FireCraft bu tarayıcıda bir kopyasını saklar.

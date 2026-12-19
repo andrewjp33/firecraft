@@ -1232,7 +1232,7 @@ anti-alias	Classic	Классическое
 	Click **Choose Folder...** below.	Нажмите **Выбрать папку...** ниже.
 	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	В открывшемся окне нажмите Cmd+Shift+G, вставьте **{path}** и нажмите Return.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Выберите папку **Fonts**. Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
-	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	В открывшемся окне нажмите Ctrl+L, вставьте **{path}** и нажмите Enter.
+	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	В открывшемся окне нажмите Ctrl+L, вставьте **{path}** и нажмите кнопку справа внизу. Не нажимайте Enter: это отменит выбор.
 	If the browser asks about uploading, allow it: nothing is sent.	Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
 	Copy {path}	Копировать {path}
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Ваши шрифты только читаются: они не изменяются и никуда не отправляются. FireCraft хранит копию в этом браузере.

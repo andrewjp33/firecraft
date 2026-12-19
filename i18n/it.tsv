@@ -1233,7 +1233,7 @@ anti-alias	Classic	Classico
 	Click **Choose Folder...** below.	Fai clic su **Scegli cartella...** qui sotto.
 	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Nella finestra che si apre, premi Cmd+Maiusc+G, incolla **{path}** e premi Invio.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Scegli la cartella **Fonts**. Se il browser chiede del caricamento, consentilo: non viene inviato nulla.
-	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Nella finestra che si apre, premi Ctrl+L, incolla **{path}** e premi Invio.
+	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	Nella finestra che si apre, premi Ctrl+L, incolla **{path}** e fai clic sul pulsante in basso a destra. Non premere Invio: annulla l'operazione.
 	If the browser asks about uploading, allow it: nothing is sent.	Se il browser chiede del caricamento, consentilo: non viene inviato nulla.
 	Copy {path}	Copia {path}
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	I tuoi font vengono solo letti, mai modificati o caricati. FireCraft ne conserva una copia in questo browser.
