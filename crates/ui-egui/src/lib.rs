@@ -970,7 +970,7 @@ impl FireCraftApp {
             db.add_dir(std::path::Path::new(&dir));
         }
         for (_, bytes) in files {
-            if let Ok(font) = Font::from_data(bytes, 0) {
+            for font in Font::all_from_data(bytes) {
                 db.add_font(font);
             }
         }

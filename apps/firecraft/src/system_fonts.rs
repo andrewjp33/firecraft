@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use egui::{FallbackRequest, FontFamily, FontProvider as _};
+use egui::{FallbackRequest, FontFamily, FontInsert, FontProvider as _};
 use egui_system_font_provider::SystemFontProvider;
 use firecraft_text::{Font, FontDb};
 
@@ -20,7 +20,8 @@ struct Answers {
 /// Let the interface and document text use the system's fonts.
 pub fn install(ctx: &egui::Context) {
     let provider = Arc::new(SystemFontProvider::new());
-    ctx.add_font_provider(provider.clone());
+    let interface = provider.clone();
+    ctx.add_font_provider(Arc::new(move |r: &FallbackRequest<'_>| interface.font_for(r).map(at_regular)));
     let answers = Mutex::new(Answers::default());
     FontDb::set_system_lender(move |ch| {
         let mut answers = answers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -31,6 +32,16 @@ pub fn install(ctx: &egui::Context) {
         answers.chars.insert(ch, font.clone());
         font
     });
+}
+
+/// A variable font whose default is lighter than Regular (Noto Sans JP's is Thin) at Regular, as
+/// [`Font`] draws it in documents.
+fn at_regular(mut font: FontInsert) -> FontInsert {
+    let bytes: &[u8] = font.data.font.as_ref().as_ref();
+    if let Some(weight) = Font::regular_weight(bytes, font.data.index) {
+        font.data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+    }
+    font
 }
 
 fn font_for(
@@ -69,6 +80,8 @@ mod tests {
             let mut families: Vec<&str> = found.values().map(|f| f.family()).collect();
             families.dedup();
             assert!(families.len() <= 1, "{text}: {families:?}");
+            // macOS always comes with fonts for these.
+            assert!(!cfg!(target_os = "macos") || found.len() == chars.len(), "{text}: {families:?}");
         }
     }
 }

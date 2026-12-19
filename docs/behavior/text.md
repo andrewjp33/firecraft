@@ -443,6 +443,15 @@ borrowed characters into boxes (the user, 2026-12-18); **FireCraft keeps them**,
   fonts of each system by name (the lists in `borrow.rs`, also used by tools without a window) and fetches the first one
   that is there when text needs it (`engine::text::wanted_lenders`). A chosen Fonts folder works too.
 
+* Variable fonts whose own default is lighter than Regular are drawn, and named, Regular (`sfnt::regular_weight`), in the
+  interface too: Noto Sans JP's default is Thin (100), and some Linux systems ship such fonts for Japanese.
+* Every font of a collection file is read: a browser hands over MS UI Gothic as the whole `msgothic.ttc`, whose first
+  font is MS Gothic.
+
+What has been tried (2026-12-18): Windows 11, by the user; Linux, with Noto Sans CJK installed (Japanese and Korean, the
+interface in Japanese) and with a variable Noto Sans JP; the browser's choice of font from the real Windows files, not
+yet in a browser. macOS only compiles: no Mac here.
+
 **The interface** (menus, layer and file names) needs no list anywhere: on the desktop egui asks the same provider, a
 font being read when a character first needs it, and in the browser it has the browser draw the character (no permission
 needed).

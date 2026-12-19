@@ -457,6 +457,33 @@ fn read_at(f: &mut File, off: u64, len: usize) -> Option<Vec<u8>> {
     Some(buf)
 }
 
+/// The weight to draw a variable font at, from its `fvar` table: Regular (400), when the font's
+/// own default is lighter. Noto Sans JP's is Thin (100), which nobody means by the font's name.
+/// `None`: as it is.
+pub(crate) fn regular_weight(fvar: &[u8]) -> Option<f32> {
+    let b = Bytes(fvar);
+    let (start, count, size) = (b.u16(4)? as usize, b.u16(8)? as usize, b.u16(10)? as usize);
+    let fixed = |at: usize| b.u32(at).map(|v| v as i32 as f32 / 65536.0);
+    (0..count).map(|i| start + i * size).find_map(|at| {
+        let wght = b.tag(at)? == *b"wght";
+        (wght && fixed(at + 4)? <= 400.0 && fixed(at + 8)? < 400.0 && fixed(at + 12)? >= 400.0).then_some(400.0)
+    })
+}
+
+/// The names of a font drawn at Regular instead of its light default ([`regular_weight`]).
+pub(crate) fn regular_names(mut n: FontNames) -> FontNames {
+    if !n.family.is_empty() {
+        n.legacy_family.clone_from(&n.family);
+        n.full_name.clone_from(&n.family);
+    }
+    if let Some((base, _)) = n.ps_name.rsplit_once('-') {
+        n.ps_name = format!("{base}-Regular");
+    }
+    n.subfamily = "Regular".into();
+    n.legacy_subfamily = "Regular".into();
+    n
+}
+
 /// Liest Namen und Stilangaben aller Schriften einer Datei (`.ttf`, `.otf`, `.ttc`, `.otc`).
 pub(crate) fn quick_scan(path: &Path) -> Vec<QuickFace> {
     let Ok(mut f) = File::open(path) else {
@@ -504,8 +531,9 @@ fn scan_face(f: &mut File, off: u64, index: u32) -> Option<QuickFace> {
         }
         None
     };
-    let names = parse_names(&find(b"name")?);
+    let mut names = parse_names(&find(b"name")?);
     let os2 = find(b"OS/2");
+    let lightened = find(b"fvar").is_some_and(|t| regular_weight(&t).is_some());
     let headt = find(b"head");
     let (mut weight, mut italic, mut bold) = (400u16, false, false);
     if let Some(o) = &os2 {
@@ -521,6 +549,10 @@ fn scan_face(f: &mut File, off: u64, index: u32) -> Option<QuickFace> {
         if bold {
             weight = 700;
         }
+    }
+    if lightened {
+        names = regular_names(names);
+        weight = 400;
     }
     Some(QuickFace {
         index,

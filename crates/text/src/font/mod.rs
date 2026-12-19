@@ -691,6 +691,53 @@ mod tests {
     }
 
     #[test]
+    fn light_variable_fonts_are_drawn_and_named_regular() {
+        // An `fvar` table with one axis: minimum, default, maximum.
+        let fvar = |tag: &[u8; 4], min: i32, default: i32, max: i32| {
+            let mut t = vec![0, 1, 0, 0, 0, 16, 0, 2, 0, 1, 0, 20, 0, 0, 0, 0];
+            t.extend_from_slice(tag);
+            [min, default, max].iter().for_each(|v| t.extend_from_slice(&(v << 16).to_be_bytes()));
+            t.extend_from_slice(&[0; 4]);
+            t
+        };
+        let weight = |t: Vec<u8>| sfnt::regular_weight(&t);
+        assert_eq!(weight(fvar(b"wght", 100, 100, 900)), Some(400.0), "Noto Sans JP");
+        assert_eq!(weight(fvar(b"wght", 300, 400, 700)), None, "Bahnschrift");
+        assert_eq!(weight(fvar(b"wght", 100, 200, 300)), None, "has no Regular");
+        assert_eq!(weight(fvar(b"opsz", 6, 11, 27)), None);
+        assert_eq!(weight(vec![0; 5]), None, "cut short");
+        let named = sfnt::regular_names(FontNames {
+            family: "Noto Sans JP".into(),
+            subfamily: "Thin".into(),
+            ps_name: "NotoSansJP-Thin".into(),
+            full_name: "Noto Sans JP Thin".into(),
+            legacy_family: "Noto Sans JP Thin".into(),
+            legacy_subfamily: "Regular".into(),
+        });
+        assert_eq!((named.subfamily.as_str(), named.ps_name.as_str()), ("Regular", "NotoSansJP-Regular"));
+        assert_eq!((named.legacy_family.as_str(), named.full_name.as_str()), ("Noto Sans JP", "Noto Sans JP"));
+    }
+
+    #[test]
+    fn every_font_of_a_collection_is_read() {
+        let font: &[u8] = include_bytes!("../../../ui-egui/fonts/Ubuntu-Regular.ttf");
+        assert_eq!(Font::all_from_data(font.to_vec()).len(), 1);
+        // The same font listed twice in a `.ttc`, whose tables count from the file's start.
+        let mut file = b"ttcf\0\x01\0\0\0\0\0\x02\0\0\0\x14\0\0\0\x14".to_vec();
+        let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
+        let mut moved = font.to_vec();
+        for i in 0..tables {
+            let at = 12 + 16 * i + 8;
+            let offset = u32::from_be_bytes([font[at], font[at + 1], font[at + 2], font[at + 3]]) + 20;
+            moved[at..at + 4].copy_from_slice(&offset.to_be_bytes());
+        }
+        file.extend_from_slice(&moved);
+        let fonts = Font::all_from_data(file);
+        assert_eq!(fonts.iter().map(Font::index).collect::<Vec<_>>(), [0, 1]);
+        assert!(fonts.iter().all(|f| f.family() == "Ubuntu" && f.has_glyph('A')));
+    }
+
+    #[test]
     fn the_apps_own_font_is_offered_unless_its_family_is_installed() {
         static UBUNTU: &[u8] = include_bytes!("../../../ui-egui/fonts/Ubuntu-Regular.ttf");
         FontDb::register_bundled(UBUNTU);

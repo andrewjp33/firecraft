@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use ttf_parser::{Face, GlyphId, Tag};
 
 use super::outline::{Collector, GlyphOutline};
-use super::sfnt::{Bytes, FontNames, KernTables, base_ideo, parse_names};
+use super::sfnt::{Bytes, FontNames, KernTables, base_ideo, parse_names, regular_names, regular_weight};
 use crate::TextError;
 
 /// Gemessene Oberlängen (Anteil der Schriftgröße) aus den gerundeten Korpus-Rahmen, nach Familie
@@ -41,6 +41,8 @@ pub struct Font {
     win_cell: Option<u32>,
     /// `OS/2.usWinAscent` and `usWinDescent`, font units.
     win_line: Option<(u16, u16)>,
+    /// The weight a variable font is drawn at, where not its default ([`regular_weight`]).
+    weight: Option<f32>,
     kern: OnceLock<KernTables>,
     roman_ascent: OnceLock<f64>,
     outlines: Mutex<HashMap<u16, Arc<GlyphOutline>>>,
@@ -128,6 +130,22 @@ impl Font {
         Self::build(Arc::new(data), index, None)
     }
 
+    /// Every font in a file's bytes: one, or a collection's (`.ttc`: MS Gothic, MS UI Gothic and
+    /// MS PGothic share one). They share the bytes.
+    pub fn all_from_data(data: Vec<u8>) -> Vec<Self> {
+        let data = Arc::new(data);
+        let count = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
+        (0..count)
+            .filter_map(|i| Self::build(data.clone(), i, None).ok())
+            .collect()
+    }
+
+    /// The weight to draw the variable font in `data` at, where its default is lighter than Regular.
+    pub fn regular_weight(data: &[u8], index: u32) -> Option<f32> {
+        let face = Face::parse(data, index).ok()?;
+        regular_weight(face.raw_face().table(Tag::from_bytes(b"fvar"))?)
+    }
+
     /// Schrift aus einer Datei.
     pub fn from_file(path: &Path, index: u32) -> Result<Self, TextError> {
         let data =
@@ -138,10 +156,14 @@ impl Font {
     fn build(data: Arc<Vec<u8>>, index: u32, path: Option<PathBuf>) -> Result<Self, TextError> {
         let face = Face::parse(&data, index).map_err(|e| TextError::BadFont(e.to_string()))?;
         let raw = face.raw_face();
-        let names = raw
+        let mut names = raw
             .table(Tag::from_bytes(b"name"))
             .map(parse_names)
             .unwrap_or_default();
+        let weight = raw.table(Tag::from_bytes(b"fvar")).and_then(regular_weight);
+        if weight.is_some() {
+            names = regular_names(names);
+        }
         let bb = face.global_bounding_box();
         let upm = face.units_per_em().max(1);
         let cap_height = raw.table(Tag::from_bytes(b"OS/2")).and_then(|o| {
@@ -181,6 +203,7 @@ impl Font {
             typo_ascender,
             win_cell,
             win_line,
+            weight,
             kern: OnceLock::new(),
             roman_ascent: OnceLock::new(),
             outlines: Mutex::new(HashMap::new()),
@@ -191,7 +214,11 @@ impl Font {
     }
 
     fn face(&self) -> Option<Face<'_>> {
-        Face::parse(&self.data, self.index).ok()
+        let mut face = Face::parse(&self.data, self.index).ok()?;
+        if let Some(weight) = self.weight {
+            face.set_variation(Tag::from_bytes(b"wght"), weight);
+        }
+        Some(face)
     }
 
     /// All the names the font gives itself (`name` table).
@@ -363,6 +390,7 @@ impl Font {
         }
         let font = skrifa::FontRef::from_index(&self.data, self.index).ok()?;
         let outlines = font.outline_glyphs();
+        let location = font.axes().location(self.weight.map(|w| ("wght", w)));
         let ikey = (ppem.to_bits(), style.code());
         let inst = {
             let mut hs = self.hinters.lock().unwrap_or_else(|e| e.into_inner());
@@ -375,7 +403,7 @@ impl Font {
                         engine: skrifa::outline::Engine::Interpreter,
                         target: style.target(),
                     };
-                    HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), opts)
+                    HintingInstance::new(&outlines, Size::new(ppem), LocationRef::from(&location), opts)
                         .ok()
                         .map(Arc::new)
                 })
@@ -393,6 +421,7 @@ impl Font {
         use skrifa::outline::{DrawSettings, HintingInstance, HintingOptions};
         let font = skrifa::FontRef::from_index(&self.data, self.index).ok()?;
         let outlines = font.outline_glyphs();
+        let location = font.axes().location(self.weight.map(|w| ("wght", w)));
         let ikey = (ppem.to_bits(), style.code());
         let inst = {
             let mut hs = self.hinters.lock().unwrap_or_else(|e| e.into_inner());
@@ -405,7 +434,7 @@ impl Font {
                         engine: skrifa::outline::Engine::Interpreter,
                         target: style.target(),
                     };
-                    HintingInstance::new(&outlines, Size::new(ppem), LocationRef::default(), opts)
+                    HintingInstance::new(&outlines, Size::new(ppem), LocationRef::from(&location), opts)
                         .ok()
                         .map(Arc::new)
                 })
