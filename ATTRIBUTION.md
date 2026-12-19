@@ -80,7 +80,9 @@ Adapted:
   f8a564f); a few of them were reworded for FireCraft's terms.
 - FireCraft's own rows were drafted with AI assistance (Claude) on 2026-12-13 and have not yet
   been reviewed by native speakers. The Japanese ones were contributed by motoisan: drafted with
-  AI assistance (Muse) on 2026-12-18 and reviewed by a native speaker. Corrections are welcome.
+  AI assistance (Muse) on 2026-12-18 and reviewed by a native speaker. Rows added later, in every
+  language including Japanese (from 2026-12-19, mostly the web version's font dialogs), were
+  drafted with AI assistance (Claude) and have not been reviewed yet. Corrections are welcome.
 
 ## Third-party libraries
 
