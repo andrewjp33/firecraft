@@ -1225,7 +1225,7 @@ anti-alias	Classic	Классическое
 	Shows how to choose the folder with this computer's fonts.	Показывает, как выбрать папку со шрифтами этого компьютера.
 	Choose Folder...	Выбрать папку...
 	Use Your Own Fonts	Использовать свои шрифты
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Этот браузер не позволяет сайтам использовать установленные шрифты, поэтому их нужно передать один раз:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Этот браузер** не позволяет сайтам использовать установленные шрифты, поэтому их нужно передать один раз:
 	Open File Explorer (Windows key + E).	Откройте Проводник (клавиша Windows + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Щёлкните адресную строку вверху, вставьте **{path}** и нажмите Enter.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Найдите папку **Fonts** и перетащите её на эту страницу. Или скопируйте её, вернитесь сюда и нажмите Ctrl+V.

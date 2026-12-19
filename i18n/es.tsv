@@ -1227,7 +1227,7 @@ anti-alias	Classic	Clásico
 	Shows how to choose the folder with this computer's fonts.	Muestra cómo elegir la carpeta con las fuentes de este equipo.
 	Choose Folder...	Elegir carpeta...
 	Use Your Own Fonts	Usar sus propias fuentes
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Este navegador no permite que los sitios web usen sus fuentes instaladas, así que debe entregarlas una vez:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Este navegador** no permite que los sitios web usen sus fuentes instaladas, así que debe entregarlas una vez:
 	Open File Explorer (Windows key + E).	Abra el Explorador de archivos (tecla Windows + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Haga clic en la barra de direcciones de arriba, pegue **{path}** y pulse Entrar.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Busque la carpeta **Fonts** y arrástrela a esta página. O cópiela, vuelva aquí y pulse Ctrl+V.

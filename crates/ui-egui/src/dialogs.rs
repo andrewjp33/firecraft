@@ -862,7 +862,7 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (mut choose, mut close) = (false, false);
     dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
         ui.set_max_width(440.0);
-        ui.label(tl!("This browser doesn't let websites use your installed fonts, so you need to hand them over once:"));
+        rich(ui, tl!("**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:"));
         ui.add_space(6.0);
         for (i, step) in steps.into_iter().enumerate() {
             ui.horizontal_top(|ui| {

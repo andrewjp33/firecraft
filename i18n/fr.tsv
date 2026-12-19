@@ -1227,7 +1227,7 @@ anti-alias	Classic	Classique
 	Shows how to choose the folder with this computer's fonts.	Montre comment choisir le dossier contenant les polices de cet ordinateur.
 	Choose Folder...	Choisir un dossier...
 	Use Your Own Fonts	Utiliser vos propres polices
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Ce navigateur ne laisse pas les sites web utiliser vos polices installées : vous devez donc les fournir une fois.
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Ce navigateur** ne laisse pas les sites web utiliser vos polices installées : vous devez donc les fournir une fois.
 	Open File Explorer (Windows key + E).	Ouvrez l'Explorateur de fichiers (touche Windows + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Cliquez dans la barre d'adresse en haut, collez **{path}** et appuyez sur Entrée.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Trouvez le dossier **Fonts** et faites-le glisser sur cette page. Ou copiez-le, revenez ici et appuyez sur Ctrl+V.

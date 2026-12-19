@@ -1226,7 +1226,7 @@ anti-alias	Classic	Classico
 	Shows how to choose the folder with this computer's fonts.	Mostra come scegliere la cartella con i font di questo computer.
 	Choose Folder...	Scegli cartella...
 	Use Your Own Fonts	Usa i tuoi font
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Questo browser non permette ai siti web di usare i font installati, quindi devi fornirli una volta:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Questo browser** non permette ai siti web di usare i font installati, quindi devi fornirli una volta:
 	Open File Explorer (Windows key + E).	Apri Esplora file (tasto Windows + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Fai clic sulla barra degli indirizzi in alto, incolla **{path}** e premi Invio.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Trova la cartella **Fonts** e trascinala su questa pagina. Oppure copiala, torna qui e premi Ctrl+V.

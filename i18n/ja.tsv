@@ -1228,7 +1228,7 @@ anti-alias	Classic	クラシック
 	Shows how to choose the folder with this computer's fonts.	このコンピューターのフォントがあるフォルダーの選び方を表示します。
 	Choose Folder...	フォルダーを選択...
 	Use Your Own Fonts	自分のフォントを使用
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	このブラウザーでは、Webサイトがインストール済みのフォントを使用できないため、一度だけフォントを渡す必要があります:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**このブラウザー**では、Webサイトがインストール済みのフォントを使用できないため、一度だけフォントを渡す必要があります:
 	Open File Explorer (Windows key + E).	エクスプローラーを開きます（Windowsキー + E）。
 	Click the address bar at the top, paste **{path}** and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。

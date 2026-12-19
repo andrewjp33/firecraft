@@ -1225,7 +1225,7 @@ anti-alias	Classic	Klasik
 	Shows how to choose the folder with this computer's fonts.	Bu bilgisayarın yazı tiplerinin bulunduğu klasörün nasıl seçileceğini gösterir.
 	Choose Folder...	Klasör Seç...
 	Use Your Own Fonts	Kendi Yazı Tiplerinizi Kullanın
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Bu tarayıcı web sitelerinin yüklü yazı tiplerinizi kullanmasına izin vermez, bu nedenle onları bir kez vermeniz gerekir:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Bu tarayıcı** web sitelerinin yüklü yazı tiplerinizi kullanmasına izin vermez, bu nedenle onları bir kez vermeniz gerekir:
 	Open File Explorer (Windows key + E).	Dosya Gezgini'ni açın (Windows tuşu + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Üstteki adres çubuğuna tıklayın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** klasörünü bulun ve bu sayfaya sürükleyin. Ya da kopyalayın, buraya dönün ve Ctrl+V tuşlarına basın.

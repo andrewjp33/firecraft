@@ -1228,7 +1228,7 @@ anti-alias	Classic	Klassisch
 	Shows how to choose the folder with this computer's fonts.	Zeigt, wie Sie den Ordner mit den Schriften dieses Computers auswählen.
 	Choose Folder...	Ordner auswählen...
 	Use Your Own Fonts	Eigene Schriften verwenden
-	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Dieser Browser lässt Websites Ihre installierten Schriften nicht verwenden, daher müssen Sie sie einmal übergeben:
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Dieser Browser** lässt Websites Ihre installierten Schriften nicht verwenden, daher müssen Sie sie einmal übergeben:
 	Open File Explorer (Windows key + E).	Öffnen Sie den Datei-Explorer (Windows-Taste + E).
 	Click the address bar at the top, paste **{path}** and press Enter.	Klicken Sie oben in die Adressleiste, fügen Sie **{path}** ein und drücken Sie die Eingabetaste.
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Suchen Sie den Ordner **Fonts** und ziehen Sie ihn auf diese Seite. Oder kopieren Sie ihn, kehren Sie hierher zurück und drücken Sie Strg+V.
