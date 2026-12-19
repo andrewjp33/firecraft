@@ -968,8 +968,9 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
         }),
         auto_kern: n.bool_of("ATK").unwrap_or(true),
         anti_alias: n.int_of("TAA").unwrap_or(0).clamp(0, 2) as u8,
-        // FireCraft extension (Fireworks MX ignores unknown nodes).
-        auto_width: n.int_of("FAW") == Some(1),
+        // A block that grows with its text: Fireworks MX's flag, and FireCraft's own from before
+        // it was known (files until 0.5.2). Fireworks CS sets the flag on all its point text.
+        auto_width: n.int_of("FAW") == Some(1) || (!cs && anchor.is_none() && n.bool_of("ATE") == Some(true)),
         cs_layout: cs,
         matrix: text_matrix(n, ctx),
         stroke: read_stroke(n, ctx),

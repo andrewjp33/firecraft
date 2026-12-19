@@ -53,7 +53,7 @@ use std::sync::Arc;
 
 use crate::support::Rect;
 
-use crate::font::borrow::is_borrowed;
+use crate::font::borrow::{self, is_borrowed};
 use crate::font::{Font, FontDb};
 use crate::model::EM_BASELINE;
 use crate::model::{Alignment, CharAttrs, FrameKind, Orientation, PathTextMode, TextBlock, TextRun};
@@ -110,6 +110,8 @@ struct Item {
     font: Arc<Font>,
     /// The run's own font ([`PositionedGlyph::line_font`]).
     line_font: Arc<Font>,
+    /// [`PositionedGlyph::scale`].
+    scale: f64,
     gid: u16,
     kern_on: bool,
     tab: bool,
@@ -344,7 +346,7 @@ fn orient(lay: &mut TextLayout, block: &TextBlock) {
                 down += row as f64 * step;
             }
             prev = Some((row, g.glyph_id, g.font.clone()));
-            let exact = g.font.advance(g.glyph_id) as f64 * g.size / g.font.units_per_em() as f64 * g.h_scale;
+            let exact = g.font.advance(g.glyph_id) as f64 * g.size * g.scale / g.font.units_per_em() as f64 * g.h_scale;
             let x = pixel(col_left + (size - exact) / 2.0);
             let y = pixel(down) - (line.baseline - g.y);
             g.transform.e += x - g.x;
@@ -515,6 +517,11 @@ impl<'a> Builder<'a> {
                 }
                 let Some(line_font) = font.clone() else { continue };
                 let font = self.glyph_font(r, ch, &line_font);
+                let scale = if Arc::ptr_eq(&font, &line_font) {
+                    1.0
+                } else {
+                    borrow::scale(&line_font, &font)
+                };
                 let tab = ch == '\t';
                 let gid = if tab {
                     font.glyph_index(' ')
@@ -530,6 +537,7 @@ impl<'a> Builder<'a> {
                         run: ri,
                         font,
                         line_font,
+                        scale,
                         gid,
                         kern_on: kern.get(idx).copied().unwrap_or(true),
                         tab,
@@ -570,7 +578,7 @@ impl<'a> Builder<'a> {
         let mx = self.block.em_box_lines && !unrounded;
         for i in 0..n {
             let a = self.attrs(items[i].run).clone();
-            let k = a.size / items[i].font.units_per_em() as f64;
+            let k = a.size * items[i].scale / items[i].font.units_per_em() as f64;
             let trk = a.tracking_px();
             items[i].trk = trk;
             if items[i].tab {
@@ -1104,7 +1112,7 @@ impl<'a> Builder<'a> {
         let mut a = self.attrs(it.run).clone();
         a.h_scale *= stretch;
         let gy = baseline - a.baseline_shift;
-        let ksz = a.size / it.font.units_per_em() as f64;
+        let ksz = a.size * it.scale / it.font.units_per_em() as f64;
         let (faux_bold, faux_italic) = faux_styles(&a, &it.font);
         let tan = if faux_italic { self.opts.italic_shear } else { 0.0 };
         let (ox, oy) = it
@@ -1122,6 +1130,7 @@ impl<'a> Builder<'a> {
         PositionedGlyph {
             font: it.font.clone(),
             line_font: it.line_font.clone(),
+            scale: it.scale,
             glyph_id: it.gid,
             char_index: it.char_index,
             char_len: it.char_len,
@@ -1152,7 +1161,7 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let o = g.font.outline(g.glyph_id);
-            let k = g.size / g.font.units_per_em() as f64;
+            let k = g.size * g.scale / g.font.units_per_em() as f64;
             let tan = if g.faux_italic {
                 self.opts.italic_shear / g.h_scale
             } else {
@@ -1239,7 +1248,7 @@ impl<'a> Builder<'a> {
         let mut hi = [f64::NEG_INFINITY; 2];
         lay.decorations.clear();
         for g in lay.glyphs.iter_mut() {
-            let k = g.size / g.font.units_per_em() as f64;
+            let k = g.size * g.scale / g.font.units_per_em() as f64;
             let core = g.advance - g.tracking;
             let half = core / 2.0;
             let s_mid = start + (g.x - x_line0) + half;
@@ -1276,7 +1285,7 @@ impl<'a> Builder<'a> {
             let o = g.font.outline(g.glyph_id);
             let upm = g.font.units_per_em() as f64;
             let (ix0, ix1) = o.ink.map(|b| (b[0], b[1])).unwrap_or((0.0, core / k));
-            let (ya, yd) = (g.line_font.ascent() * upm, -g.line_font.descent() * upm);
+            let (ya, yd) = (g.line_font.ascent() * upm / g.scale, -g.line_font.descent() * upm / g.scale);
             for q in [[ix0, yd], [ix1, yd], [ix0, ya], [ix1, ya]] {
                 let r = g.transform.apply(q);
                 lo[0] = lo[0].min(r[0]);
@@ -1662,6 +1671,7 @@ fn shape_segment(seg: &[Item], rtl: bool) -> Option<Vec<Item>> {
             run: src.run,
             font: src.font.clone(),
             line_font: src.line_font.clone(),
+            scale: src.scale,
             gid: gi.glyph_id as u16,
             kern_on: src.kern_on,
             tab: false,

@@ -1166,10 +1166,11 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         put(&mut n, Node::int("ORI", i64::from(t.orientation)));
         put(&mut n, Node::int("XFM", 0));
         put(&mut n, Node::int("TAA", i64::from(t.anti_alias)));
-        // Fireworks CS's point text grows with its text (`ATEb`, 1 on every one it writes; 0
-        // and CS wraps it at the width it had, cutting off the lines below). Fireworks MX writes 0.
+        // The block grows with its text: typed after a click in Fireworks MX (0 when drawn to a
+        // width), and all of Fireworks CS's point text (0 and CS wraps it at the width it had,
+        // cutting off the lines below).
         let point = n.int_of("TFT") == Some(0);
-        put(&mut n, Node::bool("ATE", point));
+        put(&mut n, Node::bool("ATE", point || t.auto_width));
         put(&mut n, Node::bool("ATK", t.auto_kern));
         if t.auto_width {
             put(&mut n, Node::int("FAW", 1));
@@ -2849,6 +2850,19 @@ mod primitive_tests {
     }
 
     #[test]
+    fn text_typed_after_a_click_in_fireworks_mx_still_grows() {
+        // fallbackFonts.png: its texts have ATEb 1; text drawn to a width has 0.
+        let with = |grows: bool| {
+            let mut n = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+            n.children.retain(|c| !c.is("ATE") && !c.is("FAW"));
+            n.children.push(Node::bool("ATE", grows));
+            crate::read::text_from_node(&n).auto_width
+        };
+        assert!(with(true));
+        assert!(!with(false));
+    }
+
+    #[test]
     fn a_document_set_to_fireworks_mx_text_saves_text_as_fireworks_mx_does() {
         let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         let mut t = crate::read::text_from_node(&raw);
@@ -2864,7 +2878,7 @@ mod primitive_tests {
         for tag in ["TFT", "LFA", "TOA", "RIA", "BOA", "CFT"] {
             assert!(n.child(tag).is_none(), "{tag}: no Fireworks CS fields");
         }
-        assert_eq!(n.bool_of("ATE"), Some(false));
+        assert_eq!(n.bool_of("ATE"), Some(true), "Fireworks MX's flag for a growing block");
         assert_eq!(n.bool_of("FML"), Some(true), "still marked FireCraft's");
         let first = n.child("TFS").and_then(|s| s.children.first()).map(|c| c.tag_str().to_owned());
         assert_eq!(first.as_deref(), Some("TRN"), "the text alone, as Fireworks MX writes it");

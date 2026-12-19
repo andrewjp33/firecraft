@@ -76,6 +76,9 @@ pub struct PositionedGlyph {
     pub font: Arc<Font>,
     /// The run's own font, which line heights, frames and underlines go by.
     pub line_font: Arc<Font>,
+    /// How large the glyph is drawn, as a part of `size`: 1, or less for a borrowed one
+    /// ([`crate::font::borrow::scale`]).
+    pub scale: f64,
     /// Glyphen-ID.
     pub glyph_id: u16,
     /// Erstes Zeichen (Index in den Unicode-Skalaren des Gesamttexts).

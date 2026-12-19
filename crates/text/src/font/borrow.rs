@@ -18,8 +18,8 @@ type SystemLender = Box<dyn Fn(char) -> Option<Arc<Font>> + Send + Sync>;
 static SYSTEM: OnceLock<SystemLender> = OnceLock::new();
 
 // The usual fonts of Windows, macOS and Linux, for where the system can't be asked. The first
-// Japanese and the first Korean one are Windows' own choice for Fireworks MX (by the look and the
-// widths of fallbackFonts.png): see [`Script::fireworks`].
+// Japanese and the first Korean one are Windows 11's own choice for Fireworks MX (measured on
+// fallbackFonts.png with the same fonts): see [`Script::fireworks`].
 const JAPANESE: &[&str] = &[
     "MS UI Gothic",
     "MS PGothic",
@@ -40,8 +40,8 @@ const JAPANESE: &[&str] = &[
     "VL PGothic",
 ];
 const KOREAN: &[&str] = &[
-    "Gulim",
     "Malgun Gothic",
+    "Gulim",
     "Dotum",
     "Batang",
     "Apple SD Gothic Neo",
@@ -145,6 +145,21 @@ pub fn is_borrowed(ch: char) -> bool {
             0xAD | 0x300..=0x36F | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0x20D0..=0x20FF
                 | 0xE000..=0xF8FF | 0xFE00..=0xFE0F | 0xFE20..=0xFE2F | 0xFEFF | 0xE_0000..
         ))
+}
+
+/// How large a borrowed font is drawn, as a part of the text's size. Windows makes the fonts it
+/// lends Fireworks MX no taller above the baseline than the text's own: Malgun Gothic in Arial
+/// text is 0.832 of its size (fallbackFonts.png). Other fonts, which Fireworks MX wouldn't have
+/// drawn with, keep the text's size.
+pub fn scale(own: &Font, lent: &Font) -> f64 {
+    let family = lent.family();
+    if !Script::ALL.into_iter().any(|s| s.fireworks() == Some(family)) {
+        return 1.0;
+    }
+    match (own.win_ascent(), lent.win_ascent()) {
+        (Some(own), Some(lent)) => (own / lent).min(1.0),
+        _ => 1.0,
+    }
 }
 
 /// Where fonts to borrow from come from; `F` is a font.
@@ -268,7 +283,7 @@ mod tests {
         assert_eq!(first('レ'), Some("MS UI Gothic"));
         assert_eq!(first('日'), Some("MS UI Gothic"));
         assert_eq!(first('。'), Some("MS UI Gothic"));
-        assert_eq!(first('한'), Some("Gulim"));
+        assert_eq!(first('한'), Some("Malgun Gothic"));
         assert_eq!(first('ก'), Some("Segoe UI"));
     }
 

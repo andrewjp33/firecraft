@@ -39,6 +39,8 @@ pub struct Font {
     /// `OS/2.usWinAscent + usWinDescent`: the cell height Windows sizes a font by when asked for a
     /// positive height.
     win_cell: Option<u32>,
+    /// `OS/2.usWinAscent`, font units.
+    win_ascent: Option<u16>,
     kern: OnceLock<KernTables>,
     roman_ascent: OnceLock<f64>,
     outlines: Mutex<HashMap<u16, Arc<GlyphOutline>>>,
@@ -155,6 +157,10 @@ impl Font {
             .and_then(|h| Bytes(h).i16(4))
             .unwrap_or(0);
         let typo_ascender = raw.table(Tag::from_bytes(b"OS/2")).and_then(|o| Bytes(o).i16(68));
+        let win_ascent = raw
+            .table(Tag::from_bytes(b"OS/2"))
+            .and_then(|o| Bytes(o).i16(74))
+            .map(|a| a as u16);
         let win_cell = raw.table(Tag::from_bytes(b"OS/2")).and_then(|o| {
             let (a, d) = (Bytes(o).i16(74)? as u16, Bytes(o).i16(76)? as u16);
             (a > 0 || d > 0).then_some(u32::from(a) + u32::from(d))
@@ -175,6 +181,7 @@ impl Font {
             num_glyphs,
             typo_ascender,
             win_cell,
+            win_ascent,
             kern: OnceLock::new(),
             roman_ascent: OnceLock::new(),
             outlines: Mutex::new(HashMap::new()),
@@ -281,6 +288,13 @@ impl Font {
             .map_or(f64::from(self.units_per_em), f64::from)
             .max(1.0);
         size / units
+    }
+
+    /// How high Windows makes the font's line above the baseline, in ems (`usWinAscent`).
+    pub fn win_ascent(&self) -> Option<f64> {
+        self.win_ascent
+            .filter(|&a| a > 0)
+            .map(|a| f64::from(a) / f64::from(self.units_per_em.max(1)))
     }
 
     /// The `kern` table's kerning alone (Fireworks MX, through Windows' GDI, ignores GPOS).
