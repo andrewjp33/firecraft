@@ -374,6 +374,8 @@ Startup: a small software-drawn splash shows (at least 2 s) while the GPU render
 (`FIRECRAFT_NO_SPLASH=1` disables it). Renderer: wgpu on Vulkan/DX12/Metal; if the only such
 device is a software rasterizer (e.g. VirtualBox) FireCraft uses OpenGL (glow), which can still use
 the GPU. Force one with `FIRECRAFT_RENDERER=glow` or `FIRECRAFT_RENDERER=wgpu`.
+`FIRECRAFT_REPORT=1` describes the computer in the log once the window shows (system, graphics, language,
+installed fonts and the ones used for other scripts), for bug reports; nothing is sent anywhere.
 
 UI scale: Edit > Preferences > UI Scale (50-200%) draws the whole interface larger or smaller than
 the system's display scaling; 100% follows the system, whatever the monitor's DPI. If a scale makes

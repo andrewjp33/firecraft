@@ -6,6 +6,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux_dark;
+mod report;
 mod splash;
 mod system_fonts;
 
@@ -121,6 +122,8 @@ struct App {
     inner: FireCraftApp,
     splash: SplashHandle,
     frames: u32,
+    /// What draws the window, for the environment report; taken once that is written.
+    report: Option<String>,
 }
 
 impl eframe::App for App {
@@ -151,6 +154,9 @@ impl eframe::App for App {
             self.frames += 1;
             if self.frames == 2 {
                 close_splash(&self.splash);
+                if let Some(graphics) = self.report.take() {
+                    report::start(ui.ctx(), &graphics);
+                }
             } else {
                 ui.ctx().request_repaint();
             }
@@ -214,6 +220,7 @@ fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> efra
                 inner: app,
                 splash,
                 frames: 0,
+                report: report::wanted().then(|| report::graphics(cc)),
             }))
         }),
     )
