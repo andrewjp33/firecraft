@@ -323,6 +323,22 @@ Other items keep their numbers.
     Suggested: A and B only where there is no handle, plus C, so Chrome and Edge keep opening the
     real file; D's tooltip can come first. A is small and useful without B. Try each in Firefox,
     Safari and the legacy build.
+25. **Every shared Windows font in the list from the start** (Chrome and Edge, 2026-12-19). Chrome
+    lists Gill Sans MT Condensed as Gill Sans MT, style Condensed, though its file names a family of
+    its own, so it appears only once Gill Sans MT has been loaded. On the user's Windows 11 the same
+    goes for Gill Sans MT Ext Condensed Bold, Rockwell Condensed and Extra Bold, Tw Cen MT Condensed
+    and Condensed Extra Bold, and Berlin Sans FB Demi. Chrome's names alone don't tell these from real
+    styles (Arial Black, Segoe UI Light); the files do.
+    - Proposal: after the list is shown, read in the background, one at a time, the fonts whose full
+      name isn't their family's plain, bold or italic one, and correct the list, as
+      `unclearFamilies` already does for families without a plain font (about 55 more fonts, 140 MB,
+      mostly a few large Asian ones).
+    - Cost, measured in Chromium 156 on Linux: 500 fonts, 793 MB, took 1.3-1.5 s, files probably in
+      the system's cache. So 140 MB should take well under a second there; a slow disk is untested.
+    - Reading only the names isn't possible: `FontData.blob()` gets the whole file, and even a slice
+      of 64 bytes takes longer the larger the font is.
+    - To find out: the time in Chrome on Windows after a restart (nothing cached). If it's slow, keep
+      the names in IndexedDB by PostScript name and read only new fonts.
 
 ## When needed
 
