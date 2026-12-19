@@ -300,6 +300,29 @@ Other items keep their numbers.
     any control to add it; Levels (pick one of a label's numbers, per channel) and Curves (decide
     how a parameter follows a point that is added, moved past another or deleted); later,
     parameters shared by several objects (made by hand, never automatically).
+24. **Revert and Open Recent in every browser** (the user's report from Firefox, 2026-12-19). Both
+    read the file again through a file handle, which only Chrome and Edge give, and only for files
+    chosen in their file window. So both stay grayed in Firefox and Safari, and for files dropped
+    on the page in any browser; Open Recent's tooltip then says "No files opened or saved yet",
+    which is wrong. Proposals, to investigate before choosing:
+    - **A. FireCraft's own copy, for Revert**: keep the bytes of each open document as it was opened
+      or last saved, and revert to those. Either in memory (gone on reload, as the documents are)
+      or in IndexedDB. To find out: the memory large files cost, and whether the `File` the page
+      was given can be read again instead while the file on disk hasn't changed.
+    - **B. Copies kept for Open Recent**: the last 10 files in IndexedDB, as downloaded fonts are.
+      To settle: the menu has to say that it opens a copy and from when ("copy from Dec 19"), since
+      the file may have changed since; a size limit (about 50 MB a file?) and what happens when the
+      browser's storage is full or cleared; privacy on a shared computer (Clear Recent Files deletes
+      the copies; perhaps a preference to keep none).
+    - **C. Handles for dropped files** in Chrome and Edge (`DataTransferItem.getAsFileSystemHandle`):
+      the real file again, so no copy is needed there. To find out: how to get at it beside eframe's
+      own drop handling.
+    - **D. Only explain**: leave both grayed, with a tooltip saying that this browser can't open
+      files again. The least work, and the fallback where nothing can be stored (private windows).
+
+    Suggested: A and B only where there is no handle, plus C, so Chrome and Edge keep opening the
+    real file; D's tooltip can come first. A is small and useful without B. Try each in Firefox,
+    Safari and the legacy build.
 
 ## When needed
 

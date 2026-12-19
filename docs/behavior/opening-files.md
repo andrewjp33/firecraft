@@ -98,7 +98,8 @@ forward. FireCraft adds Clear Recent Files. The list is kept with the preference
 
 In the browser only files picked with the file picker of Chrome and Edge (which gives a file handle) can be
 reopened: their handles are kept in IndexedDB (`firecraft-recent`), and the browser may ask again for
-permission to read the file. Other browsers' uploads and dropped files don't appear.
+permission to read the file. Other browsers' uploads and dropped files don't appear. Revert has
+the same limit. Ways around it: [roadmap](../roadmap.md), Next, item 24.
 
 ## File > Revert
 
