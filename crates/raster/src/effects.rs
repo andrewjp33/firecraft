@@ -407,8 +407,7 @@ impl Effect {
                 colorize: true,
             } => map_rgb(img, |c| hue_saturation(c, *hue, *saturation, *lightness, true)),
             Effect::BrightnessContrast { brightness, contrast } => {
-                let (b, c) = (*brightness, *contrast);
-                map_rgb(img, |v| v.map(|x| brightness_contrast(x, b, c)))
+                brightness_contrast(img, *brightness, *contrast, math);
             }
             Effect::Levels { channels } => {
                 let ch = channels.map(|[il, ih, ol, oh, g]| crate::filters::LevelsChannel {
@@ -767,22 +766,67 @@ fn edt_1d(f: &[f32], d: &mut [f32]) {
     }
 }
 
-/// Brightness/Contrast on one channel, as Fireworks MX does it (measured on a grey ramp at 14
-/// settings: every value within one level, 90.8% exact): brightness is added and clamped first;
-/// contrast then scales around 128 by 100 / (100 − c) (c > 0; 50 doubles, 75 quadruples) or
-/// (100 + c) / 100 (c < 0; −100 gives flat grey 128), and 100 is a hard threshold at 128.
-/// (Fireworks MX's 99 is gentler than the formula: a slope of about 11, not 100.)
-fn brightness_contrast(x: f32, brightness: f32, contrast: f32) -> f32 {
-    let v = (x + brightness).clamp(0.0, 255.0);
-    if contrast >= 100.0 {
-        return if v >= 128.0 { 255.0 } else { 0.0 };
+/// Fireworks MX's contrast steps: at contrast `c` (0..=99), how much farther from the average a
+/// value moves, in percent of its distance (50 doubles the distance, 80 makes it 5 times). Read
+/// off a grey ramp in Fireworks MX at every contrast (contrast_probe, `bc_sweep`).
+const CONTRAST_STEPS: [u16; 100] = [
+    0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 22, 24, // 0..
+    25, 27, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 53, 56, 59, 62, 65, 68, // 20..
+    71, 74, 77, 80, 83, 86, 89, 92, 95, 98, 100, 106, 112, 118, 124, 130, 136, 142, 148, 154, // 40..
+    160, 166, 172, 178, 184, 190, 196, 200, 212, 225, 237, 250, 262, 275, 287, 300, 320, 340, 360, 380, // 60..
+    400, 430, 470, 490, 500, 550, 600, 650, 680, 700, 730, 750, 780, 800, 840, 870, 900, 940, 960, 980, // 80..
+];
+
+/// What contrast scales around: the average lightness (30% red, 60% green, 10% blue) of the
+/// object's visible pixels, each counting the same however faint it is. Measured in Fireworks MX
+/// (contrast_probe, `bc_pivot`). 0 when nothing is visible.
+fn average_lightness(img: &RgbaImage) -> f64 {
+    let (sum, n) = img
+        .pixels()
+        .iter()
+        .filter(|p| p.a != 0)
+        .fold((0u64, 0u64), |(sum, n), p| {
+            (sum + 3 * p.r as u64 + 6 * p.g as u64 + p.b as u64, n + 1)
+        });
+    if n == 0 { 0.0 } else { sum as f64 / (10 * n) as f64 }
+}
+
+/// Brightness/Contrast on the visible pixels (see [`contrast_levels`]).
+fn brightness_contrast(img: &mut RgbaImage, brightness: f32, contrast: f32, math: crate::ColorMath) {
+    let levels = contrast_levels(brightness, contrast, average_lightness(img), math);
+    for p in img.pixels_mut() {
+        if p.a != 0 {
+            let [r, g, b] = [p.r, p.g, p.b].map(|v| levels.get(v as usize).copied().unwrap_or(v));
+            *p = Rgba::new(r, g, b, p.a);
+        }
     }
-    let k = if contrast > 0.0 {
-        100.0 / (100.0 - contrast)
-    } else {
-        (100.0 + contrast.max(-100.0)) / 100.0
-    };
-    ((v - 128.0) * k + 128.0 + 0.5).floor().clamp(0.0, 255.0)
+}
+
+/// Brightness/Contrast as Fireworks MX does it: the new value of each channel value. Brightness
+/// is added and clamped first. Contrast then moves the value away from `average` (the object's
+/// average lightness before the effect, see [`average_lightness`]) by [`CONTRAST_STEPS`], or
+/// toward it by `-contrast` percent; 100 makes everything from the average up 255, the rest 0.
+/// Classic rounds the average and the move as Fireworks MX does (bit-exact on every contrast
+/// and on 54 averages); Precise rounds only the result.
+fn contrast_levels(brightness: f32, contrast: f32, average: f64, math: crate::ColorMath) -> [u8; 256] {
+    let classic = math == crate::ColorMath::Classic;
+    let contrast = contrast.round().clamp(-100.0, 100.0);
+    let average = if classic { average.round() } else { average };
+    std::array::from_fn(|x| {
+        let v = (x as f64 + brightness as f64).clamp(0.0, 255.0);
+        if contrast >= 100.0 {
+            return if v >= average { 255 } else { 0 };
+        }
+        let step = if contrast < 0.0 {
+            // In this order: Fireworks MX's halves fall where this product's float error puts them.
+            (v - average) * 0.01 * contrast as f64
+        } else {
+            let percent = CONTRAST_STEPS.get(contrast as usize).copied().unwrap_or(0);
+            (v - average) * percent as f64 / 100.0
+        };
+        let step = if classic { step.round() } else { step };
+        (v + step).round().clamp(0.0, 255.0) as u8
+    })
 }
 
 /// The 256 sRGB levels in linear light (IEC 61966-2-1).
@@ -1514,21 +1558,74 @@ mod tests {
         ));
     }
 
+    /// A 256x16 picture as in contrast_probe's `bc_pivot`: a grey ramp in the top 4 rows, the
+    /// rest filled, the left half with `left` and the right half with `right`.
+    fn ramp_over(left: Rgba, right: Rgba) -> RgbaImage {
+        let mut img = RgbaImage::new(256, 16, Rgba::TRANSPARENT);
+        for y in 0..16 {
+            for x in 0..256 {
+                let v = x as u8;
+                let fill = if x < 128 { left } else { right };
+                img.set(x, y, if y < 4 { Rgba::new(v, v, v, 255) } else { fill });
+            }
+        }
+        img
+    }
+
     #[test]
     fn brightness_contrast_matches_fireworks_mx() {
-        // Fireworks MX's output for inputs 0, 64, 112, 127, 128, 144, 192, 255 (measured).
-        let cases: [(f32, f32, [f32; 8]); 6] = [
-            (81.0, 0.0, [81.0, 145.0, 193.0, 208.0, 209.0, 225.0, 255.0, 255.0]),
-            (-50.0, 0.0, [0.0, 14.0, 62.0, 77.0, 78.0, 94.0, 142.0, 205.0]),
-            (0.0, 50.0, [0.0, 0.0, 96.0, 126.0, 128.0, 160.0, 255.0, 255.0]),
-            (0.0, 75.0, [0.0, 0.0, 64.0, 124.0, 128.0, 192.0, 255.0, 255.0]),
-            (0.0, 100.0, [0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 255.0]),
-            (81.0, 100.0, [0.0, 255.0, 255.0, 255.0, 255.0, 255.0, 255.0, 255.0]),
+        // Fireworks MX's output on the ramp (measured, bc_pivot), for inputs:
+        let inputs = [0, 16, 32, 48, 64, 73, 96, 102, 128, 160, 200, 223, 240, 255];
+        let black = Rgba::new(0, 0, 0, 255);
+        let mixed = (Rgba::new(200, 30, 90, 255), Rgba::new(10, 120, 250, 128));
+        let cases: [(Rgba, Rgba, f32, f32, [u8; 14]); 10] = [
+            (black, black, 0.0, 50.0, [0, 0, 32, 64, 96, 114, 160, 172, 224, 255, 255, 255, 255, 255]),
+            (mixed.0, mixed.1, 47.0, 50.0, [0, 24, 56, 88, 120, 138, 184, 196, 248, 255, 255, 255, 255, 255]),
+            (black, black, 0.0, -50.0, [16, 24, 32, 40, 48, 52, 64, 67, 80, 96, 116, 127, 136, 143]),
+            (mixed.0, mixed.1, 0.0, -50.0, [51, 59, 67, 75, 83, 87, 99, 102, 115, 131, 151, 162, 171, 178]),
+            (black, black, 0.0, 75.0, [0, 0, 32, 96, 160, 196, 255, 255, 255, 255, 255, 255, 255, 255]),
+            (black, black, 0.0, 94.0, [0, 0, 32, 182, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
+            (black, black, 47.0, 94.0, [173, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
+            (mixed.0, mixed.1, 47.0, 94.0, [0, 0, 0, 36, 187, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
+            (mixed.0, mixed.1, 47.0, 100.0, [0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
+            (mixed.0, mixed.1, -55.0, 80.0, [0, 0, 0, 0, 0, 0, 0, 0, 0, 117, 255, 255, 255, 255]),
         ];
-        for (b, c, want) in cases {
-            for (x, w) in [0.0, 64.0, 112.0, 127.0, 128.0, 144.0, 192.0, 255.0].iter().zip(want) {
-                let got = brightness_contrast(*x, b, c);
-                assert!((got - w).abs() <= 1.0, "b {b} c {c} x {x}: {got} vs Fireworks MX {w}");
+        for (left, right, brightness, contrast, want) in cases {
+            let mut img = ramp_over(left, right);
+            Effect::BrightnessContrast { brightness, contrast }.apply_with(&mut img, crate::ColorMath::Classic);
+            let got = inputs.map(|x| img.get(x, 1).map_or(0, |p| p.r));
+            assert_eq!(got, want, "brightness {brightness} contrast {contrast}");
+        }
+    }
+
+    #[test]
+    fn contrast_scales_around_the_average_of_the_visible_pixels() {
+        let average = |left, right| average_lightness(&ramp_over(left, right)).round();
+        let solid = |r, g, b, a| average(Rgba::new(r, g, b, a), Rgba::new(r, g, b, a));
+        // Measured in Fireworks MX (bc_pivot): lightness is 30% red, 60% green, 10% blue...
+        assert_eq!(solid(255, 0, 0, 255), 89.0);
+        assert_eq!(solid(0, 255, 0, 255), 147.0);
+        assert_eq!(solid(0, 0, 255, 255), 51.0);
+        // ...a faint pixel counts as much as an opaque one, a clear one not at all.
+        assert_eq!(solid(255, 255, 255, 1), 223.0);
+        assert_eq!(solid(255, 255, 255, 0), 128.0);
+        assert_eq!(average(Rgba::TRANSPARENT, Rgba::new(255, 255, 255, 255)), 204.0);
+        assert_eq!(average_lightness(&RgbaImage::new(4, 4, Rgba::TRANSPARENT)), 0.0);
+    }
+
+    #[test]
+    fn precise_contrast_differs_from_classic_only_by_rounding() {
+        let dark = Rgba::new(40, 30, 20, 255);
+        for (brightness, contrast) in [(0.0, 0.0), (12.0, -35.0), (-20.0, 45.0), (47.0, 94.0)] {
+            let effect = Effect::BrightnessContrast { brightness, contrast };
+            let (mut classic, mut precise) = (ramp_over(dark, dark), ramp_over(dark, dark));
+            effect.apply_with(&mut classic, crate::ColorMath::Classic);
+            effect.apply_with(&mut precise, crate::ColorMath::Precise);
+            // The unrounded average is up to 0.5 away, times the contrast's step, plus rounding.
+            let percent = if contrast < 0.0 { -contrast } else { CONTRAST_STEPS[contrast as usize] as f32 };
+            let most = (0.5 * percent / 100.0 + 1.0).ceil() as i32;
+            for (c, p) in classic.pixels().iter().zip(precise.pixels()) {
+                assert!((c.r as i32 - p.r as i32).abs() <= most, "{brightness}/{contrast}: {c:?} {p:?}");
             }
         }
     }

@@ -10,7 +10,7 @@ the object's raw node, so saving never loses an effect.
 | Gaussian Blur | **exact** (FirePixel's reconstruction, adapted, Apache-2.0): sigma = `gaussian_blur_radius` (0.1-70; above 70 as 70); separable kernel to ceil(3 sigma), `f32` weights, horizontal then vertical pass each rounding down to 8 bits; colour averaged over pixels with alpha > 0 (not alpha-weighted); output ceil(2.5 sigma) beyond the object. Above 200: no blur; the object's pixel rectangle (bounds of its pixels with alpha > 0) is filled fully opaque with the plain average of every pixel in it, transparent ones counting as white (FirePixel's rule; verified in Fireworks MX with circleBlur.png: a red circle becomes a (255, 53, 53) square. An earlier FireCraft measurement used a rectangle, whose shape can't change, and wrongly concluded the shape is kept) |
 | Drop Shadow | **measured**: offset = trunc(distance x (cos a, -sin a)), hard edges at softness 0; softness = triangle filter of radius `ShadowBlur` (see below). **Knock Out** is `ShadowType` 1 (Inner Shadow is an effect of its own, not `ShadowType` 1, as FireCraft had read it): only the shadow, cut out where the object is (its alpha taken from the shadow's). Inner Shadow's Knock Out, also `ShadowType` 1: only the inner shadow, inside the object's alpha, the object's colours gone. Measured 2026-12-06 with `crates/ui-egui/examples/knockout_doc.rs` (soft-edged gradient discs): both within 1 level of Fireworks MX; Pocket_PC.png's buttons (the user found them) 96.2% to 100% |
 | Hue/Saturation | **bit-exact** (Fireworks MX's routine `0x7d7433`, verified on 48 renders): byte HSL; hue byte -> whole degrees (x360/256), + `hue_amount`, back (x256/360, wraps); saturation/lightness move by (255-x)*k for k>0, x*k for k<0 (k = amount/100), truncated. Colorize is still approximate |
-| Brightness/Contrast | **measured** (grey ramp, 14 settings; every value within one level, 90.8% exact): brightness added and clamped first; contrast scales around 128 by 100/(100−c) for c > 0 (50 doubles, 75 quadruples), (100+c)/100 for c < 0 (−100: flat 128); 100 is a hard threshold at 128 (Fireworks MX's 99 is gentler, slope ~11); rounded |
+| Brightness/Contrast | **measured, bit-exact** (`contrast_probe.rs`: every contrast −100..100, 81 brightness/contrast pairs, 54 averages): brightness is added and clamped first; contrast then scales around the object's **average lightness**, not around 128 (below) |
 | Convert to Alpha | **measured**: black, alpha 255 − Rec. 709 luma (grey and color ramps exact) |
 | Levels, Auto Levels, Curves | **bit-exact** (filter probe, below): four 256-entry tables applied as `rgb[channel[v]]` (the channel's table first, then RGB's) to every pixel, alpha unchanged. Levels: input clamped to low..high, `t = (x - low)/(high - low)` raised to 1/gamma (gamma 0.1..10), output `low + t (high - low)` truncated; values read as bytes; an empty input range gives 0. Auto Levels: red, green and blue each stretched from the 0.5% limits of their histogram (pixels with alpha > 0). Curves: flat before the first point and after the last; between them cubic segments whose inner handles lie along the line joining the neighbours, half the distance to each, flattened adaptively and sampled with rounding (FirePixel's reconstruction) |
 | Blur, Blur More, Sharpen, Sharpen More, Find Edges | **bit-exact** (filter probe): 3x3 integer filters on straight (not premultiplied) values, alpha included (Find Edges keeps each pixel's alpha), division towards zero, clamped. Blur: neighbours 1, centre 8, /16; Blur More: centre 4, /12; Sharpen: neighbours -1, centre 18, /10; Find Edges: neighbours 1, centre -8. As Live Effects Sharpen and Sharpen More draw identically (no `sharpen_amount` stored: strength 1); the Filters menu uses strengths 4 and 8 (FirePixel; not yet checked in Fireworks MX). The filters stay inside the object's rectangle (a bitmap's own rectangle, not just its visible pixels: Blur fills the transparent corners of a 96x72 bitmap but never goes beyond it) and repeat its edge pixels; **the colour stored in transparent pixels takes part** (green transparent pixels give a green fringe) |
@@ -64,10 +64,25 @@ Mask and Invert matches every pixel. Fireworks MX fills in a new filter effect's
 "Find Edges", "Auto Levels", "Levels...", "Curves...", "Invert"); Curves gets four empty point lists,
 Unsharp Mask no values (its dialog supplies them; FireCraft uses FirePixel's 50%, 4.1, 0).
 
-**Not yet measured**: Brightness/Contrast on semi-transparent pixels. supermarket.png (87%, also after a fresh
-Fireworks MX re-save) has two nearly transparent black bitmaps given Color Fill white then Brightness/Contrast
-(-50/33, -55/50); Fireworks MX leaves them almost invisible, FireCraft draws them 15-24 levels lighter. The
-filters on objects other than bitmaps (paths, text) work on the visible pixels' rectangle; unchecked.
+**Brightness/Contrast** (`crates/io/examples/contrast_probe.rs`, 2026-12-18, probes/contrast). One
+average for the whole object and all three channels: 0.3 red + 0.6 green + 0.1 blue over every pixel with
+alpha above 0, each counting the same however faint it is (alpha 1 like 255, alpha 0 not at all), taken
+before brightness is added and rounded to a whole level. So contrast turns a dark object white once
+brightness lifts it past its own average: head.png's text (average 77, settings 47/94). An earlier
+measurement used only a full grey ramp, whose average is 128, and took 128 for a constant.
+
+* Contrast 0 to 99 moves a value away from the average by a percentage of its distance, from a table
+  (`CONTRAST_STEPS`): 1 at 1, 25 at 20, 100 at 50, 400 at 80, 840 at 94, 980 at 99. Halves round away
+  from the average.
+* Contrast below 0 moves it toward the average by that percentage, computed as distance x 0.01 x
+  contrast in floating point, halves going toward the average; −100 makes everything the average.
+* Contrast 100 makes every value from the average up 255 and the rest 0.
+* Alpha never changes, and colour changes the same at every alpha.
+
+**Unchecked**: the filters on objects other than bitmaps (paths, text) work on the visible pixels' rectangle.
+Also which pixels Brightness/Contrast averages when the Filters menu is used with a marquee: FireCraft takes
+the whole bitmap. Fireworks MX's script call (`dom.filterSelection`) ignores a marquee set with
+`dom.setSelectionMask`, so this needs a test through its menus.
 
 **Filters menu.** The same effects applied for good: to the selected pixels of a bitmap (blended in
 through the selection's soft edge), otherwise to each selected object. Objects that aren't bitmaps are
