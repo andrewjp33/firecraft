@@ -18,6 +18,7 @@
 //!
 //! Type-1-Schriften (`.pfb`/`.pfm`) und Bitmap-Schriften (`.fon`) werden nicht unterstützt.
 
+pub mod borrow;
 pub mod face;
 pub mod outline;
 pub(crate) mod sfnt;

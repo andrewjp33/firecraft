@@ -48,13 +48,15 @@ mod types;
 pub use hit::{Caret, HitResult};
 pub use types::*;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::support::Rect;
 
+use crate::font::borrow::is_borrowed;
 use crate::font::{Font, FontDb};
 use crate::model::EM_BASELINE;
-use crate::model::{Alignment, CharAttrs, FrameKind, Orientation, PathTextMode, TextBlock};
+use crate::model::{Alignment, CharAttrs, FrameKind, Orientation, PathTextMode, TextBlock, TextRun};
 use crate::raster::Affine;
 
 /// Versatz (px) der Kurve, entlang der das Original die Laufweite von Text auf Pfad misst, für
@@ -106,6 +108,8 @@ struct Item {
     char_len: usize,
     run: usize,
     font: Arc<Font>,
+    /// The run's own font ([`PositionedGlyph::line_font`]).
+    line_font: Arc<Font>,
     gid: u16,
     kern_on: bool,
     tab: bool,
@@ -252,7 +256,7 @@ fn orient(lay: &mut TextLayout, block: &TextBlock) {
     let near = match (cs, point) {
         (true, true) => left + first_size / 2.0,
         (true, false) => {
-            let ascent = lay.glyphs.first().map_or(0.72, |g| g.font.roman_ascent());
+            let ascent = lay.glyphs.first().map_or(0.72, |g| g.line_font.roman_ascent());
             f64::from(b.right) - (ascent - 0.36) * first_size + first_size / 2.0
         }
         _ if rtl => left + width,
@@ -370,11 +374,37 @@ fn orient(lay: &mut TextLayout, block: &TextBlock) {
 /// A run's font as asked for: family, bold, italic.
 type FaceKey = (String, bool, bool);
 
+/// The fonts that draw the characters a run's own font lacks (see [`FontDb::borrow`]).
+fn borrowed_fonts(
+    block: &TextBlock,
+    run_fonts: &[Option<Arc<Font>>],
+    fonts: &FontDb,
+) -> HashMap<(char, bool, bool), Arc<Font>> {
+    let mut lacking: HashMap<(bool, bool), Vec<char>> = HashMap::new();
+    for (r, font) in block.runs.iter().zip(run_fonts) {
+        let Some(font) = font else { continue };
+        for ch in r.text.chars().filter(|&c| is_borrowed(c)) {
+            let chars = lacking.entry((r.attrs.bold, r.attrs.italic)).or_default();
+            if !chars.contains(&ch) && !font.has_glyph(ch) {
+                chars.push(ch);
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for ((bold, italic), chars) in lacking {
+        let found = fonts.borrow(&chars, bold, italic);
+        out.extend(found.into_iter().map(|(c, f)| ((c, bold, italic), f)));
+    }
+    out
+}
+
 struct Builder<'a> {
     block: &'a TextBlock,
     opts: &'a LayoutOptions,
     run_fonts: Vec<Option<Arc<Font>>>,
     missing: Vec<String>,
+    /// Fonts for the characters their run's font lacks, by the run's bold and italic.
+    borrowed: HashMap<(char, bool, bool), Arc<Font>>,
     default_attrs: CharAttrs,
 }
 
@@ -382,7 +412,7 @@ impl<'a> Builder<'a> {
     fn new(block: &'a TextBlock, fonts: &FontDb, opts: &'a LayoutOptions) -> Self {
         let mut missing = Vec::new();
         let mut cache: Vec<(FaceKey, Option<Arc<Font>>)> = Vec::new();
-        let run_fonts = block
+        let run_fonts: Vec<Option<Arc<Font>>> = block
             .runs
             .iter()
             .map(|r| {
@@ -402,9 +432,11 @@ impl<'a> Builder<'a> {
                 f
             })
             .collect();
+        let borrowed = borrowed_fonts(block, &run_fonts, fonts);
         Self {
             block,
             opts,
+            borrowed,
             run_fonts,
             missing,
             default_attrs: CharAttrs::default(),
@@ -437,6 +469,15 @@ impl<'a> Builder<'a> {
             }
         }
         v
+    }
+
+    /// The font that draws `ch` in run `r`: its own, or the one the character is borrowed from.
+    fn glyph_font(&self, r: &TextRun, ch: char, own: &Arc<Font>) -> Arc<Font> {
+        self.borrowed
+            .get(&(ch, r.attrs.bold, r.attrs.italic))
+            .filter(|_| !own.has_glyph(ch))
+            .unwrap_or(own)
+            .clone()
     }
 
     fn run(self) -> TextLayout {
@@ -472,7 +513,8 @@ impl<'a> Builder<'a> {
                     });
                     continue;
                 }
-                let Some(font) = font.clone() else { continue };
+                let Some(line_font) = font.clone() else { continue };
+                let font = self.glyph_font(r, ch, &line_font);
                 let tab = ch == '\t';
                 let gid = if tab {
                     font.glyph_index(' ')
@@ -487,6 +529,7 @@ impl<'a> Builder<'a> {
                         char_len: 1,
                         run: ri,
                         font,
+                        line_font,
                         gid,
                         kern_on: kern.get(idx).copied().unwrap_or(true),
                         tab,
@@ -789,9 +832,9 @@ impl<'a> Builder<'a> {
         let mut emb = f64::NEG_INFINITY;
         for it in items {
             let a = self.attrs(it.run);
-            asc = asc.max(it.font.ascent() * a.size + a.baseline_shift);
-            desc = desc.max(it.font.descent() * a.size - a.baseline_shift);
-            emb = emb.max((1.0 - it.font.ascent()) * a.size - a.baseline_shift);
+            asc = asc.max(it.line_font.ascent() * a.size + a.baseline_shift);
+            desc = desc.max(it.line_font.descent() * a.size - a.baseline_shift);
+            emb = emb.max((1.0 - it.line_font.ascent()) * a.size - a.baseline_shift);
         }
         if items.is_empty() {
             let a = self.attrs(fallback_run);
@@ -841,7 +884,7 @@ impl<'a> Builder<'a> {
             .iter()
             .map(|it| {
                 let a = self.attrs(it.run);
-                self.first_ascent(&it.font, a.size)
+                self.first_ascent(&it.line_font, a.size)
             })
             .fold(f64::NEG_INFINITY, f64::max);
         if v.is_finite() {
@@ -1078,6 +1121,7 @@ impl<'a> Builder<'a> {
         };
         PositionedGlyph {
             font: it.font.clone(),
+            line_font: it.line_font.clone(),
             glyph_id: it.gid,
             char_index: it.char_index,
             char_len: it.char_len,
@@ -1232,7 +1276,7 @@ impl<'a> Builder<'a> {
             let o = g.font.outline(g.glyph_id);
             let upm = g.font.units_per_em() as f64;
             let (ix0, ix1) = o.ink.map(|b| (b[0], b[1])).unwrap_or((0.0, core / k));
-            let (ya, yd) = (g.font.ascent() * upm, -g.font.descent() * upm);
+            let (ya, yd) = (g.line_font.ascent() * upm, -g.line_font.descent() * upm);
             for q in [[ix0, yd], [ix1, yd], [ix0, ya], [ix1, ya]] {
                 let r = g.transform.apply(q);
                 lo[0] = lo[0].min(r[0]);
@@ -1302,6 +1346,7 @@ impl<'a> Builder<'a> {
             opts: self.opts,
             run_fonts: self.run_fonts.clone(),
             missing: self.missing.clone(),
+            borrowed: HashMap::new(), // (the glyphs are chosen already)
             default_attrs: CharAttrs::default(),
         };
         let mut lay = inner.position(wrapped, n_chars);
@@ -1311,7 +1356,7 @@ impl<'a> Builder<'a> {
             let gl = &lay.glyphs[line.glyphs.clone()];
             let ra_line = gl
                 .iter()
-                .map(|g| g.font.roman_ascent() * g.size)
+                .map(|g| g.line_font.roman_ascent() * g.size)
                 .fold(ra, f64::max);
             let span = span_at(line.baseline, ra_line, line.descent.max(0.0));
             let align = lay
@@ -1345,8 +1390,8 @@ impl<'a> Builder<'a> {
                     }
                     lo[0] = lo[0].min(g.x);
                     hi[0] = hi[0].max(g.x + g.advance);
-                    lo[1] = lo[1].min(g.y - g.font.ascent() * g.size);
-                    hi[1] = hi[1].max(g.y + g.font.descent() * g.size);
+                    lo[1] = lo[1].min(g.y - g.line_font.ascent() * g.size);
+                    hi[1] = hi[1].max(g.y + g.line_font.descent() * g.size);
                 }
             }
         }
@@ -1391,16 +1436,16 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
             if block.em_box_lines {
                 h.color == g.color && h.y == g.y
             } else {
-                Arc::ptr_eq(&h.font, &g.font) && h.size == g.size && h.y == g.y
+                Arc::ptr_eq(&h.line_font, &g.line_font) && h.size == g.size && h.y == g.y
             }
         };
         while j < glyphs.len() && ul(&glyphs[j]) && same(&glyphs[j]) {
             j += 1;
         }
-        let upm = g.font.units_per_em() as f64;
+        let upm = g.line_font.units_per_em() as f64;
         let k = g.size / upm;
         let (pos, th) = g
-            .font
+            .line_font
             .underline_metrics()
             .map(|(p, t)| (p as f64, t as f64))
             .unwrap_or((-upm / 10.0, upm / 20.0));
@@ -1616,6 +1661,7 @@ fn shape_segment(seg: &[Item], rtl: bool) -> Option<Vec<Item>> {
             },
             run: src.run,
             font: src.font.clone(),
+            line_font: src.line_font.clone(),
             gid: gi.glyph_id as u16,
             kern_on: src.kern_on,
             tab: false,

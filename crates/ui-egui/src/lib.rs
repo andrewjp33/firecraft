@@ -760,6 +760,8 @@ pub struct FireCraftApp {
     fonts: std::sync::Arc<Vec<String>>,
     fonts_for: Option<(String, u64)>,
     fonts_loaded_for: Option<(u64, u64)>,
+    /// The same for the fonts characters are borrowed from, with the document's revision.
+    lenders_loaded_for: Option<(u64, u64, u64)>,
     /// Documents whose fonts have been checked when first shown.
     fonts_checked: std::collections::HashSet<u64>,
     stroke_window: Option<fill_ui::StrokeWindow>,
@@ -844,6 +846,7 @@ impl FireCraftApp {
             fonts: Default::default(),
             fonts_for: None,
             fonts_loaded_for: None,
+            lenders_loaded_for: None,
             fonts_checked: Default::default(),
             stroke_window: None,
             prev_tool: firecraft_engine::Tool::Pointer,
@@ -993,12 +996,31 @@ impl FireCraftApp {
             return;
         };
         let key = (d.id, self.platform.folder_revision());
-        if self.fonts_loaded_for == Some(key) {
+        if self.fonts_loaded_for != Some(key) {
+            self.fonts_loaded_for = Some(key);
+            for font in firecraft_engine::text::missing_fonts(d) {
+                self.platform.load_installed_font(&font);
+            }
+        }
+        // A font to borrow the characters from that the text's own font lacks (Japanese typed
+        // in Arial): the best one on offer, the next when a loaded one turns out not to have them.
+        let key = (key.0, key.1, d.revision);
+        if self.lenders_loaded_for == Some(key) {
             return;
         }
-        self.fonts_loaded_for = Some(key);
-        for font in firecraft_engine::text::missing_fonts(d) {
-            self.platform.load_installed_font(&font);
+        self.lenders_loaded_for = Some(key);
+        let offered = self.platform.installed_fonts();
+        if offered.is_empty() {
+            return; // (the desktop: every font is there already)
+        }
+        let loaded = firecraft_text::FontDb::shared();
+        for lenders in firecraft_engine::text::wanted_lenders(d) {
+            let next = lenders
+                .into_iter()
+                .find(|f| offered.iter().any(|o| o == f) && loaded.find_family(f, false, false).is_none());
+            if let Some(font) = next {
+                self.platform.load_installed_font(font);
+            }
         }
     }
 

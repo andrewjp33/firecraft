@@ -1127,36 +1127,72 @@ pub fn new_text(rect: (f64, f64, f64, f64), auto: bool, opts: &ToolOptions) -> T
     }
 }
 
-/// The fonts a document's text asks for that aren't installed here.
-pub fn missing_fonts(d: &DocState) -> Vec<String> {
-    fn visit(e: &Element, fonts: &FontDb, out: &mut Vec<String>) {
+/// Visit every text object of a document's first frame and of its symbols, groups' and masked
+/// objects' members too.
+fn visit_texts(d: &DocState, f: &mut dyn FnMut(&Text)) {
+    fn visit(e: &Element, f: &mut dyn FnMut(&Text)) {
         match &e.kind {
-            ElementKind::Text(t) => {
-                for r in &t.runs {
-                    let found = fonts
-                        .resolve(&r.font, r.bold, r.italic)
-                        .is_some_and(|f| !f.substituted);
-                    if !found && !out.contains(&r.font) {
-                        out.push(r.font.clone());
-                    }
-                }
-            }
-            ElementKind::Group(c) => c.iter().for_each(|x| visit(x, fonts, out)),
-            ElementKind::Masked { content, .. } => content.iter().for_each(|x| visit(x, fonts, out)),
+            ElementKind::Text(t) => f(t),
+            ElementKind::Group(c) => c.iter().for_each(|x| visit(x, f)),
+            ElementKind::Masked { content, .. } => content.iter().for_each(|x| visit(x, f)),
             _ => {}
         }
     }
-    let fonts = FontDb::shared();
-    let mut out = Vec::new();
     let layers = d
         .doc
         .layers
         .iter()
         .chain(d.doc.symbols.iter().flat_map(|s| s.layers.iter()));
     for l in layers {
-        l.elements(0).iter().for_each(|e| visit(e, &fonts, &mut out));
+        l.elements(0).iter().for_each(|e| visit(e, f));
     }
+}
+
+/// The fonts a document's text asks for that aren't installed here.
+pub fn missing_fonts(d: &DocState) -> Vec<String> {
+    let fonts = FontDb::shared();
+    let mut out = Vec::new();
+    visit_texts(d, &mut |t| {
+        for r in &t.runs {
+            let found = fonts
+                .resolve(&r.font, r.bold, r.italic)
+                .is_some_and(|f| !f.substituted);
+            if !found && !out.contains(&r.font) {
+                out.push(r.font.clone());
+            }
+        }
+    });
     out.sort();
+    out
+}
+
+/// Where fonts have to be asked for (the browser): for each character that neither its text's
+/// font nor any loaded one has, the families that may have it, best first. Characters with the
+/// same families are listed once.
+pub fn wanted_lenders(d: &DocState) -> Vec<Vec<&'static str>> {
+    let fonts = FontDb::shared();
+    let mut out: Vec<Vec<&'static str>> = Vec::new();
+    visit_texts(d, &mut |t| {
+        for r in t.runs.iter().filter(|r| !r.text.is_ascii()) {
+            let Some(own) = fonts.resolve(&r.font, r.bold, r.italic) else {
+                continue;
+            };
+            let mut lacking: Vec<char> = r
+                .text
+                .chars()
+                .filter(|&c| firecraft_text::font::borrow::is_borrowed(c) && !own.font.has_glyph(c))
+                .collect();
+            lacking.sort_unstable();
+            lacking.dedup();
+            let found = fonts.borrow(&lacking, r.bold, r.italic);
+            for c in lacking.into_iter().filter(|c| !found.contains_key(c)) {
+                let lenders = FontDb::lenders(c);
+                if !out.contains(&lenders) {
+                    out.push(lenders);
+                }
+            }
+        }
+    });
     out
 }
 

@@ -72,8 +72,10 @@ pub enum Shaping {
 /// Eine gesetzte Glyphe.
 #[derive(Debug, Clone)]
 pub struct PositionedGlyph {
-    /// Schrift.
+    /// The font the glyph is from: the run's, or the one a character it lacks is borrowed from.
     pub font: Arc<Font>,
+    /// The run's own font, which line heights, frames and underlines go by.
+    pub line_font: Arc<Font>,
     /// Glyphen-ID.
     pub glyph_id: u16,
     /// Erstes Zeichen (Index in den Unicode-Skalaren des Gesamttexts).

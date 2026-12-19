@@ -397,6 +397,32 @@ Missing Fonts) asks for permission to use the computer's fonts, in browsers that
 are listed at once and each font's data is fetched when something needs it; the permission lasts between visits. The
 Fonts folder works everywhere. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
 
+## Characters the font lacks
+
+Japanese typed in Arial, which has none, is drawn with another font's characters (`FontDb::borrow`,
+`crates/text/src/font/borrow.rs`). The text stays Arial, in the Property inspector and in the file.
+
+**Fireworks MX** does the same through Windows (fallbackFonts.png, saved by MX on the user's Windows PC, 2026-12-18:
+three Arial 40 texts, "日本語", "Fire 日本語 text" and "レイヤー 한국어"). The file has one Arial run with the characters
+in it and no other font's name. The borrowed characters are at the text's size, not scaled (日本語 is 3 x 40 px wide), on
+the same baseline, and the lines stay where Arial puts them. By their look and widths the fonts are probably MS UI
+Gothic for Japanese and Gulim for Korean; not confirmed. Under Wine, MX draws boxes instead, so the oracle can't show
+this. In MX any transform (scale, skew, distort) turns the borrowed characters into boxes (the user, 2026-12-18);
+**FireCraft keeps them**, in Convert to Paths too.
+
+* Only characters the text's font lacks are borrowed, so text that drew right is unchanged. Not borrowed: ASCII,
+  spaces, controls and joiners, combining accents, private-use characters.
+* Each script has its list of fonts, Windows' choice first, then Windows', macOS's and Linux's usual ones. The first
+  that has all of a text's characters of that script draws them, so simplified Chinese doesn't mix a Japanese and a
+  Chinese font; failing that, each character comes from the first that has it. With none, the font's box shows as before.
+* Bold and italic use the other font's own face when it has one, else they are made up, as for any font.
+* Line heights, the text's frame and underlines go by the text's own font (`PositionedGlyph::line_font`).
+* Arabic and Indic letters are borrowed one by one, without joining.
+* In the browser the fonts have to be there: with **Use Installed Fonts...** allowed, the first suitable one is
+  fetched when text needs it (`engine::text::wanted_lenders`); a chosen Fonts folder works too.
+
+This is separate from the interface (menus, layer names), which egui draws.
+
 ## Using the tool
 
 A click starts a block that grows with its text; a drag sets a width to wrap to. Clicking text edits it; double-clicking
