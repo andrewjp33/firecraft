@@ -1242,7 +1242,7 @@ anti-alias	Classic	Classique
 	Drop the Fonts folder here	Déposez le dossier Fonts ici
 	Not Now	Pas maintenant
 	Fonts for This Document	Polices pour ce document
-	No font here has some of this document's characters. Free fonts for them:	Certains caractères de ce document ne figurent dans aucune police disponible. Polices libres pour les afficher :
+	This document is missing required fonts for some characters. Suggested font pack:	Il manque à ce document des polices nécessaires pour certains caractères. Pack de polices suggéré :
 	Japanese	Japonais
 	Korean	Coréen
 	Chinese	Chinois

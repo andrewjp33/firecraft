@@ -950,7 +950,7 @@ fn download_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (mut download, mut own, mut refuse) = (false, false, false);
     dialog(tl!("Fonts for This Document")).show(ctx, |ui| {
         ui.set_max_width(360.0);
-        ui.label(tl!("No font here has some of this document's characters. Free fonts for them:"));
+        ui.label(tl!("This document is missing required fonts for some characters. Suggested font pack:"));
         ui.add_space(4.0);
         let mut size = 0;
         for (language, state) in &fonts {
