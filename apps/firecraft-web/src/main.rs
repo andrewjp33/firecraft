@@ -248,7 +248,9 @@ export function listenForFontFolders(kind, onFonts, onError) {
 }
 
 // Keep a copy for later visits, written file by file while the fonts can be used already. Choosing
-// another folder ends it.
+// another folder ends it. Until the last file is there, so is the file UNFINISHED: a copy cut short (the
+// page was closed) isn't used, or fonts would be missing without a word.
+const UNFINISHED = "unfinished";
 let storing = 0;
 async function storeFonts(kind, files) {
   const run = ++storing;
@@ -256,11 +258,13 @@ async function storeFonts(kind, files) {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(kind, { recursive: true }).catch(() => {});
     const dir = await storedFolder(kind, true);
+    await write(await dir.getFileHandle(UNFINISHED, { create: true }), "");
     for (const file of files) {
       if (run !== storing) return;
       const name = file.webkitRelativePath.split("/").slice(1).join("_");
       await write(await dir.getFileHandle(name, { create: true }), file);
     }
+    if (run === storing) await dir.removeEntry(UNFINISHED);
   } catch (e) {
     console.warn("Could not keep the fonts in browser storage", e);
   }
@@ -270,7 +274,10 @@ async function storeFonts(kind, files) {
 export async function storedFonts(kind) {
   try {
     const files = [];
-    for await (const handle of (await storedFolder(kind, false)).values()) files.push(await handle.getFile());
+    for await (const handle of (await storedFolder(kind, false)).values()) {
+      if (handle.name === UNFINISHED) return [];
+      files.push(await handle.getFile());
+    }
     return storing === 0 && files.length > 0 ? await offerFonts(files) : [];
   } catch {
     return [];
@@ -281,8 +288,16 @@ export async function storedFonts(kind) {
 // only Arial Bold there for a moment, text in Arial would become bold.
 export async function readFolderFonts(indices) {
   const files = folderFonts;
-  return Promise.all(Array.from(indices).filter((i) => files[i]).map(async (i) =>
-    ({ name: `${i}/${files[i].name}`, bytes: await readBytes(files[i]) })));
+  const read = await Promise.all(Array.from(indices).filter((i) => files[i]).map(async (i) => {
+    try {
+      // (twice: a read can fail for a moment)
+      return { name: `${i}/${files[i].name}`, bytes: await readBytes(files[i]).catch(() => readBytes(files[i])) };
+    } catch (e) {
+      console.warn(`Could not read the font ${files[i].name}`, e);
+      return null;
+    }
+  }));
+  return read.filter((file) => file);
 }
 
 // The free fonts FireCraft's site offers (fetch_fonts.py): kept in the browser once downloaded.
@@ -716,9 +731,19 @@ export async function writeTo(handle, bytes) {
         }
 
         /// Add fonts a script is reading to those text can use.
-        async fn add_fonts(&self, reading: Promise) {
-            if let Ok(files) = JsFuture::from(reading).await {
-                self.add_font_files(folder_entries(&files));
+        /// How many files came.
+        async fn add_fonts(&self, reading: Promise) -> usize {
+            match JsFuture::from(reading).await {
+                Ok(files) => {
+                    let files = folder_entries(&files);
+                    let count = files.len();
+                    self.add_font_files(files);
+                    count
+                }
+                Err(e) => {
+                    log::warn!("Could not read a font: {}", error_text(&e));
+                    0
+                }
             }
         }
 
@@ -1148,14 +1173,24 @@ export async function writeTo(handle, bytes) {
             if self.shared.local_names.borrow().contains(name) {
                 if self.shared.local_requested.borrow_mut().insert(name.to_owned()) {
                     let (reading, shared) = (read_local_font(name), self.shared.clone());
-                    spawn_local(async move { shared.add_fonts(reading).await });
+                    spawn_local(async move {
+                        shared.add_fonts(reading).await;
+                    });
                 }
                 return;
             }
             let files = self.shared.folder_files_of(name);
             if !files.is_empty() {
                 let (reading, shared) = (read_folder_fonts(&files), self.shared.clone());
-                spawn_local(async move { shared.add_fonts(reading).await });
+                spawn_local(async move {
+                    if shared.add_fonts(reading).await < files.len() {
+                        // Asked for again when text next needs them.
+                        let mut requested = shared.folder_requested.borrow_mut();
+                        files.iter().for_each(|i| {
+                            requested.remove(i);
+                        });
+                    }
+                });
             }
         }
 

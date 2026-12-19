@@ -401,7 +401,9 @@ Windows the folder is **dropped on the page or pasted** instead, from File Explo
 file window opens Windows' Fonts folder ("not valid", "You don't have permission"). Any folder with fonts can be dropped
 or pasted, at any time. Measured by the user on Windows 11, 2026-12-19: the folder itself gives Firefox 162 all 340
 fonts; its 430 files selected instead crash Firefox when dropped, and only one arrives when pasted. Only the fonts' names are read then, subfolders included; a font is read when text needs it, and the
-browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19).
+browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
+a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
+typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps are untried.
 When a text drawn here has Japanese that no font has, the web version offers **Noto Sans JP** from its own site (6 MB,
 SIL Open Font License; `fetch_fonts.py` gets one exact version for the build), kept in the browser and used without
 asking after that. The text keeps its own font, as always when characters are borrowed.
