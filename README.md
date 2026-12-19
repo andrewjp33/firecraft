@@ -54,14 +54,15 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 
 Highlights of recent work (the full list is in the release notes):
 
-- **Any script in any font**: characters a font lacks (Japanese typed in Arial, say) are drawn with
-  another installed font, as Fireworks MX does on Windows, instead of as boxes.
-- **Fonts in the browser**: your own fonts in Firefox too, by handing over the Fonts folder once, and
-  free Japanese, Korean and Chinese fonts to download when a document needs them.
-- **Interface languages**: now in Japanese too, beside English, German, Spanish, French, Italian,
-  Russian and Turkish (Help > Language), starting in the system's or browser's language.
-- **Text from Fireworks CS6**: font weights (Black, Light...) survive opening, editing and saving,
+- **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and Japanese
+  (Help > Language), starting in the system's or browser's language.
+- **Fallback fonts**: characters a font lacks (such as Japanese characters typed in Arial) are drawn
+  with another system fallback font, as MX does on Windows, instead of as boxes.
+- **Fonts in other web browsers**: your own fonts in Firefox too, by handing over the Fonts folder once,
+  and optional Japanese, Korean, and Chinese fonts to download when a document needs them.
+- **Text from CS6**: font weights (Black, Light...) survive opening, editing and saving,
   and CS6 opens FireCraft's texts, vertical and on a path too, without asking to update them.
+- **Text commands**: UPPERCASE, lowercase and Title Case (Commands > Text).
 - **Scaling with the object**: Live Effects and strokes scale as their object does, textures too if
   you like (Preferences, Numeric Transform).
 - **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
