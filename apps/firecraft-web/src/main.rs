@@ -519,6 +519,27 @@ export async function peekClipboardPicture() {
   }
 }
 
+// The interface's language, for the page and for the canvas egui has the browser draw characters on
+// that its own fonts lack. By language the browser picks among fonts that draw a character
+// differently: without it, Japanese punctuation and kanji came from Chinese fonts (2026-12-19). That
+// canvas isn't on the page, so the page's language doesn't count for it; it needs its own.
+const offPage = new Set();
+const getContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+  if (kind === "2d" && !this.isConnected && !offPage.has(this)) {
+    offPage.add(this);
+    this.lang = document.documentElement.lang;
+  }
+  return getContext.call(this, kind, ...options);
+};
+export function setPageLanguage(code) {
+  document.documentElement.lang = code;
+  for (const canvas of offPage) {
+    canvas.lang = code;
+    canvas.width = canvas.width; // (forgets the font it found for the old language)
+  }
+}
+
 export function canPickSave() {
   return !!window.showSaveFilePicker;
 }
@@ -610,6 +631,8 @@ export async function writeTo(handle, bytes) {
         fn pick_and_read(images: bool) -> Promise;
         #[wasm_bindgen(js_name = pickAndRead)]
         fn pick_palette_and_read(kind: &str) -> Promise;
+        #[wasm_bindgen(js_name = setPageLanguage)]
+        fn set_page_language(code: &str);
         #[wasm_bindgen(js_name = canPickSave)]
         fn can_pick_save() -> bool;
         #[wasm_bindgen(js_name = pickAndWrite)]
@@ -1108,6 +1131,13 @@ export async function writeTo(handle, bytes) {
                 }
             });
             None
+        }
+
+        fn language_changed(&mut self, code: &str) {
+            set_page_language(code);
+            // Characters the browser has drawn already are drawn again (there are no providers
+            // here: setting them makes egui start its fonts afresh).
+            self.shared.ctx.set_font_providers(Vec::new());
         }
 
         fn recent_changed(&mut self, paths: &[String]) {

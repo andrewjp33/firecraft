@@ -247,6 +247,8 @@ pub trait Platform {
     fn reopen(&mut self, _path: &str) -> Option<Result<Vec<u8>, String>> {
         Some(Err(tl!("this file can't be opened again from here").into()))
     }
+    /// The interface is shown in this language (`ja`) from now on; also said at the start.
+    fn language_changed(&mut self, _code: &str) {}
     /// The recent-file list changed (the browser keeps those files' handles for later visits).
     fn recent_changed(&mut self, _paths: &[String]) {}
     /// Ask for a palette file (the Optimize panel's Load Palette: a color table `.act`, a GIF or
@@ -783,6 +785,8 @@ pub struct FireCraftApp {
     /// The texture menu whose Other... was last used; a file arriving later goes to it.
     awaiting_texture: Option<stroke_panel::TextureSlot>,
     pi_open: bool,
+    /// The language the platform was last told of.
+    told_language: Option<&'static str>,
     /// The theme and highlight colour applied to egui's style (`None` before the first frame).
     styled: Option<(theme::ThemeKind, Option<egui::Color32>)>,
     nine: Option<nine::NineEdit>,
@@ -871,6 +875,7 @@ impl FireCraftApp {
             awaiting_texture: None,
             pi_open: true,
             styled: None,
+            told_language: None,
             nine: None,
             crop: None,
             transform: None,
@@ -1630,7 +1635,13 @@ impl FireCraftApp {
     /// The theme and accent from the preferences, applied when they change.
     fn follow_theme(&mut self, ctx: &egui::Context) {
         // The interface language, before anything is drawn.
-        i18n::set(i18n::from_setting(&self.prefs.language));
+        let language = i18n::from_setting(&self.prefs.language);
+        i18n::set(language);
+        let code = i18n::code(language);
+        if self.told_language != Some(code) {
+            self.told_language = Some(code);
+            self.platform.language_changed(code);
+        }
         // "Read dark mode from system" follows the system's setting as it changes (by hand or
         // on a schedule), on every platform that reports it.
         let style = (
