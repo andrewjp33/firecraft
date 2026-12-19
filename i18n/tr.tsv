@@ -1238,10 +1238,14 @@ anti-alias	Classic	Klasik
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Yazı tipleriniz yalnızca okunur, asla değiştirilmez veya yüklenmez. FireCraft bu tarayıcıda bir kopyasını saklar.
 	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge ve masaüstü için FireCraft bu adımları gerektirmez.
 	Drop the Fonts folder here	Fonts klasörünü buraya bırakın
-	Japanese Font	Japonca Yazı Tipi
-	No font here has the Japanese characters in this document.	Kullanılabilir yazı tiplerinin hiçbirinde bu belgedeki Japonca karakterler yok.
-	Download Noto Sans JP ({size} MB)	Noto Sans JP'yi indir ({size} MB)
-	A free font (SIL Open Font License). This browser keeps it for later visits.	Ücretsiz bir yazı tipi (SIL Open Font License). Bu tarayıcı onu sonraki ziyaretler için saklar.
-	Downloading Noto Sans JP...	Noto Sans JP indiriliyor...
-	The font could not be downloaded: {error}	Yazı tipi indirilemedi: {error}
 	Not Now	Şimdi Değil
+	Fonts for This Document	Bu Belge İçin Yazı Tipleri
+	No font here has some of this document's characters. Free fonts for them:	Bu belgedeki bazı karakterler kullanılabilir yazı tiplerinin hiçbirinde yok. Bunlar için ücretsiz yazı tipleri:
+	Japanese	Japonca
+	Korean	Korece
+	Chinese	Çince
+	{language}: {font} ({size} MB)	{language}: {font} ({size} MB)
+	{font} could not be downloaded: {error}	{font} indirilemedi: {error}
+	Downloading...	İndiriliyor...
+	Download ({size} MB)	İndir ({size} MB)
+	Free fonts (SIL Open Font License). This browser keeps them for later visits.	Ücretsiz yazı tipleri (SIL Open Font License). Bu tarayıcı onları sonraki ziyaretler için saklar.

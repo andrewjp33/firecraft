@@ -152,7 +152,7 @@ def legacy(staging: Path) -> None:
 def site_fonts(staging: Path, source: Path) -> None:
     """The fonts FireCraft offers for download (fetch_fonts.py), in the site's fonts/ folder."""
     fonts = (source / "../../target/web-fonts").resolve()
-    if (fonts / "NotoSansJP.ttf.gz").is_file():
+    if (fonts / "NotoSansSC.ttf.gz").is_file():
         shutil.copytree(fonts, staging / "fonts")
     else:
         print("post_build.py: warning: no fonts to offer for download (run fetch_fonts.py)", file=sys.stderr)

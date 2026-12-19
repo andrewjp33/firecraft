@@ -133,6 +133,71 @@ impl Script {
     }
 }
 
+/// The languages whose characters few fonts have; each has a free Noto font a browser can download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Cjk {
+    Japanese,
+    Korean,
+    Chinese,
+}
+
+impl Cjk {
+    pub const ALL: [Cjk; 3] = [Cjk::Japanese, Cjk::Korean, Cjk::Chinese];
+
+    /// Its Noto font. The Chinese one has simplified and traditional characters.
+    pub fn family(self) -> &'static str {
+        match self {
+            Cjk::Japanese => "Noto Sans JP",
+            Cjk::Korean => "Noto Sans KR",
+            Cjk::Chinese => "Noto Sans SC",
+        }
+    }
+}
+
+/// The ideographs U+4E00..U+9FFF Japanese uses, a bit each, lowest first: those of Windows' Japanese
+/// code page 932 (from Python's `chr(c).encode("cp932")`). Noto Sans JP has them all.
+static JAPANESE_HAN: &[u8] = include_bytes!("japanese_han.bin");
+
+/// Whether Japanese uses the character (one that isn't an ideograph of that block counts).
+fn in_japanese(ch: char) -> bool {
+    let Some(i) = u32::from(ch).checked_sub(0x4E00).filter(|&i| i < 0x5200) else {
+        return true;
+    };
+    JAPANESE_HAN.get(i as usize / 8).is_some_and(|b| b >> (i % 8) & 1 == 1)
+}
+
+/// The languages whose Noto fonts `text` needs for `lacking`, characters of it no font here has.
+/// Characters Japanese, Korean and Chinese share go with the kana or Hangul in the text; without
+/// either they are Japanese if Japanese uses them all, else Chinese. `have`: fonts that are here (and
+/// lack these characters).
+pub fn cjk_needed(text: &str, lacking: &[char], have: impl Fn(Cjk) -> bool) -> Vec<Cjk> {
+    let of = |script| lacking.iter().copied().filter(move |&c| Script::of(c) == script);
+    let in_text = |script| text.chars().any(|c| Script::of(c) == script);
+    let mut out = Vec::new();
+    if of(Script::Kana).next().is_some() {
+        out.push(Cjk::Japanese);
+    }
+    if of(Script::Hangul).next().is_some() {
+        out.push(Cjk::Korean);
+    }
+    if of(Script::Han).next().is_some() {
+        let likely = if in_text(Script::Kana) {
+            Cjk::Japanese
+        } else if in_text(Script::Hangul) {
+            Cjk::Korean
+        } else if of(Script::Han).all(in_japanese) {
+            Cjk::Japanese
+        } else {
+            Cjk::Chinese
+        };
+        // (the Chinese font has the most)
+        out.push(if have(likely) { Cjk::Chinese } else { likely });
+    }
+    out.retain(|&l| !have(l));
+    out.dedup();
+    out
+}
+
 /// Whether a character its font lacks is borrowed. Not plain ASCII (a symbol font's own business),
 /// nor what isn't drawn (spaces, controls, joiners, variation selectors), nor accents that
 /// combine with the letter before them (another font's wouldn't sit on it), nor private
@@ -304,6 +369,25 @@ mod tests {
         assert_eq!(first('。'), Some("MS UI Gothic"));
         assert_eq!(first('한'), Some("Malgun Gothic"));
         assert_eq!(first('ก'), Some("Segoe UI"));
+    }
+
+    #[test]
+    fn each_text_needs_the_font_of_its_language() {
+        use Cjk::{Chinese, Japanese, Korean};
+        let needed = |text: &str, have: &[Cjk]| {
+            let lacking: Vec<char> = text.chars().filter(|&c| is_borrowed(c)).collect();
+            cjk_needed(text, &lacking, |l| have.contains(&l))
+        };
+        assert_eq!(needed("Fire 日本語レイヤー", &[]), [Japanese]);
+        assert_eq!(needed("한국어", &[Japanese]), [Korean]);
+        assert_eq!(needed("简们这", &[]), [Chinese]);
+        assert_eq!(needed("简们这", &[Japanese, Korean]), [Chinese]);
+        assert_eq!(needed("日本語", &[]), [Japanese], "shared characters Japanese uses");
+        assert_eq!(needed("韓國 한국", &[]), [Korean]);
+        assert_eq!(needed("レイヤー 한국어", &[]), [Japanese, Korean]);
+        assert_eq!(needed("简", &[Japanese, Korean, Chinese]), []);
+        assert_eq!(needed("Text Жя", &[]), []);
+        assert!(in_japanese('語') && in_japanese('。') && !in_japanese('们'));
     }
 
     #[test]

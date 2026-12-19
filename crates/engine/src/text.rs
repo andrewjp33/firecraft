@@ -7,6 +7,7 @@ use firecraft_doc::{Bitmap, Element, ElementKind, Fill, Text, TextRun};
 use firecraft_raster::pattern::web_dither_at;
 use firecraft_raster::transform::Affine;
 use firecraft_raster::{Rgba, RgbaImage};
+use firecraft_text::font::borrow::{Cjk, cjk_needed};
 use firecraft_text::support::{Rect, Rgba8};
 use firecraft_text::{
     Alignment, AntiAlias, CharAttrs, FontDb, FrameKind, LayoutOptions, LeadingMode, Orientation, TextBlock,
@@ -1170,35 +1171,63 @@ pub fn missing_fonts(d: &DocState) -> Vec<String> {
 
 /// Where fonts have to be asked for (the browser): for each character that neither its text's
 /// font nor any loaded one has, the families that may have it, best first. Characters with the
-/// same families are listed once. `drawn`: only text FireCraft draws itself, not text shown by the
-/// image Fireworks stored, which needs no font until it is edited.
-pub fn wanted_lenders(d: &DocState, drawn: bool) -> Vec<Vec<&'static str>> {
+/// same families are listed once.
+pub fn wanted_lenders(d: &DocState) -> Vec<Vec<&'static str>> {
     let fonts = FontDb::shared();
     let mut out: Vec<Vec<&'static str>> = Vec::new();
     visit_texts(d, &mut |t| {
-        if drawn && !t.edited && t.cached.is_some() {
-            return;
-        }
-        for r in t.runs.iter().filter(|r| !r.text.is_ascii()) {
-            let Some(own) = fonts.resolve(&r.font, r.bold, r.italic) else {
-                continue;
-            };
-            let mut lacking: Vec<char> = r
-                .text
-                .chars()
-                .filter(|&c| firecraft_text::font::borrow::is_borrowed(c) && !own.font.has_glyph(c))
-                .collect();
-            lacking.sort_unstable();
-            lacking.dedup();
-            let found = fonts.borrow(&lacking, r.bold, r.italic);
-            for c in lacking.into_iter().filter(|c| !found.contains_key(c)) {
-                let lenders = FontDb::lenders(c);
-                if !out.contains(&lenders) {
-                    out.push(lenders);
-                }
+        for c in lacking(t, &fonts) {
+            let lenders = FontDb::lenders(c);
+            if !out.contains(&lenders) {
+                out.push(lenders);
             }
         }
     });
+    out
+}
+
+/// The characters of a text that neither its own fonts nor any other loaded one has.
+fn lacking(t: &Text, fonts: &FontDb) -> Vec<char> {
+    let mut out = Vec::new();
+    for r in t.runs.iter().filter(|r| !r.text.is_ascii()) {
+        let Some(own) = fonts.resolve(&r.font, r.bold, r.italic) else {
+            continue;
+        };
+        let mut chars: Vec<char> = r
+            .text
+            .chars()
+            .filter(|&c| firecraft_text::font::borrow::is_borrowed(c) && !own.font.has_glyph(c))
+            .collect();
+        chars.sort_unstable();
+        chars.dedup();
+        let found = fonts.borrow(&chars, r.bold, r.italic);
+        out.extend(chars.into_iter().filter(|c| !found.contains_key(c)));
+    }
+    out
+}
+
+/// The languages whose fonts a browser would have to download to draw the document's text: their
+/// characters are in no loaded font, nor may they be in one of the families `offered`, still to be
+/// loaded. Only text FireCraft draws itself counts, not text shown by the image Fireworks stored,
+/// which needs no font until it is edited.
+pub fn needed_cjk(d: &DocState, offered: &[String]) -> Vec<Cjk> {
+    let fonts = FontDb::shared();
+    let here = |family: &str| fonts.find_family(family, false, false).is_some();
+    let mut out = Vec::new();
+    visit_texts(d, &mut |t| {
+        if !t.edited && t.cached.is_some() {
+            return;
+        }
+        let mut chars = lacking(t, &fonts);
+        chars.retain(|&c| {
+            !FontDb::lenders(c)
+                .iter()
+                .any(|f| !here(f) && offered.iter().any(|o| o == f))
+        });
+        out.extend(cjk_needed(&t.text, &chars, |l| here(l.family())));
+    });
+    out.sort_unstable();
+    out.dedup();
     out
 }
 

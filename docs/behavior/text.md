@@ -404,9 +404,12 @@ fonts; its 430 files selected instead crash Firefox when dropped, and only one a
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
 a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
 typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps are untried.
-When a text drawn here has Japanese that no font has, the web version offers **Noto Sans JP** from its own site (6 MB,
-SIL Open Font License; `fetch_fonts.py` gets one exact version for the build), kept in the browser and used without
-asking after that. The text keeps its own font, as always when characters are borrowed.
+When a text drawn here has Japanese, Korean or Chinese that no font has, the web version offers **Noto Sans JP, KR or SC**
+from its own site (6, 5 and 11 MB, SIL Open Font License; `fetch_fonts.py` gets one exact version for the build), only the
+ones the document needs (`borrow::cjk_needed`: shared characters go with the kana or Hangul in the text, else they are
+Japanese if Japanese uses them all). Once downloaded they are kept in the browser and listed with the other fonts, loaded
+when text needs them. The text keeps its own font, as always when characters are borrowed. Kept fonts are in IndexedDB,
+and FireCraft unpacks the files itself, so browsers back to Safari 13 can do both.
 A font that isn't there is replaced with Arial, Liberation Sans, Helvetica or DejaVu Sans, else Ubuntu. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
 
 ## Characters the font lacks

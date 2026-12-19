@@ -241,7 +241,7 @@ Things no version of Fireworks has:
   - Fonts, Textures and Patterns folders.
 - **Web version** (back to Safari 13): real file pickers for Open, Save and Export; Fonts, Textures and Patterns
   folders; the computer's fonts, with permission (Chrome, Edge) or from their folder (Firefox, Safari);
-  a free Japanese font to download where there is none;
+  free Japanese, Korean and Chinese fonts to download where there are none;
   copy and paste through the system clipboard (editable objects between FireCraft tabs
   and the desktop app, tested in Chromium and Firefox); Ctrl+Alt+N/W/T alternatives for shortcuts
   the browser keeps for itself.

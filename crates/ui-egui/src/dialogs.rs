@@ -1,5 +1,6 @@
 //! Modal-style dialogs: New Document, Canvas Size, colour pickers, Preferences, About.
 
+use firecraft_text::font::borrow::Cjk;
 use egui::{Color32, DragValue};
 use firecraft_engine::DocState;
 use firecraft_raster::Rgba;
@@ -24,10 +25,10 @@ pub struct Dialogs {
     pub missing_fonts: Option<Vec<(String, String)>>,
     /// How to choose the folder with the computer's fonts (browsers that can't hand them over).
     pub fonts_folder: bool,
-    /// A document has Japanese that no font here can draw (set by `installed_fonts_progress`).
-    pub japanese_font: bool,
-    /// Not Now was chosen for the Japanese font, for this visit.
-    pub japanese_font_refused: bool,
+    /// Languages of the document whose characters no font here has (set by `installed_fonts_progress`).
+    pub needed_fonts: Vec<Cjk>,
+    /// Those Not Now was chosen for, for this visit.
+    pub refused_fonts: Vec<Cjk>,
     pub new_doc: bool,
     /// What the New Document dialog opened with (width, height, resolution, per cm), while the
     /// browser may still be reading the clipboard's picture: its size goes in if nothing was changed.
@@ -472,8 +473,8 @@ impl Default for Dialogs {
             message: None,
             missing_fonts: None,
             fonts_folder: false,
-            japanese_font: false,
-            japanese_font_refused: false,
+            needed_fonts: Vec::new(),
+            refused_fonts: Vec::new(),
             new_doc: false,
             new_doc_opened: None,
             new_w: 660,
@@ -777,8 +778,12 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     if ask {
         app.get_fonts();
     }
-    if replace && let Some(d) = app.session.active_doc_mut() {
-        d.replace_fonts(&rows);
+    if replace {
+        // Fonts on offer are loaded when they're needed: now.
+        rows.iter().for_each(|(_, to)| app.platform.load_installed_font(to));
+        if let Some(d) = app.session.active_doc_mut() {
+            d.replace_fonts(&rows);
+        }
     }
     if !(close || replace) {
         app.dialogs.missing_fonts = Some(rows);
@@ -911,66 +916,94 @@ fn drop_here(ctx: &egui::Context) {
     painter.galley(at, text, Color32::WHITE);
 }
 
-/// The free Japanese font's download, in MB.
-const JAPANESE_FONT_MB: &str = "6";
+/// A language's name, and its font's download in MB.
+fn cjk_font(language: Cjk) -> (&'static str, u32) {
+    match language {
+        Cjk::Japanese => (tl!("Japanese"), 6),
+        Cjk::Korean => (tl!("Korean"), 5),
+        Cjk::Chinese => (tl!("Chinese"), 11),
+    }
+}
 
-/// Japanese in a document that no font here has, in a browser without the computer's fonts: offer
-/// Noto Sans JP from FireCraft's site. Not in the way: the document can be worked on.
-fn japanese_font(app: &mut FireCraftApp, ctx: &egui::Context) {
+/// Japanese, Korean or Chinese in a document that no font here has, in a browser without the
+/// computer's fonts: offer free ones from FireCraft's site.
+fn download_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     use crate::FontDownload as Dl;
-    if !app.dialogs.japanese_font || app.dialogs.fonts_folder {
+    // After the other dialogs about fonts, which are in the same place.
+    if app.dialogs.needed_fonts.is_empty() || app.dialogs.fonts_folder || app.dialogs.missing_fonts.is_some() {
         return;
     }
-    let state = app.platform.font_download();
-    // Downloaded on an earlier visit.
-    if state == Dl::Kept {
-        app.platform.download_font();
+    let refused = &app.dialogs.refused_fonts;
+    let fonts: Vec<(Cjk, Dl)> = app
+        .dialogs
+        .needed_fonts
+        .iter()
+        .filter(|l| !refused.contains(l))
+        .map(|&l| (l, app.platform.font_download(l)))
+        .filter(|(_, state)| matches!(state, Dl::Offered | Dl::Loading | Dl::Failed(_)))
+        .collect();
+    if fonts.is_empty() {
         return;
     }
-    if app.dialogs.japanese_font_refused || matches!(state, Dl::Unavailable | Dl::Done) {
-        return;
-    }
+    let loading = fonts.iter().any(|(_, state)| *state == Dl::Loading);
     let access = app.platform.font_access();
     let (mut download, mut own, mut refuse) = (false, false, false);
-    egui::Window::new(tl!("Japanese Font"))
-        .id(egui::Id::unique("japanese_font"))
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::RIGHT_BOTTOM, [-12.0, -12.0])
-        .show(ctx, |ui| {
-            ui.set_max_width(280.0);
-            if state == Dl::Loading {
-                ui.horizontal(|ui| {
+    dialog(tl!("Fonts for This Document")).show(ctx, |ui| {
+        ui.set_max_width(360.0);
+        ui.label(tl!("No font here has some of this document's characters. Free fonts for them:"));
+        ui.add_space(4.0);
+        let mut size = 0;
+        for (language, state) in &fonts {
+            let (name, mb) = cjk_font(*language);
+            size += mb;
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::trf(
+                    "{language}: {font} ({size} MB)",
+                    &[("language", name), ("font", language.family()), ("size", &mb.to_string())],
+                ));
+                if *state == Dl::Loading {
                     ui.spinner();
-                    ui.label(tl!("Downloading Noto Sans JP..."));
-                });
-                return;
+                }
+            });
+            if let Dl::Failed(error) = state {
+                ui.weak(crate::i18n::trf(
+                    "{font} could not be downloaded: {error}",
+                    &[("font", language.family()), ("error", error)],
+                ));
             }
-            ui.label(tl!("No font here has the Japanese characters in this document."));
-            if let Dl::Failed(error) = &state {
-                ui.label(crate::i18n::trf("The font could not be downloaded: {error}", &[("error", error)]));
-            }
-            ui.add_space(4.0);
+        }
+        ui.add_space(6.0);
+        if loading {
+            ui.weak(tl!("Downloading..."));
+            return;
+        }
+        ui.horizontal(|ui| {
             download = ui
-                .button(crate::i18n::trf("Download Noto Sans JP ({size} MB)", &[("size", JAPANESE_FONT_MB)]))
-                .on_hover_text(tl!("A free font (SIL Open Font License). This browser keeps it for later visits."))
+                .button(crate::i18n::trf("Download ({size} MB)", &[("size", &size.to_string())]))
+                .on_hover_text(tl!("Free fonts (SIL Open Font License). This browser keeps them for later visits."))
                 .clicked();
             own = crate::font_picker::get_fonts_button(ui, access);
             refuse = ui.button(tl!("Not Now")).clicked();
         });
-    if download {
-        app.platform.download_font();
+    });
+    refuse |= !loading && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    for (language, _) in fonts {
+        if download {
+            app.platform.download_font(language);
+        }
+        if refuse {
+            app.dialogs.refused_fonts.push(language);
+        }
     }
     if own {
         app.get_fonts();
     }
-    app.dialogs.japanese_font_refused |= refuse;
 }
 
 pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     missing_fonts(app, ctx);
     fonts_folder(app, ctx);
-    japanese_font(app, ctx);
+    download_fonts(app, ctx);
     crate::stroke_dialog::show(app, ctx);
     if let Some((title, text)) = app.dialogs.message.clone() {
         let mut close = false;
@@ -1419,7 +1452,8 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
         );
         get_fonts = crate::font_picker::get_fonts_button(ui, platform.font_access());
         let offered = platform.installed_fonts().len();
-        if offered > 0 {
+        // (not for the downloaded Japanese font alone)
+        if offered > 1 {
             ui.weak(crate::i18n::trn(offered as u64, "{n} installed font family available.", "{n} installed font families available."));
         }
         ui.separator();

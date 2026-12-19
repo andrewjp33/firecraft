@@ -1240,10 +1240,14 @@ anti-alias	Classic	Classique
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Vos polices sont seulement lues, jamais modifiées ni envoyées. FireCraft en garde une copie dans ce navigateur.
 	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge et FireCraft pour ordinateur n'ont pas besoin de ces étapes.
 	Drop the Fonts folder here	Déposez le dossier Fonts ici
-	Japanese Font	Police japonaise
-	No font here has the Japanese characters in this document.	Aucune police disponible ne contient les caractères japonais de ce document.
-	Download Noto Sans JP ({size} MB)	Télécharger Noto Sans JP ({size} Mo)
-	A free font (SIL Open Font License). This browser keeps it for later visits.	Une police libre (SIL Open Font License). Ce navigateur la garde pour vos prochaines visites.
-	Downloading Noto Sans JP...	Téléchargement de Noto Sans JP...
-	The font could not be downloaded: {error}	La police n'a pas pu être téléchargée : {error}
 	Not Now	Pas maintenant
+	Fonts for This Document	Polices pour ce document
+	No font here has some of this document's characters. Free fonts for them:	Certains caractères de ce document ne figurent dans aucune police disponible. Polices libres pour les afficher :
+	Japanese	Japonais
+	Korean	Coréen
+	Chinese	Chinois
+	{language}: {font} ({size} MB)	{language} : {font} ({size} Mo)
+	{font} could not be downloaded: {error}	{font} n'a pas pu être téléchargée : {error}
+	Downloading...	Téléchargement...
+	Download ({size} MB)	Télécharger ({size} Mo)
+	Free fonts (SIL Open Font License). This browser keeps them for later visits.	Polices libres (SIL Open Font License). Ce navigateur les garde pour vos prochaines visites.

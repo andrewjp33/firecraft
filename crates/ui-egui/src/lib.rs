@@ -59,6 +59,7 @@ mod tools_panel;
 mod transform_tool;
 mod viewport;
 
+use firecraft_text::font::borrow::Cjk;
 use std::collections::HashMap;
 
 use egui::{Pos2, Vec2};
@@ -103,13 +104,15 @@ pub enum FontAccess {
     Folder,
 }
 
-/// The free Japanese font (Noto Sans JP) a browser can get from FireCraft's site.
+/// A free font for a language (see [`Cjk`]) that a browser can get from FireCraft's site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FontDownload {
     /// Not here (the desktop uses the computer's fonts).
     Unavailable,
+    /// Whether an earlier visit kept it isn't known yet.
+    Checking,
     Offered,
-    /// Downloaded on an earlier visit and kept: it's there without asking.
+    /// Kept from an earlier visit: one of [`Platform::installed_fonts`], loaded as they are.
     Kept,
     Loading,
     Failed(String),
@@ -189,12 +192,12 @@ pub trait Platform {
     fn font_access(&self) -> FontAccess {
         FontAccess::Ready
     }
-    /// Whether the free Japanese font can be had, and how far that is.
-    fn font_download(&self) -> FontDownload {
+    /// Whether the free font for a language can be had, and how far that is.
+    fn font_download(&self, _language: Cjk) -> FontDownload {
         FontDownload::Unavailable
     }
     /// Get it. It arrives in [`Platform::folder_files`] as [`FolderKind::InstalledFonts`].
-    fn download_font(&mut self) {}
+    fn download_font(&mut self, _language: Cjk) {}
     /// Ask the browser for them ([`FontAccess::Ask`]); the outcome arrives through [`Platform::take_fonts_status`].
     fn request_fonts(&mut self) {}
     /// The answer to [`Platform::request_fonts`]: how many families, or why not.
@@ -1051,20 +1054,17 @@ impl FireCraftApp {
         }
         self.lenders_loaded_for = Some(key);
         let offered = self.platform.installed_fonts();
-        let download = self.platform.font_download() != FontDownload::Unavailable;
-        self.dialogs.japanese_font = false;
+        let download = self.platform.font_download(Cjk::Japanese) != FontDownload::Unavailable;
+        self.dialogs.needed_fonts.clear();
         if offered.is_empty() && !download {
             return; // (the desktop: every font is there already)
         }
         let loaded = firecraft_text::FontDb::shared();
-        // Japanese nothing here can draw: offer a font for it.
-        let japanese = firecraft_text::FontDb::lenders('\u{3042}');
-        self.dialogs.japanese_font = download
-            && loaded.find_family("Noto Sans JP", false, false).is_none()
-            && firecraft_engine::text::wanted_lenders(d, true)
-                .iter()
-                .any(|l| l.first() == japanese.first() && !l.iter().any(|f| offered.iter().any(|o| o == f)));
-        for lenders in firecraft_engine::text::wanted_lenders(d, false) {
+        // Characters nothing here can draw: offer fonts for them.
+        if download {
+            self.dialogs.needed_fonts = firecraft_engine::text::needed_cjk(d, &offered);
+        }
+        for lenders in firecraft_engine::text::wanted_lenders(d) {
             let next = lenders
                 .into_iter()
                 .find(|f| offered.iter().any(|o| o == f) && loaded.find_family(f, false, false).is_none());
@@ -1097,8 +1097,9 @@ impl FireCraftApp {
             let fallback = STAND_INS
                 .iter()
                 .find_map(|n| names.iter().find(|f| f.as_str() == *n))
-                .or_else(|| names.first())
                 .cloned()
+                // (the one missing fonts are drawn with)
+                .or_else(|| firecraft_text::FontDb::shared().fallback().map(|f| f.family().to_owned()))
                 .unwrap_or_default();
             self.dialogs.missing_fonts = Some(missing.into_iter().map(|f| (f, fallback.clone())).collect());
         }

@@ -1241,10 +1241,14 @@ anti-alias	Classic	Klassisch
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Ihre Schriften werden nur gelesen, nie geändert oder hochgeladen. FireCraft behält eine Kopie in diesem Browser.
 	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge und FireCraft für den Desktop benötigen diese Schritte nicht.
 	Drop the Fonts folder here	Ordner „Fonts“ hier ablegen
-	Japanese Font	Japanische Schrift
-	No font here has the Japanese characters in this document.	Keine der verfügbaren Schriften enthält die japanischen Zeichen dieses Dokuments.
-	Download Noto Sans JP ({size} MB)	Noto Sans JP herunterladen ({size} MB)
-	A free font (SIL Open Font License). This browser keeps it for later visits.	Eine freie Schrift (SIL Open Font License). Dieser Browser behält sie für spätere Besuche.
-	Downloading Noto Sans JP...	Noto Sans JP wird heruntergeladen...
-	The font could not be downloaded: {error}	Die Schrift konnte nicht heruntergeladen werden: {error}
 	Not Now	Nicht jetzt
+	Fonts for This Document	Schriften für dieses Dokument
+	No font here has some of this document's characters. Free fonts for them:	Einige Zeichen dieses Dokuments sind in keiner verfügbaren Schrift enthalten. Freie Schriften dafür:
+	Japanese	Japanisch
+	Korean	Koreanisch
+	Chinese	Chinesisch
+	{language}: {font} ({size} MB)	{language}: {font} ({size} MB)
+	{font} could not be downloaded: {error}	{font} konnte nicht heruntergeladen werden: {error}
+	Downloading...	Wird heruntergeladen...
+	Download ({size} MB)	Herunterladen ({size} MB)
+	Free fonts (SIL Open Font License). This browser keeps them for later visits.	Freie Schriften (SIL Open Font License). Dieser Browser behält sie für spätere Besuche.
