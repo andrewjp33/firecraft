@@ -64,7 +64,7 @@ Highlights of recent work (the full list is in the release notes):
 - **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
   and zooming keeps the middle of the view in place.
 - **Faster dragging and hovering** in complex documents, and with strongly distorted text.
-- **Interface languages**: English, German, Spanish, French, Italian, Russian and Turkish
+- **Interface languages**: English, German, Spanish, French, Italian, Japanese, Russian and Turkish
   (Help > Language), starting in the system's or browser's language.
 - **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
   with additional conversion options and live preview.
