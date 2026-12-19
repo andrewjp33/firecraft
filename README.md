@@ -45,30 +45,27 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 118 Fireworks reference files, scored against Fireworks' own render of each
-file (18 December 2026): 74 match 100%, 17 more are above 99%, 15 are between 90% and 99%, and 12
-are below 90%. The average is 96.7%. Every file survives the lossless round trip and a FireCraft
+**Rendering parity** on 121 Fireworks reference files, scored against Fireworks' own render of each
+file (19 December 2026): 77 match 100%, 18 more are above 99%, 15 are between 90% and 99%, and 11
+are below 90%. The average is 97.0%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
+- **Any script in any font**: characters a font lacks (Japanese typed in Arial, say) are drawn with
+  another installed font, as Fireworks MX does on Windows, instead of as boxes.
+- **Fonts in the browser**: your own fonts in Firefox too, by handing over the Fonts folder once, and
+  free Japanese, Korean and Chinese fonts to download when a document needs them.
+- **Interface languages**: now in Japanese too, beside English, German, Spanish, French, Italian,
+  Russian and Turkish (Help > Language), starting in the system's or browser's language.
 - **Text from Fireworks CS6**: font weights (Black, Light...) survive opening, editing and saving,
   and CS6 opens FireCraft's texts, vertical and on a path too, without asking to update them.
-- **Working with text**: a Style list beside the font (Thin to Black), UPPERCASE, lowercase and
-  Title Case (Commands > Text), and double-click with the Subselection tool to edit text, also
-  inside groups; paragraph indent and spacing.
 - **Scaling with the object**: Live Effects and strokes scale as their object does, textures too if
   you like (Preferences, Numeric Transform).
 - **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
   and zooming keeps the middle of the view in place.
-- **Faster dragging and hovering** in complex documents, and with strongly distorted text.
-- **Interface languages**: English, German, Spanish, French, Italian, Japanese, Russian and Turkish
-  (Help > Language), starting in the system's or browser's language.
-- **Marquee and path conversion**: Added Convert Marquee to Path and Convert Path to Marquee,
-  with additional conversion options and live preview.
-- **PS Live Effects**: CS6's ten PS-compatible effects, in the effects menu's Other section.
 
 ### Only in FireCraft
 
@@ -155,14 +152,15 @@ Things no version of Fireworks has:
     ([docs/behavior/plugins.md](docs/behavior/plugins.md)).
 - **Text** ([docs/behavior/text.md](docs/behavior/text.md)): the Text tool and the whole Text
   menu except spelling.
-  - Fonts, size, bold/italic/underline, alignment, kerning, leading, the Text Editor.
+  - Fonts and their styles (Thin to Black), size, bold/italic/underline, alignment, kerning,
+    leading, paragraph indent and spacing, the Text Editor; UPPERCASE, lowercase and Title Case
+    (Commands > Text).
   - Text on a path (Attach, Detach, Orientation, Reverse Direction); vertical and right-to-left
     text; scaled, rotated, skewed and distorted text.
   - Gradient, pattern and texture fills, and strokes on text, with *Draw fill over stroke*;
     Convert to Paths.
   - Characters placed exactly where Fireworks MX places them (its kerning and rounding).
-  - Missing fonts can keep Fireworks' saved appearance; on the web, installed fonts can be used
-    with the browser's permission.
+  - Missing fonts can keep Fireworks' saved appearance.
 - **Fills** ([docs/behavior/gradients.md](docs/behavior/gradients.md)): gradient editing with stops,
   opacity and presets, handles on the canvas, the Gradient tool; Pattern and Web Dither fills;
   fill textures; Hard, Anti-Alias and Feather edges.
