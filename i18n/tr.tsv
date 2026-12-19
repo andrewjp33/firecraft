@@ -1222,13 +1222,26 @@ anti-alias	Classic	Klasik
 	Web Layer	Web Katmanı
 	Untitled-{n}.png	Adsız-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworks desenleri: klasörünü\nDüzen > Tercihler'de ayarlayın
-	Fonts Folder	Yazı Tipleri Klasörü
 	Shows how to choose the folder with this computer's fonts.	Bu bilgisayarın yazı tiplerinin bulunduğu klasörün nasıl seçileceğini gösterir.
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Bu tarayıcı bilgisayarın yazı tiplerini kendi başına kullanamaz, ancak bir klasörden okuyabilir:
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Dosya Gezgini'nde bu yolu açın ve Fonts klasörünü oradan bu sayfaya sürükleyin. Ya da klasörü kopyalayıp Ctrl+V ile buraya yapıştırın.
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Açılan pencerede Cmd+Shift+G tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Açılan pencerede Ctrl+L tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
-	The browser may ask whether to upload the files.	Tarayıcı dosyaların yüklenip yüklenmeyeceğini sorabilir.
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Hiçbir şey bu bilgisayardan çıkmaz: FireCraft yazı tiplerini burada okur ve tarayıcıda bir kopyasını saklar.
-	Copy Path	Yolu Kopyala
 	Choose Folder...	Klasör Seç...
+	Use Your Own Fonts	Kendi Yazı Tiplerinizi Kullanın
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Bu tarayıcı web sitelerinin yüklü yazı tiplerinizi kullanmasına izin vermez, bu nedenle onları bir kez vermeniz gerekir:
+	Open File Explorer (Windows key + E).	Dosya Gezgini'ni açın (Windows tuşu + E).
+	Click the address bar at the top, paste **{path}** and press Enter.	Üstteki adres çubuğuna tıklayın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** klasörünü bulun ve bu sayfaya sürükleyin. Ya da kopyalayın, buraya dönün ve Ctrl+V tuşlarına basın.
+	Click **Choose Folder...** below.	Aşağıdaki **Klasör Seç...** düğmesine tıklayın.
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Açılan pencerede Cmd+Shift+G tuşlarına basın, **{path}** yolunu yapıştırın ve Return tuşuna basın.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** klasörünü seçin. Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Açılan pencerede Ctrl+L tuşlarına basın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
+	If the browser asks about uploading, allow it: nothing is sent.	Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
+	Copy {path}	{path} yolunu kopyala
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Yazı tipleriniz yalnızca okunur, asla değiştirilmez veya yüklenmez. FireCraft bu tarayıcıda bir kopyasını saklar.
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge ve masaüstü için FireCraft bu adımları gerektirmez.
+	Drop the Fonts folder here	Fonts klasörünü buraya bırakın
+	Japanese Font	Japonca Yazı Tipi
+	No font here has the Japanese characters in this document.	Kullanılabilir yazı tiplerinin hiçbirinde bu belgedeki Japonca karakterler yok.
+	Download Noto Sans JP ({size} MB)	Noto Sans JP'yi indir ({size} MB)
+	A free font (SIL Open Font License). This browser keeps it for later visits.	Ücretsiz bir yazı tipi (SIL Open Font License). Bu tarayıcı onu sonraki ziyaretler için saklar.
+	Downloading Noto Sans JP...	Noto Sans JP indiriliyor...
+	The font could not be downloaded: {error}	Yazı tipi indirilemedi: {error}
+	Not Now	Şimdi Değil

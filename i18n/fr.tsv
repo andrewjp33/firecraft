@@ -1224,13 +1224,26 @@ anti-alias	Classic	Classique
 	Web Layer	Calque Web
 	Untitled-{n}.png	Sans titre-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Motifs de Fireworks : définissez leur dossier\ndans Édition > Préférences
-	Fonts Folder	Dossier des polices
 	Shows how to choose the folder with this computer's fonts.	Montre comment choisir le dossier contenant les polices de cet ordinateur.
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Ce navigateur ne peut pas utiliser lui-même les polices de l'ordinateur, mais il peut les lire dans un dossier :
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Dans l'Explorateur de fichiers, ouvrez ce chemin et faites glisser le dossier Fonts sur cette page. Ou copiez le dossier et collez-le ici avec Ctrl+V.
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Dans la fenêtre qui s'ouvre, appuyez sur Cmd+Maj+G, collez ce chemin et choisissez le dossier.
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Dans la fenêtre qui s'ouvre, appuyez sur Ctrl+L, collez ce chemin et choisissez le dossier.
-	The browser may ask whether to upload the files.	Le navigateur peut demander s'il faut envoyer les fichiers.
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Rien ne quitte cet ordinateur : FireCraft lit les polices ici et en garde une copie dans le navigateur.
-	Copy Path	Copier le chemin
 	Choose Folder...	Choisir un dossier...
+	Use Your Own Fonts	Utiliser vos propres polices
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Ce navigateur ne laisse pas les sites web utiliser vos polices installées : vous devez donc les fournir une fois.
+	Open File Explorer (Windows key + E).	Ouvrez l'Explorateur de fichiers (touche Windows + E).
+	Click the address bar at the top, paste **{path}** and press Enter.	Cliquez dans la barre d'adresse en haut, collez **{path}** et appuyez sur Entrée.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Trouvez le dossier **Fonts** et faites-le glisser sur cette page. Ou copiez-le, revenez ici et appuyez sur Ctrl+V.
+	Click **Choose Folder...** below.	Cliquez sur **Choisir un dossier...** ci-dessous.
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Dans la fenêtre qui s'ouvre, appuyez sur Cmd+Maj+G, collez **{path}** et appuyez sur Retour.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Choisissez le dossier **Fonts**. Si le navigateur parle d'envoi, acceptez : rien n'est envoyé.
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Dans la fenêtre qui s'ouvre, appuyez sur Ctrl+L, collez **{path}** et appuyez sur Entrée.
+	If the browser asks about uploading, allow it: nothing is sent.	Si le navigateur parle d'envoi, acceptez : rien n'est envoyé.
+	Copy {path}	Copier {path}
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Vos polices sont seulement lues, jamais modifiées ni envoyées. FireCraft en garde une copie dans ce navigateur.
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge et FireCraft pour ordinateur n'ont pas besoin de ces étapes.
+	Drop the Fonts folder here	Déposez le dossier Fonts ici
+	Japanese Font	Police japonaise
+	No font here has the Japanese characters in this document.	Aucune police disponible ne contient les caractères japonais de ce document.
+	Download Noto Sans JP ({size} MB)	Télécharger Noto Sans JP ({size} Mo)
+	A free font (SIL Open Font License). This browser keeps it for later visits.	Une police libre (SIL Open Font License). Ce navigateur la garde pour vos prochaines visites.
+	Downloading Noto Sans JP...	Téléchargement de Noto Sans JP...
+	The font could not be downloaded: {error}	La police n'a pas pu être téléchargée : {error}
+	Not Now	Pas maintenant

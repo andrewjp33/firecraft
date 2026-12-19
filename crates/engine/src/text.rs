@@ -1170,11 +1170,15 @@ pub fn missing_fonts(d: &DocState) -> Vec<String> {
 
 /// Where fonts have to be asked for (the browser): for each character that neither its text's
 /// font nor any loaded one has, the families that may have it, best first. Characters with the
-/// same families are listed once.
-pub fn wanted_lenders(d: &DocState) -> Vec<Vec<&'static str>> {
+/// same families are listed once. `drawn`: only text FireCraft draws itself, not text shown by the
+/// image Fireworks stored, which needs no font until it is edited.
+pub fn wanted_lenders(d: &DocState, drawn: bool) -> Vec<Vec<&'static str>> {
     let fonts = FontDb::shared();
     let mut out: Vec<Vec<&'static str>> = Vec::new();
     visit_texts(d, &mut |t| {
+        if drawn && !t.edited && t.cached.is_some() {
+            return;
+        }
         for r in t.runs.iter().filter(|r| !r.text.is_ascii()) {
             let Some(own) = fonts.resolve(&r.font, r.bold, r.italic) else {
                 continue;

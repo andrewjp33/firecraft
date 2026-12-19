@@ -1337,6 +1337,7 @@ dependencies = [
  "firecraft-raster",
  "firecraft-text",
  "firecraft-ui-egui",
+ "flate2",
  "js-sys",
  "log",
  "wasm-bindgen",

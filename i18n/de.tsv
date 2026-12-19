@@ -1225,13 +1225,26 @@ anti-alias	Classic	Klassisch
 	Web Layer	Web-Ebene
 	Untitled-{n}.png	Unbenannt-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Muster von Fireworks: Ordner unter\nBearbeiten > Voreinstellungen festlegen
-	Fonts Folder	Schriftenordner
 	Shows how to choose the folder with this computer's fonts.	Zeigt, wie Sie den Ordner mit den Schriften dieses Computers auswählen.
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Dieser Browser kann die Schriften des Computers nicht selbst verwenden, sie aber aus einem Ordner lesen:
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Öffnen Sie diesen Pfad im Datei-Explorer und ziehen Sie den Ordner „Fonts“ von dort auf diese Seite. Oder kopieren Sie den Ordner und fügen Sie ihn hier mit Strg+V ein.
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Cmd+Umschalt+G, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Strg+L, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
-	The browser may ask whether to upload the files.	Der Browser fragt möglicherweise, ob die Dateien hochgeladen werden sollen.
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Nichts verlässt diesen Computer: FireCraft liest die Schriften hier und behält eine Kopie im Browser.
-	Copy Path	Pfad kopieren
 	Choose Folder...	Ordner auswählen...
+	Use Your Own Fonts	Eigene Schriften verwenden
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Dieser Browser lässt Websites Ihre installierten Schriften nicht verwenden, daher müssen Sie sie einmal übergeben:
+	Open File Explorer (Windows key + E).	Öffnen Sie den Datei-Explorer (Windows-Taste + E).
+	Click the address bar at the top, paste **{path}** and press Enter.	Klicken Sie oben in die Adressleiste, fügen Sie **{path}** ein und drücken Sie die Eingabetaste.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Suchen Sie den Ordner **Fonts** und ziehen Sie ihn auf diese Seite. Oder kopieren Sie ihn, kehren Sie hierher zurück und drücken Sie Strg+V.
+	Click **Choose Folder...** below.	Klicken Sie unten auf **Ordner auswählen...**.
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Drücken Sie im folgenden Fenster Cmd+Umschalt+G, fügen Sie **{path}** ein und drücken Sie den Zeilenschalter.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Wählen Sie den Ordner **Fonts** aus. Wenn der Browser nach dem Hochladen fragt, erlauben Sie es: Es wird nichts gesendet.
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Drücken Sie im folgenden Fenster Strg+L, fügen Sie **{path}** ein und drücken Sie die Eingabetaste.
+	If the browser asks about uploading, allow it: nothing is sent.	Wenn der Browser nach dem Hochladen fragt, erlauben Sie es: Es wird nichts gesendet.
+	Copy {path}	{path} kopieren
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Ihre Schriften werden nur gelesen, nie geändert oder hochgeladen. FireCraft behält eine Kopie in diesem Browser.
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge und FireCraft für den Desktop benötigen diese Schritte nicht.
+	Drop the Fonts folder here	Ordner „Fonts“ hier ablegen
+	Japanese Font	Japanische Schrift
+	No font here has the Japanese characters in this document.	Keine der verfügbaren Schriften enthält die japanischen Zeichen dieses Dokuments.
+	Download Noto Sans JP ({size} MB)	Noto Sans JP herunterladen ({size} MB)
+	A free font (SIL Open Font License). This browser keeps it for later visits.	Eine freie Schrift (SIL Open Font License). Dieser Browser behält sie für spätere Besuche.
+	Downloading Noto Sans JP...	Noto Sans JP wird heruntergeladen...
+	The font could not be downloaded: {error}	Die Schrift konnte nicht heruntergeladen werden: {error}
+	Not Now	Nicht jetzt

@@ -24,6 +24,10 @@ pub struct Dialogs {
     pub missing_fonts: Option<Vec<(String, String)>>,
     /// How to choose the folder with the computer's fonts (browsers that can't hand them over).
     pub fonts_folder: bool,
+    /// A document has Japanese that no font here can draw (set by `installed_fonts_progress`).
+    pub japanese_font: bool,
+    /// Not Now was chosen for the Japanese font, for this visit.
+    pub japanese_font_refused: bool,
     pub new_doc: bool,
     /// What the New Document dialog opened with (width, height, resolution, per cm), while the
     /// browser may still be reading the clipboard's picture: its size goes in if nothing was changed.
@@ -468,6 +472,8 @@ impl Default for Dialogs {
             message: None,
             missing_fonts: None,
             fonts_folder: false,
+            japanese_font: false,
+            japanese_font_refused: false,
             new_doc: false,
             new_doc_opened: None,
             new_w: 660,
@@ -779,26 +785,58 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Where the system keeps its fonts, how to hand them over, and whether the browser's folder
-/// window can.
-fn system_fonts_folder(os: egui::os::OperatingSystem) -> (&'static str, &'static str, bool) {
+/// Text with `**bold**` parts, wrapping. The interface has no bold font: those are drawn twice,
+/// slightly apart, as the panels' titles are.
+fn rich(ui: &mut egui::Ui, text: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let color = ui.visuals().strong_text_color();
+        for (i, part) in text.split("**").enumerate().filter(|(_, p)| !p.is_empty()) {
+            if i % 2 == 0 {
+                ui.label(part);
+                continue;
+            }
+            let (at, galley, _) = egui::Label::new(egui::RichText::new(part).color(color)).layout_in_ui(ui);
+            ui.painter().galley(at, galley.clone(), color);
+            ui.painter().galley(at + egui::vec2(0.5, 0.0), galley, color);
+        }
+    });
+}
+
+/// Where the system keeps its fonts (`{path}` in the steps), the steps to hand them over, and
+/// whether they go through the browser's folder window.
+fn own_fonts_steps(os: egui::os::OperatingSystem) -> (&'static str, [&'static str; 3], bool) {
     use egui::os::OperatingSystem as Os;
+    let choose = tm!("Click **Choose Folder...** below.");
+    let confirm = tm!("Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.");
     match os {
         // Windows shows its Fonts folder as a view of its own, which no browser's folder or file
         // window opens; File Explorer drags and copies the folder itself (Windows 11, 2026-12-19).
         Os::Windows => (
             "C:\\Windows",
-            tl!("In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V."),
+            [
+                tm!("Open File Explorer (Windows key + E)."),
+                tm!("Click the address bar at the top, paste **{path}** and press Enter."),
+                tm!("Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V."),
+            ],
             false,
         ),
         Os::Mac | Os::IOS => (
             "/System/Library/Fonts",
-            tl!("In the window that opens, press Cmd+Shift+G, paste this path and choose the folder."),
+            [
+                choose,
+                tm!("In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return."),
+                confirm,
+            ],
             true,
         ),
         _ => (
             "/usr/share/fonts",
-            tl!("In the window that opens, press Ctrl+L, paste this path and choose the folder."),
+            [
+                choose,
+                tm!("In the window that opens, press Ctrl+L, paste **{path}** and press Enter."),
+                tm!("If the browser asks about uploading, allow it: nothing is sent."),
+            ],
             true,
         ),
     }
@@ -814,29 +852,38 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.dialogs.fonts_folder = false;
         return;
     }
-    let (path, steps, window) = system_fonts_folder(ctx.os());
+    let (path, steps, window) = own_fonts_steps(ctx.os());
     let (mut choose, mut close) = (false, false);
-    dialog(tl!("Fonts Folder")).show(ctx, |ui| {
-        ui.set_max_width(420.0);
-        ui.label(tl!("This browser can't use the computer's fonts by itself, but it can read them from a folder:"));
-        ui.horizontal(|ui| {
-            ui.strong(path);
-            if ui.button(tl!("Copy Path")).clicked() {
-                ui.ctx().copy_text(path.to_owned());
-            }
-        });
-        ui.label(steps);
-        ui.add_space(4.0);
-        if window {
-            ui.weak(tl!("The browser may ask whether to upload the files."));
+    dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
+        ui.set_max_width(440.0);
+        ui.label(tl!("This browser doesn't let websites use your installed fonts, so you need to hand them over once:"));
+        ui.add_space(6.0);
+        for (i, step) in steps.into_iter().enumerate() {
+            ui.horizontal_top(|ui| {
+                // (as `rich` lays out the step, so both are on one line)
+                ui.vertical(|ui| rich(ui, &format!("{}.", i + 1)));
+                ui.vertical(|ui| {
+                    rich(ui, &crate::i18n::trf(step, &[("path", path)]));
+                    if step.contains("{path}") && ui.button(crate::i18n::trf("Copy {path}", &[("path", path)])).clicked() {
+                        ui.ctx().copy_text(path.to_owned());
+                    }
+                });
+            });
+            ui.add_space(4.0);
         }
-        ui.weak(tl!("Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser."));
+        ui.add_space(4.0);
+        ui.weak(tl!("Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser."));
+        ui.weak(tl!("Chrome, Edge and FireCraft for the desktop don't need these steps."));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             choose = window && ui.button(tl!("Choose Folder...")).clicked();
             close = ui.button(tl!("Cancel")).clicked();
         });
     });
+    // While files are dragged over the page.
+    if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+        drop_here(ctx);
+    }
     if choose && let Some(dir) = app.platform.pick_folder(FolderKind::Fonts) {
         app.prefs.fonts_dir = dir;
     }
@@ -845,9 +892,84 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
+/// Over the whole page: the fonts folder can be dropped.
+fn drop_here(ctx: &egui::Context) {
+    let accent = Color32::from_rgb(0, 120, 215);
+    let area = ctx.content_rect().shrink(8.0);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("drop_fonts_here")));
+    painter.rect_filled(area, 12.0, accent.gamma_multiply(0.2));
+    painter.rect_stroke(area, 12.0, egui::Stroke::new(3.0, accent), egui::StrokeKind::Inside);
+    let text = painter.layout_no_wrap(
+        tl!("Drop the Fonts folder here").to_owned(),
+        egui::FontId::proportional(24.0),
+        Color32::WHITE,
+    );
+    let at = egui::pos2(area.center().x - text.size().x / 2.0, area.top() + 28.0);
+    let back = egui::Rect::from_min_size(at, text.size()).expand2(egui::vec2(18.0, 10.0));
+    painter.rect_filled(back, 10.0, accent);
+    painter.galley(at, text, Color32::WHITE);
+}
+
+/// The free Japanese font's download, in MB.
+const JAPANESE_FONT_MB: &str = "6";
+
+/// Japanese in a document that no font here has, in a browser without the computer's fonts: offer
+/// Noto Sans JP from FireCraft's site. Not in the way: the document can be worked on.
+fn japanese_font(app: &mut FireCraftApp, ctx: &egui::Context) {
+    use crate::FontDownload as Dl;
+    if !app.dialogs.japanese_font || app.dialogs.fonts_folder {
+        return;
+    }
+    let state = app.platform.font_download();
+    // Downloaded on an earlier visit.
+    if state == Dl::Kept {
+        app.platform.download_font();
+        return;
+    }
+    if app.dialogs.japanese_font_refused || matches!(state, Dl::Unavailable | Dl::Done) {
+        return;
+    }
+    let access = app.platform.font_access();
+    let (mut download, mut own, mut refuse) = (false, false, false);
+    egui::Window::new(tl!("Japanese Font"))
+        .id(egui::Id::unique("japanese_font"))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::RIGHT_BOTTOM, [-12.0, -12.0])
+        .show(ctx, |ui| {
+            ui.set_max_width(280.0);
+            if state == Dl::Loading {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tl!("Downloading Noto Sans JP..."));
+                });
+                return;
+            }
+            ui.label(tl!("No font here has the Japanese characters in this document."));
+            if let Dl::Failed(error) = &state {
+                ui.label(crate::i18n::trf("The font could not be downloaded: {error}", &[("error", error)]));
+            }
+            ui.add_space(4.0);
+            download = ui
+                .button(crate::i18n::trf("Download Noto Sans JP ({size} MB)", &[("size", JAPANESE_FONT_MB)]))
+                .on_hover_text(tl!("A free font (SIL Open Font License). This browser keeps it for later visits."))
+                .clicked();
+            own = crate::font_picker::get_fonts_button(ui, access);
+            refuse = ui.button(tl!("Not Now")).clicked();
+        });
+    if download {
+        app.platform.download_font();
+    }
+    if own {
+        app.get_fonts();
+    }
+    app.dialogs.japanese_font_refused |= refuse;
+}
+
 pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     missing_fonts(app, ctx);
     fonts_folder(app, ctx);
+    japanese_font(app, ctx);
     crate::stroke_dialog::show(app, ctx);
     if let Some((title, text)) = app.dialogs.message.clone() {
         let mut close = false;

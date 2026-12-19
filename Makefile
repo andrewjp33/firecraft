@@ -137,11 +137,13 @@ WEB_LEGACY_BUILD = cd apps/firecraft-web && $(WEB_LEGACY_ENV) trunk build legacy
 
 web:
 	@command -v trunk >/dev/null || { echo "trunk not found: cargo install trunk"; exit 1; }
+	python3 apps/firecraft-web/fetch_fonts.py
 	$(call WEB_LEGACY_BUILD,--release)
 	cd apps/firecraft-web && $(WEB_ENV) trunk build --release
 
 web-debug:
 	@command -v trunk >/dev/null || { echo "trunk not found: cargo install trunk"; exit 1; }
+	python3 apps/firecraft-web/fetch_fonts.py
 	$(call WEB_LEGACY_BUILD,)
 	cd apps/firecraft-web && $(WEB_ENV) trunk build
 
@@ -157,6 +159,7 @@ web-debug-single:
 # The legacy build is made once at the start; trunk serve rebuilds only the modern one on changes.
 web-serve:
 	@command -v trunk >/dev/null || { echo "trunk not found: cargo install trunk"; exit 1; }
+	python3 apps/firecraft-web/fetch_fonts.py
 	$(call WEB_LEGACY_BUILD,--release)
 	cd apps/firecraft-web && $(WEB_ENV) trunk serve --release
 

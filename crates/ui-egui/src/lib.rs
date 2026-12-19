@@ -103,6 +103,19 @@ pub enum FontAccess {
     Folder,
 }
 
+/// The free Japanese font (Noto Sans JP) a browser can get from FireCraft's site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontDownload {
+    /// Not here (the desktop uses the computer's fonts).
+    Unavailable,
+    Offered,
+    /// Downloaded on an earlier visit and kept: it's there without asking.
+    Kept,
+    Loading,
+    Failed(String),
+    Done,
+}
+
 /// What a save in progress is for.
 #[derive(Clone, Copy, Debug)]
 enum SaveTarget {
@@ -176,6 +189,12 @@ pub trait Platform {
     fn font_access(&self) -> FontAccess {
         FontAccess::Ready
     }
+    /// Whether the free Japanese font can be had, and how far that is.
+    fn font_download(&self) -> FontDownload {
+        FontDownload::Unavailable
+    }
+    /// Get it. It arrives in [`Platform::folder_files`] as [`FolderKind::InstalledFonts`].
+    fn download_font(&mut self) {}
     /// Ask the browser for them ([`FontAccess::Ask`]); the outcome arrives through [`Platform::take_fonts_status`].
     fn request_fonts(&mut self) {}
     /// The answer to [`Platform::request_fonts`]: how many families, or why not.
@@ -1032,11 +1051,20 @@ impl FireCraftApp {
         }
         self.lenders_loaded_for = Some(key);
         let offered = self.platform.installed_fonts();
-        if offered.is_empty() {
+        let download = self.platform.font_download() != FontDownload::Unavailable;
+        self.dialogs.japanese_font = false;
+        if offered.is_empty() && !download {
             return; // (the desktop: every font is there already)
         }
         let loaded = firecraft_text::FontDb::shared();
-        for lenders in firecraft_engine::text::wanted_lenders(d) {
+        // Japanese nothing here can draw: offer a font for it.
+        let japanese = firecraft_text::FontDb::lenders('\u{3042}');
+        self.dialogs.japanese_font = download
+            && loaded.find_family("Noto Sans JP", false, false).is_none()
+            && firecraft_engine::text::wanted_lenders(d, true)
+                .iter()
+                .any(|l| l.first() == japanese.first() && !l.iter().any(|f| offered.iter().any(|o| o == f)));
+        for lenders in firecraft_engine::text::wanted_lenders(d, false) {
             let next = lenders
                 .into_iter()
                 .find(|f| offered.iter().any(|o| o == f) && loaded.find_family(f, false, false).is_none());

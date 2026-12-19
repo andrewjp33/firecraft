@@ -59,6 +59,14 @@ Adapted:
 - Licence: Ubuntu Font Licence 1.0 (`crates/ui-egui/fonts/UFL.txt`)
 - Copyright: 2010-2011 Canonical Ltd.
 
+## Noto Sans JP
+
+- Offered for download by the web version, for Japanese in documents; not in this repository.
+  `apps/firecraft-web/fetch_fonts.py` gets it from Google Fonts
+  (https://github.com/google/fonts/tree/main/ofl/notosansjp) for the web build, unchanged but compressed.
+- Licence: SIL Open Font License 1.1 (on the site as `fonts/NotoSansJP-OFL.txt`)
+- Copyright: 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name "Source"
+
 ## Interface translations
 
 - `i18n/<locale>.tsv`: FireCraft's interface catalogs (German, Spanish, French, Italian, Japanese,

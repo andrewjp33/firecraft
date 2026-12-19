@@ -149,6 +149,15 @@ def legacy(staging: Path) -> None:
     transpile(staging, [staging / glue] + sorted((staging / "snippets").rglob("*.js")))
 
 
+def site_fonts(staging: Path, source: Path) -> None:
+    """The fonts FireCraft offers for download (fetch_fonts.py), in the site's fonts/ folder."""
+    fonts = (source / "../../target/web-fonts").resolve()
+    if (fonts / "NotoSansJP.ttf.gz").is_file():
+        shutil.copytree(fonts, staging / "fonts")
+    else:
+        print("post_build.py: warning: no fonts to offer for download (run fetch_fonts.py)", file=sys.stderr)
+
+
 def modern(staging: Path, source: Path) -> None:
     check_features(only_wasm(staging), MODERN_FEATURES,
                    "Has Rust started using another one by default? Add it to MODERN_FEATURES here "
@@ -156,6 +165,7 @@ def modern(staging: Path, source: Path) -> None:
     if os.environ.get("FIRECRAFT_WEB_SINGLE") == "1":
         return  # single_file.py takes it from here
 
+    site_fonts(staging, source)
     built = (source / os.environ.get("FIRECRAFT_WEB_LEGACY", LEGACY_DIST)).resolve()
     if not (built / "index.html").is_file():
         fail(f"no legacy build in {built}: build with `make web` (or web-debug / web-serve), "

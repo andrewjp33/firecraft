@@ -1222,13 +1222,26 @@ anti-alias	Classic	Классическое
 	Web Layer	Веб-слой
 	Untitled-{n}.png	Без имени-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Узоры Fireworks: укажите папку\nв меню Правка > Настройки
-	Fonts Folder	Папка шрифтов
 	Shows how to choose the folder with this computer's fonts.	Показывает, как выбрать папку со шрифтами этого компьютера.
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Этот браузер не может сам использовать шрифты компьютера, но может прочитать их из папки:
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	Откройте этот путь в Проводнике и перетащите оттуда папку Fonts на эту страницу. Или скопируйте папку и вставьте её здесь, нажав Ctrl+V.
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	В открывшемся окне нажмите Cmd+Shift+G, вставьте этот путь и выберите папку.
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	В открывшемся окне нажмите Ctrl+L, вставьте этот путь и выберите папку.
-	The browser may ask whether to upload the files.	Браузер может спросить, отправить ли файлы.
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Ничто не покидает этот компьютер: FireCraft читает шрифты здесь и хранит копию в браузере.
-	Copy Path	Копировать путь
 	Choose Folder...	Выбрать папку...
+	Use Your Own Fonts	Использовать свои шрифты
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Этот браузер не позволяет сайтам использовать установленные шрифты, поэтому их нужно передать один раз:
+	Open File Explorer (Windows key + E).	Откройте Проводник (клавиша Windows + E).
+	Click the address bar at the top, paste **{path}** and press Enter.	Щёлкните адресную строку вверху, вставьте **{path}** и нажмите Enter.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Найдите папку **Fonts** и перетащите её на эту страницу. Или скопируйте её, вернитесь сюда и нажмите Ctrl+V.
+	Click **Choose Folder...** below.	Нажмите **Выбрать папку...** ниже.
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	В открывшемся окне нажмите Cmd+Shift+G, вставьте **{path}** и нажмите Return.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Выберите папку **Fonts**. Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	В открывшемся окне нажмите Ctrl+L, вставьте **{path}** и нажмите Enter.
+	If the browser asks about uploading, allow it: nothing is sent.	Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
+	Copy {path}	Копировать {path}
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Ваши шрифты только читаются: они не изменяются и никуда не отправляются. FireCraft хранит копию в этом браузере.
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	В Chrome, Edge и FireCraft для компьютера эти шаги не нужны.
+	Drop the Fonts folder here	Перетащите папку Fonts сюда
+	Japanese Font	Японский шрифт
+	No font here has the Japanese characters in this document.	Ни один из доступных шрифтов не содержит японских символов этого документа.
+	Download Noto Sans JP ({size} MB)	Скачать Noto Sans JP ({size} МБ)
+	A free font (SIL Open Font License). This browser keeps it for later visits.	Свободный шрифт (SIL Open Font License). Браузер сохранит его для следующих посещений.
+	Downloading Noto Sans JP...	Скачивание Noto Sans JP...
+	The font could not be downloaded: {error}	Не удалось скачать шрифт: {error}
+	Not Now	Не сейчас

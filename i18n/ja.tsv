@@ -1225,13 +1225,26 @@ anti-alias	Classic	クラシック
 	Web Layer	Webレイヤー
 	Untitled-{n}.png	無題-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworksのパターン: そのフォルダーを\n編集 > 環境設定で設定してください
-	Fonts Folder	フォントフォルダー
 	Shows how to choose the folder with this computer's fonts.	このコンピューターのフォントがあるフォルダーの選び方を表示します。
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	このブラウザーはコンピューターのフォントを直接使用できませんが、フォルダーから読み込むことはできます:
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	エクスプローラーでこのパスを開き、Fontsフォルダーをこのページにドラッグしてください。または、フォルダーをコピーして、ここでCtrl+Vを押して貼り付けてください。
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	開いたウィンドウでCmd+Shift+Gを押し、このパスを貼り付けて、フォルダーを選択してください。
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	開いたウィンドウでCtrl+Lを押し、このパスを貼り付けて、フォルダーを選択してください。
-	The browser may ask whether to upload the files.	ファイルをアップロードするかどうかをブラウザーが確認することがあります。
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	データがこのコンピューターの外に送られることはありません。FireCraftはフォントをここで読み込み、コピーをブラウザー内に保存します。
-	Copy Path	パスをコピー
 	Choose Folder...	フォルダーを選択...
+	Use Your Own Fonts	自分のフォントを使用
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	このブラウザーでは、Webサイトがインストール済みのフォントを使用できないため、一度だけフォントを渡す必要があります:
+	Open File Explorer (Windows key + E).	エクスプローラーを開きます（Windowsキー + E）。
+	Click the address bar at the top, paste **{path}** and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。
+	Click **Choose Folder...** below.	下の **フォルダーを選択...** をクリックします。
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてReturnキーを押します。
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** フォルダーを選択します。ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けてEnterキーを押します。
+	If the browser asks about uploading, allow it: nothing is sent.	ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
+	Copy {path}	{path} をコピー
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	フォントは読み込まれるだけで、変更やアップロードは行われません。FireCraftはこのブラウザー内にコピーを保存します。
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome、Edge、デスクトップ版のFireCraftでは、この手順は不要です。
+	Drop the Fonts folder here	Fontsフォルダーをここにドロップ
+	Japanese Font	日本語フォント
+	No font here has the Japanese characters in this document.	このドキュメントの日本語文字を含むフォントがありません。
+	Download Noto Sans JP ({size} MB)	Noto Sans JPをダウンロード（{size} MB）
+	A free font (SIL Open Font License). This browser keeps it for later visits.	無料のフォントです（SIL Open Font License）。次回以降のために、このブラウザーに保存されます。
+	Downloading Noto Sans JP...	Noto Sans JPをダウンロードしています...
+	The font could not be downloaded: {error}	フォントをダウンロードできませんでした: {error}
+	Not Now	後で

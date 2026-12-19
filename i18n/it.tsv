@@ -1223,13 +1223,26 @@ anti-alias	Classic	Classico
 	Web Layer	Livello Web
 	Untitled-{n}.png	Senza titolo-{n}.png
 	Fireworks' patterns: set its folder\nin Edit > Preferences	Motivi di Fireworks: imposta la cartella\nin Modifica > Preferenze
-	Fonts Folder	Cartella dei font
 	Shows how to choose the folder with this computer's fonts.	Mostra come scegliere la cartella con i font di questo computer.
-	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Questo browser non può usare da solo i font del computer, ma può leggerli da una cartella:
-	In File Explorer, open this path and drag the Fonts folder from there onto this page. Or copy the folder and paste it here with Ctrl+V.	In Esplora file, apri questo percorso e trascina da lì la cartella Fonts su questa pagina. Oppure copia la cartella e incollala qui con Ctrl+V.
-	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Nella finestra che si apre, premi Cmd+Maiusc+G, incolla questo percorso e scegli la cartella.
-	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Nella finestra che si apre, premi Ctrl+L, incolla questo percorso e scegli la cartella.
-	The browser may ask whether to upload the files.	Il browser potrebbe chiedere se caricare i file.
-	Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Nulla lascia questo computer: FireCraft legge i font qui e ne conserva una copia nel browser.
-	Copy Path	Copia percorso
 	Choose Folder...	Scegli cartella...
+	Use Your Own Fonts	Usa i tuoi font
+	This browser doesn't let websites use your installed fonts, so you need to hand them over once:	Questo browser non permette ai siti web di usare i font installati, quindi devi fornirli una volta:
+	Open File Explorer (Windows key + E).	Apri Esplora file (tasto Windows + E).
+	Click the address bar at the top, paste **{path}** and press Enter.	Fai clic sulla barra degli indirizzi in alto, incolla **{path}** e premi Invio.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Trova la cartella **Fonts** e trascinala su questa pagina. Oppure copiala, torna qui e premi Ctrl+V.
+	Click **Choose Folder...** below.	Fai clic su **Scegli cartella...** qui sotto.
+	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Nella finestra che si apre, premi Cmd+Maiusc+G, incolla **{path}** e premi Invio.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Scegli la cartella **Fonts**. Se il browser chiede del caricamento, consentilo: non viene inviato nulla.
+	In the window that opens, press Ctrl+L, paste **{path}** and press Enter.	Nella finestra che si apre, premi Ctrl+L, incolla **{path}** e premi Invio.
+	If the browser asks about uploading, allow it: nothing is sent.	Se il browser chiede del caricamento, consentilo: non viene inviato nulla.
+	Copy {path}	Copia {path}
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	I tuoi font vengono solo letti, mai modificati o caricati. FireCraft ne conserva una copia in questo browser.
+	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge e FireCraft per desktop non richiedono questi passaggi.
+	Drop the Fonts folder here	Rilascia qui la cartella Fonts
+	Japanese Font	Font giapponese
+	No font here has the Japanese characters in this document.	Nessun font disponibile contiene i caratteri giapponesi di questo documento.
+	Download Noto Sans JP ({size} MB)	Scarica Noto Sans JP ({size} MB)
+	A free font (SIL Open Font License). This browser keeps it for later visits.	Un font libero (SIL Open Font License). Questo browser lo conserva per le visite successive.
+	Downloading Noto Sans JP...	Download di Noto Sans JP...
+	The font could not be downloaded: {error}	Impossibile scaricare il font: {error}
+	Not Now	Non ora

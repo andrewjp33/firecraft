@@ -13,7 +13,7 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use firecraft_ui_egui::{ClipboardPicture, FireCraftApp, FolderKind, FontAccess, HostPaste, Platform, SaveStatus};
+    use firecraft_ui_egui::{ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, HostPaste, Platform, SaveStatus};
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -285,6 +285,34 @@ export async function readFolderFonts(indices) {
     ({ name: `${i}/${files[i].name}`, bytes: await readBytes(files[i]) })));
 }
 
+// The free fonts FireCraft's site offers (fetch_fonts.py): kept in the browser once downloaded.
+const SITE_FONTS = "firecraft-site-fonts";
+export async function siteFontKept(file) {
+  try {
+    return (await (await (await storedFolder(SITE_FONTS, false)).getFileHandle(file)).getFile()).size > 0;
+  } catch {
+    return false;
+  }
+}
+export async function readSiteFont(file) {
+  try {
+    const kept = await (await (await storedFolder(SITE_FONTS, false)).getFileHandle(file)).getFile();
+    if (kept.size > 0) return await readBytes(kept);
+  } catch {
+    // Not downloaded yet, or this browser can't keep files.
+  }
+  const answer = await fetch(`fonts/${file}`);
+  if (!answer.ok) throw new Error(`${answer.status} ${answer.statusText}`);
+  return new Uint8Array(await answer.arrayBuffer());
+}
+export async function keepSiteFont(file, bytes) {
+  try {
+    await write(await (await storedFolder(SITE_FONTS, true)).getFileHandle(file, { create: true }), bytes);
+  } catch (e) {
+    console.warn("Could not keep the font in browser storage", e);
+  }
+}
+
 // The computer's installed fonts (Chrome and Edge, with the visitor's permission).
 let localFonts = [];
 export const canUseLocalFonts = () => !!window.queryLocalFonts;
@@ -519,6 +547,12 @@ export async function writeTo(handle, bytes) {
         fn stored_fonts(kind: &str) -> Promise;
         #[wasm_bindgen(js_name = listenForFontFolders)]
         fn listen_for_font_folders(kind: &str, on_fonts: &Closure<dyn Fn(JsValue)>, on_error: &Closure<dyn Fn(JsValue)>);
+        #[wasm_bindgen(js_name = siteFontKept)]
+        fn site_font_kept(file: &str) -> Promise;
+        #[wasm_bindgen(js_name = readSiteFont)]
+        fn read_site_font(file: &str) -> Promise;
+        #[wasm_bindgen(js_name = keepSiteFont)]
+        fn keep_site_font(file: &str, bytes: &Uint8Array) -> Promise;
         #[wasm_bindgen(js_name = readFolderFonts)]
         fn read_folder_fonts(indices: &[u32]) -> Promise;
         #[wasm_bindgen(js_name = canUseLocalFonts)]
@@ -569,6 +603,28 @@ export async function writeTo(handle, bytes) {
         families: Vec<String>,
     }
 
+    /// The free Japanese font on FireCraft's site (fetch_fonts.py).
+    const SITE_FONT: &str = "NotoSansJP.ttf.gz";
+
+    /// A font file from the site, unpacked (a server may have done that already).
+    fn unpack_font(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+        use std::io::Read as _;
+        let font = if bytes.starts_with(&[0x1f, 0x8b]) {
+            let mut out = Vec::new();
+            flate2::read::GzDecoder::new(bytes.as_slice())
+                .read_to_end(&mut out)
+                .map_err(|e| e.to_string())?;
+            out
+        } else {
+            bytes
+        };
+        // (a site's "not found" page isn't a font)
+        if firecraft_text::Font::names_in(&font).is_empty() {
+            return Err("the file isn't a font".to_owned());
+        }
+        Ok(font)
+    }
+
     /// State the asynchronous browser callbacks share with the app.
     struct Shared {
         ctx: egui::Context,
@@ -587,6 +643,7 @@ export async function writeTo(handle, bytes) {
         /// The Fonts folder's files, in the order the page's script keeps them.
         folder_fonts: RefCell<Vec<FolderFont>>,
         folder_requested: RefCell<HashSet<u32>>,
+        site_font: RefCell<FontDownload>,
         fonts_status: RefCell<Option<Result<usize, String>>>,
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
@@ -661,18 +718,46 @@ export async function writeTo(handle, bytes) {
         /// Add fonts a script is reading to those text can use.
         async fn add_fonts(&self, reading: Promise) {
             if let Ok(files) = JsFuture::from(reading).await {
-                let mut all = self
-                    .folders
-                    .borrow()
-                    .get(&FolderKind::InstalledFonts)
-                    .cloned()
-                    .unwrap_or_default();
-                for file in folder_entries(&files) {
-                    if !all.iter().any(|(n, _)| *n == file.0) {
-                        all.push(file);
-                    }
+                self.add_font_files(folder_entries(&files));
+            }
+        }
+
+        fn add_font_files(&self, files: FolderFiles) {
+            let mut all = self
+                .folders
+                .borrow()
+                .get(&FolderKind::InstalledFonts)
+                .cloned()
+                .unwrap_or_default();
+            for file in files {
+                if !all.iter().any(|(n, _)| *n == file.0) {
+                    all.push(file);
                 }
-                self.set_folder(FolderKind::InstalledFonts, all);
+            }
+            self.set_folder(FolderKind::InstalledFonts, all);
+        }
+
+        fn set_site_font(&self, state: FontDownload) {
+            *self.site_font.borrow_mut() = state;
+            self.ctx.request_repaint();
+        }
+
+        /// Get the site's Japanese font, from the browser's storage or the site, and keep it.
+        async fn get_site_font(&self) {
+            let read = match JsFuture::from(read_site_font(SITE_FONT)).await {
+                Ok(bytes) => {
+                    let bytes = Uint8Array::new(&bytes);
+                    unpack_font(bytes.to_vec()).map(|font| (bytes, font))
+                }
+                Err(e) => Err(error_text(&e)),
+            };
+            match read {
+                Ok((bytes, font)) => {
+                    self.add_font_files(vec![(SITE_FONT.to_owned(), font)]);
+                    self.set_site_font(FontDownload::Done);
+                    let _ = JsFuture::from(keep_site_font(SITE_FONT, &bytes)).await;
+                }
+                Err(e) => self.set_site_font(FontDownload::Failed(e)),
             }
         }
 
@@ -752,6 +837,7 @@ export async function writeTo(handle, bytes) {
                     local_requested: RefCell::default(),
                     folder_fonts: RefCell::default(),
                     folder_requested: RefCell::default(),
+                    site_font: RefCell::new(FontDownload::Offered),
                     fonts_status: RefCell::default(),
                     accepts_pictures: Cell::new(false),
                     pasted: RefCell::default(),
@@ -771,6 +857,16 @@ export async function writeTo(handle, bytes) {
                 listen_for_pictures(&accepts, &on_picture);
                 accepts.forget();
                 on_picture.forget();
+            }
+            // The Japanese font, downloaded on an earlier visit.
+            {
+                let shared = browser.shared.clone();
+                spawn_local(async move {
+                    let kept = JsFuture::from(site_font_kept(SITE_FONT)).await;
+                    if kept.is_ok_and(|k| k.is_truthy()) && *shared.site_font.borrow() == FontDownload::Offered {
+                        shared.set_site_font(FontDownload::Kept);
+                    }
+                });
             }
             // A folder of fonts dropped on the page or pasted.
             {
@@ -1009,6 +1105,16 @@ export async function writeTo(handle, bytes) {
 
         fn folder_revision(&self) -> u64 {
             self.shared.folder_revision.get()
+        }
+
+        fn font_download(&self) -> FontDownload {
+            self.shared.site_font.borrow().clone()
+        }
+
+        fn download_font(&mut self) {
+            self.shared.set_site_font(FontDownload::Loading);
+            let shared = self.shared.clone();
+            spawn_local(async move { shared.get_site_font().await });
         }
 
         fn font_access(&self) -> FontAccess {
