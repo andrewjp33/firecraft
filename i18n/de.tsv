@@ -1224,3 +1224,13 @@ anti-alias	Classic	Klassisch
 	Update HTML...	HTML aktualisieren...
 	Web Layer	Web-Ebene
 	Untitled-{n}.png	Unbenannt-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Muster von Fireworks: Ordner unter\nBearbeiten > Voreinstellungen festlegen
+	Fonts Folder	Schriftenordner
+	Shows how to choose the folder with this computer's fonts.	Zeigt, wie Sie den Ordner mit den Schriften dieses Computers auswählen.
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Dieser Browser kann die Schriften des Computers nicht selbst verwenden, sie aber aus einem Ordner lesen:
+	In the window that opens, paste this path into the Folder box and choose the folder.	Fügen Sie diesen Pfad im folgenden Fenster in das Feld „Ordner“ ein und wählen Sie den Ordner aus.
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Cmd+Umschalt+G, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Drücken Sie im folgenden Fenster Strg+L, fügen Sie diesen Pfad ein und wählen Sie den Ordner aus.
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Der Browser fragt möglicherweise, ob die Dateien hochgeladen werden sollen. Nichts verlässt diesen Computer: FireCraft liest die Schriften hier und behält eine Kopie im Browser.
+	Copy Path	Pfad kopieren
+	Choose Folder...	Ordner auswählen...

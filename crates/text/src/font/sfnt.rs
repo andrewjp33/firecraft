@@ -447,7 +447,7 @@ pub(crate) struct QuickFace {
     pub bold: bool,
 }
 
-fn read_at(f: &mut File, off: u64, len: usize) -> Option<Vec<u8>> {
+fn read_at(f: &mut (impl Read + Seek), off: u64, len: usize) -> Option<Vec<u8>> {
     if len > 16 << 20 {
         return None;
     }
@@ -486,17 +486,19 @@ pub(crate) fn regular_names(mut n: FontNames) -> FontNames {
 
 /// Liest Namen und Stilangaben aller Schriften einer Datei (`.ttf`, `.otf`, `.ttc`, `.otc`).
 pub(crate) fn quick_scan(path: &Path) -> Vec<QuickFace> {
-    let Ok(mut f) = File::open(path) else {
-        return Vec::new();
-    };
-    let Some(head) = read_at(&mut f, 0, 12) else {
+    File::open(path).map_or_else(|_| Vec::new(), |mut f| scan(&mut f))
+}
+
+/// [`quick_scan`] of an open file or of bytes.
+pub(crate) fn scan(f: &mut (impl Read + Seek)) -> Vec<QuickFace> {
+    let Some(head) = read_at(f, 0, 12) else {
         return Vec::new();
     };
     let hb = Bytes(&head);
     let mut offsets: Vec<u32> = Vec::new();
     if hb.tag(0) == Some(*b"ttcf") {
         let n = hb.u32(8).unwrap_or(0).min(256) as usize;
-        if let Some(tab) = read_at(&mut f, 12, 4 * n) {
+        if let Some(tab) = read_at(f, 12, 4 * n) {
             let tb = Bytes(&tab);
             offsets.extend((0..n).filter_map(|i| tb.u32(4 * i)));
         }
@@ -505,14 +507,14 @@ pub(crate) fn quick_scan(path: &Path) -> Vec<QuickFace> {
     }
     let mut out = Vec::new();
     for (index, off) in offsets.into_iter().enumerate() {
-        if let Some(q) = scan_face(&mut f, off as u64, index as u32) {
+        if let Some(q) = scan_face(f, off as u64, index as u32) {
             out.push(q);
         }
     }
     out
 }
 
-fn scan_face(f: &mut File, off: u64, index: u32) -> Option<QuickFace> {
+fn scan_face(f: &mut (impl Read + Seek), off: u64, index: u32) -> Option<QuickFace> {
     let hdr = read_at(f, off, 12)?;
     let hb = Bytes(&hdr);
     let ver = hb.u32(0)?;

@@ -240,7 +240,8 @@ Things no version of Fireworks has:
   - Scale strokes and effects (on), Scale textures (off) with their objects.
   - Fonts, Textures and Patterns folders.
 - **Web version** (back to Safari 13): real file pickers for Open, Save and Export; Fonts, Textures and Patterns
-  folders; copy and paste through the system clipboard (editable objects between FireCraft tabs
+  folders; the computer's fonts, with permission (Chrome, Edge) or from their folder (Firefox, Safari);
+  copy and paste through the system clipboard (editable objects between FireCraft tabs
   and the desktop app, tested in Chromium and Firefox); Ctrl+Alt+N/W/T alternatives for shortcuts
   the browser keeps for itself.
 

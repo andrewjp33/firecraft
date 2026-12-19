@@ -136,6 +136,7 @@ pub(crate) fn open_window(app: &mut FireCraftApp, target: Target, at: Pos2) {
         target,
         at,
         preview: None,
+        fireworks_patterns: true,
     });
 }
 
@@ -348,6 +349,8 @@ pub struct Window {
     at: Pos2,
     /// The Pattern preview's texture and the pattern it shows.
     preview: Option<(String, egui::TextureHandle)>,
+    /// Whether Fireworks' patterns are listed (else the list says where to set their folder).
+    fireworks_patterns: bool,
 }
 
 #[derive(Default)]
@@ -412,6 +415,10 @@ fn body(
                 .height(400.0)
                 .selected_text(pattern_label(&p.name))
                 .show_ui(ui, |ui| {
+                    if !state.fireworks_patterns {
+                        ui.weak(tl!("Fireworks' patterns: set its folder\nin Edit > Preferences"));
+                        ui.separator();
+                    }
                     for name in names {
                         if ui
                             .selectable_label(name == pattern_label(&p.name), name)
@@ -545,7 +552,9 @@ pub(crate) fn window(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     };
     let mut state = state;
-    let names = app.pattern_library().names();
+    let patterns = app.pattern_library();
+    let names = patterns.names();
+    state.fireworks_patterns = patterns.has_fireworks();
     let angle = (state.target == Target::Selection)
         .then(|| {
             app.session

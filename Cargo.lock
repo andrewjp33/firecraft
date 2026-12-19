@@ -1335,6 +1335,7 @@ dependencies = [
  "egui",
  "firecraft-io",
  "firecraft-raster",
+ "firecraft-text",
  "firecraft-ui-egui",
  "js-sys",
  "log",

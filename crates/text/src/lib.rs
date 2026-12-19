@@ -52,7 +52,7 @@ pub mod raster;
 pub mod render;
 pub mod support;
 
-pub use font::{FaceInfo, FamilyStyle, Font, FontDb, ResolvedFont, WindowsName};
+pub use font::{FaceInfo, FamilyStyle, Font, FontDb, FontNames, ResolvedFont, WindowsName};
 pub use layout::{
     Caret, Decoration, HitResult, LayoutOptions, LineLayout, PositionedGlyph, Shaping, TextLayout, layout,
     layout_simple,

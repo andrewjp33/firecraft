@@ -155,6 +155,8 @@ impl FontDb {
                 "Tahoma",
                 "LiberationSans",
                 "DejaVuSans",
+                // FireCraft's own (see `add_bundled`), before whatever font happens to be first.
+                "Ubuntu",
             ]
             .iter()
             .map(|s| s.to_string())

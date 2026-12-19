@@ -392,10 +392,14 @@ images, and text you edit afterwards uses a replacement font; **Replace Fonts** 
 FireCraft goes further than Fireworks MX in two ways: changing only the colour of text whose font is missing
 recolours its stored glyphs instead of redrawing them in a replacement font, and a **Fonts folder** in Preferences
 adds a folder of `.ttf`/`.otf` files, such as fonts recovered from backups. The file keeps the original font name, so
-text picks the real font up again once it is available. In the browser, **Use Installed Fonts...** (Preferences and
-Missing Fonts) asks for permission to use the computer's fonts, in browsers that offer it (Chrome and Edge). Names
+text picks the real font up again once it is available. In the browser, **Use Installed Fonts...** (at the top of
+the font lists while the computer's fonts aren't there, in Preferences and Missing Fonts) asks for permission to use the computer's fonts, in browsers that offer it (Chrome and Edge). Names
 are listed at once and each font's data is fetched when something needs it; the permission lasts between visits. The
-Fonts folder works everywhere. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
+Fonts folder works everywhere, and can be the computer's own: in browsers that can't hand the fonts over (Firefox,
+Safari), Use Installed Fonts... shows its path (`C:\Windows\Fonts`, `/System/Library/Fonts`, `/usr/share/fonts`) and how
+to choose it. Only the fonts' names are read then, subfolders included; a font is read when text needs it, and the
+browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19).
+A font that isn't there is replaced with Arial, Liberation Sans, Helvetica or DejaVu Sans, else Ubuntu. FireCraft's interface font, Ubuntu (Regular, Ubuntu Font Licence), is always offered for text too, like the built-in textures, after the other fonts and only when no Ubuntu is installed (an installed one, with its other styles, wins; `FontDb::register_bundled`). Until 2026-12-15 it was offered only while there was no other font (the browser before installed fonts were allowed), so it disappeared once there were.
 
 ## Characters the font lacks
 
@@ -439,7 +443,7 @@ borrowed characters into boxes (the user, 2026-12-18); **FireCraft keeps them**,
 * Line heights, the text's frame and underlines go by the text's own font (`PositionedGlyph::line_font`).
 * Arabic and Indic letters are borrowed one by one, without joining.
 * A browser can't be asked: it draws missing characters itself, but only as pictures, and text needs outlines. With
-  **Use Installed Fonts...** allowed it lists the fonts' names, not what they contain, so FireCraft looks for the usual
+  **Use Installed Fonts...** allowed (or the Fonts folder) there are only the fonts' names, not what they contain, so FireCraft looks for the usual
   fonts of each system by name (the lists in `borrow.rs`, also used by tools without a window) and fetches the first one
   that is there when text needs it (`engine::text::wanted_lenders`). A chosen Fonts folder works too.
 

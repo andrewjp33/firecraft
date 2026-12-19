@@ -1223,3 +1223,13 @@ anti-alias	Classic	Classique
 	Update HTML...	Mettre à jour le HTML...
 	Web Layer	Calque Web
 	Untitled-{n}.png	Sans titre-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Motifs de Fireworks : définissez leur dossier\ndans Édition > Préférences
+	Fonts Folder	Dossier des polices
+	Shows how to choose the folder with this computer's fonts.	Montre comment choisir le dossier contenant les polices de cet ordinateur.
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Ce navigateur ne peut pas utiliser lui-même les polices de l'ordinateur, mais il peut les lire dans un dossier :
+	In the window that opens, paste this path into the Folder box and choose the folder.	Dans la fenêtre qui s'ouvre, collez ce chemin dans la zone Dossier et choisissez le dossier.
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Dans la fenêtre qui s'ouvre, appuyez sur Cmd+Maj+G, collez ce chemin et choisissez le dossier.
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Dans la fenêtre qui s'ouvre, appuyez sur Ctrl+L, collez ce chemin et choisissez le dossier.
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Le navigateur peut demander s'il faut envoyer les fichiers. Rien ne quitte cet ordinateur : FireCraft lit les polices ici et en garde une copie dans le navigateur.
+	Copy Path	Copier le chemin
+	Choose Folder...	Choisir un dossier...

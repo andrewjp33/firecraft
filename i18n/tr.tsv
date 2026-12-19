@@ -1221,3 +1221,13 @@ anti-alias	Classic	Klasik
 	Update HTML...	HTML'yi Güncelle...
 	Web Layer	Web Katmanı
 	Untitled-{n}.png	Adsız-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworks desenleri: klasörünü\nDüzen > Tercihler'de ayarlayın
+	Fonts Folder	Yazı Tipleri Klasörü
+	Shows how to choose the folder with this computer's fonts.	Bu bilgisayarın yazı tiplerinin bulunduğu klasörün nasıl seçileceğini gösterir.
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Bu tarayıcı bilgisayarın yazı tiplerini kendi başına kullanamaz, ancak bir klasörden okuyabilir:
+	In the window that opens, paste this path into the Folder box and choose the folder.	Açılan pencerede bu yolu Klasör kutusuna yapıştırın ve klasörü seçin.
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	Açılan pencerede Cmd+Shift+G tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	Açılan pencerede Ctrl+L tuşlarına basın, bu yolu yapıştırın ve klasörü seçin.
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Tarayıcı dosyaların yüklenip yüklenmeyeceğini sorabilir. Hiçbir şey bu bilgisayardan çıkmaz: FireCraft yazı tiplerini burada okur ve tarayıcıda bir kopyasını saklar.
+	Copy Path	Yolu Kopyala
+	Choose Folder...	Klasör Seç...

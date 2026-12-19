@@ -140,6 +140,15 @@ impl Font {
             .collect()
     }
 
+    /// The names of the fonts in a file's bytes, without reading the fonts. The tables with the
+    /// names are enough (a browser hands over just those of a folder's fonts).
+    pub fn names_in(data: &[u8]) -> Vec<FontNames> {
+        super::sfnt::scan(&mut std::io::Cursor::new(data))
+            .into_iter()
+            .map(|f| f.names)
+            .collect()
+    }
+
     /// The weight to draw the variable font in `data` at, where its default is lighter than Regular.
     pub fn regular_weight(data: &[u8], index: u32) -> Option<f32> {
         let face = Face::parse(data, index).ok()?;

@@ -6,6 +6,7 @@ use firecraft_doc::TextRun;
 use firecraft_engine::text::{self as engine, char_count};
 use firecraft_engine::{DocState, ElementRef, Tool, ToolOptions};
 
+use crate::font_picker::Pick;
 use crate::{FireCraftApp, Viewport};
 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
 
@@ -852,16 +853,21 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let fonts = app.font_names();
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            if let Some(name) = crate::font_picker::font_combo(
+            match crate::font_picker::font_combo(
                 ui,
                 "text_font",
                 170.0,
                 400.0,
                 if mix.font { "" } else { &family },
                 &fonts,
+                app.platform.font_access(),
             ) {
-                app.platform.load_installed_font(&name);
-                apply(app, tm!("Text Font"), &move |r| engine::set_family(r, &name));
+                Some(Pick::Font(name)) => {
+                    app.platform.load_installed_font(&name);
+                    apply(app, tm!("Text Font"), &move |r| engine::set_family(r, &name));
+                }
+                Some(Pick::GetFonts) => app.get_fonts(),
+                None => {}
             }
             // The family's styles (Fireworks CS's second font list): Thin .. Black.
             let styles = if mix.font { Vec::new() } else { engine::family_styles(&family) };

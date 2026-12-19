@@ -233,6 +233,13 @@ impl PatternLibrary {
         Some((stem.clone(), image))
     }
 
+    /// Whether Fireworks' own patterns are there (its folder was found, or chosen).
+    pub fn has_fireworks(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|(_, s)| matches!(s, PatternSource::File(_) | PatternSource::Bytes(_)))
+    }
+
     /// The first pattern ("Berber Rug" with Fireworks' folder).
     pub fn first(&self) -> Option<(String, RgbaImage)> {
         let (name, _) = self.entries.first()?;

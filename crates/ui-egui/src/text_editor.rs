@@ -10,6 +10,7 @@ use firecraft_engine::{DocState, ElementRef, Tool};
 use firecraft_raster::transform::Affine;
 
 use crate::FireCraftApp;
+use crate::font_picker::Pick;
 use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
 use crate::text_tool::{TextTool, apply_editing, editing_style};
 
@@ -136,6 +137,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let fonts = app.font_names();
     let options = app.session.options.clone();
     let (mut ok, mut cancel, mut apply_now) = (false, false, false);
+    let mut get_fonts = false;
     let mut open = true;
     egui::Window::new(tl!("Text Editor"))
         .open(&mut open)
@@ -157,11 +159,14 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             // Alignment, indent and spacing: whole paragraphs.
             let mut paragraph: Option<RunChange> = None;
             ui.horizontal(|ui| {
-                if let Some(name) =
-                    crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts)
-                {
-                    app.platform.load_installed_font(&name);
-                    change = Some(Box::new(move |r| engine::set_family(r, &name)));
+                let access = app.platform.font_access();
+                match crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts, access) {
+                    Some(Pick::Font(name)) => {
+                        app.platform.load_installed_font(&name);
+                        change = Some(Box::new(move |r| engine::set_family(r, &name)));
+                    }
+                    Some(Pick::GetFonts) => get_fonts = true,
+                    None => {}
                 }
                 let mut size = style.size;
                 if ui
@@ -370,6 +375,9 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                 });
             });
         });
+    if get_fonts {
+        app.get_fonts();
+    }
     if ok || apply_now {
         apply(app, &ed);
     }

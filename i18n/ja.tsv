@@ -1224,3 +1224,13 @@ anti-alias	Classic	クラシック
 	Update HTML...	HTMLを更新...
 	Web Layer	Webレイヤー
 	Untitled-{n}.png	無題-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworksのパターン: そのフォルダーを\n編集 > 環境設定で設定してください
+	Fonts Folder	フォントフォルダー
+	Shows how to choose the folder with this computer's fonts.	このコンピューターのフォントがあるフォルダーの選び方を表示します。
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	このブラウザーはコンピューターのフォントを直接使用できませんが、フォルダーから読み込むことはできます:
+	In the window that opens, paste this path into the Folder box and choose the folder.	開いたウィンドウの「フォルダー」欄にこのパスを貼り付けて、フォルダーを選択してください。
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	開いたウィンドウでCmd+Shift+Gを押し、このパスを貼り付けて、フォルダーを選択してください。
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	開いたウィンドウでCtrl+Lを押し、このパスを貼り付けて、フォルダーを選択してください。
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	ファイルをアップロードするかどうかをブラウザーが確認することがあります。データがこのコンピューターの外に送られることはありません。FireCraftはフォントをここで読み込み、コピーをブラウザー内に保存します。
+	Copy Path	パスをコピー
+	Choose Folder...	フォルダーを選択...

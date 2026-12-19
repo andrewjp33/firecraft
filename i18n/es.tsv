@@ -1223,3 +1223,13 @@ anti-alias	Classic	Clásico
 	Update HTML...	Actualizar HTML...
 	Web Layer	Capa Web
 	Untitled-{n}.png	Sin título-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Motivos de Fireworks: indique su carpeta\nen Edición > Preferencias
+	Fonts Folder	Carpeta de fuentes
+	Shows how to choose the folder with this computer's fonts.	Muestra cómo elegir la carpeta con las fuentes de este equipo.
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Este navegador no puede usar por sí mismo las fuentes del equipo, pero puede leerlas de una carpeta:
+	In the window that opens, paste this path into the Folder box and choose the folder.	En la ventana que se abre, pegue esta ruta en el cuadro Carpeta y elija la carpeta.
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	En la ventana que se abre, pulse Cmd+Mayús+G, pegue esta ruta y elija la carpeta.
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	En la ventana que se abre, pulse Ctrl+L, pegue esta ruta y elija la carpeta.
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Es posible que el navegador pregunte si desea subir los archivos. Nada sale de este equipo: FireCraft lee las fuentes aquí y guarda una copia en el navegador.
+	Copy Path	Copiar ruta
+	Choose Folder...	Elegir carpeta...

@@ -4,6 +4,7 @@ use egui::{Color32, DragValue};
 use firecraft_engine::DocState;
 use firecraft_raster::Rgba;
 
+use crate::font_picker::Pick;
 use crate::{FireCraftApp, FolderKind, Platform};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub struct Dialogs {
     pub message: Option<(String, String)>,
     /// Fonts a document needs that aren't here: (missing, replacement chosen).
     pub missing_fonts: Option<Vec<(String, String)>>,
+    /// How to choose the folder with the computer's fonts (browsers that can't hand them over).
+    pub fonts_folder: bool,
     pub new_doc: bool,
     /// What the New Document dialog opened with (width, height, resolution, per cm), while the
     /// browser may still be reading the clipboard's picture: its size goes in if nothing was changed.
@@ -464,6 +467,7 @@ impl Default for Dialogs {
             edit_stroke: None,
             message: None,
             missing_fonts: None,
+            fonts_folder: false,
             new_doc: false,
             new_doc_opened: None,
             new_w: 660,
@@ -727,7 +731,7 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     }
     let names = app.font_names();
-    let can_ask = app.platform.can_request_fonts() && app.platform.installed_fonts().is_empty();
+    let access = app.platform.font_access();
     let mut ask = false;
     let (mut close, mut replace) = (false, false);
     egui::Window::new(tl!("Missing Fonts"))
@@ -740,15 +744,18 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
             egui::Grid::new("missing_fonts").show(ui, |ui| {
                 for (i, (font, to)) in rows.iter_mut().enumerate() {
                     ui.label(font.as_str());
-                    if let Some(name) = crate::font_picker::font_combo(
+                    match crate::font_picker::font_combo(
                         ui,
                         ("missing_font", i),
                         200.0,
                         300.0,
                         to.as_str(),
                         &names,
+                        access,
                     ) {
-                        *to = name;
+                        Some(Pick::Font(name)) => *to = name,
+                        Some(Pick::GetFonts) => ask = true,
+                        None => {}
                     }
                     ui.end_row();
                 }
@@ -758,16 +765,11 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 close = ui.button(tl!("Maintain Appearance")).clicked();
                 replace = ui.button(tl!("Replace Fonts")).clicked();
-                if can_ask {
-                    ask = ui
-                        .button(tl!("Use Installed Fonts..."))
-                        .on_hover_text(tl!("Asks the browser for permission to use this computer's fonts."))
-                        .clicked();
-                }
+                ask |= crate::font_picker::get_fonts_button(ui, access);
             });
         });
     if ask {
-        app.platform.request_fonts();
+        app.get_fonts();
     }
     if replace && let Some(d) = app.session.active_doc_mut() {
         d.replace_fonts(&rows);
@@ -777,8 +779,62 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
+/// Where the system keeps its fonts, and how to get there in its folder window.
+fn system_fonts_folder(os: egui::os::OperatingSystem) -> (&'static str, &'static str) {
+    use egui::os::OperatingSystem as Os;
+    match os {
+        Os::Windows => (
+            "C:\\Windows\\Fonts",
+            tl!("In the window that opens, paste this path into the Folder box and choose the folder."),
+        ),
+        Os::Mac | Os::IOS => (
+            "/System/Library/Fonts",
+            tl!("In the window that opens, press Cmd+Shift+G, paste this path and choose the folder."),
+        ),
+        _ => (
+            "/usr/share/fonts",
+            tl!("In the window that opens, press Ctrl+L, paste this path and choose the folder."),
+        ),
+    }
+}
+
+/// Use Installed Fonts... in a browser that can't hand the computer's fonts over (Firefox, Safari):
+/// how to choose their folder instead.
+fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
+    if !app.dialogs.fonts_folder {
+        return;
+    }
+    let (path, steps) = system_fonts_folder(ctx.os());
+    let (mut choose, mut close) = (false, false);
+    dialog(tl!("Fonts Folder")).show(ctx, |ui| {
+        ui.set_max_width(420.0);
+        ui.label(tl!("This browser can't use the computer's fonts by itself, but it can read them from a folder:"));
+        ui.horizontal(|ui| {
+            ui.strong(path);
+            if ui.button(tl!("Copy Path")).clicked() {
+                ui.ctx().copy_text(path.to_owned());
+            }
+        });
+        ui.label(steps);
+        ui.add_space(4.0);
+        ui.weak(tl!("The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser."));
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            choose = ui.button(tl!("Choose Folder...")).clicked();
+            close = ui.button(tl!("Cancel")).clicked();
+        });
+    });
+    if choose && let Some(dir) = app.platform.pick_folder(FolderKind::Fonts) {
+        app.prefs.fonts_dir = dir;
+    }
+    if choose || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.dialogs.fonts_folder = false;
+    }
+}
+
 pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     missing_fonts(app, ctx);
+    fonts_folder(app, ctx);
     crate::stroke_dialog::show(app, ctx);
     if let Some((title, text)) = app.dialogs.message.clone() {
         let mut close = false;
@@ -1072,6 +1128,7 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
     let overridden = app.ui_scale_overridden().then_some(in_use);
     let saved = app.prefs.ui_scale;
     let mut scale_commit: Option<u32> = None;
+    let mut get_fonts = false;
     let scale_edit = &mut app.dialogs.ui_scale_edit;
     let prefs = &mut app.prefs;
     let platform = &mut app.platform;
@@ -1224,27 +1281,19 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             &mut prefs.fonts_dir,
             tl!("A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups."),
         );
-        if platform.can_request_fonts() {
-            ui.horizontal(|ui| {
-                let offered = platform.installed_fonts().len();
-                if offered == 0 {
-                    if ui
-                        .button(tl!("Use Installed Fonts..."))
-                        .on_hover_text(tl!("Asks the browser for permission to use this computer's fonts."))
-                        .clicked()
-                    {
-                        platform.request_fonts();
-                    }
-                } else {
-                    ui.weak(crate::i18n::trn(offered as u64, "{n} installed font family available.", "{n} installed font families available."));
-                }
-            });
+        get_fonts = crate::font_picker::get_fonts_button(ui, platform.font_access());
+        let offered = platform.installed_fonts().len();
+        if offered > 0 {
+            ui.weak(crate::i18n::trn(offered as u64, "{n} installed font family available.", "{n} installed font families available."));
         }
         ui.separator();
         close = ui.button(tl!("OK")).clicked();
     });
     if let Some(v) = scale_commit {
         app.set_ui_scale(v);
+    }
+    if get_fonts {
+        app.get_fonts();
     }
     if close {
         app.dialogs.prefs = false;

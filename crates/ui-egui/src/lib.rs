@@ -89,6 +89,20 @@ pub enum FolderKind {
     InstalledFonts,
 }
 
+/// Fonts that stand in for one that isn't here, best first.
+const STAND_INS: [&str; 4] = ["Arial", "Liberation Sans", "Helvetica", "DejaVu Sans"];
+
+/// Whether text can use the computer's fonts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontAccess {
+    /// It can (the desktop; a browser once it was allowed, or a Fonts folder was chosen).
+    Ready,
+    /// The browser can be asked (Chrome, Edge).
+    Ask,
+    /// The browser can't hand them over, but reads a folder of them (Firefox, Safari).
+    Folder,
+}
+
 /// What a save in progress is for.
 #[derive(Clone, Copy, Debug)]
 enum SaveTarget {
@@ -158,11 +172,11 @@ pub trait Platform {
     fn folder_revision(&self) -> u64 {
         0
     }
-    /// Whether the host can ask for the computer's installed fonts (a browser permission).
-    fn can_request_fonts(&self) -> bool {
-        false
+    /// Whether the computer's fonts are here, or how to get them.
+    fn font_access(&self) -> FontAccess {
+        FontAccess::Ready
     }
-    /// Ask for them; the outcome arrives through [`Platform::take_fonts_status`].
+    /// Ask the browser for them ([`FontAccess::Ask`]); the outcome arrives through [`Platform::take_fonts_status`].
     fn request_fonts(&mut self) {}
     /// The answer to [`Platform::request_fonts`]: how many families, or why not.
     fn take_fonts_status(&mut self) -> Option<Result<usize, String>> {
@@ -998,7 +1012,15 @@ impl FireCraftApp {
         let key = (d.id, self.platform.folder_revision());
         if self.fonts_loaded_for != Some(key) {
             self.fonts_loaded_for = Some(key);
-            for font in firecraft_engine::text::missing_fonts(d) {
+            let missing = firecraft_engine::text::missing_fonts(d);
+            let offered = self.platform.installed_fonts();
+            // A font that isn't on offer needs its stand-in (Linux has no Arial).
+            if missing.iter().any(|m| !offered.contains(m))
+                && let Some(font) = STAND_INS.iter().find(|s| offered.iter().any(|o| o == *s))
+            {
+                self.platform.load_installed_font(font);
+            }
+            for font in missing {
                 self.platform.load_installed_font(&font);
             }
         }
@@ -1024,6 +1046,15 @@ impl FireCraftApp {
         }
     }
 
+    /// Use Installed Fonts...: ask the browser, or show how to choose the fonts' folder.
+    pub(crate) fn get_fonts(&mut self) {
+        match self.platform.font_access() {
+            FontAccess::Ready => {}
+            FontAccess::Ask => self.platform.request_fonts(),
+            FontAccess::Folder => self.dialogs.fonts_folder = true,
+        }
+    }
+
     /// When a document first shows, offer a choice about any fonts it needs that aren't here.
     fn check_missing_fonts(&mut self) {
         let Some(d) = self.session.active_doc() else {
@@ -1035,7 +1066,7 @@ impl FireCraftApp {
         let missing = firecraft_engine::text::missing_fonts(d);
         if !missing.is_empty() {
             let names = self.font_names();
-            let fallback = ["Arial", "Liberation Sans", "Helvetica", "DejaVu Sans"]
+            let fallback = STAND_INS
                 .iter()
                 .find_map(|n| names.iter().find(|f| f.as_str() == *n))
                 .or_else(|| names.first())

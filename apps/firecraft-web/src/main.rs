@@ -13,7 +13,7 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use firecraft_ui_egui::{ClipboardPicture, FireCraftApp, FolderKind, HostPaste, Platform, SaveStatus};
+    use firecraft_ui_egui::{ClipboardPicture, FireCraftApp, FolderKind, FontAccess, HostPaste, Platform, SaveStatus};
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -129,19 +129,118 @@ const FONT_FILE = /\.(ttf|otf|ttc)$/i;
 const readAll = (files) =>
   Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
 
-// The images (or fonts) directly inside a chosen folder: { folder, files: [{ name, bytes }] }; null when
-// cancelled.
+// The images directly inside a chosen folder: { folder, files: [{ name, bytes }] }; null when cancelled.
+// The Fonts folder: see chooseFonts.
 export async function pickFolder(kind) {
   const chosen = await chooseFolder();
   if (!chosen) return null;
+  if (kind === "firecraft-fonts") return chooseFonts(kind, chosen);
   // webkitRelativePath is "Folder/file": two parts for files directly inside it.
-  const fonts = kind === "firecraft-fonts";
-  const wanted = fonts ? FONT_FILE : IMAGE_FILE;
-  const direct = chosen.filter((f) => f.webkitRelativePath.split("/").length === 2 && wanted.test(f.name));
-  if (direct.length === 0) throw new Error(`That folder has no ${fonts ? "fonts" : "images"} in it.`);
+  const direct = chosen.filter((f) => f.webkitRelativePath.split("/").length === 2 && IMAGE_FILE.test(f.name));
+  if (direct.length === 0) throw new Error("That folder has no images in it.");
   const files = await readAll(direct);
   await store(kind, files);
   return { folder: direct[0].webkitRelativePath.split("/")[0], files };
+}
+
+// The Fonts folder. It can be the computer's own (C:\\Windows\\Fonts holds hundreds of megabytes), so its
+// files stay files: only the fonts' names are read, and a font's data when text needs it. Subfolders count
+// too (macOS and Linux sort their fonts into them).
+let folderFonts = [];
+const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
+
+// One font of a file as a font file with only the tables that name it: a few kilobytes.
+async function fontFace(file, start) {
+  const bytes = (from, length) => readBytes(file.slice(from, from + length));
+  const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const head = await bytes(start, 12);
+  const dir = await bytes(start + 12, 16 * view(head).getUint16(4));
+  const rows = [];
+  for (let at = 0; at + 16 <= dir.length; at += 16) {
+    const row = dir.subarray(at, at + 16);
+    if (NAME_TABLES.includes(String.fromCharCode(row[0], row[1], row[2], row[3]))) rows.push(row);
+  }
+  const tables = await Promise.all(rows.map((row) =>
+    bytes(view(row).getUint32(8), Math.min(view(row).getUint32(12), 1 << 20))));
+  let at = 12 + 16 * rows.length;
+  const face = new Uint8Array(tables.reduce((size, table) => size + table.length, at));
+  face.set(head);
+  view(face).setUint16(4, rows.length);
+  rows.forEach((row, i) => {
+    face.set(row, 12 + 16 * i);
+    view(face).setUint32(12 + 16 * i + 8, at);
+    view(face).setUint32(12 + 16 * i + 12, tables[i].length);
+    face.set(tables[i], at);
+    at += tables[i].length;
+  });
+  return face;
+}
+
+// Every font of a file (a .ttc holds several); none if it can't be read.
+async function fontFaces(file) {
+  try {
+    const head = await readBytes(file.slice(0, 12 + 4 * 64));
+    const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    if (String.fromCharCode(head[0], head[1], head[2], head[3]) !== "ttcf") return [await fontFace(file, 0)];
+    const faces = [];
+    for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) faces.push(await fontFace(file, view.getUint32(12 + 4 * i)));
+    return faces;
+  } catch {
+    return [];
+  }
+}
+
+// Offer these files' fonts: for each, its faces (see fontFace).
+async function offerFonts(files) {
+  const faces = [];
+  for (let i = 0; i < files.length; i += 16) faces.push(...await Promise.all(files.slice(i, i + 16).map(fontFaces)));
+  folderFonts = files;
+  return faces;
+}
+
+// { folder, fonts }: the chosen folder's name and its fonts' faces.
+async function chooseFonts(kind, chosen) {
+  const files = chosen.filter((f) => FONT_FILE.test(f.name));
+  if (files.length === 0) throw new Error("That folder has no fonts in it.");
+  const fonts = await offerFonts(files);
+  storeFonts(kind, files);
+  return { folder: files[0].webkitRelativePath.split("/")[0], fonts };
+}
+
+// Keep a copy for later visits, written file by file while the fonts can be used already. Choosing
+// another folder ends it.
+let storing = 0;
+async function storeFonts(kind, files) {
+  const run = ++storing;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(kind, { recursive: true }).catch(() => {});
+    const dir = await storedFolder(kind, true);
+    for (const file of files) {
+      if (run !== storing) return;
+      const name = file.webkitRelativePath.split("/").slice(1).join("_");
+      await write(await dir.getFileHandle(name, { create: true }), file);
+    }
+  } catch (e) {
+    console.warn("Could not keep the fonts in browser storage", e);
+  }
+}
+
+// The fonts kept from an earlier visit, as offerFonts gives them; empty if there are none.
+export async function storedFonts(kind) {
+  try {
+    const files = [];
+    for await (const handle of (await storedFolder(kind, false)).values()) files.push(await handle.getFile());
+    return storing === 0 && files.length > 0 ? await offerFonts(files) : [];
+  } catch {
+    return [];
+  }
+}
+
+// The whole font file `index` of the Fonts folder: [{ name, bytes }].
+export async function readFolderFont(index) {
+  const file = folderFonts[index];
+  return file ? [{ name: `${index}/${file.name}`, bytes: await readBytes(file) }] : [];
 }
 
 // The computer's installed fonts (Chrome and Edge, with the visitor's permission).
@@ -374,6 +473,10 @@ export async function writeTo(handle, bytes) {
         fn pick_folder(kind: &str) -> Promise;
         #[wasm_bindgen(js_name = storedFiles)]
         fn stored_files(kind: &str) -> Promise;
+        #[wasm_bindgen(js_name = storedFonts)]
+        fn stored_fonts(kind: &str) -> Promise;
+        #[wasm_bindgen(js_name = readFolderFont)]
+        fn read_folder_font(index: u32) -> Promise;
         #[wasm_bindgen(js_name = canUseLocalFonts)]
         fn can_use_local_fonts() -> bool;
         #[wasm_bindgen(js_name = localFontsGranted)]
@@ -415,6 +518,13 @@ export async function writeTo(handle, bytes) {
     /// ends in the file name.
     const HANDLE_PATH: &str = "browser-file:/";
 
+    /// A font file of the Fonts folder: what its fonts are called (lower case), and their families.
+    #[derive(Default)]
+    struct FolderFont {
+        names: HashSet<String>,
+        families: Vec<String>,
+    }
+
     /// State the asynchronous browser callbacks share with the app.
     struct Shared {
         ctx: egui::Context,
@@ -430,6 +540,9 @@ export async function writeTo(handle, bytes) {
         local_families: RefCell<Vec<String>>,
         local_names: RefCell<HashSet<String>>,
         local_requested: RefCell<HashSet<String>>,
+        /// The Fonts folder's files, in the order the page's script keeps them.
+        folder_fonts: RefCell<Vec<FolderFont>>,
+        folder_requested: RefCell<HashSet<u32>>,
         fonts_status: RefCell<Option<Result<usize, String>>>,
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
@@ -460,6 +573,63 @@ export async function writeTo(handle, bytes) {
             self.folders.borrow_mut().insert(kind, files);
             self.folder_revision.set(self.folder_revision.get() + 1);
             self.ctx.request_repaint();
+        }
+
+        /// The Fonts folder's fonts, from the faces the script read (`offerFonts`).
+        fn set_folder_fonts(&self, files: &JsValue) {
+            let names = |file: JsValue| -> FolderFont {
+                let mut font = FolderFont::default();
+                for face in js_sys::Array::from(&file).iter() {
+                    for n in firecraft_text::Font::names_in(&Uint8Array::new(&face).to_vec()) {
+                        let all = [&n.family, &n.legacy_family, &n.full_name, &n.ps_name];
+                        font.names.extend(all.into_iter().filter(|s| !s.is_empty()).map(|s| s.to_lowercase()));
+                        if !n.family.is_empty() && !font.families.contains(&n.family) {
+                            font.families.push(n.family);
+                        }
+                    }
+                }
+                font
+            };
+            *self.folder_fonts.borrow_mut() = js_sys::Array::from(files).iter().map(names).collect();
+            self.folder_requested.borrow_mut().clear();
+            self.folder_revision.set(self.folder_revision.get() + 1);
+            self.ctx.request_repaint();
+        }
+
+        /// The Fonts folder's files with the styles of the family `name` belongs to, not read yet.
+        fn folder_files_of(&self, name: &str) -> Vec<u32> {
+            let fonts = self.folder_fonts.borrow();
+            let name = name.to_lowercase();
+            let families: HashSet<&String> = fonts
+                .iter()
+                .filter(|f| f.names.contains(&name))
+                .flat_map(|f| &f.families)
+                .collect();
+            let mut requested = self.folder_requested.borrow_mut();
+            (0u32..)
+                .zip(fonts.iter())
+                .filter(|(_, f)| f.families.iter().any(|x| families.contains(x)))
+                .map(|(i, _)| i)
+                .filter(|&i| requested.insert(i))
+                .collect()
+        }
+
+        /// Add fonts a script is reading to those text can use.
+        async fn add_fonts(&self, reading: Promise) {
+            if let Ok(files) = JsFuture::from(reading).await {
+                let mut all = self
+                    .folders
+                    .borrow()
+                    .get(&FolderKind::InstalledFonts)
+                    .cloned()
+                    .unwrap_or_default();
+                for file in folder_entries(&files) {
+                    if !all.iter().any(|(n, _)| *n == file.0) {
+                        all.push(file);
+                    }
+                }
+                self.set_folder(FolderKind::InstalledFonts, all);
+            }
         }
 
         /// Find out which fonts are on offer, keeping the outcome for the app.
@@ -530,6 +700,8 @@ export async function writeTo(handle, bytes) {
                     local_families: RefCell::default(),
                     local_names: RefCell::default(),
                     local_requested: RefCell::default(),
+                    folder_fonts: RefCell::default(),
+                    folder_requested: RefCell::default(),
                     fonts_status: RefCell::default(),
                     accepts_pictures: Cell::new(false),
                     pasted: RefCell::default(),
@@ -561,7 +733,17 @@ export async function writeTo(handle, bytes) {
                 });
             }
             // Folders chosen in earlier visits.
-            for kind in [FolderKind::Textures, FolderKind::Patterns, FolderKind::Fonts] {
+            {
+                let shared = browser.shared.clone();
+                spawn_local(async move {
+                    if let Ok(fonts) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await
+                        && js_sys::Array::from(&fonts).length() > 0
+                    {
+                        shared.set_folder_fonts(&fonts);
+                    }
+                });
+            }
+            for kind in [FolderKind::Textures, FolderKind::Patterns] {
                 let shared = browser.shared.clone();
                 spawn_local(async move {
                     if let Ok(files) = JsFuture::from(stored_files(storage_name(kind))).await {
@@ -740,7 +922,11 @@ export async function writeTo(handle, bytes) {
                 match JsFuture::from(picking).await {
                     Ok(picked) if picked.is_null() => {}
                     Ok(picked) => {
-                        shared.set_folder(kind, folder_entries(&field(&picked, "files")));
+                        if kind == FolderKind::Fonts {
+                            shared.set_folder_fonts(&field(&picked, "fonts"));
+                        } else {
+                            shared.set_folder(kind, folder_entries(&field(&picked, "files")));
+                        }
                         shared.finish_folder(kind, Ok(text_field(&picked, "folder")));
                     }
                     Err(e) => shared.finish_folder(kind, Err(error_text(&e))),
@@ -766,8 +952,14 @@ export async function writeTo(handle, bytes) {
             self.shared.folder_revision.get()
         }
 
-        fn can_request_fonts(&self) -> bool {
-            can_use_local_fonts()
+        fn font_access(&self) -> FontAccess {
+            if !self.shared.local_families.borrow().is_empty() || !self.shared.folder_fonts.borrow().is_empty() {
+                FontAccess::Ready
+            } else if can_use_local_fonts() {
+                FontAccess::Ask
+            } else {
+                FontAccess::Folder
+            }
         }
 
         fn request_fonts(&mut self) {
@@ -780,34 +972,25 @@ export async function writeTo(handle, bytes) {
         }
 
         fn installed_fonts(&self) -> Vec<String> {
-            self.shared.local_families.borrow().clone()
+            let mut families = self.shared.local_families.borrow().clone();
+            families.extend(self.shared.folder_fonts.borrow().iter().flat_map(|f| f.families.clone()));
+            families.sort_unstable();
+            families.dedup();
+            families
         }
 
         fn load_installed_font(&mut self, name: &str) {
-            if !self.shared.local_names.borrow().contains(name)
-                || !self.shared.local_requested.borrow_mut().insert(name.to_owned())
-            {
+            if self.shared.local_names.borrow().contains(name) {
+                if self.shared.local_requested.borrow_mut().insert(name.to_owned()) {
+                    let (reading, shared) = (read_local_font(name), self.shared.clone());
+                    spawn_local(async move { shared.add_fonts(reading).await });
+                }
                 return;
             }
-            let reading = read_local_font(name);
-            let shared = self.shared.clone();
-            spawn_local(async move {
-                if let Ok(files) = JsFuture::from(reading).await {
-                    let files = folder_entries(&files);
-                    let mut all = shared
-                        .folders
-                        .borrow()
-                        .get(&FolderKind::InstalledFonts)
-                        .cloned()
-                        .unwrap_or_default();
-                    for file in files {
-                        if !all.iter().any(|(n, _)| *n == file.0) {
-                            all.push(file);
-                        }
-                    }
-                    shared.set_folder(FolderKind::InstalledFonts, all);
-                }
-            });
+            for index in self.shared.folder_files_of(name) {
+                let (reading, shared) = (read_folder_font(index), self.shared.clone());
+                spawn_local(async move { shared.add_fonts(reading).await });
+            }
         }
 
         fn take_image(&mut self) -> Option<OpenedFile> {

@@ -1221,3 +1221,13 @@ anti-alias	Classic	Классическое
 	Update HTML...	Обновить HTML...
 	Web Layer	Веб-слой
 	Untitled-{n}.png	Без имени-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Узоры Fireworks: укажите папку\nв меню Правка > Настройки
+	Fonts Folder	Папка шрифтов
+	Shows how to choose the folder with this computer's fonts.	Показывает, как выбрать папку со шрифтами этого компьютера.
+	This browser can't use the computer's fonts by itself, but it can read them from a folder:	Этот браузер не может сам использовать шрифты компьютера, но может прочитать их из папки:
+	In the window that opens, paste this path into the Folder box and choose the folder.	В открывшемся окне вставьте этот путь в поле «Папка» и выберите папку.
+	In the window that opens, press Cmd+Shift+G, paste this path and choose the folder.	В открывшемся окне нажмите Cmd+Shift+G, вставьте этот путь и выберите папку.
+	In the window that opens, press Ctrl+L, paste this path and choose the folder.	В открывшемся окне нажмите Ctrl+L, вставьте этот путь и выберите папку.
+	The browser may ask whether to upload the files. Nothing leaves this computer: FireCraft reads the fonts here and keeps a copy in the browser.	Браузер может спросить, отправить ли файлы. Ничто не покидает этот компьютер: FireCraft читает шрифты здесь и хранит копию в браузере.
+	Copy Path	Копировать путь
+	Choose Folder...	Выбрать папку...

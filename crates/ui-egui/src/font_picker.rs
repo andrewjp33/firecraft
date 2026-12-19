@@ -40,7 +40,26 @@ fn find(fonts: &[String], typed: &str, row: usize) -> Option<usize> {
     })
 }
 
-/// A drop-down of `fonts`: the font picked, if any.
+/// The Use Installed Fonts... button, shown while the computer's fonts aren't here. Whether it was
+/// clicked.
+pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
+    let help = match access {
+        crate::FontAccess::Ready => return false,
+        crate::FontAccess::Ask => tl!("Asks the browser for permission to use this computer's fonts."),
+        crate::FontAccess::Folder => tl!("Shows how to choose the folder with this computer's fonts."),
+    };
+    ui.button(tl!("Use Installed Fonts...")).on_hover_text(help).clicked()
+}
+
+/// What was clicked in the font drop-down.
+pub enum Pick {
+    Font(String),
+    /// Use Installed Fonts...
+    GetFonts,
+}
+
+/// A drop-down of `fonts`: what was picked, if anything. `access`: while the computer's fonts
+/// aren't here (in a browser), Use Installed Fonts... heads the list.
 pub fn font_combo(
     ui: &mut Ui,
     salt: impl Hash + Copy + std::fmt::Debug,
@@ -48,7 +67,8 @@ pub fn font_combo(
     height: f32,
     current: &str,
     fonts: &[String],
-) -> Option<String> {
+    access: crate::FontAccess,
+) -> Option<Pick> {
     let state = Id::unique(("font_find", salt));
     let mut picked = None;
     let shown = crate::theme::combo(salt)
@@ -123,10 +143,17 @@ pub fn font_combo(
                     f.scroll = true;
                 }
             }
+            if get_fonts_button(ui, access) {
+                picked = Some(Pick::GetFonts);
+                ui.close();
+            }
+            if access != crate::FontAccess::Ready {
+                ui.separator();
+            }
             for (i, name) in fonts.iter().enumerate() {
                 let row = ui.selectable_label(i == f.row, name);
                 if row.clicked() {
-                    picked = Some(name.clone());
+                    picked = Some(Pick::Font(name.clone()));
                 }
                 if i == f.row && f.scroll {
                     row.scroll_to_me_animation(Some(Align::Center), egui::style::ScrollAnimation::none());
@@ -136,7 +163,7 @@ pub fn font_combo(
                 f.scroll = false;
             }
             if enter {
-                picked = fonts.get(f.row).cloned();
+                picked = fonts.get(f.row).cloned().map(Pick::Font);
                 ui.close();
             }
             ui.data_mut(|d| d.insert_temp(state, f));
