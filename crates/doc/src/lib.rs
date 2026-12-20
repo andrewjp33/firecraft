@@ -380,6 +380,20 @@ pub fn normalize_web_layer(layers: &mut Vec<Layer>) {
     layers.push(web);
 }
 
+/// The pages of a Fireworks CS file that has more than one. FireCraft edits one of them (the one
+/// Fireworks keeps in `MKBv`, its first normal page) and carries the others through a save.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pages {
+    /// Every page's `PDCv` node as read, in page order.
+    pub nodes: Vec<Node>,
+    /// Which of `nodes` is the page this document shows.
+    pub current: usize,
+    /// That page's layers as read, each with Fireworks CS's own node for it. A layer that is
+    /// still the same is saved as that node, which holds what FireCraft's layer doesn't:
+    /// sublayers, the link to the master page, sharing between pages.
+    pub layers: Vec<(Layer, Node)>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     pub width: u32,
@@ -398,6 +412,8 @@ pub struct Document {
     /// Used as the template when saving so unmodelled data is preserved.
     pub raw: Option<Node>,
     pub raw_secondary: Option<Node>,
+    /// The file's pages, when it has more than one (shared: undo snapshots don't copy them).
+    pub pages: Option<std::sync::Arc<Pages>>,
     /// Pixel tiles of the original file, by id. Raw nodes kept above (presets, textures, text
     /// caches, `mkBS`) reference them, so they are written back with the document.
     pub raw_tiles: std::sync::Arc<std::collections::HashMap<u32, firecraft_fwpng::Tile>>,
@@ -442,6 +458,7 @@ impl Document {
             current_frame: 0,
             raw: None,
             raw_secondary: None,
+            pages: None,
             raw_tiles: Default::default(),
             symbols: Default::default(),
             path: None,

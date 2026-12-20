@@ -45,6 +45,17 @@ impl FwPng {
         self.parse_tree(b"mkTS")
     }
 
+    /// Fireworks CS's pages: the `PDCv` nodes after the main tree, in page order (empty for files
+    /// from Fireworks MX).
+    pub fn pages(&self) -> Result<Vec<Node>> {
+        let Some(c) = self.chunk(b"mkTS") else {
+            return Ok(Vec::new());
+        };
+        let mut all = Node::parse_all(&inflate(&c.data, MAX_INFLATE)?)?;
+        all.retain(|n| n.is("PDC"));
+        Ok(all)
+    }
+
     /// The secondary tree (`mkBS`), when present.
     pub fn secondary_tree(&self) -> Result<Option<Node>> {
         self.parse_tree(b"mkBS")
@@ -70,10 +81,12 @@ impl FwPng {
 
     /// Build a Fireworks PNG from a flattened image (a complete PNG, as written by any encoder)
     /// plus the document. Chunk order follows Fireworks MX: header chunks, `mkBF`, `mkTS`,
-    /// optional `mkBS`, every `mkBT`, then the image data and `IEND`.
+    /// optional `mkBS`, every `mkBT`, then the image data and `IEND`. `pages` (Fireworks CS's
+    /// `PDCv` nodes) follow the tree in `mkTS`.
     pub fn assemble(
         flat_png: &[u8],
         tree: &Node,
+        pages: &[Node],
         secondary: Option<&Node>,
         tiles: &[Tile],
         extra: &[Chunk],
@@ -84,7 +97,9 @@ impl FwPng {
         chunks.extend(head);
         chunks.extend(extra.iter().cloned());
         chunks.push(Chunk::new(b"mkBF", default_mkbf()));
-        chunks.push(Chunk::new(b"mkTS", deflate(&tree.to_bytes())));
+        let mut ts = tree.to_bytes();
+        pages.iter().for_each(|p| ts.extend(p.to_bytes()));
+        chunks.push(Chunk::new(b"mkTS", deflate(&ts)));
         if let Some(s) = secondary {
             chunks.push(Chunk::new(b"mkBS", deflate(&s.to_bytes())));
         }

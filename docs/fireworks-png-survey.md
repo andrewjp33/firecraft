@@ -75,7 +75,7 @@ Counts are files / occurrences. Meanings are guesses unless stated.
 | `RQNi` | 84 / 84 | root | `2c3eb8c7` in 57 files: a constant or version stamp. |
 | `PLLv`, `FLDv`, `GLDv`, `EFDv` | 84 | root | Stroke, fill, gradient and effect preset tables (Fireworks' defaults). |
 | `MNDs`, `MNTi` | 76, 1 | `MNFv` | Unknown (`MNFv` is a root record). |
-| `PGNs` | 1 | root | `Page 1`: Fireworks CS4+ pages (supermarket). |
+| `PGNs` | 1 | root | `Page 1`: Fireworks CS4+ pages (supermarket); see fireworks-png.md, "Pages". |
 | `LXDs`, `LXFs` | 6-7 | root | Last export folder and file name. |
 | `LLLi` | 14 / 44 | `LAYv` | Always 0, CS5 files: a layer field (lock level?). |
 

@@ -135,9 +135,35 @@ sharp, rounded, and rotated rounded, rendering the same as FireCraft).
 A Fireworks CS5 tree holds two documents: `MKBv` (the classic one, which Fireworks MX reads;
 in CS files its root also has `VRSi`/`VRMi` version fields and `PIDs`, `PILb`, `ILLb`, `IMPb`,
 `LSMv`, `ZSLv`), followed by a second top-level node, `PDCv` (`VRSi`, `VRMi`, then the whole
-document again, CS's own copy). FireCraft reads `MKBv` and writes only it; it removes the
-CS-only root fields, since with them CS expects the `PDCv` and opens an empty canvas (seen on
-a re-saved CS5 file). Without them CS reads the file like one from MX.
+document again, CS's own copy). For a file with one page FireCraft reads `MKBv` and writes only
+it; it removes the CS-only root fields, since with them CS expects the `PDCv` and opens an empty
+canvas (seen on a re-saved CS5 file). Without them CS reads the file like one from MX.
+
+### Pages
+
+Measured with Fireworks CS6 (`tools/fwcs6-oracle`) on 2026-12-19. A file with several pages has one
+`PDCv` per page after `MKBv`, in page order, each a whole page: `PGNs` name, `PIDs` id, its own
+size, resolution, canvas, frames (`FRCi`, written twice with the same value), `EXPv` and `LYLv`.
+
+* `MKBv` repeats the **first page that isn't the master page**, whichever page was open when
+  saving; the two have the same `RQNi`. Its Web Layer is first, a `PDCv`'s last.
+* Sublayers are `LSLv` (built like `LAYv`) among a layer's objects in `ELMv`. Only `PDCv` has them:
+  in `MKBv` their objects are the parent layer's own.
+* The master page has `IMPb{1}`. On the other pages it is a link in `LYLv`,
+  `MPLv{PIDs (the master's), DISb, LNMs, VIFv}`; `MKBv` has a copy of the objects instead, in a
+  layer named "Master Page Layer".
+* A layer shared between pages is stored once, in `MKBv > LSMv > LSEv{UIDs, ISPb, LAYv}`; pages
+  (and `MKBv`) have `LSAv{UIDs, ISPb}` in its place in `LYLv`.
+* Symbols (`MSLv`) are stored once, in `MKBv`; pixel tiles are shared by all pages.
+
+FireCraft has no pages yet: it opens the page in `MKBv`, with its shared layers. Saving keeps the
+others (`crates/io/src/pages.rs`): their `PDCv` nodes are written back as read, with their tiles
+and the symbols they use, and `MKBv` keeps its CS root fields. The open page's `PDCv` is updated
+from the document. A layer whose objects haven't changed keeps CS's node (so its sublayers, master
+page link or sharing); a changed one is written anew, without sublayers; a changed master page
+layer becomes the page's own layer; a change to a shared layer is made in `LSMv`, for every page.
+CS6 renders every page of a file re-saved this way the same as the original's. Fireworks MX opens
+these files, showing the page in `MKBv`, and drops the others when it saves.
 
 Text records: CS4 and later mark a text without `LFAf`..`BOAf` as legacy text (a dialog on opening), so FireCraft writes
 them on its own texts too, and keeps CS's own `LFT`..`BOT` (CS clips text it lays out to it) and font names; see
@@ -162,9 +188,8 @@ Fireworks MX renders FireCraft-written documents the same as FireCraft (strokes:
 
 ## Compatibility levels (design)
 
-Fireworks MX opens files from later versions only when they keep the MX structure; CS-era files
-(pages `PDCv`, `VRSi`/`VRMi` format version, CS frame/state layout) generally don't open in MX,
-while MX files open fine in CS versions. Measured with the oracle (`fw_inspect.sh`):
+Fireworks MX reads the MX structure in a file (`MKBv`), also when Fireworks CS's pages (`PDCv`)
+follow it, and MX files open fine in CS versions. Measured with the oracle (`fw_inspect.sh`):
 
 * MX **ignores unknown nodes** anywhere in the tree (root vectors and scalars, inside elements,
   brand-new tags) and opens the file normally.
@@ -178,7 +203,7 @@ So FireCraft saves in tiers:
    `NGSv{NGLb,NGKi,NGCf x4 (top, bottom, left, right),NGMv,NGVv}`). The file opens in MX and CS;
    editing and re-saving in MX loses only the extras.
 2. **Fireworks CS6 (planned, opt-in on Save As/Export).** For documents whose features need CS6 to
-   understand them (pages, CS states). FirePixel's reader/writer (Apache-2.0) is the reference for
+   understand them (CS states). Files with several pages already keep CS's structure ("Pages"). FirePixel's reader/writer (Apache-2.0) is the reference for
    that structure.
 
 Fireworks CS5 opens FireCraft's MX-format files, including CS features stored the CS way
@@ -195,7 +220,8 @@ where it is (next section).
 |---|---|---|---|
 | root `MKBv` | `FCMi` | Colour math: `1` = high precision (double-precision blend modes and Hue/Saturation). Absent = Fireworks-exact. | lost (tested) |
 | root `MKBv` | `FCPi` | `1` = perspective symbol instances use the pixel-correct warp. Absent = Fireworks MX's. | lost (tested) |
-| root `MKBv` | `FCTi` | `1` = text saved as Fireworks CS writes it (CS's block, fonts named so CS draws their exact style); absent = exactly as Fireworks MX writes it, unless the file is Fireworks CS's (`VRSi`). The document's Text setting, Modern (`1`) or Legacy ([behavior/text.md](behavior/text.md#the-text-setting)). | lost (Fireworks MX rewrites the root) |
+| root `MKBv` | `FCTi` | `1` = text saved as Fireworks CS writes it (CS's block, fonts named so CS draws their exact style); absent = exactly as Fireworks MX writes it, unless the file is Fireworks CS's (`VRSi`); `0` = the same, in a file with several pages (which keeps `VRSi`). The document's Text setting, Modern (`1`) or Legacy ([behavior/text.md](behavior/text.md#the-text-setting)). | lost (Fireworks MX rewrites the root) |
+| `MKBv > LYLv > LAYv` | `UIDs` | The layer is shared between pages: the id of its `LSEv` (see "Pages"). Fireworks CS writes an `LSAv` there, which MX can't show; FireCraft writes the layer itself. | lost with the pages |
 | `EXPv` | `FCFi` `FCQi` `FCAi` `FCLb` `FCJb` `FCMi` `FCOi` `FCXb` | Export: WebP/JPEG XL format, quality, alpha quality, lossless, full-resolution JPEG color, matte, PNG optimizer level, Smoother alpha ([behavior/export.md](behavior/export.md)) | lost (tested) |
 | `TXTv` | `FAWi` | `1` = the text block grows with its text (made with a click, not a drag). Fireworks' own `ATEb` says the same and is written too; kept for FireCraft up to 0.5.2 | untested; probably lost (Fireworks MX rewrites text records) |
 | `TXTv` | `FMLb` | `1` = the text is laid out by Fireworks MX's rules although it has Fireworks CS's block (`TFTi`, `LFAf`..`BOAf`, written so CS doesn't treat it as legacy text; [behavior/text.md](behavior/text.md#fireworks-css-legacy-text)). Fireworks CS ignores it. | lost (tested 2026-12-14, MX and CS6; MX drops the CS block too); after a CS6 re-save the text is CS's, as CS laid it out |

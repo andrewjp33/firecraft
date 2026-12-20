@@ -11,6 +11,7 @@ mod dib;
 pub mod export;
 mod flat;
 pub mod formats;
+mod pages;
 mod read;
 pub mod textures;
 mod write;
@@ -72,8 +73,8 @@ pub fn png_name(path: &str) -> String {
 /// Save as Fireworks PNG.
 pub fn save_fireworks_png(doc: &Document) -> Result<Vec<u8>> {
     let flat = encode_png_at(&doc.render(0), (doc.resolution, doc.resolution_cm))?;
-    let (tree, tiles) = fireworks_tree(doc);
-    let fw = firecraft_fwpng::FwPng::assemble(&flat, &tree, doc.raw_secondary.as_ref(), &tiles, &[])?;
+    let (tree, pages, tiles) = write::fireworks_trees(doc);
+    let fw = firecraft_fwpng::FwPng::assemble(&flat, &tree, &pages, doc.raw_secondary.as_ref(), &tiles, &[])?;
     Ok(fw.to_bytes())
 }
 

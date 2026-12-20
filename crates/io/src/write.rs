@@ -49,7 +49,7 @@ impl Writer<'_> {
 }
 
 /// Replace (or append) a child node with the same tag.
-fn put(parent: &mut Node, node: Node) {
+pub(crate) fn put(parent: &mut Node, node: Node) {
     match parent.children.iter_mut().find(|c| c.tag == node.tag) {
         Some(slot) => *slot = node,
         None => parent.children.push(node),
@@ -58,12 +58,21 @@ fn put(parent: &mut Node, node: Node) {
 
 /// Build the `mkTS` tree and the tiles it references.
 pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
+    let (root, _, tiles) = fireworks_trees(doc);
+    (root, tiles)
+}
+
+/// [`fireworks_tree`] and, for a file with several pages, every page's `PDCv` node.
+pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
     let mut root = doc.raw.clone().unwrap_or_else(new_root);
     // A Fireworks CS file's MKBv carries CS-only fields (version VRSi/VRMi, page ids...) that
-    // tell CS to read the CS document (PDCv) stored after it. FireCraft writes only MKBv (PDCv
-    // would be stale after edits), so drop them: CS then reads the file like an MX one, as it
-    // does files from Fireworks MX (otherwise it shows an empty canvas).
-    root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
+    // tell CS to read the CS document (PDCv) stored after it. For a file with one page FireCraft
+    // writes only MKBv, so drop them: CS then reads the file like an MX one, as it does files
+    // from Fireworks MX (otherwise it shows an empty canvas). With more pages they stay: the
+    // pages exist only as PDCv nodes, which FireCraft then writes too (pages.rs).
+    if doc.pages.is_none() {
+        root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
+    }
     let origin = (
         root.float_of("XLC").unwrap_or(0.0),
         root.float_of("YLC").unwrap_or(0.0),
@@ -107,6 +116,8 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
     root.children.retain(|c| !c.is("FCT"));
     if !doc.mx_text {
         root.children.push(Node::int("FCT", 1));
+    } else if doc.pages.is_some() {
+        root.children.push(Node::int("FCT", 0));
     }
     let frames = doc.frames.len().max(1);
     let layers = doc
@@ -153,9 +164,12 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
             }
         }
     }
-    // Carry over original tiles still referenced (presets, textures, cached text, mkBS images).
+    let pages = crate::pages::write(doc, &mut root);
+    // Carry over original tiles still referenced (presets, textures, cached text, mkBS images,
+    // the other pages).
     let mut referenced = Vec::new();
     collect_tile_refs(&root, &mut referenced, 0);
+    pages.iter().for_each(|p| collect_tile_refs(p, &mut referenced, 0));
     if let Some(s) = &doc.raw_secondary {
         collect_tile_refs(s, &mut referenced, 0);
     }
@@ -169,7 +183,7 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
             w.tiles.push(t.clone());
         }
     }
-    (root, w.tiles)
+    (root, pages, w.tiles)
 }
 
 fn collect_tile_refs(n: &Node, out: &mut Vec<u32>, depth: usize) {
@@ -2919,7 +2933,7 @@ mod primitive_tests {
         let mut tree = fw.tree().expect("tree").expect("a document");
         tree.children.retain(|c| !c.is("FCT"));
         tree.children.push(Node::int("VRS", 10));
-        let rebuilt = firecraft_fwpng::FwPng::assemble(&bytes, &tree, None, &[], &[]).expect("assembles");
+        let rebuilt = firecraft_fwpng::FwPng::assemble(&bytes, &tree, &[], None, &[], &[]).expect("assembles");
         fw.chunks.retain(|c| !c.is(b"mkTS"));
         if let Some(ts) = rebuilt.chunks.into_iter().rev().find(|c| c.is(b"mkTS")) {
             let at = fw.chunks.iter().position(|c| c.is(b"mkBF")).map_or(1, |i| i + 1);

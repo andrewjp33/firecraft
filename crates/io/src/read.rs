@@ -89,7 +89,8 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     doc.mx_perspective = root.int_of("FCP") != Some(1);
     // Text is saved as Fireworks MX writes it for files from Fireworks MX (and FireCraft's before
     // 2026-12-14), as Fireworks CS writes it for CS's files and FireCraft's marked so (FCTi).
-    doc.mx_text = root.int_of("FCT") != Some(1) && root.child("VRS").is_none();
+    // With several pages the file stays Fireworks CS's, so FireCraft writes the choice out (FCTi 0).
+    doc.mx_text = root.int_of("FCT").map_or(root.child("VRS").is_none(), |v| v != 1);
     if let Some(exp) = root.child("EXP") {
         doc.export = crate::export::expv::read(exp);
     }
@@ -111,7 +112,10 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         .collect();
     doc.layers = root
         .child("LYL")
-        .map(|lyl| lyl.children_tagged("LAY").map(|l| read_layer(l, &ctx)).collect())
+        .map(|lyl| {
+            let nodes = lyl.children.iter().filter_map(|l| crate::pages::page_layer(l, &root));
+            nodes.map(|l| read_layer(&l, &ctx)).collect()
+        })
         .unwrap_or_default();
     if doc.layers.is_empty() {
         doc.layers.push(Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
@@ -125,6 +129,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     doc.current_layer = doc.layers.iter().rposition(|l| !l.web).unwrap_or(0);
     doc.symbols = std::sync::Arc::new(symbols);
     doc.raw_secondary = fw.secondary_tree()?;
+    doc.pages = crate::pages::read(fw.pages()?, &root, &doc.layers).map(std::sync::Arc::new);
     doc.raw_tiles = std::sync::Arc::new(tiles.clone());
     doc.raw = Some(root);
     Ok(doc)

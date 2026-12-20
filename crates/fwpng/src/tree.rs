@@ -179,6 +179,17 @@ impl Node {
         p.node(0)
     }
 
+    /// Parse every top-level node: Fireworks CS writes one `PDCv` per page after `MKBv`. Bytes
+    /// after the last whole node are ignored.
+    pub fn parse_all(bytes: &[u8]) -> Result<Vec<Node>> {
+        let mut p = Parser { b: bytes, i: 0 };
+        let mut out = vec![p.node(0)?];
+        while let Ok(n) = p.node(0) {
+            out.push(n);
+        }
+        Ok(out)
+    }
+
     /// Serialize back to the on-disk text form.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
@@ -339,6 +350,17 @@ mod tests {
         assert_eq!(n.str_of("LNM"), Some("a}c"));
         assert_eq!(n.bool_of("VIS"), Some(true));
         assert_eq!(n.to_bytes(), src);
+    }
+
+    #[test]
+    fn parses_every_top_level_node() {
+        let tags = |b: &[u8]| -> Vec<String> {
+            let all = Node::parse_all(b).unwrap();
+            all.iter().map(|n| n.tag_str().to_owned()).collect()
+        };
+        assert_eq!(tags(b"MKBv{FRCi{1}}PDCv{}PDCv{FRCi{2}}"), ["MKB", "PDC", "PDC"]);
+        assert_eq!(tags(b"MKBv{}\0\0"), ["MKB"], "padding is ignored");
+        assert!(Node::parse_all(b"").is_err());
     }
 
     #[test]
