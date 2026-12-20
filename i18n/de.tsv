@@ -622,7 +622,18 @@ anti-alias	Classic	Klassisch
 	Frame delay (1/100 s)	Frame-Verzögerung (1/100 s)
 	Frame {n}	Frame {n}
 	Frames	Frames
-	Frames and History	Frames und Protokoll
+	Pages, Frames and History	Seiten, Frames und Protokoll
+	Pages	Seiten
+	New Page	Neue Seite
+	Duplicate Page	Seite duplizieren
+	Rename Page	Seite umbenennen
+	Delete Page	Seite löschen
+	Move Page	Seite verschieben
+	Master	Master
+	The master page: the other pages show its objects	Die Masterseite: Die anderen Seiten zeigen ihre Objekte
+	Page {n}	Seite {n}
+	Page {n} of {count}	Seite {n} von {count}
+	{name} Copy	{name} Kopie
 	Frames:	Frames:
 	from {width} x {height}  |  result stays Fireworks MX compatible	aus {width} x {height}  |  Ergebnis bleibt mit Fireworks MX kompatibel
 	Full-resolution color	Farbe in voller Auflösung

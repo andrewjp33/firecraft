@@ -23,6 +23,7 @@ mod marquee_path;
 mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
 mod objects;
+mod pages;
 mod paint;
 mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};

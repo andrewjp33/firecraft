@@ -587,6 +587,13 @@ impl DocState {
             for cell in all_cells(&mut s.doc) {
                 strip(cell, id);
             }
+            // (Pages not read yet keep theirs, and the symbol in the file.)
+            if s.doc.pages.as_deref().is_some_and(|p| p.list.iter().any(|p| p.content.is_some()))
+                && let Some(pages) = &mut s.doc.pages
+            {
+                let others = Arc::make_mut(pages).list.iter_mut().filter_map(|p| p.content.as_mut());
+                others.flat_map(|c| &mut c.layers).flat_map(|l| &mut l.cells).for_each(|c| strip(c, id));
+            }
             s.selection.clear();
             s.pixels = None;
         });

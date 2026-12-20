@@ -311,6 +311,8 @@ pub enum Glyph {
     NewLayer,
     /// New Sublayer: the same, smaller, on a branch.
     NewSubLayer,
+    /// New Page: a sheet with a plus.
+    NewPage,
     Trash,
     /// The Layers panel's New Bitmap Image: a transparent (checkered) image.
     NewBitmap,
@@ -410,6 +412,15 @@ impl<'a> NewIcon<'a> {
         }
         self.fill(left, top + 1.5, 11.0, 9.0, 1.5, self.gray(0xCC, 0x5E));
         self.fill(left, top, left + tab_width, top + 2.0, 1.0, self.gray(0xB2, 0x77));
+        self.plus();
+    }
+
+    /// New Page: a sheet with its upper right corner turned down.
+    fn page(&self) {
+        let (edge, sheet) = (self.gray(0xB2, 0x77), self.gray(0xFF, 0x2C));
+        self.fill(1.5, 0.0, 9.5, 10.0, 0.0, edge);
+        self.fill(2.5, 1.0, 8.5, 9.0, 0.0, sheet);
+        self.fill(6.5, 0.0, 9.5, 3.0, 0.0, self.gray(0xCC, 0x5E));
         self.plus();
     }
 
@@ -543,6 +554,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.line_segment([at(0.42, 0.15), at(0.58, 0.15)], s);
         }
         Glyph::NewLayer | Glyph::NewSubLayer => NewIcon::new(p, r.min, c).folder(g == Glyph::NewSubLayer),
+        Glyph::NewPage => NewIcon::new(p, r.min, c).page(),
         Glyph::NewBitmap => NewIcon::new(p, r.min, c).bitmap(),
         Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85))),
         Glyph::Globe => {

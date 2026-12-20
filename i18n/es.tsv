@@ -623,7 +623,18 @@ anti-alias	Classic	Clásico
 	Frame delay (1/100 s)	Retardo del fotograma (1/100 s)
 	Frame {n}	Fotograma {n}
 	Frames	Fotogramas
-	Frames and History	Fotogramas e historial
+	Pages, Frames and History	Páginas, fotogramas e historial
+	Pages	Páginas
+	New Page	Nueva página
+	Duplicate Page	Duplicar página
+	Rename Page	Cambiar nombre de la página
+	Delete Page	Eliminar página
+	Move Page	Mover página
+	Master	Maestra
+	The master page: the other pages show its objects	La página maestra: las demás páginas muestran sus objetos
+	Page {n}	Página {n}
+	Page {n} of {count}	Página {n} de {count}
+	{name} Copy	{name} copia
 	Frames:	Fotogramas:
 	from {width} x {height}  |  result stays Fireworks MX compatible	desde {width} x {height}  |  el resultado sigue siendo compatible con Fireworks MX
 	Full-resolution color	Color a resolución completa

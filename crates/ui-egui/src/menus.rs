@@ -118,6 +118,9 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 if item(ui, tl!("New Sublayer"), "", can) {
                     with_doc(app, |d| d.new_sublayer());
                 }
+                if item(ui, tl!("New Page"), "", app.session.active_doc().is_some_and(|d| d.symbol_link.is_none())) {
+                    crate::panels::new_page(app);
+                }
                 ui.separator();
                 if item(ui, tl!("Empty Bitmap"), "", has_doc) {
                     with_doc(app, |d| d.insert_empty_bitmap());
@@ -1152,6 +1155,12 @@ fn select_frame_view_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     if pressed(cmd, Key::ArrowLeft) {
         with_doc(app, |d| d.subselect());
+    }
+    // Previous/next page.
+    for (key, back) in [(Key::PageUp, true), (Key::PageDown, false)] {
+        if pressed(Modifiers::NONE, key) {
+            crate::panels::step_page(app, back);
+        }
     }
     // Previous/next frame (Fireworks MX's shortcut set: Ctrl+Page Up / Ctrl+Page Down).
     for (key, back) in [(Key::PageUp, true), (Key::PageDown, false)] {

@@ -18,6 +18,7 @@ pub mod texture;
 
 mod cache;
 mod fingerprint;
+mod pages;
 mod sublayers;
 mod thumbnail;
 pub mod effects;
@@ -26,6 +27,7 @@ pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
+pub use pages::{Page, PageContent, Pages};
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
@@ -385,21 +387,6 @@ pub fn normalize_web_layer(layers: &mut Vec<Layer>) {
     layers.push(web);
 }
 
-/// The pages of a Fireworks CS file, kept when there is more than one or the page has sublayers.
-/// FireCraft edits one of them (the one Fireworks keeps in `MKBv`, its first normal page) and
-/// carries the others through a save.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Pages {
-    /// Every page's `PDCv` node as read, in page order.
-    pub nodes: Vec<Node>,
-    /// Which of `nodes` is the page this document shows.
-    pub current: usize,
-    /// That page's layers as read, each with Fireworks CS's own node for it. A layer that is
-    /// still the same is saved as that node, which holds what FireCraft's layer doesn't:
-    /// sublayers, the link to the master page, sharing between pages.
-    pub layers: Vec<(Layer, Node)>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Document {
     pub width: u32,
@@ -420,7 +407,8 @@ pub struct Document {
     /// Used as the template when saving so unmodelled data is preserved.
     pub raw: Option<Node>,
     pub raw_secondary: Option<Node>,
-    /// The file's pages, when saving needs them (shared: undo snapshots don't copy them).
+    /// The document's pages, if it has more than one or saving needs them (shared: undo snapshots
+    /// don't copy them). The fields here are those of the page shown.
     pub pages: Option<std::sync::Arc<Pages>>,
     /// Pixel tiles of the original file, by id. Raw nodes kept above (presets, textures, text
     /// caches, `mkBS`) reference them, so they are written back with the document.

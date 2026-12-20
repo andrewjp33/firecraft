@@ -620,7 +620,18 @@ anti-alias	Classic	Классическое
 	Frame delay (1/100 s)	Задержка кадра (1/100 с)
 	Frame {n}	Кадр {n}
 	Frames	Кадры
-	Frames and History	Кадры и история
+	Pages, Frames and History	Страницы, кадры и история
+	Pages	Страницы
+	New Page	Новая страница
+	Duplicate Page	Дублировать страницу
+	Rename Page	Переименовать страницу
+	Delete Page	Удалить страницу
+	Move Page	Переместить страницу
+	Master	Шаблон
+	The master page: the other pages show its objects	Страница-шаблон: её объекты видны на остальных страницах
+	Page {n}	Страница {n}
+	Page {n} of {count}	Страница {n} из {count}
+	{name} Copy	{name} — копия
 	Frames:	Кадры:
 	from {width} x {height}  |  result stays Fireworks MX compatible	из {width} x {height}  |  результат остаётся совместимым с Fireworks MX
 	Full-resolution color	Цвет в полном разрешении

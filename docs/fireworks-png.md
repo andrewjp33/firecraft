@@ -155,12 +155,14 @@ size, resolution, canvas, frames (`FRCi`, written twice with the same value), `E
   (and `MKBv`) have `LSAv{UIDs, ISPb}` in its place in `LYLv`.
 * Symbols (`MSLv`) are stored once, in `MKBv`; pixel tiles are shared by all pages.
 
-FireCraft has no pages yet: it opens the page in `MKBv`, with its shared layers. Saving keeps the
-others (`crates/io/src/pages.rs`): their `PDCv` nodes are written back as read, with their tiles
-and the symbols they use, and `MKBv` keeps its CS root fields. The open page's `PDCv` is updated
-from the document. A layer whose objects haven't changed keeps CS's node (so its sublayers, master
-page link or sharing); a changed one is written anew; a changed master page
-layer becomes the page's own layer; a change to a shared layer is made in `LSMv`, for every page.
+FireCraft opens the page in `MKBv`, and reads the others from their `PDCv` when they are first shown
+(`crates/io/src/pages.rs`; what pages do: [behavior/pages.md](behavior/pages.md)). Saving writes
+pages not shown yet back as read. The others are written, but a layer whose objects haven't changed
+keeps CS's node (so its master page link or sharing); a changed one is written anew, a changed master
+page layer as the page's own. A change to a shared layer is made in `LSMv`, once. `MKBv` and the
+file's picture are always those of the first page that isn't the master page. A file with one page
+is saved with a `PDCv` only if it needs one: for sublayers or a name other than "Page 1".
+
 CS6 renders every page of a file re-saved this way the same as the original's. Fireworks MX opens
 these files, showing the page in `MKBv`, and drops the others when it saves.
 

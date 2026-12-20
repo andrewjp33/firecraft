@@ -622,7 +622,18 @@ anti-alias	Classic	クラシック
 	Frame delay (1/100 s)	フレームの遅延（1/100秒）
 	Frame {n}	フレーム {n}
 	Frames	フレーム
-	Frames and History	フレームと履歴
+	Pages, Frames and History	ページ、フレームと履歴
+	Pages	ページ
+	New Page	新規ページ
+	Duplicate Page	ページを複製
+	Rename Page	ページ名を変更
+	Delete Page	ページを削除
+	Move Page	ページを移動
+	Master	マスター
+	The master page: the other pages show its objects	マスターページ: 他のページにもこのページのオブジェクトが表示されます
+	Page {n}	ページ {n}
+	Page {n} of {count}	{n}/{count} ページ
+	{name} Copy	{name} のコピー
 	Frames:	フレーム:
 	from {width} x {height}  |  result stays Fireworks MX compatible	{width} x {height} から  |  結果はFireworks MX互換のままです
 	Full-resolution color	フル解像度の色

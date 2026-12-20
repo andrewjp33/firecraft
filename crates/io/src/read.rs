@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use firecraft_doc::{
-    BezierPoint, Bitmap, Contour, Document, Element, ElementKind, Fill, Frame, Layer, MaskMode, Path,
+    BezierPoint, Bitmap, Contour, Document, Element, ElementKind, Fill, Frame, Layer, MaskMode, PageContent, Path,
     PolyLine, PolyPoint, RectShape, StoredPolyline, Stroke, Symbol, Text, TextRun,
 };
 use firecraft_fwpng::{FwPng, Node, Tile};
@@ -68,18 +68,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         symbols: symbol_info,
     };
 
-    let width = root.float_of("WID").unwrap_or(1.0).round().clamp(1.0, 65_535.0) as u32;
-    let height = root.float_of("HIT").unwrap_or(1.0).round().clamp(1.0, 65_535.0) as u32;
-    let bg = root.u32_of("BGC").map(argb).unwrap_or(Rgba::WHITE);
-    let frame_count = root.int_of("FRC").unwrap_or(1).clamp(1, 10_000) as usize;
-
-    let mut doc = Document::new(
-        width,
-        height,
-        root.float_of("RES").unwrap_or(72.0),
-        (bg.a > 0).then_some(bg),
-    );
-    doc.resolution_cm = root.int_of("RSU") == Some(1);
+    let mut doc = Document::new(1, 1, 72.0, None);
     doc.color_math = if root.int_of("FCM") == Some(1) {
         ColorMath::Precise
     } else {
@@ -91,8 +80,36 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     // 2026-12-14), as Fireworks CS writes it for CS's files and FireCraft's marked so (FCTi).
     // With several pages the file stays Fireworks CS's, so FireCraft writes the choice out (FCTi 0).
     doc.mx_text = root.int_of("FCT").map_or(root.child("VRS").is_none(), |v| v != 1);
+    let layers = root
+        .child("LYL")
+        .map(|lyl| {
+            let nodes = lyl.children.iter().filter_map(|l| crate::pages::page_layer(l, &root));
+            nodes.map(|l| read_layer(&l, &ctx)).collect()
+        })
+        .unwrap_or_default();
+    doc.set_page_content(page_content(&root, layers));
+    // The Web Layer on top, with only web objects, as Fireworks MX opens files.
+    for s in &mut symbols {
+        firecraft_doc::normalize_web_layer(&mut s.layers);
+    }
+    doc.symbols = std::sync::Arc::new(symbols);
+    doc.raw_secondary = fw.secondary_tree()?;
+    doc.pages = crate::pages::read(fw.pages()?, &root, &mut doc.layers).map(std::sync::Arc::new);
+    doc.raw_tiles = std::sync::Arc::new(tiles.clone());
+    Ok(doc)
+}
+
+/// A page from its own fields in `root` (`MKBv`, or a page's `PDCv`), and its `layers`.
+pub(crate) fn page_content(root: &Node, layers: Vec<Layer>) -> PageContent {
+    let width = root.float_of("WID").unwrap_or(1.0).round().clamp(1.0, 65_535.0) as u32;
+    let height = root.float_of("HIT").unwrap_or(1.0).round().clamp(1.0, 65_535.0) as u32;
+    let bg = root.u32_of("BGC").map(argb).unwrap_or(Rgba::WHITE);
+    let frame_count = root.int_of("FRC").unwrap_or(1).clamp(1, 10_000) as usize;
+    let blank = Document::new(width, height, root.float_of("RES").unwrap_or(72.0), (bg.a > 0).then_some(bg));
+    let mut page = PageContent { layers, ..blank.page_content() };
+    page.resolution_cm = root.int_of("RSU") == Some(1);
     if let Some(exp) = root.child("EXP") {
-        doc.export = crate::export::expv::read(exp);
+        page.export = crate::export::expv::read(exp);
     }
     // Frame delays (1/100 s) and export flags: EXPv > FNLv > FNMv{FNDi, VISb}.
     let fnm: Vec<&Node> = root
@@ -100,7 +117,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         .and_then(|e| e.child("FNL"))
         .map(|l| l.children_tagged("FNM").collect())
         .unwrap_or_default();
-    doc.frames = (0..frame_count)
+    page.frames = (0..frame_count)
         .map(|i| {
             let f = fnm.get(i);
             Frame {
@@ -110,29 +127,25 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
             }
         })
         .collect();
-    doc.layers = root
-        .child("LYL")
-        .map(|lyl| {
-            let nodes = lyl.children.iter().filter_map(|l| crate::pages::page_layer(l, &root));
-            nodes.map(|l| read_layer(&l, &ctx)).collect()
-        })
-        .unwrap_or_default();
-    if doc.layers.is_empty() {
-        doc.layers.push(Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
+    if page.layers.is_empty() {
+        page.layers.push(Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
     }
     // The Web Layer on top, with only web objects, as Fireworks MX opens files.
-    firecraft_doc::normalize_web_layer(&mut doc.layers);
-    for s in &mut symbols {
-        firecraft_doc::normalize_web_layer(&mut s.layers);
-    }
+    firecraft_doc::normalize_web_layer(&mut page.layers);
     // The current layer isn't stored (MCLb is per-layer sharing): start on the top normal layer.
-    doc.current_layer = doc.layers.iter().rposition(|l| !l.web).unwrap_or(0);
-    doc.symbols = std::sync::Arc::new(symbols);
-    doc.raw_secondary = fw.secondary_tree()?;
-    doc.pages = crate::pages::read(fw.pages()?, &root, &mut doc.layers).map(std::sync::Arc::new);
-    doc.raw_tiles = std::sync::Arc::new(tiles.clone());
-    doc.raw = Some(root);
-    Ok(doc)
+    page.current_layer = page.layers.iter().rposition(|l| !l.web).unwrap_or(0);
+    page.raw = Some(root.clone());
+    page
+}
+
+/// The layers `nodes` (`LAYv`) of a page of `doc`, whose own fields are in `root`.
+pub(crate) fn read_page_layers(doc: &Document, root: &Node, nodes: &[Node]) -> Vec<Layer> {
+    let ctx = Ctx {
+        tiles: &doc.raw_tiles,
+        origin: (root.float_of("XLC").unwrap_or(0.0), root.float_of("YLC").unwrap_or(0.0)),
+        symbols: doc.symbols.iter().map(|s| (s.id, (s.name.clone(), symbol_bounds(s)))).collect(),
+    };
+    nodes.iter().map(|n| read_layer(n, &ctx)).collect()
 }
 
 fn read_layer(n: &Node, ctx: &Ctx) -> Layer {

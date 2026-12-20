@@ -143,7 +143,7 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     .style(theme::menu_popup_style())
                     .show(|ui| crate::menus::layers_options(app, ui));
             }
-            group(ui, Group::Frames, tl!("Frames and History"), default(Group::Frames), false, |ui| {
+            group(ui, Group::Frames, tl!("Pages, Frames and History"), default(Group::Frames), false, |ui| {
                 frames_history(app, ui)
             });
             group(ui, Group::Assets, tl!("Assets (Library)"), default(Group::Assets), false, |ui| {
@@ -1128,6 +1128,68 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
     }
 }
 
+/// A drag in progress: show where it would land; drop on release.
+fn drag_rows(ui: &egui::Ui, d: &mut DocState, st: &mut LayersUi, rows: &[(Rect, Row)]) {
+    if let Some(dragged) = st.dragging {
+        let (pos, released, down) = ui.input(|i| {
+            (
+                i.pointer.interact_pos(),
+                i.pointer.any_released(),
+                i.pointer.any_down(),
+            )
+        });
+        let target = pos.and_then(|p| drop_target(d, rows, dragged, p.y));
+        if let Some(t) = &target {
+            let line = Stroke::new(2.0, theme::select());
+            let mut x = rows.first().map_or(ui.min_rect().x_range(), |(r, _)| r.x_range());
+            match t {
+                Drop::Into(_, row) => {
+                    let frame = Rect::from_x_y_ranges(x, row.y_range());
+                    ui.painter().rect_stroke(frame, theme::row_radius(frame), line, egui::StrokeKind::Inside);
+                }
+                Drop::Inside(_, _, _, y) | Drop::Layer(_, y) => {
+                    ui.painter().hline(x, *y, line);
+                }
+                Drop::Item(_, depth, y) => {
+                    // In a sublayer the line starts where its objects do.
+                    if *depth > 0 {
+                        x.min = (x.min + NAMES_AT + *depth as f32 * LEVEL_INDENT).min(x.max);
+                    }
+                    ui.painter().hline(x, *y, line);
+                }
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if released || !down {
+            match (dragged, target) {
+                (Dragged::Item(_), Some(Drop::Inside(li, parent, index, _))) => {
+                    d.move_selection_into(li, Some(parent), index);
+                }
+                (Dragged::Item(what), Some(Drop::Item(spot, _, _) | Drop::Into(spot, _))) => d.move_to(what, spot),
+                (Dragged::Item(Moved::Sublayer(li, id)), Some(Drop::Layer(slot, _))) => d.sublayer_to_layer(li, id, slot),
+                (Dragged::Layer(from), Some(Drop::Into(spot, _))) => d.move_to(Moved::Layer(from), spot),
+                (Dragged::Layer(from), Some(Drop::Layer(slot, _))) => {
+                    d.move_layer(from, if from < slot { slot - 1 } else { slot });
+                }
+                _ => {}
+            }
+            st.dragging = None;
+        }
+    }
+}
+
+/// The row just right-clicked: it is picked, as by a click, and the options menu opens (Fireworks
+/// CS6). Not a masked object's, which has its mask's menu instead.
+fn right_clicked(ui: &egui::Ui, d: &DocState, rows: &[(Rect, Row)]) -> Option<Row> {
+    let p = ui.input(|i| i.pointer.secondary_clicked().then(|| i.pointer.interact_pos()).flatten())?;
+    if !ui.clip_rect().contains(p) || ui.ctx().layer_id_at(p) != Some(ui.layer_id()) {
+        return None;
+    }
+    let masked = |r: ElementRef| d.element(r).is_some_and(|e| matches!(e.kind, ElementKind::Masked { .. })) || r.is_mask();
+    let row = rows.iter().find(|(r, _)| r.y_range().contains(p.y)).map(|(_, row)| *row)?;
+    (!matches!(row, Row::Object(r) if masked(r))).then_some(row)
+}
+
 fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let Some(d) = app.session.active_doc_mut() else {
         ui.weak(tl!("No document"));
@@ -1237,59 +1299,20 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         // Thumbnails left for later frames.
         ui.ctx().request_repaint();
     }
+    let picked = right_clicked(ui, d, &rows);
+    match picked {
+        Some(Row::Layer(li)) => set_current = Some(li),
+        Some(Row::Sublayer(li, id)) => actions.sub_current = Some((li, id)),
+        Some(Row::Object(r)) if d.element(r).is_some_and(|e| !e.locked) && !d.selection.contains(&r) => actions.select = Some(r),
+        _ => {}
+    }
     row_actions(d, &mut st, &mut actions);
     rename = rename.or(actions.rename.take());
     if let Some(o) = actions.delete_mask {
         app.dialogs.delete_mask = Some(o);
     }
     let (select, toggle_obj_vis, toggle_obj_lock) = (actions.select, actions.toggle_vis, actions.toggle_lock);
-    // Drag in progress: show where it would land; drop on release.
-    if let Some(dragged) = st.dragging {
-        let (pos, released, down) = ui.input(|i| {
-            (
-                i.pointer.interact_pos(),
-                i.pointer.any_released(),
-                i.pointer.any_down(),
-            )
-        });
-        let target = pos.and_then(|p| drop_target(d, &rows, dragged, p.y));
-        if let Some(t) = &target {
-            let line = Stroke::new(2.0, theme::select());
-            let mut x = rows.first().map_or(ui.min_rect().x_range(), |(r, _)| r.x_range());
-            match t {
-                Drop::Into(_, row) => {
-                    let frame = Rect::from_x_y_ranges(x, row.y_range());
-                    ui.painter().rect_stroke(frame, theme::row_radius(frame), line, egui::StrokeKind::Inside);
-                }
-                Drop::Inside(_, _, _, y) | Drop::Layer(_, y) => {
-                    ui.painter().hline(x, *y, line);
-                }
-                Drop::Item(_, depth, y) => {
-                    // In a sublayer the line starts where its objects do.
-                    if *depth > 0 {
-                        x.min = (x.min + NAMES_AT + *depth as f32 * LEVEL_INDENT).min(x.max);
-                    }
-                    ui.painter().hline(x, *y, line);
-                }
-            }
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
-        if released || !down {
-            match (dragged, target) {
-                (Dragged::Item(_), Some(Drop::Inside(li, parent, index, _))) => {
-                    d.move_selection_into(li, Some(parent), index);
-                }
-                (Dragged::Item(what), Some(Drop::Item(spot, _, _) | Drop::Into(spot, _))) => d.move_to(what, spot),
-                (Dragged::Item(Moved::Sublayer(li, id)), Some(Drop::Layer(slot, _))) => d.sublayer_to_layer(li, id, slot),
-                (Dragged::Layer(from), Some(Drop::Into(spot, _))) => d.move_to(Moved::Layer(from), spot),
-                (Dragged::Layer(from), Some(Drop::Layer(slot, _))) => {
-                    d.move_layer(from, if from < slot { slot - 1 } else { slot });
-                }
-                _ => {}
-            }
-            st.dragging = None;
-        }
-    }
+    drag_rows(ui, d, &mut st, &rows);
     if let Some((row, name)) = rename {
         match row {
             Row::Layer(li) => d.rename_layer(li, &name),
@@ -1399,6 +1422,12 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if web_notice {
         crate::dialogs::offer_web_layer_notice(app);
     }
+    let area = ui.interact(ui.min_rect(), egui::Id::unique("layers_context_menu"), Sense::hover());
+    egui::Popup::menu(&area)
+        .open_memory(picked.is_some().then_some(egui::SetOpenCommand::Bool(true)))
+        .at_pointer_fixed()
+        .style(theme::menu_popup_style())
+        .show(|ui| crate::menus::layers_options(app, ui));
 }
 
 fn align_tab_id() -> egui::Id {
@@ -1430,20 +1459,184 @@ fn optimize_align(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
+/// The tabs of the Pages, Frames and History group.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FramesTab {
+    Pages,
+    #[default]
+    Frames,
+    History,
+}
+
+impl FramesTab {
+    pub const ALL: [Self; 3] = [Self::Pages, Self::Frames, Self::History];
+
+    /// The preferences file's value.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Pages => "pages",
+            Self::Frames => "frames",
+            Self::History => "history",
+        }
+    }
+}
+
+/// What the Pages list was asked to do, with the page's position.
+enum PageAction {
+    Show(usize),
+    New,
+    Duplicate(usize),
+    Delete(usize),
+    Rename(usize, String),
+    Move(usize, usize),
+}
+
+/// The Pages list's state between frames (kept in egui's temporary data).
+#[derive(Clone, Default)]
+struct PagesUi {
+    renaming: Option<(usize, String)>,
+    dragging: Option<usize>,
+}
+
+/// The rows of the Pages list: a click shows a page, a double-click renames it, a drag moves it, a
+/// right-click opens its menu.
+fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
+    let state_id = egui::Id::unique(("pages_ui", d.id));
+    let mut st: PagesUi = ui.ctx().data(|m| m.get_temp(state_id)).unwrap_or_default();
+    let current = d.current_page();
+    let mut rows: Vec<Rect> = Vec::new();
+    for (i, (name, master)) in d.page_list().into_iter().enumerate() {
+        let row = ui.horizontal(|ui| {
+            if theme::pal().modern {
+                // Room for the current row's pill, in line with the buttons above.
+                ui.add_space(5.0);
+            }
+            if let Some((_, text)) = st.renaming.as_mut().filter(|(k, _)| *k == i) {
+                ui.label(format!("{:02}", i + 1));
+                let r = ui.add(egui::TextEdit::singleline(text).desired_width(130.0));
+                if !r.has_focus() && !r.lost_focus() {
+                    r.request_focus();
+                }
+                let text = text.clone();
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    st.renaming = None;
+                } else if r.lost_focus() {
+                    *out = Some(PageAction::Rename(i, text));
+                    st.renaming = None;
+                }
+                return;
+            }
+            let text = format!("{:02}  {name}", i + 1);
+            let r = if i == current {
+                theme::current_label(ui, text, Sense::click_and_drag())
+            } else {
+                let label = egui::Label::new(RichText::new(text)).selectable(false);
+                ui.add(label.sense(Sense::click_and_drag()).truncate())
+            };
+            let r = r.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+            if (r.clicked() || r.secondary_clicked()) && i != current {
+                *out = Some(PageAction::Show(i));
+            }
+            if r.double_clicked() {
+                st.renaming = Some((i, name.clone()));
+            }
+            if r.drag_started() {
+                st.dragging = Some(i);
+            }
+            egui::Popup::context_menu(&r).style(theme::menu_popup_style()).show(|ui| {
+                for (label, action) in [
+                    (tl!("New Page"), PageAction::New),
+                    (tl!("Duplicate Page"), PageAction::Duplicate(i)),
+                    (tl!("Delete Page"), PageAction::Delete(i)),
+                ] {
+                    if ui.button(label).clicked() {
+                        *out = Some(action);
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                if ui.button(tl!("Rename Page")).clicked() {
+                    st.renaming = Some((i, name.clone()));
+                    ui.close();
+                }
+            });
+            if master {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(tl!("Master")))
+                    .inner
+                    .on_hover_text(tl!("The master page: the other pages show its objects"));
+            }
+        });
+        rows.push(row.response.rect);
+    }
+    if let Some(from) = st.dragging {
+        let (pos, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_down()));
+        // The slot above the first row whose middle is below the pointer.
+        let slot = pos.map(|p| rows.iter().position(|r| p.y < r.center().y).unwrap_or(rows.len()));
+        if let Some(slot) = slot {
+            let y = rows.get(slot).map(|r| r.top()).or(rows.last().map(|r| r.bottom()));
+            if let (Some(y), Some(first)) = (y, rows.first()) {
+                ui.painter().hline(first.x_range(), y, Stroke::new(2.0, theme::select()));
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if !down {
+            if let Some(slot) = slot {
+                *out = Some(PageAction::Move(from, if from < slot { slot - 1 } else { slot }));
+            }
+            st.dragging = None;
+        }
+    }
+    ui.ctx().data_mut(|m| m.insert_temp(state_id, st));
+}
+
+/// Do what the Pages list was asked, ending edits in progress on the page shown.
+fn page_action(app: &mut FireCraftApp, action: PageAction) {
+    let i = app.session.active;
+    if !matches!(action, PageAction::Rename(..) | PageAction::Move(..)) {
+        app.end_editing(i);
+    }
+    let Some(d) = app.session.active_doc_mut() else { return };
+    match action {
+        PageAction::Show(p) => d.show_page(p),
+        PageAction::New => d.new_page(),
+        PageAction::Duplicate(p) => d.duplicate_page(p),
+        PageAction::Delete(p) => d.delete_page(p),
+        PageAction::Rename(p, name) => d.rename_page(p, &name),
+        PageAction::Move(from, to) => d.move_page(from, to),
+    }
+}
+
+/// New Page (Edit > Insert).
+pub(crate) fn new_page(app: &mut FireCraftApp) {
+    page_action(app, PageAction::New);
+}
+
+/// The previous or next page (Page Up, Page Down), if there is one.
+pub(crate) fn step_page(app: &mut FireCraftApp, back: bool) {
+    let Some(d) = app.session.active_doc() else { return };
+    let (at, count) = (d.current_page(), d.page_list().len());
+    let to = if back { at.checked_sub(1) } else { Some(at + 1).filter(|p| *p < count) };
+    if let Some(p) = to {
+        page_action(app, PageAction::Show(p));
+    }
+}
+
 fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let tab_id = egui::Id::unique("frames_history_tab");
     // The tab starts as the preferences say (as the user left it).
-    let mut history = ui.ctx().data(|d| d.get_temp::<bool>(tab_id)).unwrap_or(app.prefs.history_tab);
+    let mut tab = ui.ctx().data(|d| d.get_temp::<FramesTab>(tab_id)).unwrap_or(app.prefs.frames_tab);
     ui.horizontal(|ui| {
-        theme::mode_value(ui, &mut history, false, tl!("Frames"));
-        theme::mode_value(ui, &mut history, true, tl!("History"));
+        theme::mode_value(ui, &mut tab, FramesTab::Pages, tl!("Pages"));
+        theme::mode_value(ui, &mut tab, FramesTab::Frames, tl!("Frames"));
+        theme::mode_value(ui, &mut tab, FramesTab::History, tl!("History"));
     });
-    ui.ctx().data_mut(|d| d.insert_temp(tab_id, history));
-    app.prefs.history_tab = history;
+    ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
+    app.prefs.frames_tab = tab;
+    let mut action = None;
     let Some(d) = app.session.active_doc_mut() else {
         return;
     };
-    // Both tabs: a list of one fixed height that scrolls, and a footer of one fixed height, so
+    // Every tab: a list of one fixed height that scrolls, and a footer of one fixed height, so
     // new history steps (or switching tabs) never move the panels below (the Parameters panel's
     // controls stay where the hand expects them).
     let list = |ui: &mut egui::Ui, salt: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
@@ -1469,7 +1662,35 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             },
         );
     };
-    if history {
+    if tab == FramesTab::Pages {
+        // (A symbol open in the Symbol Editor has none.)
+        let can = d.symbol_link.is_none();
+        list(ui, "pages_list", &mut |ui| {
+            if can {
+                page_rows(ui, d, &mut action);
+            }
+        });
+        let (at, count) = (d.current_page(), d.page_list().len());
+        footer(ui, &mut |ui| {
+            ui.horizontal(|ui| {
+                if can {
+                    let (n, count) = ((at + 1).to_string(), count.to_string());
+                    ui.label(crate::i18n::trf("Page {n} of {count}", &[("n", &n), ("count", &count)]));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if icons::glyph_button(ui, Glyph::Trash, 16.0, can).on_hover_text(tl!("Delete Page")).clicked() {
+                        action = Some(PageAction::Delete(at));
+                    }
+                    if icons::glyph_button(ui, Glyph::NewPage, 16.0, can).on_hover_text(tl!("New Page")).clicked() {
+                        action = Some(PageAction::New);
+                    }
+                });
+            });
+        });
+        if let Some(a) = action {
+            page_action(app, a);
+        }
+    } else if tab == FramesTab::History {
         // Every step, oldest first; steps after the current one are greyed (undone). Clicking a
         // step moves the document to the state just after it, backwards or forwards.
         let done: Vec<String> = d.history.labels().map(str::to_owned).collect();

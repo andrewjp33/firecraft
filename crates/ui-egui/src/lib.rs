@@ -347,8 +347,8 @@ pub struct Prefs {
     pub dock_open: Vec<String>,
     /// The Optimize and Align group shows its Align tab (else Optimize), as the user left it.
     pub align_tab: bool,
-    /// The Frames and History group shows its History tab (else Frames), as the user left it.
-    pub history_tab: bool,
+    /// The tab the Pages, Frames and History group shows, as the user left it.
+    pub frames_tab: panels::FramesTab,
     /// Fireworks' install folder (or a folder of textures), for its textures; empty: look in
     /// the usual places.
     pub textures_dir: String,
@@ -469,7 +469,7 @@ impl Prefs {
             self.scale_textures,
             self.web_layer_notice,
             self.dock_open.join(","),
-            dock_tabs_text(self.align_tab, self.history_tab),
+            dock_tabs_text(self.align_tab, self.frames_tab),
             self.language.replace(['\n', '\r'], ""),
         )
     }
@@ -534,7 +534,8 @@ impl Prefs {
                 }
                 "dock_tabs" => {
                     let shown = |k: &str| v.split(',').any(|t| t.trim() == k);
-                    (p.align_tab, p.history_tab) = (shown("align"), shown("history"));
+                    p.align_tab = shown("align");
+                    p.frames_tab = panels::FramesTab::ALL.into_iter().find(|t| shown(t.key())).unwrap_or_default();
                 }
                 // `fireworks_dir` is the older name; an install folder still finds its textures.
                 "textures_dir" | "fireworks_dir" => p.textures_dir = v.trim().to_owned(),
@@ -585,11 +586,10 @@ impl Prefs {
     }
 }
 
-/// The `dock_tabs` preference: the tab each two-tab dock group shows, by name.
-fn dock_tabs_text(align: bool, history: bool) -> String {
+/// The `dock_tabs` preference: the tab each dock group with tabs shows, by name.
+fn dock_tabs_text(align: bool, frames: panels::FramesTab) -> String {
     let optimize = if align { "align" } else { "optimize" };
-    let frames = if history { "history" } else { "frames" };
-    format!("{optimize},{frames}")
+    format!("{optimize},{}", frames.key())
 }
 
 /// `WxH@RES:canvas` with canvas `transparent` or a hex colour.
@@ -638,7 +638,7 @@ impl Default for Prefs {
             web_layer_notice: true,
             dock_open: vec!["layers".to_owned(), "parameters".to_owned()],
             align_tab: false,
-            history_tab: false,
+            frames_tab: panels::FramesTab::default(),
             textures_dir: String::new(),
             patterns_dir: String::new(),
             fonts_dir: String::new(),
@@ -1248,13 +1248,8 @@ impl FireCraftApp {
         }
     }
 
-    fn apply_revert(&mut self, id: u64, path: &str, bytes: &[u8]) {
-        let doc = match firecraft_io::open(bytes, Some(path.to_owned())) {
-            Ok(doc) => doc,
-            Err(e) => return self.error(crate::i18n::trf("Could not revert to {file}: {error}", &[("file", &self.platform.display_path(path)), ("error", &e.to_string())])),
-        };
-        let Some(i) = self.session.docs.iter().position(|d| d.id == id) else { return };
-        // Edits in progress belong to the old content: drop them.
+    /// End the edits in progress in document `i`, whose content is about to be another.
+    pub(crate) fn end_editing(&mut self, i: usize) {
         if let Some(d) = self.session.docs.get_mut(i) {
             self.text_tool.finish(d);
         }
@@ -1263,6 +1258,15 @@ impl FireCraftApp {
         self.nine = None;
         self.transform = None;
         self.path_edit.end_pen();
+    }
+
+    fn apply_revert(&mut self, id: u64, path: &str, bytes: &[u8]) {
+        let doc = match firecraft_io::open(bytes, Some(path.to_owned())) {
+            Ok(doc) => doc,
+            Err(e) => return self.error(crate::i18n::trf("Could not revert to {file}: {error}", &[("file", &self.platform.display_path(path)), ("error", &e.to_string())])),
+        };
+        let Some(i) = self.session.docs.iter().position(|d| d.id == id) else { return };
+        self.end_editing(i);
         self.session.revert(i, doc);
         // Its fonts are checked again, as when it was opened.
         self.fonts_checked.remove(&id);
@@ -1914,7 +1918,7 @@ mod prefs_tests {
             web_layer_notice: false,
             dock_open: vec!["assets".to_owned()],
             align_tab: true,
-            history_tab: true,
+            frames_tab: panels::FramesTab::Pages,
             theme: theme::ThemeKind::ModernDark,
             theme_follow_system: false,
             accent: Some(firecraft_raster::Rgba::new(0x50, 0x40, 0xD0, 255)),
@@ -1924,7 +1928,7 @@ mod prefs_tests {
         assert_eq!(Prefs::parse(&Prefs::default().serialize()), Prefs::default());
         // Each two-tab dock group keeps its own tab.
         let tabs = Prefs::parse("dock_tabs=optimize,history");
-        assert_eq!((tabs.align_tab, tabs.history_tab), (false, true));
+        assert_eq!((tabs.align_tab, tabs.frames_tab), (false, panels::FramesTab::History));
         assert!(Prefs::default().serialize().contains("\ndock_tabs=optimize,frames\n"));
         // Without a choice: Modern, light or dark as the system is.
         let old = Prefs::parse("tabs=true");

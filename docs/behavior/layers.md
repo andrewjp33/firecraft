@@ -15,6 +15,10 @@ as the panel's New Layer button), New Sublayer ([below](#sublayers); Fireworks C
 Mask (as the panel's Add Mask button), and Duplicate Layer ([below](#duplicate-layer)); the others
 are disabled until built.
 
+**Right-click.** In Fireworks CS6 a right-click on any row of the Layers panel picks it, as a click
+does, and opens the same menu (seen 2026-12-19; Fireworks MX has no such menu). FireCraft does the
+same for layers, sublayers and objects; a masked object opens its mask's menu instead.
+
 ## Sublayers
 
 Fireworks CS has layers inside layers; Fireworks MX doesn't. Measured in Fireworks CS6 on

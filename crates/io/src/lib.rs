@@ -23,6 +23,7 @@ pub use clip::{
 };
 pub use dib::{decode_bmp, decode_dib, encode_dib};
 pub use flat::{Resolution, convert_resolution_unit, decode_png, encode_png, encode_png_at, jfif_dpi, png_ppm, resolution_from_ppm};
+pub use pages::{add_page, page_view, remove_page, show_page};
 pub use read::document_from_fireworks;
 pub use write::{canvas_origin, fireworks_tree, shift_canvas_origin};
 
@@ -73,7 +74,9 @@ pub fn png_name(path: &str) -> String {
 
 /// Save as Fireworks PNG.
 pub fn save_fireworks_png(doc: &Document) -> Result<Vec<u8>> {
-    let flat = encode_png_at(&doc.render(0), (doc.resolution, doc.resolution_cm))?;
+    // With several pages the picture is the first normal page's, as in Fireworks CS.
+    let first = pages::first_page(doc);
+    let flat = encode_png_at(&first.render(0), (first.resolution, first.resolution_cm))?;
     let (tree, pages, tiles) = write::fireworks_trees(doc);
     let fw = firecraft_fwpng::FwPng::assemble(&flat, &tree, &pages, doc.raw_secondary.as_ref(), &tiles, &[])?;
     Ok(fw.to_bytes())

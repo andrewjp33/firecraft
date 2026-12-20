@@ -64,26 +64,18 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
 
 /// [`fireworks_tree`] and, for a file with several pages, every page's `PDCv` node.
 pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
-    let mut root = doc.raw.clone().unwrap_or_else(new_root);
     // A Fireworks CS file's MKBv carries CS-only fields (version VRSi/VRMi, page ids...) that
     // tell CS to read the CS document (PDCv) stored after it. FireCraft writes only MKBv if that
     // can hold everything, so drop them: CS then reads the file like an MX one, as it does files
     // from Fireworks MX (otherwise it shows an empty canvas). With several pages or sublayers,
     // which only PDCv nodes have, FireCraft writes those too (pages.rs) and the fields stay.
     let with_page = crate::pages::needs_page(doc);
-    if !with_page {
-        root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
-    }
-    let origin = (
-        root.float_of("XLC").unwrap_or(0.0),
-        root.float_of("YLC").unwrap_or(0.0),
-    );
     // New tile ids start above every id of the original file, so kept references stay unique.
     let start = doc.raw_tiles.keys().copied().max().unwrap_or(0).max(0x0100_0000) & !0xF;
     let mut w = Writer {
         tiles: Vec::new(),
         next_id: start,
-        origin,
+        origin: (0.0, 0.0),
         next_rnd: 0x0060_0000,
         symbol_frames: doc.symbols.iter().map(|s| (s.id, s.frames)).collect(),
         texture_tiles: Vec::new(),
@@ -93,7 +85,43 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
         symbols: &doc.symbols,
         outline_mask: None,
     };
+    let (root, pages) = if with_page {
+        crate::pages::write(doc, &mut |page, first| page_root(page, first, true, &mut w))
+    } else {
+        (page_root(doc, true, false, &mut w), Vec::new())
+    };
+    // Carry over original tiles still referenced (presets, textures, cached text, mkBS images,
+    // the other pages).
+    let mut referenced = Vec::new();
+    collect_tile_refs(&root, &mut referenced, 0);
+    pages.iter().for_each(|p| collect_tile_refs(p, &mut referenced, 0));
+    if let Some(s) = &doc.raw_secondary {
+        collect_tile_refs(s, &mut referenced, 0);
+    }
+    referenced.sort_unstable();
+    referenced.dedup();
+    let generated: std::collections::HashSet<u32> = w.tiles.iter().map(|t| t.id).collect();
+    for id in referenced {
+        if !generated.contains(&id)
+            && let Some(t) = doc.raw_tiles.get(&id)
+        {
+            w.tiles.push(t.clone());
+        }
+    }
+    (root, pages, w.tiles)
+}
 
+/// `MKBv` for the page `doc` shows. `first`: with the symbols, which are stored once, in the file's
+/// `MKBv`; `with_page`: Fireworks CS's pages follow it.
+fn page_root(doc: &Document, first: bool, with_page: bool, w: &mut Writer) -> Node {
+    let mut root = doc.raw.clone().unwrap_or_else(new_root);
+    if !with_page {
+        root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
+    }
+    w.origin = (
+        root.float_of("XLC").unwrap_or(0.0),
+        root.float_of("YLC").unwrap_or(0.0),
+    );
     put(&mut root, Node::int("FRC", doc.frames.len().max(1) as i64));
     put(&mut root, Node::float("WID", doc.width as f64));
     put(&mut root, Node::float("HIT", doc.height as f64));
@@ -124,10 +152,12 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
     let layers = doc
         .layers
         .iter()
-        .map(|l| write_layer(l, frames, &mut w))
+        .map(|l| write_layer(l, frames, w))
         .collect();
     put(&mut root, Node::vector("LYL", layers));
-    write_symbols(&mut root, doc, &mut w);
+    if first {
+        write_symbols(&mut root, doc, w);
+    }
     // Export settings (`EXPv`): kept as read while unchanged, apart from the frames (delays and
     // export flags in `FNLv`); otherwise written, from Fireworks MX's default record for a
     // document that had none.
@@ -165,26 +195,7 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
             }
         }
     }
-    let pages = crate::pages::write(doc, &mut root);
-    // Carry over original tiles still referenced (presets, textures, cached text, mkBS images,
-    // the other pages).
-    let mut referenced = Vec::new();
-    collect_tile_refs(&root, &mut referenced, 0);
-    pages.iter().for_each(|p| collect_tile_refs(p, &mut referenced, 0));
-    if let Some(s) = &doc.raw_secondary {
-        collect_tile_refs(s, &mut referenced, 0);
-    }
-    referenced.sort_unstable();
-    referenced.dedup();
-    let generated: std::collections::HashSet<u32> = w.tiles.iter().map(|t| t.id).collect();
-    for id in referenced {
-        if !generated.contains(&id)
-            && let Some(t) = doc.raw_tiles.get(&id)
-        {
-            w.tiles.push(t.clone());
-        }
-    }
-    (root, pages, w.tiles)
+    root
 }
 
 fn collect_tile_refs(n: &Node, out: &mut Vec<u32>, depth: usize) {

@@ -623,7 +623,18 @@ anti-alias	Classic	Classique
 	Frame delay (1/100 s)	Délai de l'image (1/100 s)
 	Frame {n}	Image {n}
 	Frames	Images
-	Frames and History	Images et historique
+	Pages, Frames and History	Pages, images et historique
+	Pages	Pages
+	New Page	Nouvelle page
+	Duplicate Page	Dupliquer la page
+	Rename Page	Renommer la page
+	Delete Page	Supprimer la page
+	Move Page	Déplacer la page
+	Master	Gabarit
+	The master page: the other pages show its objects	La page gabarit : les autres pages affichent ses objets
+	Page {n}	Page {n}
+	Page {n} of {count}	Page {n} sur {count}
+	{name} Copy	{name} copie
 	Frames:	Images :
 	from {width} x {height}  |  result stays Fireworks MX compatible	à partir de {width} x {height}  |  le résultat reste compatible avec Fireworks MX
 	Full-resolution color	Couleur en pleine résolution

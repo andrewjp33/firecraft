@@ -622,7 +622,18 @@ anti-alias	Classic	Klasik
 	Frame delay (1/100 s)	Kare gecikmesi (1/100 sn)
 	Frame {n}	Kare {n}
 	Frames	Kareler
-	Frames and History	Kareler ve Geçmiş
+	Pages, Frames and History	Sayfalar, Kareler ve Geçmiş
+	Pages	Sayfalar
+	New Page	Yeni Sayfa
+	Duplicate Page	Sayfayı Çoğalt
+	Rename Page	Sayfayı Yeniden Adlandır
+	Delete Page	Sayfayı Sil
+	Move Page	Sayfayı Taşı
+	Master	Ana
+	The master page: the other pages show its objects	Ana sayfa: diğer sayfalar onun nesnelerini gösterir
+	Page {n}	Sayfa {n}
+	Page {n} of {count}	Sayfa {n} / {count}
+	{name} Copy	{name} Kopyası
 	Frames:	Kareler:
 	from {width} x {height}  |  result stays Fireworks MX compatible	{width} x {height} boyutundan  |  sonuç Fireworks MX ile uyumlu kalır
 	Full-resolution color	Tam çözünürlüklü renk
