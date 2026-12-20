@@ -1300,14 +1300,15 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.label(crate::i18n::trf("Frame {n}", &[("n", &(frame + 1).to_string())]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if icons::glyph_button(ui, Glyph::Trash, 16.0, true)
-                .on_hover_text(tl!("Delete Layer"))
+                .on_hover_text(tl!("Delete Selection"))
                 .clicked()
             {
-                let cur = d.doc.current_layer;
-                if d.doc.layers.get(cur).is_some_and(|l| l.web) {
-                    web_notice = true;
-                } else {
-                    d.delete_current_layer();
+                let web = d.doc.layers.get(d.doc.current_layer).is_some_and(|l| l.web);
+                match d.selection.as_slice() {
+                    // A selected mask: apply or discard it?
+                    [r] if r.is_mask() => app.dialogs.delete_mask = d.mask_owner(*r),
+                    [] if web && d.pixels.is_none() => web_notice = true,
+                    _ => d.delete_selection_or_layer(),
                 }
             }
             if icons::glyph_button(ui, Glyph::NewBitmap, 16.0, true)

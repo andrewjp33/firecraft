@@ -303,6 +303,44 @@ impl DocState {
         }
     }
 
+    /// The Layers panel's Delete Selection button (measured in Fireworks MX and CS6,
+    /// docs/behavior/layers.md#delete-selection): the selected objects, whole ones even with
+    /// pixels selected; with none, the current sublayer or layer. The only layer stays, emptied,
+    /// as in Fireworks MX. (A selected mask and the Web Layer are the caller's to ask about.)
+    pub fn delete_selection_or_layer(&mut self) {
+        let mut refs = self.selection.clone();
+        if refs.is_empty() {
+            refs.extend(self.pixels.as_ref().and_then(|p| p.target));
+        }
+        refs.retain(|r| !r.is_mask());
+        if !refs.is_empty() {
+            self.edit("Delete", |s| {
+                s.remove_objects(refs);
+                s.selection.clear();
+                s.pixels = None;
+            });
+            return;
+        }
+        // A selected mask, or a marquee on the empty canvas: not a layer.
+        if !self.selection.is_empty() || self.pixels.is_some() {
+            return;
+        }
+        let i = self.doc.current_layer;
+        let Some(l) = self.doc.layers.get(i).filter(|l| !l.web) else { return };
+        let only = self.doc.layers.iter().filter(|l| !l.web).count() == 1;
+        if !only || self.current_sublayer().is_some() {
+            self.delete_current_layer();
+        } else if l.sublayers.is_some() || l.cells.iter().any(|c| !c.is_empty()) {
+            self.edit("Delete Layer", |s| {
+                if let Some(l) = s.doc.layers.get_mut(i) {
+                    l.cells.iter_mut().for_each(Vec::clear);
+                    l.sublayers = None;
+                }
+                s.doc.current_sublayer = None;
+            });
+        }
+    }
+
     pub fn rename_sublayer(&mut self, i: usize, id: u32, name: &str) {
         let name = name.trim();
         if name.is_empty() || self.doc.layers.get(i).and_then(|l| l.sublayer(id)).is_none_or(|s| s.name == name) {
@@ -688,6 +726,53 @@ mod tests {
         assert_eq!(show(&d), "1 A(2 3) 5");
         d.rename_sublayer(0, id(&d, "A"), " Sky ");
         assert_eq!(show(&d), "1 Sky(2 3) 5");
+    }
+
+    /// As measured in Fireworks MX and CS6 on 2026-12-19.
+    #[test]
+    fn delete_selection_takes_objects_before_layers() {
+        // Objects, wherever they are; then, with nothing selected, what is current.
+        let mut d = sample();
+        d.new_layer();
+        d.add_element(object("6"), "Add");
+        d.selection = vec![at(&d, "2"), at(&d, "6")];
+        d.delete_selection_or_layer();
+        assert_eq!(show(&d), "1 A(3 B(4)) 5 | ");
+        assert!(d.selection.is_empty());
+        d.delete_selection_or_layer();
+        assert_eq!(show(&d), "1 A(3 B(4)) 5", "the current layer");
+        // A sublayer with what is in it; then the only layer is emptied but stays.
+        d.set_current_sublayer(0, id(&d, "A"));
+        d.delete_selection_or_layer();
+        assert_eq!((show(&d).as_str(), d.current_sublayer()), ("1 5", None));
+        d.delete_selection_or_layer();
+        assert_eq!((show(&d).as_str(), d.doc.layers.len()), ("", 2));
+        let steps = d.history.labels().count();
+        d.delete_selection_or_layer();
+        assert_eq!(d.history.labels().count(), steps, "nothing left to delete");
+        d.undo();
+        assert_eq!(show(&d), "1 5");
+        // The Web Layer stays.
+        d.set_current_layer(1);
+        d.delete_selection_or_layer();
+        assert_eq!((show(&d).as_str(), d.doc.layers.len()), ("1 5", 2));
+    }
+
+    #[test]
+    fn delete_selection_takes_the_whole_bitmap_under_a_marquee() {
+        let mut d = sample();
+        let r = at(&d, "5");
+        d.selection = vec![r];
+        let mut pixels = crate::PixelSelection { target: Some(r), x: 0, y: 0, mask: firecraft_raster::mask::Mask::new(2, 2) };
+        d.pixels = Some(pixels.clone());
+        d.delete_selection_or_layer();
+        assert_eq!(show(&d), "1 A(2 3 B(4))");
+        assert!(d.pixels.is_none());
+        // A marquee on the empty canvas: the layer isn't what is selected.
+        pixels.target = None;
+        d.pixels = Some(pixels);
+        d.delete_selection_or_layer();
+        assert_eq!(show(&d), "1 A(2 3 B(4))");
     }
 
     #[test]

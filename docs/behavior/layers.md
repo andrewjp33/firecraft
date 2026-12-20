@@ -47,6 +47,23 @@ unsharing it to all frames copies them. Flatten Layers leaves none.
 Not built: sharing a sublayer across frames (one from a file is kept), making a layer a sublayer or
 the reverse by dragging, and duplicating one.
 
+## Delete Selection
+
+The trash button of the Layers panel is **Delete Selection** in Fireworks MX and CS6 (its tooltip in
+MX). Measured on 2026-12-19 by clicking it in both, which do the same except where noted:
+
+* **Objects selected**: deletes them, in whatever layers they are; the layers stay, also when
+  left empty.
+* **Pixels selected**: deletes the whole bitmap, not the pixels (the Delete key clears those).
+* **A mask selected** (CS6; not tried in MX): asks whether to apply the mask first (Discard, Cancel,
+  Apply).
+* **Nothing selected**: deletes the current layer, or in CS6 the current sublayer with everything in
+  it. The only layer isn't deleted: MX empties it, CS6 puts a new empty one in its place.
+* **The Web Layer current**, nothing selected: the notice [below](#the-web-layer).
+
+FireCraft does the same, emptying the only layer as MX does. With a marquee on the empty canvas and
+nothing selected it does nothing. Delete Layer in the options menu always deletes the layer.
+
 ## Open and close arrows
 
 Every row of FireCraft's Layers panel that opens has the same arrow: layers, sublayers, groups and
@@ -106,7 +123,7 @@ those actions silently do nothing, all four of them (one setting: `DisableNotice
 Fireworks MX's preferences file).
 
 FireCraft shows the same notice for Share This Layer and Delete Layer in the options menu, the
-panel's Delete Layer button and a double-click on the name (Duplicate Layer isn't built), with
+panel's Delete Selection button and a double-click on the name (Duplicate Layer isn't built), with
 Don't show again kept in its preferences (`web_layer_notice`). Enter or Escape closes it as OK.
 
 Measured 2026-12-10 (`crates/io/examples/web_layer_probe.rs` and `tools/fwmx-oracle/fw_inspect.sh`):
