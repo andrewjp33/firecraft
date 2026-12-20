@@ -48,6 +48,12 @@ study5 (up to 334 `TMCi`) and drew them pixel for pixel as it draws the original
 shrank by 58 KB, solid_color_tiles' by 11%. 20 of the reference files use them, mostly empty tiles; the reference
 images `solid_color_bitmaps.png` and `solid_color_tiles.png` cover the opaque cases.
 
+**Fireworks CS6 mixes up bitmaps without any `TIDi`**: opening a file with several, it shows the last one
+(its size and color) in place of each, also in files it saved itself, and saving then keeps that
+(measured 2026-12-20; Fireworks MX opens them correctly). So FireCraft stores the first tile of a bitmap
+whose tiles are all of one color, as `TIDi`; CS6 then opens them correctly, also beside bitmaps that only
+start with a `TMCi`.
+
 ## Document
 
 ```text

@@ -837,11 +837,18 @@ fn write_bitmap(b: &Bitmap, raw: Option<&Node>, w: &mut Writer) -> Node {
     put(&mut n, Node::int("HPX", ih as i64));
     put(&mut n, Node::int("TSZ", IMAGE_TILE as i64));
     let mut ids = Vec::new();
+    let side = || (0..).step_by(IMAGE_TILE as usize);
+    let each = || side().take_while(|y| *y < ih.max(1)).flat_map(|y| side().take_while(|x| *x < iw.max(1)).map(move |x| (x, y)));
+    // Fireworks CS6 opens every bitmap without a stored tile as the last such one, its own files'
+    // too (2026-12-20): a bitmap of only one-colour tiles gets its first one stored.
+    let mut store = each().all(|(x, y)| uniform_tile(&b.image, x, y).is_some());
     for ty in (0..ih.max(1)).step_by(IMAGE_TILE as usize) {
         for tx in (0..iw.max(1)).step_by(IMAGE_TILE as usize) {
             // A tile of one colour is stored as that colour alone (`TMCi`, ARGB), as Fireworks MX
             // does: no tile data, a much smaller file.
-            if let Some(c) = uniform_tile(&b.image, tx, ty) {
+            if !std::mem::take(&mut store)
+                && let Some(c) = uniform_tile(&b.image, tx, ty)
+            {
                 let argb = (c.a as u32) << 24 | (c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32;
                 ids.push(Node::int("TMC", argb as i64));
                 continue;
@@ -2247,13 +2254,13 @@ mod single_colour_tile_tests {
         let entries = tile_entries(&root);
         let tmc = |c: u32| ("TMC".to_owned(), c);
         // Objects are written top first: transparent (one tile), blue (one), green (six, the
-        // last one, with the dot, stored).
-        assert_eq!(entries[0], tmc(0), "{entries:?}");
-        assert_eq!(entries[1], tmc(0xff0000ff));
+        // last one, with the dot, stored). One with a single colour has its first tile stored, or
+        // Fireworks CS6 would open both as the same bitmap.
+        assert_eq!((entries[0].0.as_str(), entries[1].0.as_str()), ("TID", "TID"), "{entries:?}");
         assert!(entries[2..7].iter().all(|e| *e == tmc(0xff00ff00)), "{entries:?}");
         assert_eq!(entries[7].0, "TID");
         assert_eq!(entries.len(), 8);
-        assert_eq!(tiles.len(), 1, "only the mixed tile is stored");
+        assert_eq!(tiles.len(), 3, "the mixed tile and one for each of the others");
         // Read back: the same pixels.
         let back = crate::open(&crate::save_fireworks_png(&doc).expect("saved"), None).expect("opened");
         let originals = doc.layers[0].elements(0);
