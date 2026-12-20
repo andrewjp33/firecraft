@@ -1061,6 +1061,9 @@ pub struct Element {
     pub kind: ElementKind,
     /// Original Fireworks node (effects, textures, gradients...), re-emitted on save.
     pub raw: Option<Node>,
+    /// The sublayer of its layer the object is in, or the layer's own objects' id
+    /// ([`Sublayers`](crate::Sublayers)); `None`: a new object, or a layer without sublayers.
+    pub sublayer: Option<u32>,
     /// A picture drawn in place of the object's own rendering (its effects included), at canvas
     /// position (x, y): a transform tool's quick preview of a slow object during a drag. The
     /// object stays what it is (a rectangle stays a rectangle in the Layers panel and Property
@@ -1119,6 +1122,7 @@ impl Element {
             effects: Vec::new(),
             kind,
             raw: None,
+            sublayer: None,
             preview: None,
             live: false,
         }

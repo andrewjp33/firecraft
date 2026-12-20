@@ -604,6 +604,9 @@ impl DocState {
         let selected = self.selected_now();
         self.history.push(label, &self.doc, selected);
         f(self);
+        if let Some(before) = self.history.newest() {
+            firecraft_doc::inherit_sublayers(&mut self.doc.layers, &before.layers);
+        }
         self.touch();
     }
 
@@ -1947,6 +1950,7 @@ impl DocState {
     /// in Fireworks, which records the gesture).
     pub fn commit_live_edit(&mut self) {
         if let Some(e) = self.live_edit.take() {
+            firecraft_doc::inherit_sublayers(&mut self.doc.layers, &e.before.layers);
             self.history.push(&e.label, &e.before, e.selected);
             self.dirty = true;
         }

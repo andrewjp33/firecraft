@@ -1499,6 +1499,25 @@ mod tests {
         }
     }
 
+    /// Objects of a Fireworks CS sublayer that are grouped (or otherwise replaced) stay in it.
+    #[test]
+    fn a_group_is_in_the_sublayer_of_its_objects() {
+        let mut d = DocState::new(Document::new(100, 100, 72.0, None));
+        let (own, sub) = (firecraft_doc::new_sublayer_id(), firecraft_doc::new_sublayer_id());
+        let object = |x: i64, id: u32| Element {
+            sublayer: Some(id),
+            ..Element::new(ElementKind::Bitmap(Bitmap { x, y: 0, image: RgbaImage::new(4, 4, Rgba::WHITE) }))
+        };
+        d.doc.layers[0].sublayers = Some(firecraft_doc::Sublayers { own, locked: false, list: Vec::new() });
+        d.doc.layers[0].cells = vec![vec![object(0, own), object(10, sub), object(20, sub), object(30, own)]];
+        let ids = |d: &DocState| d.doc.layers[0].elements(0).iter().map(|e| e.sublayer).collect::<Vec<_>>();
+        d.selection = vec![ElementRef::new(0, 1), ElementRef::new(0, 2)];
+        d.group();
+        assert_eq!(ids(&d), [Some(own), Some(sub), Some(own)]);
+        d.ungroup();
+        assert_eq!(ids(&d), [Some(own), Some(sub), Some(sub), Some(own)]);
+    }
+
     #[test]
     fn subselection_reaches_group_members() {
         let mut d = grouped();

@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use firecraft_doc::{Document, Layer, Pages};
 use firecraft_fwpng::{Node, tree::MAX_DEPTH};
 
+use crate::sublayers::{assign, has_sublayers, nested};
 use crate::write::put;
 
 /// A layer shared between pages is stored once, in `MKBv > LSMv > LSEv{UIDs, ISPb, LAYv}`; the
@@ -23,57 +24,24 @@ pub(crate) fn page_layer<'a>(n: &'a Node, root: &Node) -> Option<Cow<'a, Node>> 
         return Some(Cow::Borrowed(n));
     }
     let uid = n.str_of(SHARED_ID).filter(|_| n.is("LSA"))?;
-    let shared = root.child("LSM")?.children.iter().find(|e| e.str_of(SHARED_ID) == Some(uid))?;
-    let mut layer = without_sublayers(shared.child("LAY")?, 0);
+    let mut layer = shared_layer(root, uid)?.clone();
     layer.children.push(Node::string(SHARED_ID, uid));
     Some(Cow::Owned(layer))
 }
 
-/// A Fireworks CS layer with its sublayers' (`LSLv`) objects in their place among its own, as
-/// Fireworks CS writes layers into `MKBv`. Objects of a hidden or locked sublayer are hidden or
-/// locked themselves.
-fn without_sublayers(layer: &Node, depth: usize) -> Node {
-    let mut layer = layer.clone();
-    let cells = layer.child_mut("CLL").map(|c| c.children.iter_mut()).into_iter().flatten();
-    for (frame, cell) in cells.enumerate() {
-        let Some(elm) = cell.child_mut("ELM") else { continue };
-        for n in std::mem::take(&mut elm.children) {
-            if !n.is("LSL") {
-                elm.children.push(n);
-                continue;
-            }
-            if depth >= MAX_DEPTH {
-                continue;
-            }
-            let sub = without_sublayers(&n, depth + 1);
-            let at = |list: &str| sub.child(list).and_then(|l| l.children.get(frame).or_else(|| l.children.first()));
-            let hidden = at("VIF").and_then(Node::as_bool) == Some(false);
-            let Some(cell) = at("CLL") else { continue };
-            let locked = cell.bool_of("LCK") == Some(true);
-            for mut e in cell.child("ELM").map(|e| e.children.clone()).unwrap_or_default() {
-                if hidden {
-                    put(&mut e, Node::bool("VIS", false));
-                }
-                if locked {
-                    put(&mut e, Node::bool("LCK", true));
-                }
-                elm.children.push(e);
-            }
-        }
-    }
-    layer
+fn shared_layer<'a>(root: &'a Node, uid: &str) -> Option<&'a Node> {
+    let mut all = root.child("LSM")?.children.iter();
+    all.find(|e| e.str_of(SHARED_ID) == Some(uid))?.child("LAY")
 }
 
 fn shared_id(layer: &Layer) -> Option<&str> {
     layer.raw.as_ref()?.str_of(SHARED_ID)
 }
 
-/// The pages of a file with more than one (`nodes`: its `PDCv` nodes), whose `MKBv` is `root`
-/// and was read as `layers`.
-pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &[Layer]) -> Option<Pages> {
-    if nodes.len() < 2 {
-        return None;
-    }
+/// The pages of a file (`nodes`: its `PDCv` nodes), whose `MKBv` is `root` and was read as
+/// `layers`; these learn their sublayers. `None` if `MKBv` holds all there is to save: one page
+/// without sublayers.
+pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &mut [Layer]) -> Option<Pages> {
     // MKBv and its page share their RQNi; the master page never is the one.
     let id = root.u32_of("RQN");
     let current = nodes
@@ -84,9 +52,16 @@ pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &[Layer]) -> Option<Pa
     // Both list the layers in the same order, apart from where the Web Layer is.
     let is_web = |n: &Node| n.bool_of("URL") == Some(true);
     let listed: Vec<&Node> = nodes.get(current)?.child("LYL").map(|l| l.children.iter().collect()).unwrap_or_default();
+    let in_symbols = root.child("MSL").is_some_and(|m| {
+        let mut layers = m.children.iter().filter_map(|s| s.child("LYL")).flat_map(|l| &l.children);
+        layers.any(has_sublayers)
+    });
+    if nodes.len() < 2 && !in_symbols && !listed.iter().any(|l| has_sublayers(l)) {
+        return None;
+    }
     let mut pairs = Vec::new();
-    for web in [false, true] {
-        let ours: Vec<&Layer> = layers.iter().filter(|l| l.web == web).collect();
+    let (web_layers, normal): (Vec<&mut Layer>, Vec<&mut Layer>) = layers.iter_mut().partition(|l| l.web);
+    for (web, ours) in [(false, normal), (true, web_layers)] {
         let theirs: Vec<&Node> = listed.iter().copied().filter(|n| is_web(n) == web).collect();
         if ours.len() != theirs.len() {
             continue;
@@ -98,6 +73,10 @@ pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &[Layer]) -> Option<Pa
                 n.str_of("LNM") == Some(l.name.as_str())
             }
         }));
+    }
+    for (layer, n) in &mut pairs {
+        let source = n.str_of(SHARED_ID).and_then(|uid| shared_layer(root, uid)).unwrap_or(n);
+        assign(layer, source);
     }
     let layers = pairs.into_iter().map(|(l, n)| (l.clone(), n.clone())).collect();
     Some(Pages { nodes, current, layers })
@@ -115,6 +94,13 @@ pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
     };
     let frames = doc.frames.len().max(1) as i64;
     let same_frames = read.int_of("FRC").unwrap_or(1) == frames;
+    // (Fireworks CS locks a layer's sublayers with it, so a lock isn't a change of state alone.)
+    let same = |layer: &Layer, was: &Layer, cs: &Node| {
+        same_content(layer, was)
+            && (same_frames || !cs.is("LAY"))
+            && (!cs.is("MPL") || same_state(layer, was))
+            && (layer.sublayers.is_none() || layer.locked == was.locked)
+    };
     let mut left: Vec<&(Layer, Node)> = pages.layers.iter().collect();
     let mut shared_done: Vec<String> = Vec::new();
     let mut written = root.child_mut("LYL").map(|l| std::mem::take(&mut l.children)).unwrap_or_default();
@@ -122,7 +108,7 @@ pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
     for (layer, node) in doc.layers.iter().zip(&mut written) {
         let kept = left
             .iter()
-            .position(|(was, cs)| same_content(layer, was) && (same_frames || !cs.is("LAY")) && (!cs.is("MPL") || same_state(layer, was)))
+            .position(|(was, cs)| same(layer, was, cs))
             .map(|i| left.remove(i));
         // A copy of a shared layer (Duplicate Layer) is a layer of its own.
         let uid = node.str_of(SHARED_ID).map(str::to_owned).filter(|u| !shared_done.contains(u));
@@ -137,7 +123,7 @@ pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
             (Some(uid), Some(store)) => {
                 match kept {
                     Some((was, _)) => update_state(store, &plain, layer, was),
-                    None => *store = plain,
+                    None => *store = nested(plain.clone(), layer),
                 }
                 let reference = pages.layers.iter().map(|(_, n)| n).find(|n| n.str_of(SHARED_ID) == Some(&uid));
                 let reference = reference.cloned().unwrap_or_else(|| {
@@ -155,7 +141,7 @@ pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
                         cs
                     }
                     Some((_, cs)) if cs.is("MPL") => cs.clone(),
-                    _ => node.clone(),
+                    _ => nested(node.clone(), layer),
                 }
             }
         });
@@ -382,7 +368,8 @@ mod tests {
         let (_, pages) = saved(&doc);
         assert_eq!(names(&pages[1]), HOME);
         let mut art = list(&pages[1])[1].clone();
-        assert_eq!(elements(&mut art).len(), 3, "the new object, and the sublayer's as the layer's own");
+        let kinds: Vec<&str> = elements(&mut art).iter().map(Node::tag_str).collect();
+        assert_eq!(kinds, ["IMG", "IMG", "LSL"], "the new object on top, the sublayer still there");
         assert_eq!(names(&pages[2]).len(), 3);
         // Objects of a changed master page layer become the page's own.
         doc.layers[0].elements_mut(0).expect("a cell").push(bitmap(70, 99));
@@ -428,26 +415,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_sublayers_objects_are_hidden() {
-        let mut sub = Node::vector("LSL", vec![]);
-        sub.children = vec![
-            Node::vector("CLL", vec![Node::vector("CEL", vec![Node::bool("LCK", true), Node::vector("ELM", vec![Node::vector("IMG", vec![])])])]),
-            Node::vector("VIF", vec![Node::bool("VIS", false)]),
-        ];
-        let lay = Node::vector("LAY", vec![Node::vector("CLL", vec![Node::vector("CEL", vec![Node::vector("ELM", vec![sub])])])]);
-        let mut flat = without_sublayers(&lay, 0);
-        let [only] = elements(&mut flat).as_slice() else { panic!("one object") };
-        assert!(only.is("IMG"));
-        assert_eq!((only.bool_of("VIS"), only.bool_of("LCK")), (Some(false), Some(true)));
-    }
-
-    #[test]
     fn one_page_is_saved_without_pages() {
         let fw = FwPng::read(&file()).expect("reads");
         let (root, pages, tiles) = (fw.tree().expect("tree").expect("a document"), fw.pages().expect("pages"), fw.tiles().expect("tiles"));
         let tiles: Vec<_> = tiles.into_values().collect();
         let flat = crate::export_png(&open(&file())).expect("a picture");
-        let one = FwPng::assemble(&flat, &root, &pages[1..2], None, &tiles, &[]).expect("a file").to_bytes();
+        let one = FwPng::assemble(&flat, &root, &pages[2..], None, &tiles, &[]).expect("a file").to_bytes();
         let (root, pages) = saved(&open(&one));
         assert!(pages.is_empty() && root.child("VRS").is_none());
     }

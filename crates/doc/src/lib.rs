@@ -18,6 +18,7 @@ pub mod texture;
 
 mod cache;
 mod fingerprint;
+mod sublayers;
 mod thumbnail;
 pub mod effects;
 pub mod params;
@@ -25,6 +26,7 @@ pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
+pub use sublayers::{Sublayer, Sublayers, inherit_sublayers, new_sublayer_id};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
 pub use element::{
@@ -242,6 +244,8 @@ pub struct Layer {
     pub cells: Vec<Vec<Element>>,
     /// Original Fireworks node, for properties FireCraft does not model yet.
     pub raw: Option<Node>,
+    /// The sublayers of a layer from Fireworks CS, whose objects are among `cells`.
+    pub sublayers: Option<Sublayers>,
 }
 
 impl Layer {
@@ -256,6 +260,7 @@ impl Layer {
             web: false,
             cells: vec![Vec::new()],
             raw: None,
+            sublayers: None,
         }
     }
 
@@ -380,8 +385,9 @@ pub fn normalize_web_layer(layers: &mut Vec<Layer>) {
     layers.push(web);
 }
 
-/// The pages of a Fireworks CS file that has more than one. FireCraft edits one of them (the one
-/// Fireworks keeps in `MKBv`, its first normal page) and carries the others through a save.
+/// The pages of a Fireworks CS file, kept when there is more than one or the page has sublayers.
+/// FireCraft edits one of them (the one Fireworks keeps in `MKBv`, its first normal page) and
+/// carries the others through a save.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pages {
     /// Every page's `PDCv` node as read, in page order.
@@ -412,7 +418,7 @@ pub struct Document {
     /// Used as the template when saving so unmodelled data is preserved.
     pub raw: Option<Node>,
     pub raw_secondary: Option<Node>,
-    /// The file's pages, when it has more than one (shared: undo snapshots don't copy them).
+    /// The file's pages, when saving needs them (shared: undo snapshots don't copy them).
     pub pages: Option<std::sync::Arc<Pages>>,
     /// Pixel tiles of the original file, by id. Raw nodes kept above (presets, textures, text
     /// caches, `mkBS`) reference them, so they are written back with the document.

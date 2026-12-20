@@ -80,6 +80,11 @@ impl History {
         self.redo.clear();
     }
 
+    /// The document before the newest step.
+    pub fn newest(&self) -> Option<&Document> {
+        self.undo.last().map(|(_, d, _)| d)
+    }
+
     /// Change the number of kept steps, dropping the oldest if needed.
     pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit.clamp(1, MAX_UNDO_STEPS);

@@ -135,8 +135,8 @@ sharp, rounded, and rotated rounded, rendering the same as FireCraft).
 A Fireworks CS5 tree holds two documents: `MKBv` (the classic one, which Fireworks MX reads;
 in CS files its root also has `VRSi`/`VRMi` version fields and `PIDs`, `PILb`, `ILLb`, `IMPb`,
 `LSMv`, `ZSLv`), followed by a second top-level node, `PDCv` (`VRSi`, `VRMi`, then the whole
-document again, CS's own copy). For a file with one page FireCraft reads `MKBv` and writes only
-it; it removes the CS-only root fields, since with them CS expects the `PDCv` and opens an empty
+document again, CS's own copy). For a file with one page and no sublayers FireCraft reads `MKBv`
+and writes only it; it removes the CS-only root fields, since with them CS expects the `PDCv` and opens an empty
 canvas (seen on a re-saved CS5 file). Without them CS reads the file like one from MX.
 
 ### Pages
@@ -147,8 +147,7 @@ size, resolution, canvas, frames (`FRCi`, written twice with the same value), `E
 
 * `MKBv` repeats the **first page that isn't the master page**, whichever page was open when
   saving; the two have the same `RQNi`. Its Web Layer is first, a `PDCv`'s last.
-* Sublayers are `LSLv` (built like `LAYv`) among a layer's objects in `ELMv`. Only `PDCv` has them:
-  in `MKBv` their objects are the parent layer's own.
+* Sublayers: see below. In `MKBv` their objects are the parent layer's own.
 * The master page has `IMPb{1}`. On the other pages it is a link in `LYLv`,
   `MPLv{PIDs (the master's), DISb, LNMs, VIFv}`; `MKBv` has a copy of the objects instead, in a
   layer named "Master Page Layer".
@@ -160,10 +159,33 @@ FireCraft has no pages yet: it opens the page in `MKBv`, with its shared layers.
 others (`crates/io/src/pages.rs`): their `PDCv` nodes are written back as read, with their tiles
 and the symbols they use, and `MKBv` keeps its CS root fields. The open page's `PDCv` is updated
 from the document. A layer whose objects haven't changed keeps CS's node (so its sublayers, master
-page link or sharing); a changed one is written anew, without sublayers; a changed master page
+page link or sharing); a changed one is written anew; a changed master page
 layer becomes the page's own layer; a change to a shared layer is made in `LSMv`, for every page.
 CS6 renders every page of a file re-saved this way the same as the original's. Fireworks MX opens
 these files, showing the page in `MKBv`, and drops the others when it saves.
+
+### Sublayers
+
+Measured with Fireworks CS6 on 2026-12-19. A sublayer is an `LSLv`, built like a `LAYv`, among the
+objects in a layer's `ELMv` (so it has a place in the stacking), or in another sublayer's; `LLLi` is
+its depth, 0 for a layer.
+
+* It is in **one frame** of its layer: it has a single cell, and a single `VISb` in `VIFv` (one per
+  frame if it is shared across frames, `MCLb{0}`, though it is still stored in one frame only).
+* It can be empty. `VIFv` hides it and its cell's `LCKb` locks it. Locking a layer also sets
+  `LCKb` on its sublayers; hiding one leaves theirs alone.
+* `MKBv` has the objects without the sublayers, and **doesn't tell which were hidden or locked**:
+  a hidden sublayer's objects are visible there.
+* Symbols exist only in `MKBv`, and keep their sublayers there.
+
+FireCraft has no sublayers in its interface: their objects show among the layer's, hidden or
+locked one by one if their sublayer is. Each object remembers its sublayer (`Element::sublayer`),
+and one that replaces others (Group, Convert to Path, Flatten...) takes over theirs. Saving nests
+them again (`crates/io/src/sublayers.rs`), and writes the `PDCv` for a page that has sublayers even
+if it is the only one. An object moved out of its sublayer's place in the stacking, or a new one, is
+the layer's own; one put between two objects of a sublayer is in it. Showing one object of a hidden
+sublayer shows the sublayer and leaves its other objects hidden (the same for locks). An empty
+sublayer stays, near where it was.
 
 Text records: CS4 and later mark a text without `LFAf`..`BOAf` as legacy text (a dialog on opening), so FireCraft writes
 them on its own texts too, and keeps CS's own `LFT`..`BOT` (CS clips text it lays out to it) and font names; see

@@ -129,13 +129,19 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     doc.current_layer = doc.layers.iter().rposition(|l| !l.web).unwrap_or(0);
     doc.symbols = std::sync::Arc::new(symbols);
     doc.raw_secondary = fw.secondary_tree()?;
-    doc.pages = crate::pages::read(fw.pages()?, &root, &doc.layers).map(std::sync::Arc::new);
+    doc.pages = crate::pages::read(fw.pages()?, &root, &mut doc.layers).map(std::sync::Arc::new);
     doc.raw_tiles = std::sync::Arc::new(tiles.clone());
     doc.raw = Some(root);
     Ok(doc)
 }
 
 fn read_layer(n: &Node, ctx: &Ctx) -> Layer {
+    // Sublayers (Fireworks CS; in MKBv only symbols and layers shared between pages have them).
+    if crate::sublayers::has_sublayers(n) {
+        let mut layer = read_layer(&crate::sublayers::flattened(n), ctx);
+        crate::sublayers::assign(&mut layer, n);
+        return layer;
+    }
     let mut layer = Layer::new(n.str_of("LNM").unwrap_or("Layer"));
     layer.web = n.bool_of("URL").unwrap_or(false);
     // MCLb{1} = the layer has its own content per frame; MCLb{0} = shared across frames

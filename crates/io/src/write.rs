@@ -66,10 +66,10 @@ pub fn fireworks_tree(doc: &Document) -> (Node, Vec<Tile>) {
 pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
     let mut root = doc.raw.clone().unwrap_or_else(new_root);
     // A Fireworks CS file's MKBv carries CS-only fields (version VRSi/VRMi, page ids...) that
-    // tell CS to read the CS document (PDCv) stored after it. For a file with one page FireCraft
-    // writes only MKBv, so drop them: CS then reads the file like an MX one, as it does files
-    // from Fireworks MX (otherwise it shows an empty canvas). With more pages they stay: the
-    // pages exist only as PDCv nodes, which FireCraft then writes too (pages.rs).
+    // tell CS to read the CS document (PDCv) stored after it. FireCraft writes only MKBv if that
+    // can hold everything, so drop them: CS then reads the file like an MX one, as it does files
+    // from Fireworks MX (otherwise it shows an empty canvas). With several pages or sublayers,
+    // which only PDCv nodes have, FireCraft writes those too (pages.rs) and the fields stay.
     if doc.pages.is_none() {
         root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
     }
@@ -401,7 +401,11 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
                 None => n.children.retain(|c| !c.is("NGS")),
             }
             let frames = s.frames.max(1);
-            let layers = s.layers.iter().map(|l| write_layer(l, frames, w)).collect();
+            let layers = s
+                .layers
+                .iter()
+                .map(|l| crate::sublayers::nested(write_layer(l, frames, w), l))
+                .collect();
             put(&mut n, Node::vector("LYL", layers));
             put(&mut n, Node::int("FRC", frames as i64));
             n
