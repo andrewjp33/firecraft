@@ -874,7 +874,7 @@ anti-alias	Classic	Clásico
 	Pixel Dimensions:	Dimensiones en píxeles:
 	Pixel radius	Radio en píxeles
 	Pixel correct	Correcto por píxel
-	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Correcto por píxel: todo el símbolo se deforma en perspectiva real. Clásico: en su lugar se mueven sus trazados y controles de degradado, como lo dibuja Fireworks MX.
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	Correcto por píxel: todo el símbolo se deforma en perspectiva real, y un símbolo de 9 sectores se estira con todo su contenido. Clásico: como los dibuja Fireworks. En su lugar se mueven los trazados y los controles de degradado, y el texto de un símbolo de 9 sectores conserva su tamaño.
 	pixels	píxeles
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Los píxeles que un fotograma no cambia quedan transparentes, así el archivo es más pequeño
 	Pixels/cm	Píxeles/cm

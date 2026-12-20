@@ -873,7 +873,7 @@ anti-alias	Classic	Klasik
 	Pixel Dimensions:	Piksel Boyutları:
 	Pixel radius	Piksel yarıçapı
 	Pixel correct	Piksel Doğru
-	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Piksel Doğru: sembolün tamamı gerçek perspektifle çarpıtılır. Klasik: bunun yerine, Fireworks MX'in çizdiği gibi yolları ve degrade tutamaçları taşınır.
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	Piksel Doğru: sembolün tamamı gerçek perspektifle çarpıtılır ve 9 dilimli bir sembol içindekilerle birlikte esner. Klasik: Fireworks'ün çizdiği gibi. Bunun yerine yollar ve degrade tutamaçları taşınır, 9 dilimli bir semboldeki metin ise boyutunu korur.
 	pixels	piksel
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Bir karenin değiştirmediği pikseller saydam bırakılır, böylece dosya küçülür
 	Pixels/cm	Piksel/cm

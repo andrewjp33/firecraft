@@ -873,7 +873,7 @@ anti-alias	Classic	Klassisch
 	Pixel Dimensions:	Pixelmaße:
 	Pixel radius	Pixelradius
 	Pixel correct	Pixelgenau
-	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Pixelgenau: Das ganze Symbol wird in echter Perspektive verzerrt. Klassisch: Stattdessen werden seine Pfade und Verlaufsgriffe verschoben, wie Fireworks MX es zeichnet.
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	Pixelgenau: Das ganze Symbol wird in echter Perspektive verzerrt, und ein 9-Slice-Symbol wird mit allem darin gedehnt. Klassisch: so, wie Fireworks sie zeichnet. Stattdessen werden Pfade und Verlaufsgriffe verschoben, und Text in einem 9-Slice-Symbol behält seine Größe.
 	pixels	Pixel
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Pixel, die ein Frame nicht ändert, bleiben transparent, sodass die Datei kleiner wird
 	Pixels/cm	Pixel/cm

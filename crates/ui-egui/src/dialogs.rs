@@ -1373,7 +1373,7 @@ pub(crate) fn color_math_help() -> &'static str {
 
 /// What the Perspective symbols setting's choices do (Preferences and the Property inspector).
 pub(crate) fn perspective_help() -> &'static str {
-    tl!("Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.")
+    tl!("Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.")
 }
 
 /// What the Text setting's choices do (Preferences and the Property inspector).

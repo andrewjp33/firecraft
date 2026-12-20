@@ -25,6 +25,7 @@ pub mod effects;
 pub mod params;
 pub mod export;
 pub mod names;
+mod nine_classic;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
 pub use pages::{Page, PageContent, Pages, SharedLayer};
@@ -95,6 +96,28 @@ impl Symbol {
         let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::MIN, f64::max);
         let y1 = bs.iter().map(|b| b.1 + b.3).fold(f64::MIN, f64::max);
         (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// [`content_bounds`](Self::content_bounds) without the symbol's text: its size to Fireworks
+    /// CS's 9-slice scaling (`NGMv`). `None` if it has nothing else.
+    pub(crate) fn bounds_without_text(&self) -> Option<(f64, f64, f64, f64)> {
+        fn add(e: &Element, out: &mut Option<(f64, f64, f64, f64)>) {
+            match &e.kind {
+                ElementKind::Text(_) => {}
+                ElementKind::Group(children) => children.iter().for_each(|c| add(c, out)),
+                _ => {
+                    if let Some((x, y, w, h)) = e.bounds() {
+                        let (x0, y0, x1, y1) = out.unwrap_or((x, y, x + w, y + h));
+                        *out = Some((x0.min(x), y0.min(y), x1.max(x + w), y1.max(y + h)));
+                    }
+                }
+            }
+        }
+        let mut all = None;
+        for l in self.layers.iter().filter(|l| !l.web) {
+            l.elements(0).iter().for_each(|e| add(e, &mut all));
+        }
+        all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0))
     }
 }
 

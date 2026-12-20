@@ -871,7 +871,7 @@ anti-alias	Classic	Классическое
 	Pixel Dimensions:	Размеры в пикселях:
 	Pixel radius	Радиус в пикселях
 	Pixel correct	Попиксельно точно
-	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	Попиксельно точно: весь символ искажается в настоящей перспективе. Классический: вместо этого сдвигаются его контуры и маркеры градиента, как это делает Fireworks MX.
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	Попиксельно точно: весь символ искажается в настоящей перспективе, а символ с 9 фрагментами растягивается со всем содержимым. Классический: как их рисует Fireworks. Вместо этого сдвигаются контуры и маркеры градиента, а текст в символе с 9 фрагментами сохраняет размер.
 	pixels	пикс.
 	Pixels a frame doesn't change are left transparent, so the file is smaller	Пиксели, которые кадр не меняет, остаются прозрачными, поэтому файл меньше
 	Pixels/cm	Пикс./см

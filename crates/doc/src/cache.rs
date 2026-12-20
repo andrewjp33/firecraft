@@ -826,6 +826,7 @@ fn hash_shown(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx, h: &
             symbol.hash(h);
             interpolation.map(firecraft_raster::transform::Resample::key).hash(h);
             (ctx.mx_perspective && !matrix.is_affine()).hash(h);
+            el.nine_key(ctx).hash(h);
             let moved = firecraft_raster::transform::Affine::translate(shift.0, shift.1).then(matrix);
             fingerprint::affine(&moved, h);
             // The symbol's contents (what the instance shows in this frame).

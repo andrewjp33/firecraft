@@ -873,7 +873,7 @@ anti-alias	Classic	クラシック
 	Pixel Dimensions:	ピクセル寸法:
 	Pixel radius	ピクセル半径
 	Pixel correct	ピクセル単位で正確
-	Pixel correct: the whole symbol is warped in true perspective. Classic: its paths and gradient handles are moved instead, as Fireworks MX draws it.	ピクセル正確: シンボル全体が真の遠近法で変形されます。クラシック: 代わりにパスとグラデーションハンドルが移動します（Fireworks MXの描画方式）。
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	ピクセル正確: シンボル全体が真の遠近法で変形され、9スライスのシンボルは中身ごと伸縮します。クラシック: Fireworksの描画方式です。代わりにパスとグラデーションハンドルが移動し、9スライスのシンボル内のテキストは元の大きさのままです。
 	pixels	ピクセル
 	Pixels a frame doesn't change are left transparent, so the file is smaller	フレームで変化しないピクセルは透明のままになるため、ファイルが小さくなります
 	Pixels/cm	ピクセル/cm

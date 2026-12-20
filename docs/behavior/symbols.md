@@ -52,9 +52,27 @@ their guides for CS, while Fireworks MX opens the file normally and scales them 
 (checked: MX opens a FireCraft file with a 9-slice symbol; a CS file's `NGSv` survives a
 FireCraft save unchanged). Guides are enabled in Convert to Symbol or the Library and moved
 by dragging them in the Symbol Editor.
-With the bitmap flattened, Fireworks CS renders the instances the same way (parity 72.8%; the
-rest is resampling); with the original unflattened bitmap it leaves the text unscaled and
-moves it, which FireCraft doesn't reproduce.
+That is *Perspective symbols: Pixel correct* (the user's choice: as if the symbol were flattened first).
+With **Classic**, how files from Fireworks open, 9-slice instances are drawn as Fireworks CS draws them
+(`crates/doc/src/nine_classic.rs`; measured in CS6 on 2026-12-20 with `9slicesymbol.png` and 49 variants
+of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
+
+* **Paths** are mapped point by point, as above. The symbol's size doesn't count its text (`NGMv`).
+* If an instance **grew from an edge** (one edge is within a pixel of where it was when the symbol was
+  placed, `ATMv`), the middle's stretch on that axis takes in the strip at that edge: the middle runs
+  from the edge itself to the other guide. What is in the strip stays as it is. Not when shrinking, nor
+  turned or flipped.
+* Smaller than its corners on either axis, the symbol is scaled plainly on both.
+* **Text** keeps its size and only moves. One in a corner keeps its distance to the corner's sides (one
+  reaching over the lower guide: only sideways). Any other is placed by scaling its origin, its first
+  line's start one font size above the baseline. An instance narrower than its symbol doesn't show those
+  at all, and one whose stored picture reaches the symbol's left or top edge goes to that corner (the
+  "2" in `9slicesymbol.png`). On an axis that isn't stretched, every strip counts as a corner's.
+* **Bitmaps** across both guides of an axis are sliced. Others keep their size in a corner; elsewhere
+  they are placed and scaled as the whole symbol is, but one along an edge doesn't grow across it.
+
+Not measured: a bitmap across both guides of one axis only, several lines of text, text turned or scaled
+in its symbol, symbols in symbols.
 
 Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
 moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.
@@ -148,6 +166,8 @@ sub-pixel offset:
 Preferences for new documents, like Color math: *Pixel correct* or *Classic* (as Fireworks MX draws them). Files
 from Fireworks open as Classic, so they look as saved; FireCraft files keep what they were saved with (`FCPi` 1 =
 Pixel correct).
+
+For 9-slice symbols the setting decides whether their text stretches: [above](#9-slice-symbols-fireworks-cs).
 
 *Pixel correct* warps the symbol as a whole, in true perspective. Symbols of plain paths are drawn at the size
 they're seen (up to 32x, within a pixel budget) and averaged over each pixel where the perspective compresses them, so an enlarged symbol

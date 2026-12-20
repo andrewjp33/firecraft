@@ -4,6 +4,8 @@ use firecraft_fwpng::Node;
 use firecraft_raster::effects::Effect;
 use firecraft_raster::gradient::Gradient;
 use firecraft_raster::nine::{AxisMap, resample};
+
+use crate::nine_classic::{Axis, Classic};
 use firecraft_raster::path::{Pt, fill_feathered_from, flatten_cubic};
 use firecraft_raster::pattern::{PatternFill, web_dither_at};
 use firecraft_raster::transform::{Affine, Resample, sample, transform_image_in, transform_image_with};
@@ -655,6 +657,21 @@ impl RectShape {
 }
 
 impl Path {
+    /// Map every point, handle and fill handle, each axis by itself (handles as absolute points).
+    pub(crate) fn map_points(&mut self, fx: impl Fn(f64) -> f64, fy: impl Fn(f64) -> f64) {
+        self.rect = None;
+        self.pcl = None;
+        for pt in self.contours.iter_mut().flat_map(|c| c.points.iter_mut()) {
+            let (x, y) = (fx(pt.x), fy(pt.y));
+            let pred = (fx(pt.x + pt.pred.0) - x, fy(pt.y + pt.pred.1) - y);
+            let succ = (fx(pt.x + pt.succ.0) - x, fy(pt.y + pt.succ.1) - y);
+            *pt = BezierPoint { x, y, pred, succ };
+        }
+        for h in self.fill.iter_mut().flat_map(Fill::handles_mut) {
+            *h = (fx(h.0), fy(h.1));
+        }
+    }
+
     /// The rectangle record in step with the points: as it is when its outline matches them,
     /// else fitted to them by an affine transform (points changed without the record), else
     /// none (the points no longer form that rectangle: a plain path).
@@ -840,6 +857,23 @@ impl Text {
             self.anchor = self.anchor.map(|(x, y)| (x + dx, y + dy));
         } else {
             self.matrix = Affine::translate(dx, dy).then(&self.matrix);
+        }
+    }
+}
+
+/// How a 9-slice symbol's objects are fitted to an instance: stretched, as if the symbol were one
+/// picture (Pixel correct), or as Fireworks CS draws them (Classic; with the edges each axis grew
+/// from).
+enum Slices {
+    Correct(AxisMap, AxisMap),
+    Classic(Classic, [Option<bool>; 2]),
+}
+
+impl Slices {
+    fn apply(&self, e: &mut Element) {
+        match self {
+            Self::Correct(mx, my) => e.map_nine(mx, my),
+            Self::Classic(c, _) => c.apply(e),
         }
     }
 }
@@ -1471,13 +1505,14 @@ impl Element {
     /// transform, its transformed axes' lengths), and the rest of the transform (rotation, skew,
     /// flip, perspective) to apply after. So the slices survive every transform (Fireworks CS
     /// asks to drop them instead).
-    fn nine_split(&self, ctx: &RenderCtx) -> Option<(AxisMap, AxisMap, Affine)> {
+    fn nine_split(&self, ctx: &RenderCtx) -> Option<(Slices, Affine)> {
         let ElementKind::Instance { symbol, matrix, .. } = &self.kind else {
             return None;
         };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
         let (gl, gr, gt, gb) = sym.nine?;
-        let (x, y, w, h) = sym.content_bounds()?;
+        // Fireworks CS doesn't count a symbol's text in its size.
+        let (x, y, w, h) = if ctx.mx_perspective { sym.bounds_without_text() } else { None }.or_else(|| sym.content_bounds())?;
         if w <= 0.0 || h <= 0.0 {
             return None;
         }
@@ -1501,7 +1536,29 @@ impl Element {
             d: 1.0 / sy,
             ..Affine::IDENTITY
         };
-        Some((mx, my, matrix.then(&unstretch)))
+        let rest = matrix.then(&unstretch);
+        if !ctx.mx_perspective {
+            return Some((Slices::Correct(mx, my), rest));
+        }
+        // Upright, Fireworks CS compares its edges with where the symbol was placed.
+        let upright = matrix.is_affine() && matrix.b.abs() < 1e-9 && matrix.c.abs() < 1e-9 && matrix.a > 0.0 && matrix.d > 0.0;
+        let placed = self.raw.as_ref().filter(|r| upright && r.is("ALS")).and_then(|r| {
+            let at = r.child("ATM")?;
+            Some((at.float_of("M20")?, at.float_of("M21")?))
+        });
+        let edges = |at: f64, now: f64, s: f64, lo: f64, hi: f64| (at + lo - now - lo * s, at + hi - now - hi * s);
+        let ax = Axis::new(mx, sx, placed.map(|p| edges(p.0, matrix.e, sx, x, x1)));
+        let ay = Axis::new(my, sy, placed.map(|p| edges(p.1, matrix.f, sy, y, y1)));
+        Some((Slices::Classic(Classic::new(ax, ay), [ax.grown_from(), ay.grown_from()]), rest))
+    }
+
+    /// What a 9-slice instance's look depends on besides its matrix and its symbol, for the render
+    /// cache.
+    pub(crate) fn nine_key(&self, ctx: &RenderCtx) -> Option<[Option<bool>; 2]> {
+        match self.nine_split(ctx)?.0 {
+            Slices::Classic(_, edges) => Some(edges),
+            Slices::Correct(..) => None,
+        }
     }
 
     /// In Fireworks MX mode a perspective instance's contents are mapped one by one (paths and
@@ -1516,14 +1573,14 @@ impl Element {
             return None;
         };
         let mut out = self.symbol_elements(ctx)?;
-        if let Some((mx, my, rest)) = self.nine_split(ctx) {
+        if let Some((slices, rest)) = self.nine_split(ctx) {
             let plain = rest.is_affine()
                 && (rest.a - 1.0).abs() < 1e-9
                 && rest.b.abs() < 1e-9
                 && rest.c.abs() < 1e-9
                 && (rest.d - 1.0).abs() < 1e-9;
             out.iter_mut().for_each(|e| {
-                e.map_nine(&mx, &my);
+                slices.apply(e);
                 if plain {
                     e.translate(rest.e / rest.i, rest.f / rest.i);
                 } else {
@@ -1624,24 +1681,7 @@ impl Element {
         };
         match &mut self.kind {
             ElementKind::Bitmap(b) => map_bitmap(b),
-            ElementKind::Path(p) => {
-                p.rect = None;
-                p.pcl = None;
-                for pt in p.contours.iter_mut().flat_map(|c| c.points.iter_mut()) {
-                    let (ax, ay) = (mx.apply(pt.x), my.apply(pt.y));
-                    let pred = (mx.apply(pt.x + pt.pred.0) - ax, my.apply(pt.y + pt.pred.1) - ay);
-                    let succ = (mx.apply(pt.x + pt.succ.0) - ax, my.apply(pt.y + pt.succ.1) - ay);
-                    *pt = BezierPoint {
-                        x: ax,
-                        y: ay,
-                        pred,
-                        succ,
-                    };
-                }
-                for h in p.fill.iter_mut().flat_map(Fill::handles_mut) {
-                    *h = (mx.apply(h.0), my.apply(h.1));
-                }
-            }
+            ElementKind::Path(p) => p.map_points(|x| mx.apply(x), |y| my.apply(y)),
             ElementKind::Text(Text { cached: Some(b), .. }) | ElementKind::Other { cached: Some(b), .. } => {
                 map_bitmap(b)
             }
@@ -1842,10 +1882,10 @@ impl Element {
         // transform.
         let mut children = self.symbol_elements(ctx)?;
         let nine = self.nine_split(ctx);
-        if let Some((mx, my, _)) = &nine {
-            children.iter_mut().for_each(|c| c.map_nine(mx, my));
+        if let Some((slices, _)) = &nine {
+            children.iter_mut().for_each(|c| slices.apply(c));
         }
-        let matrix = nine.map_or(*matrix, |(_, _, rest)| rest);
+        let matrix = nine.as_ref().map_or(*matrix, |(_, rest)| *rest);
         let matrix = &matrix;
         let inner = ctx.deeper(self);
         // What the contents reach, effects and strokes included.
