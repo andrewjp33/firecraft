@@ -429,11 +429,8 @@ impl<'a> NewIcon<'a> {
         let at = |v: f32| self.snap(v - line / 2.0);
         let square = Rect::from_min_size(pos2(at(self.o.x + 10.0), at(self.o.y + 7.75)), vec2(line, line));
         let arm = at(3.25);
-        let color = match (self.enabled, self.dark) {
-            (false, _) => self.c,
-            (true, false) => Color32::BLACK,
-            (true, true) => Color32::WHITE,
-        };
+        // Black on the light themes' grays; otherwise the color of the other icons.
+        let color = if self.enabled && !self.dark { Color32::BLACK } else { self.c };
         self.p.rect_filled(square.expand2(vec2(arm, 0.0)), 0.0, color);
         self.p.rect_filled(square.expand2(vec2(0.0, arm)), 0.0, color);
     }
