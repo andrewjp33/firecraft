@@ -2129,7 +2129,11 @@ impl DocState {
             return;
         }
         self.edit("Delete Layer", |s| {
-            s.doc.layers.remove(i);
+            let gone = s.doc.layers.remove(i);
+            // Shared with one other page: now that page's own.
+            if let Some(id) = gone.page_share() {
+                firecraft_io::end_lone_share(&mut s.doc, id);
+            }
             s.doc.current_layer = s.doc.current_layer.min(s.doc.layers.len().saturating_sub(1));
             s.selection.clear();
         });

@@ -353,7 +353,7 @@ pub enum Glyph {
     /// A layer shared across frames (the right end of its row in the Layers panel): a film
     /// strip, a frame between two sprocket edges.
     Shared,
-    /// A layer shared with other pages.
+    /// A layer shared with other pages: a sheet of paper between two arrows.
     SharedPages,
 }
 
@@ -424,6 +424,31 @@ impl<'a> NewIcon<'a> {
         self.fill(2.5, 1.0, 8.5, 9.0, 0.0, sheet);
         self.fill(6.5, 0.0, 9.5, 3.0, 0.0, self.gray(0xCC, 0x5E));
         self.plus();
+    }
+
+    /// A layer shared with other pages, 15 by 10: a sheet with a folded corner between two arrows.
+    fn shared_pages(&self) {
+        let (left, right, bottom, fold) = (4.0, 11.0, 10.0, 3.0);
+        // (A mesh: single pixels vanish as filled rectangles.)
+        let mut mesh = egui::Mesh::default();
+        let at = |x: f32, y: f32| pos2(self.snap(self.o.x + x), self.snap(self.o.y + y));
+        let mut line = |x0: f32, y0: f32, x1: f32, y1: f32| mesh.add_colored_rect(Rect::from_min_max(at(x0, y0), at(x1, y1)), self.c);
+        line(left, 0.0, left + 1.0, bottom);
+        line(left, bottom - 1.0, right, bottom);
+        line(right - 1.0, fold, right, bottom);
+        line(left, 0.0, right - fold, 1.0);
+        // The corner: its two edges and the slope.
+        line(right - fold - 1.0, 0.0, right - fold, fold + 1.0);
+        line(right - fold - 1.0, fold, right, fold + 1.0);
+        for i in [1.0, 2.0] {
+            line(right - fold + i - 1.0, i, right - fold + i, i + 1.0);
+        }
+        for i in [0.0, 1.0, 2.0] {
+            let (top, end) = (bottom / 2.0 - i - 1.0, bottom / 2.0 + i + 1.0);
+            line(i, top, i + 1.0, end);
+            line(14.0 - i, top, 15.0 - i, end);
+        }
+        self.p.add(Shape::mesh(mesh));
     }
 
     /// New Bitmap Image: an empty (checkered) picture.
@@ -525,12 +550,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
                 Stroke::NONE,
             ));
         }
-        Glyph::SharedPages => {
-            // A sheet behind another.
-            let sheet = |x: f32, y: f32| Rect::from_min_max(at(x, y), at(x + 0.55, y + 0.7));
-            p.rect_stroke(sheet(0.05, 0.05), 0.0, Stroke::new(1.0, c.gamma_multiply(0.55)), egui::StrokeKind::Inside);
-            p.rect_stroke(sheet(0.4, 0.25), 0.0, Stroke::new(1.0, c), egui::StrokeKind::Inside);
-        }
+        Glyph::SharedPages => NewIcon::new(p, r.center() - vec2(7.5, 5.0), c).shared_pages(),
         Glyph::Shared => {
             // Two sprocket edges with a frame between them.
             for x in [0.12, 0.88] {

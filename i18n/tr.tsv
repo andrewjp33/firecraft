@@ -646,6 +646,7 @@ anti-alias	Classic	Klasik
 	Exclude Shared Layer	Paylaşılan Katmanı Hariç Tut
 	Detach Shared Layer	Paylaşılan Katmanı Ayır
 	Pages that have this layer:	Bu katmanı içeren sayfalar:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Hiçbir sayfada bu katman kalmayacak. Geçerli sayfada paylaşılmayan bir kopyası kalsın mı?
 	The folder has files with the same names. Replace them?	Klasörde aynı adlı dosyalar var. Değiştirilsin mi?
 	The master page: the other pages show its objects	Ana sayfa: diğer sayfalar onun nesnelerini gösterir
 	Page {n}	Sayfa {n}

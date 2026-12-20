@@ -209,17 +209,31 @@ impl DocState {
         firecraft_io::layer_pages(&self.doc, li)
     }
 
-    /// Share Layer To Pages: layer `li` is on the pages `on` says (this one always) and no others.
-    /// `new_too`: also on pages made later (Share Layer To All Pages).
+    /// Whether pages made later get layer `li` too (Share Layer To All Pages).
+    pub fn layer_on_new_pages(&self, li: usize) -> bool {
+        firecraft_io::layer_on_new_pages(&self.doc, li)
+    }
+
+    /// Share Layer To Pages: layer `li` is on the pages `on` says and no others. With none it stays
+    /// on this page, as its own (the caller asks). `new_too`: also on pages made later (Share
+    /// Layer To All Pages).
     pub fn share_layer_to_pages(&mut self, li: usize, mut on: Vec<bool>, new_too: bool) {
         if !self.can_share_to_pages(li) {
             return;
         }
-        if let Some(here) = on.get_mut(self.current_page()) {
-            *here = true;
+        let here = self.current_page();
+        if !on.contains(&true)
+            && let Some(h) = on.get_mut(here)
+        {
+            *h = true;
         }
-        if on == self.layer_pages(li) && !new_too {
+        if on == self.layer_pages(li) && new_too == self.layer_on_new_pages(li) {
             return;
+        }
+        if on.get(here) == Some(&false) {
+            // The page shown loses it.
+            self.leave_page();
+            self.doc.current_sublayer = None;
         }
         self.edit("Share Layer To Pages", |s| firecraft_io::share_layer_to_pages(&mut s.doc, li, &on, new_too));
     }
@@ -383,10 +397,53 @@ mod tests {
         d.set_current_layer(1);
         d.duplicate_layer(1, crate::CopyPlace::Before);
         assert!(d.doc.layers[2].page_share().is_none() && d.doc.layers[1].page_share().is_some());
-        // With this page only: not shared.
+        // With no page: it stays on this one, not shared.
         d.share_layer_to_pages(1, vec![false; 4], false);
         assert!(d.doc.layers[1].page_share().is_none());
         assert_eq!(layers(&saved(&d))[2], "Layer 1 3");
+    }
+
+    /// Fireworks CS6: the page shown can lose the layer like any other.
+    #[test]
+    fn a_shared_layer_can_leave_the_page_shown() {
+        let mut d = three();
+        d.new_layer();
+        add(&mut d, 5);
+        d.share_layer_to_pages(1, vec![true; 3], false);
+        assert!(!d.layer_on_new_pages(1));
+        d.share_layer_to_pages(1, vec![false, true, true], false);
+        assert_eq!(layers(&d), ["Layer 1 1", "Layer 1 2, Layer 2 1", "Layer 1 3, Layer 2 1"]);
+        assert_eq!((d.doc.current_layer, d.selection.len()), (0, 0));
+        assert_eq!(layers(&saved(&d)), layers(&d));
+        // Still shared by the other two; the last one left has it for itself.
+        d.show_page(1);
+        assert_eq!(d.layer_pages(1), [false, true, true]);
+        d.share_layer_to_pages(1, vec![false, false, true], false);
+        d.show_page(2);
+        assert_eq!(layers(&d), ["Layer 1 1", "Layer 1 2", "Layer 1 3, Layer 2 1"]);
+        assert!(d.doc.layers[1].page_share().is_none());
+        // A page's only layer leaves an empty one; undo brings it back.
+        let mut d = three();
+        d.share_layer_to_pages(0, vec![true, true, false], true);
+        assert!(d.layer_on_new_pages(0));
+        d.share_layer_to_pages(0, vec![false, true, false], true);
+        assert_eq!(layers(&d)[..2], ["Layer 1 0", "Layer 1 2, Layer 1 1"]);
+        d.undo();
+        assert_eq!(layers(&d)[..2], ["Layer 1 1", "Layer 1 2, Layer 1 1"]);
+        // On no page any more, new pages don't get it either, also when the file is opened again.
+        let mut d = saved(&d);
+        assert!(d.layer_on_new_pages(0));
+        d.share_layer_to_pages(0, vec![false; 3], false);
+        let mut d = saved(&d);
+        d.new_page();
+        assert_eq!(layers(&d)[1], "Layer 1 0");
+        // Deleted on one page of two, it is the other's own.
+        let mut d = three();
+        d.new_layer();
+        d.share_layer_to_pages(1, vec![true, true, false], false);
+        d.delete_layer(1);
+        d.show_page(1);
+        assert!(d.doc.layers[1].page_share().is_none());
     }
 
     #[test]

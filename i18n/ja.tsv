@@ -646,6 +646,7 @@ anti-alias	Classic	クラシック
 	Exclude Shared Layer	共有レイヤーを除外
 	Detach Shared Layer	共有レイヤーを切り離す
 	Pages that have this layer:	このレイヤーを持つページ:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	このレイヤーを持つページがなくなります。現在のページに共有しないコピーを残しますか?
 	The folder has files with the same names. Replace them?	フォルダーに同じ名前のファイルがあります。置き換えますか?
 	The master page: the other pages show its objects	マスターページ: 他のページにもこのページのオブジェクトが表示されます
 	Page {n}	ページ {n}

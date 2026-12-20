@@ -1293,8 +1293,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             if layer.page_share().is_some() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                    icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::SharedPages, theme::pal().glyph);
+                    let (rect, resp) = ui.allocate_exact_size(vec2(17.0, 14.0), Sense::hover());
+                    icons::paint_glyph(ui.painter(), rect, Glyph::SharedPages, theme::pal().glyph);
                     resp.on_hover_text(tl!("Shared with other pages"));
                 });
             }

@@ -508,9 +508,11 @@ pub fn share_layer_to_pages(doc: &mut Document, li: usize, on: &[bool], on_new_p
     let id = shared_id(l).map_or_else(|| new_id(&l.name, used), str::to_owned);
     put(l.raw.get_or_insert_with(crate::write::new_layer_node), Node::string(SHARED_ID, &id));
     let layer = l.clone();
+    // (As it is now, before this page may lose it.)
+    pages.shared = shared_now(doc, &pages);
     for (k, had) in was.into_iter().enumerate() {
         let want = on.get(k).copied().unwrap_or(false);
-        if k == pages.current || had == want {
+        if had == want {
             continue;
         }
         change_layers(doc, &mut pages, k, |layers, now, _| {
@@ -519,7 +521,8 @@ pub fn share_layer_to_pages(doc: &mut Document, li: usize, on: &[bool], on_new_p
                 layers.insert(at, layer.clone());
             } else if let Some(at) = layers.iter().position(|l| shared_id(l) == Some(id.as_str())) {
                 layers.remove(at);
-                *now = now.saturating_sub(usize::from(at < *now));
+                // (The layer below it, if it was the current one.)
+                *now = now.saturating_sub(usize::from(at <= *now));
                 if layers.iter().all(|l| l.web) {
                     layers.insert(0, Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
                     *now = 0;
@@ -527,22 +530,61 @@ pub fn share_layer_to_pages(doc: &mut Document, li: usize, on: &[bool], on_new_p
             }
         });
     }
-    pages.shared = shared_now(doc, &pages);
     if let Some(s) = pages.shared.iter_mut().find(|s| s.id == id) {
         s.on_new_pages = on_new_pages;
     }
-    let alone = on.iter().enumerate().all(|(k, on)| !on || k == pages.current) && !on_new_pages;
     doc.pages = Some(Arc::new(pages));
-    if alone {
-        detach_layer(doc, li);
+    end_lone_share(doc, &id);
+}
+
+/// Whether pages made later get layer `li` too (Share Layer To All Pages).
+pub fn layer_on_new_pages(doc: &Document, li: usize) -> bool {
+    let (Some(pages), Some(id)) = (doc.pages.as_deref(), doc.layers.get(li).and_then(shared_id)) else { return false };
+    shared_now(doc, pages).iter().any(|s| s.id == id && s.on_new_pages)
+}
+
+/// A shared layer only one page still has is that page's own, unless new pages are to get it.
+pub fn end_lone_share(doc: &mut Document, id: &str) {
+    let mut pages = take(doc);
+    let has = |l: &Layer| shared_id(l) == Some(id);
+    let on_page = |k: usize, p: &Page| match (&p.content, &p.node) {
+        _ if k == pages.current => doc.layers.iter().any(has),
+        (Some(c), _) => c.layers.iter().any(has),
+        (None, Some(n)) => n.child("LYL").is_some_and(|l| l.children.iter().any(|c| c.str_of(SHARED_ID) == Some(id))),
+        (None, None) => false,
+    };
+    let on: Vec<usize> = pages.list.iter().enumerate().filter(|(k, p)| on_page(*k, p)).map(|(k, _)| k).collect();
+    if on.len() <= 1 && !shared_now(doc, &pages).iter().any(|s| s.id == id && s.on_new_pages) {
+        if let [k] = on.as_slice() {
+            change_layers(doc, &mut pages, *k, |layers, _, _| {
+                layers.iter_mut().filter(|l| shared_id(l) == Some(id)).for_each(make_own);
+            });
+        }
+        pages.shared.retain(|s| s.id != id);
+        // (Fireworks CS6 would still give it to new pages.)
+        let nodes = pages.common.as_mut().and_then(|c| c.child_mut("LSM")).map(|l| &mut l.children);
+        if let Some(e) = nodes.and_then(|n| n.iter_mut().find(|e| e.str_of(SHARED_ID) == Some(id))) {
+            put(e, Node::bool("ISP", false));
+        }
+    }
+    doc.pages = Some(Arc::new(pages));
+}
+
+fn make_own(l: &mut Layer) {
+    if let Some(n) = &mut l.raw {
+        n.children.retain(|c| !c.is(SHARED_ID));
     }
 }
 
 /// Make layer `li` the page's own, as it is; the other pages keep sharing it.
 pub fn detach_layer(doc: &mut Document, li: usize) {
-    if let Some(n) = doc.layers.get_mut(li).and_then(|l| l.raw.as_mut()) {
-        n.children.retain(|c| !c.is(SHARED_ID));
-    }
+    let Some(id) = doc.layers.get(li).and_then(shared_id).map(str::to_owned) else { return };
+    // (The others' stays as it is now.)
+    let mut pages = take(doc);
+    pages.shared = shared_now(doc, &pages);
+    doc.pages = Some(Arc::new(pages));
+    doc.layers.iter_mut().skip(li).take(1).for_each(make_own);
+    end_lone_share(doc, &id);
 }
 
 /// The pages of a document that has only the one shown.

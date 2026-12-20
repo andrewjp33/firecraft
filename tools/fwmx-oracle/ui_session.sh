@@ -14,10 +14,11 @@ mkdir -p "$OUT"
 exec dbus-run-session -- bash -c '
   set -u
   OUT="$1"; FILE="$2"; CMDS="$3"; HERE="$4"; ROOT="$5"
-  D=:$((90 + RANDOM % 9))
-  Xvfb $D -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=$!
-  sleep 1
-  export DISPLAY=$D
+  # The server picks a free display and says which, once it is ready.
+  rm "$OUT/display" 2>/dev/null
+  Xvfb -displayfd 5 -screen 0 1400x900x24 -nolisten tcp 5>"$OUT/display" >/dev/null 2>&1 & XP=$!
+  for i in $(seq 100); do [ -s "$OUT/display" ] && break; sleep 0.1; done
+  export DISPLAY=:$(cat "$OUT/display")
   /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 & BP=$!
   sleep 1
   # Turn accessibility on (AccessKit only builds its tree for assistive technology).
@@ -31,8 +32,10 @@ exec dbus-run-session -- bash -c '
   fi
   export XCURSOR_THEME=${XCURSOR_THEME:-Yaru} XCURSOR_SIZE=${XCURSOR_SIZE:-24}
   "$ROOT/target/debug/firecraft" $FILE >"$OUT/app.log" 2>&1 & AP=$!
-  sleep 7
   UIMAP="python3 $HERE/uimap.py"; XIN="python3 -I $HERE/xin.py"
+  # Its window must be there to get the keyboard (on a busy computer that takes a while).
+  for i in $(seq 300); do $UIMAP where File >/dev/null 2>&1 && break; kill -0 $AP 2>/dev/null || break; sleep 0.2; done
+  sleep 0.5
   $XIN move 700 400 focus
   [ -n "$CMDS" ] && eval "$CMDS"
   sleep 1

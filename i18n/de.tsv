@@ -646,6 +646,7 @@ anti-alias	Classic	Klassisch
 	Exclude Shared Layer	Geteilte Ebene ausschließen
 	Detach Shared Layer	Geteilte Ebene loslösen
 	Pages that have this layer:	Seiten mit dieser Ebene:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Keine Seite hätte diese Ebene mehr. Soll auf der aktuellen Seite eine nicht geteilte Kopie bleiben?
 	The folder has files with the same names. Replace them?	Der Ordner enthält Dateien mit denselben Namen. Sollen sie ersetzt werden?
 	The master page: the other pages show its objects	Die Masterseite: Die anderen Seiten zeigen ihre Objekte
 	Page {n}	Seite {n}

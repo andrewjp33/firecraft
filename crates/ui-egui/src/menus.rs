@@ -553,18 +553,30 @@ fn page_layer_items(app: &mut FireCraftApp, ui: &mut egui::Ui, li: usize) {
     let can = d.can_share_to_pages(li) && d.current_sublayer().is_none();
     let shared = d.doc.layers.get(li).is_some_and(|l| l.page_share().is_some()) && d.current_sublayer().is_none();
     let (id, on, can_add) = (d.id, d.layer_pages(li), d.can_add_master_layer());
+    let on_every_page = d.page_list().iter().zip(&on).all(|((_, master), on)| *on || *master);
+    let (here, mut some, mut all) = (d.current_page(), shared, shared && on_every_page && d.layer_on_new_pages(li));
     ui.separator();
     if item(ui, tl!("Add Master Page Layer"), "", can_add) {
         with_doc(app, DocState::add_master_layer);
     }
-    if item(ui, tl!("Share Layer To Pages..."), "", can) {
-        app.dialogs.share_to_pages = Some(crate::dialogs::ShareToPages { doc: id, layer: li, on: on.clone() });
+    // Ticked while the layer is shared, as in Fireworks CS6.
+    if ui.add_enabled(can, egui::Checkbox::new(&mut some, tl!("Share Layer To Pages..."))).clicked() {
+        app.dialogs.share_to_pages = Some(crate::dialogs::ShareToPages { doc: id, layer: li, on: on.clone(), keep_copy: false });
+        ui.close();
     }
-    if item(ui, tl!("Share Layer To All Pages"), "", can) {
-        with_doc(app, |d| d.share_layer_to_pages(li, vec![true; on.len()], true));
+    if ui.add_enabled(can, egui::Checkbox::new(&mut all, tl!("Share Layer To All Pages"))).clicked() {
+        // Turned off, the pages that have it keep it; pages made later don't get it.
+        let on = if all { vec![true; on.len()] } else { on.clone() };
+        with_doc(app, |d| d.share_layer_to_pages(li, on, all));
+        ui.close();
     }
     if item(ui, tl!("Exclude Shared Layer"), "", shared) {
-        with_doc(app, |d| d.delete_layer(li));
+        let on: Vec<bool> = on.iter().enumerate().map(|(k, on)| *on && k != here).collect();
+        if on.contains(&true) {
+            with_doc(app, |d| d.share_layer_to_pages(li, on, d.layer_on_new_pages(li)));
+        } else {
+            app.dialogs.share_to_pages = Some(crate::dialogs::ShareToPages { doc: id, layer: li, on, keep_copy: true });
+        }
     }
     if item(ui, tl!("Detach Shared Layer"), "", shared) {
         with_doc(app, |d| d.detach_layer(li));

@@ -24,6 +24,10 @@ Measured on 2026-12-19 by script and in the Pages panel (`tools/fwcs6-oracle`):
   resolution and canvas color and follows them when they change. Resizing the linked page ends the link
   (`PILb` in the file). A page isn't linked until it is told to.
 * **Share Layer To Pages...** has two lists, the pages with and without the layer; they get it on top.
+  The menu item is ticked while the layer is shared. The page shown can lose the layer like any other;
+  a layer that new pages get keeps that (also when only one page is left with it).
+  With no page left it asks "Do you want to place a detached copy of the shared layer on the current
+  page?"; Cancel there removes the layer from every page. A page left without layers gets an empty one.
   **Share Layer To All Pages** also gives it to pages made later (`ISPb`). A change to it is for all its
   pages. **Exclude Shared Layer**, or deleting it, takes it off one page; **Detach Shared Layer** makes
   it that page's own.
@@ -50,9 +54,12 @@ parameters, like other copies.
 * The **Master Page Layer** is locked, and follows the master page, where its objects are edited.
   Unlocked and changed on a page, it becomes that page's own layer.
 * **Sharing layers** between pages is in the Layers panel's menu, in documents with several pages, with
-  CS6's items; Share Layer To Pages has a checkbox for each page instead of two lists. A shared layer's
-  row shows two sheets at its right end. The master page's layers can't be shared, as they show on every
-  page anyway. A layer left on one page only is an ordinary one again.
+  CS6's items; Share Layer To Pages has a checkbox for each page instead of two lists. With no page
+  ticked it asks whether to keep a copy on the current page; unlike CS6, Cancel goes back to the pages
+  and nothing is lost. Share Layer To All Pages is ticked while every page has the layer and new ones get
+  it; choosing it again leaves the layer on its pages, but pages made later don't get it. A shared layer's row shows a sheet between two arrows at its right
+  end. The master page's layers can't be shared, as they show on every
+  page anyway. A layer left on one page only is an ordinary one again, unless new pages are to get it.
 * **File > Export Pages...** writes every page but the master page to a folder, each as a file named
   after the page with its own export settings (Optimize panel), and asks before replacing files. A
   browser gets them in one ZIP file. (CS6 does this in its Export dialog: Pages, All Pages.)

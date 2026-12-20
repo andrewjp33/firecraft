@@ -647,6 +647,7 @@ anti-alias	Classic	Clásico
 	Exclude Shared Layer	Excluir capa compartida
 	Detach Shared Layer	Separar capa compartida
 	Pages that have this layer:	Páginas que tienen esta capa:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Ninguna página tendría esta capa. ¿Conservar una copia sin compartir en la página actual?
 	The folder has files with the same names. Replace them?	La carpeta tiene archivos con los mismos nombres. ¿Reemplazarlos?
 	The master page: the other pages show its objects	La página maestra: las demás páginas muestran sus objetos
 	Page {n}	Página {n}

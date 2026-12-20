@@ -646,6 +646,7 @@ anti-alias	Classic	Classico
 	Exclude Shared Layer	Escludi livello condiviso
 	Detach Shared Layer	Scollega livello condiviso
 	Pages that have this layer:	Pagine che hanno questo livello:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Nessuna pagina avrebbe più questo livello. Conservarne una copia non condivisa nella pagina corrente?
 	The folder has files with the same names. Replace them?	La cartella contiene file con gli stessi nomi. Sostituirli?
 	The master page: the other pages show its objects	La pagina mastro: le altre pagine mostrano i suoi oggetti
 	Page {n}	Pagina {n}

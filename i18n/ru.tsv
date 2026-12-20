@@ -644,6 +644,7 @@ anti-alias	Classic	Классическое
 	Exclude Shared Layer	Исключить общий слой
 	Detach Shared Layer	Отсоединить общий слой
 	Pages that have this layer:	Страницы с этим слоем:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Этого слоя не останется ни на одной странице. Оставить его копию на текущей странице без общего доступа?
 	The folder has files with the same names. Replace them?	В папке есть файлы с такими же именами. Заменить их?
 	The master page: the other pages show its objects	Страница-шаблон: её объекты видны на остальных страницах
 	Page {n}	Страница {n}

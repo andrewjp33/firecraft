@@ -159,6 +159,8 @@ pub struct ShareToPages {
     pub doc: u64,
     pub layer: usize,
     pub on: Vec<bool>,
+    /// No page was chosen: ask whether to keep a copy on the page shown.
+    pub keep_copy: bool,
 }
 
 /// Duplicate Layer, for the current layer or sublayer of document `doc`.
@@ -633,20 +635,26 @@ fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Share Layer To Pages: a checkbox for each page (Fireworks CS6 has two lists).
+/// Share Layer To Pages: a checkbox for each page (Fireworks CS6 has two lists). With none chosen it
+/// asks, as Fireworks CS6, whether the page shown keeps a copy.
 fn share_to_pages(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut p) = app.dialogs.share_to_pages.take() else { return };
     let Some(d) = app.session.docs.iter_mut().find(|d| d.id == p.doc) else { return };
-    let (pages, current) = (d.page_list(), d.current_page());
+    let pages = d.page_list();
     let (mut ok, mut cancel) = (false, false);
-    dialog(tl!("Share Layer To Pages")).show(ctx, |ui| {
-        ui.label(tl!("Pages that have this layer:"));
-        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-            for (i, ((name, master), on)) in pages.iter().zip(&mut p.on).enumerate() {
-                // The page shown has it; the master page's objects show on every page anyway.
-                ui.add_enabled(i != current && !master, egui::Checkbox::new(on, name));
-            }
-        });
+    let title = if p.keep_copy { "FireCraft" } else { tl!("Share Layer To Pages") };
+    dialog(title).show(ctx, |ui| {
+        if p.keep_copy {
+            ui.label(tl!("No page would have this layer. Keep a copy of it on the current page, not shared?"));
+        } else {
+            ui.label(tl!("Pages that have this layer:"));
+            egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                for ((name, master), on) in pages.iter().zip(&mut p.on) {
+                    // (The master page's objects show on every page anyway.)
+                    ui.add_enabled(!master, egui::Checkbox::new(on, name));
+                }
+            });
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ok = ui.button(tl!("OK")).clicked();
@@ -655,11 +663,18 @@ fn share_to_pages(app: &mut FireCraftApp, ctx: &egui::Context) {
     });
     ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
     cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    if ok {
-        d.share_layer_to_pages(p.layer, p.on, false);
-    } else if !cancel {
-        app.dialogs.share_to_pages = Some(p);
+    if ok && !p.keep_copy && !p.on.contains(&true) {
+        p.keep_copy = true;
+    } else if ok {
+        // Pages made later still get it if they did, as in Fireworks CS6.
+        let new_too = d.layer_on_new_pages(p.layer) && !p.keep_copy;
+        return d.share_layer_to_pages(p.layer, p.on, new_too);
+    } else if cancel && p.keep_copy {
+        p.keep_copy = false;
+    } else if cancel {
+        return;
     }
+    app.dialogs.share_to_pages = Some(p);
 }
 
 /// Duplicate Layer: how many copies and where, with Fireworks MX's choices.
