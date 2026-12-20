@@ -307,7 +307,7 @@ pub enum Glyph {
     /// Add Mask (the Layers panel's footer): a frame with a filled circle in it.
     AddMask,
     Plus,
-    /// New Layer: a layer's folder with a plus.
+    /// New Layer: a folder with a plus.
     NewLayer,
     /// New Sublayer: the same, smaller, on a branch.
     NewSubLayer,
@@ -353,13 +353,46 @@ pub enum Glyph {
     Shared,
 }
 
-/// A layer's folder filling `r`, faded by `strength` (1: as it is).
-fn folder(p: &Painter, r: Rect, strength: f32) {
+/// A layer's folder filling `r`.
+fn folder(p: &Painter, r: Rect) {
     let (w, h) = (r.width(), r.height());
     let body = Rect::from_min_max(pos2(r.left(), r.top() + h * 0.15), r.max);
     let tab = Rect::from_min_size(r.min, vec2(w * 0.44, h * 0.23));
-    p.rect_filled(body, 1.0, Color32::from_rgb(240, 200, 90).gamma_multiply(strength));
-    p.rect_filled(tab, 1.0, Color32::from_rgb(220, 170, 60).gamma_multiply(strength));
+    p.rect_filled(body, 1.0, Color32::from_rgb(240, 200, 90));
+    p.rect_filled(tab, 1.0, Color32::from_rgb(220, 170, 60));
+}
+
+/// New Layer, or New Sublayer (`sub`): a gray folder, the sublayer's smaller and on a branch, with
+/// a plus over its lower right corner (the user's design, newLayerSketch_fc.png). `o` is the
+/// folder's corner; sizes are in points, edges on whole pixels.
+fn new_layer(p: &Painter, o: egui::Pos2, sub: bool, c: Color32) {
+    let pal = crate::theme::pal();
+    let enabled = c != pal.glyph_disabled;
+    // Light themes: the grays as bright as the layers' yellow folder. Dark ones: as many steps of
+    // perceived lightness (L*) from the panel, the other way.
+    let (body, tab, plus) = if pal.dark { (0x5E, 0x77, Color32::WHITE) } else { (0xCC, 0xB2, Color32::BLACK) };
+    let gray = |v: u8| Color32::from_gray(v).gamma_multiply(if enabled { 1.0 } else { 0.5 });
+    let scale = p.pixels_per_point();
+    let snap = |v: f32| (v * scale).round() / scale;
+    let fill = |x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, color: Color32| {
+        let r = Rect::from_min_max(pos2(snap(o.x + x0), snap(o.y + y0)), pos2(snap(o.x + x1), snap(o.y + y1)));
+        p.rect_filled(r, radius, color);
+    };
+    let line = scale.round().max(1.0) / scale;
+    let (left, top, tab_width) = if sub { (2.5, 1.0, 4.0) } else { (0.0, 0.0, 4.5) };
+    if sub {
+        fill(-0.5, -1.5, -0.5 + line, 6.0, 0.0, c);
+        fill(-0.5, 6.0 - line, left, 6.0, 0.0, c);
+    }
+    fill(left, top + 1.5, 11.0, 9.0, 1.5, gray(body));
+    fill(left, top, left + tab_width, top + 2.0, 1.0, gray(tab));
+    // The plus: both arms equally long on either side of the same square.
+    let (x, y) = (snap(o.x + 10.0 - line / 2.0), snap(o.y + 7.75 - line / 2.0));
+    let arm = snap(3.25 - line / 2.0);
+    let plus = if enabled { plus } else { c };
+    let square = Rect::from_min_size(pos2(x, y), vec2(line, line));
+    p.rect_filled(square.expand2(vec2(arm, 0.0)), 0.0, plus);
+    p.rect_filled(square.expand2(vec2(0.0, arm)), 0.0, plus);
 }
 
 pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
@@ -468,24 +501,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.line_segment([at(0.18, 0.25), at(0.82, 0.25)], s);
             p.line_segment([at(0.42, 0.15), at(0.58, 0.15)], s);
         }
-        Glyph::NewLayer | Glyph::NewSubLayer => {
-            let body = if g == Glyph::NewLayer {
-                Rect::from_min_max(at(0.04, 0.14), at(0.96, 0.88))
-            } else {
-                let branch = Stroke::new(1.0, c);
-                p.line_segment([at(0.06, 0.02), at(0.06, 0.58)], branch);
-                p.line_segment([at(0.06, 0.58), at(0.24, 0.58)], branch);
-                Rect::from_min_max(at(0.28, 0.22), at(0.98, 0.86))
-            };
-            let enabled = c != crate::theme::pal().glyph_disabled;
-            folder(p, body, if enabled { 1.0 } else { 0.35 });
-            // The plus is on the folder, so it is dark in every theme.
-            let m = pos2(body.center().x, body.top() + body.height() * 0.6);
-            let arm = body.height() * 0.3;
-            let plus = Stroke::new(1.2, Color32::from_rgb(90, 60, 10).gamma_multiply(if enabled { 1.0 } else { 0.5 }));
-            p.line_segment([m - vec2(arm, 0.0), m + vec2(arm, 0.0)], plus);
-            p.line_segment([m - vec2(0.0, arm), m + vec2(0.0, arm)], plus);
-        }
+        Glyph::NewLayer | Glyph::NewSubLayer => new_layer(p, r.min, g == Glyph::NewSubLayer, c),
         Glyph::NewBitmap => {
             let frame = Rect::from_min_max(at(0.1, 0.15), at(0.9, 0.85));
             p.rect_filled(frame, 0.0, Color32::WHITE);
@@ -505,7 +521,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.rect_filled(corner, 0.0, c);
             p.rect_filled(corner.shrink(corner.width() * 0.3), 0.0, Color32::WHITE);
         }
-        Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85)), 1.0),
+        Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85))),
         Glyph::Globe => {
             p.circle_stroke(
                 at(0.5, 0.5),

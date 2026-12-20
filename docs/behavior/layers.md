@@ -52,7 +52,7 @@ the reverse by dragging, and duplicating one.
 Every row of FireCraft's Layers panel that opens has the same arrow: layers, sublayers, groups and
 masked objects (the user's choice, 2026-12-19; Fireworks MX has +/- buttons on layers and doesn't
 list what is in groups). A layer's or sublayer's folder tells it from a group, which has a thumbnail.
-The New Layer and New Sublayer buttons are that folder with a plus.
+The New Layer and New Sublayer buttons are that folder in gray with a plus at its lower right.
 
 ## Share Across Frames
 
