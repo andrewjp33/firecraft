@@ -1018,6 +1018,32 @@ fn tree_rows(
     }
 }
 
+/// The part of a row from here to its right end (at least `height` high), to click: made before what
+/// it shows, so that names and marks on it keep their tooltips. Call it inside the row's `horizontal`.
+fn row_hit(ui: &egui::Ui, id: impl egui::AsIdSalt, height: f32, sense: Sense) -> egui::Response {
+    let (left, row) = (ui.cursor().left(), ui.max_rect());
+    let size = vec2((row.right() - left).max(0.0), row.height().max(height));
+    ui.interact(Rect::from_min_size(egui::pos2(left, row.top()), size), ui.scope_id().with(id), sense)
+}
+
+/// Fill the rest of a row, so that it is as long as the list.
+fn row_end(ui: &mut egui::Ui) {
+    ui.add_space(ui.available_width().max(0.0));
+}
+
+/// Room at the right end of the rows of a list that scrolls (`count` rows, `height` high): its scroll
+/// bar shows over them.
+fn bar_room(ui: &egui::Ui, count: usize, height: f32) -> f32 {
+    let spacing = ui.spacing();
+    let scrolls = count as f32 * (height + spacing.item_spacing.y) > LIST_HEIGHT;
+    if scrolls { spacing.scroll.bar_width + spacing.scroll.bar_outer_margin } else { 0.0 }
+}
+
+/// A row's name, the text only (the row takes the clicks), cut off with an ellipsis where it must.
+fn row_name(ui: &mut egui::Ui, text: RichText) -> egui::Response {
+    ui.add(egui::Label::new(text).selectable(false).truncate())
+}
+
 /// A sublayer's row: a layer's, in the columns of the objects beside it.
 #[allow(clippy::too_many_arguments)]
 fn sublayer_row(
@@ -1045,17 +1071,20 @@ fn sublayer_row(
         if open_arrow(ui, vec2(ARROW_W, 14.0), sub.disclosed, &sub.name).1.clicked() {
             out.sub_open = this;
         }
-        icons::glyph(ui, Glyph::Folder, 15.0);
         if st.renaming.as_ref().is_some_and(|(row, _)| *row == Row::Sublayer(li, sub.id)) {
+            icons::glyph(ui, Glyph::Folder, 15.0);
             name_edit(ui, st, &mut out.rename);
             return;
         }
-        let r = if d.doc.current_layer == li && d.current_sublayer() == Some(sub.id) {
-            theme::current_label(ui, sub.name.clone(), Sense::click_and_drag())
+        let r = row_hit(ui, ("sublayer_row", li, sub.id), 0.0, Sense::click_and_drag());
+        icons::glyph(ui, Glyph::Folder, 15.0);
+        let name = if d.doc.current_layer == li && d.current_sublayer() == Some(sub.id) {
+            theme::current_label(ui, sub.name.clone(), Sense::hover())
         } else {
-            ui.add(egui::Label::new(RichText::new(&sub.name)).selectable(false).sense(Sense::click_and_drag()).truncate())
+            row_name(ui, RichText::new(&sub.name))
         };
-        let r = r.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+        name.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+        row_end(ui);
         if r.clicked() {
             out.sub_current = this;
         }
@@ -1248,27 +1277,24 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
                 toggle_lock = Some(li);
             }
-            icons::glyph(ui, if layer.web { Glyph::Globe } else { Glyph::Folder }, 15.0);
+            let icon = if layer.web { Glyph::Globe } else { Glyph::Folder };
             if st
                 .renaming
                 .as_ref()
                 .is_some_and(|(row, _)| *row == Row::Layer(li))
             {
+                icons::glyph(ui, icon, 15.0);
                 name_edit(ui, &mut st, &mut rename);
                 return;
             }
+            let r = row_hit(ui, ("layer_header", li), 0.0, Sense::click_and_drag());
+            icons::glyph(ui, icon, 15.0);
             // The Web Layer is described, not named by the user: in the interface language.
             let name = if layer.web { tl!("Web Layer").to_owned() } else { layer.name.clone() };
-            let r = if current {
-                theme::current_label(ui, name, Sense::click_and_drag())
-            } else {
-                ui.add(egui::Label::new(RichText::new(name)).selectable(false).sense(Sense::click_and_drag()).truncate())
-            };
-            let r = if layer.web {
-                r
-            } else {
-                r.on_hover_text(tl!("Double-click to rename; drag to reorder"))
-            };
+            let name = if current { theme::current_label(ui, name, Sense::hover()) } else { row_name(ui, RichText::new(name)) };
+            if !layer.web {
+                name.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+            }
             if r.clicked() {
                 set_current = Some(li);
             }
@@ -1298,6 +1324,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     resp.on_hover_text(tl!("Shared with other pages"));
                 });
             }
+            row_end(ui);
         });
         rows.push((header.response.rect, Row::Layer(li)));
         if layer.disclosed {
@@ -1586,6 +1613,7 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) -> V
     }
     let mut rows: Vec<Rect> = Vec::new();
     let mut number = 0;
+    let bar = bar_room(ui, st.of.0.len(), thumbs::FRAME.y);
     st.thumbs.begin(d.revision);
     for (i, (name, master)) in d.page_list().into_iter().enumerate() {
         // As Fireworks CS6: the master page isn't counted.
@@ -1595,7 +1623,14 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) -> V
         let editing = st.renaming.as_ref().is_some_and(|(k, _)| *k == i);
         // The selected rows' band, drawn behind the row once its size is known.
         let background = ui.painter().add(egui::Shape::Noop);
+        let hint = if master {
+            tl!("The master page: the other pages show its objects")
+        } else {
+            tl!("Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several")
+        };
         let row = ui.horizontal(|ui| {
+            let sense = if editing { Sense::hover() } else { Sense::click_and_drag() };
+            let hit = row_hit(ui, ("page_row", i), thumbs::FRAME.y, sense);
             thumbs::show_page(ui, &mut st.thumbs, d, i);
             if let Some((_, text)) = st.renaming.as_mut().filter(|_| editing) {
                 let r = ui.add(egui::TextEdit::singleline(text).desired_width(130.0));
@@ -1609,7 +1644,7 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) -> V
                     *out = Some(PageAction::Rename(i, text));
                     st.renaming = None;
                 }
-                return;
+                return hit;
             }
             let text = if master {
                 crate::i18n::trf("{name} [Master Page]", &[("name", &name)])
@@ -1620,35 +1655,29 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) -> V
             if selected {
                 text = text.color(theme::pal().highlight_text);
             }
-            let room = vec2(ui.available_width() - if linked { LINK_W } else { 0.0 }, ui.available_height());
+            let room = vec2(ui.available_width() - if linked { LINK_W + bar } else { 0.0 }, ui.available_height());
             ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.add(egui::Label::new(text).selectable(false).truncate());
+                row_name(ui, text).on_hover_text(hint);
             });
-            ui.add_space(ui.available_width());
+            row_end(ui);
+            hit
         });
-        let rect = row.response.rect;
+        let (rect, r) = (row.response.rect, row.inner);
         rows.push(rect);
         if selected {
             let band = egui::Shape::rect_filled(rect, theme::row_radius(rect), theme::pal().highlight);
             ui.painter().set(background, band);
         }
-        let link = Rect::from_min_max(egui::pos2(rect.right() - LINK_W, rect.top()), rect.max);
+        let link = Rect::from_min_size(egui::pos2(rect.right() - bar - LINK_W, rect.top()), vec2(LINK_W, rect.height()));
         if linked {
             let color = if selected { theme::pal().highlight_text } else { theme::pal().glyph };
             icons::paint_glyph(ui.painter(), Rect::from_center_size(link.center(), vec2(10.0, 16.0)), Glyph::Link, color);
+            ui.interact(link, ui.scope_id().with(("page_link", i)), Sense::hover())
+                .on_hover_text(tl!("Linked to the master page: it has its size, resolution, and canvas"));
         }
         if editing {
             continue;
         }
-        let on_link = linked && ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| link.contains(p));
-        let hint = if on_link {
-            tl!("Linked to the master page: it has its size, resolution, and canvas")
-        } else if master {
-            tl!("The master page: the other pages show its objects")
-        } else {
-            tl!("Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several")
-        };
-        let r = ui.interact(rect, ui.scope_id().with(("page_row", i)), Sense::click_and_drag()).on_hover_text(hint);
         let keys = ui.input(|i| i.modifiers);
         let plain = !keys.command && !keys.shift;
         let show = if r.clicked() {
@@ -1826,27 +1855,37 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let now = (d.id, current, done.len() + undone.len());
         let moved = ui.ctx().data(|m| m.get_temp::<(u64, usize, usize)>(seen_id)) != Some(now);
         ui.ctx().data_mut(|m| m.insert_temp(seen_id, now));
-        let row = |ui: &mut egui::Ui, text: String, active: bool, here: bool| {
-            if here {
-                let r = theme::current_label(ui, text, Sense::click());
-                if moved {
-                    r.scroll_to_me(Some(egui::Align::Center));
-                }
-                return r.clicked();
-            }
-            let rt = if active {
-                RichText::new(text)
+        let row = |ui: &mut egui::Ui, i: usize, text: String| {
+            let height = ui.text_style_height(&egui::TextStyle::Body);
+            let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+            // (No gaps between the rows.)
+            let rect = rect.expand2(vec2(0.0, ui.spacing().item_spacing.y / 2.0));
+            let hit = ui.interact(rect, ui.scope_id().with(("history_row", i)), Sense::click());
+            let color = if i == current {
+                ui.painter().rect_filled(rect, theme::row_radius(rect), theme::pal().highlight);
+                theme::pal().highlight_text
+            } else if i < current {
+                ui.visuals().text_color()
             } else {
-                RichText::new(text).color(theme::pal().text_weak)
+                theme::pal().text_weak
             };
-            ui.add(egui::Label::new(rt).sense(Sense::click()).truncate()).clicked()
+            // (As high as the text: `horizontal` makes rows for buttons.)
+            let size = vec2(ui.available_width(), height);
+            ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add_space(ROW_INDENT);
+                row_name(ui, RichText::new(text).color(color));
+            });
+            if i == current && moved {
+                hit.scroll_to_me(Some(egui::Align::Center));
+            }
+            hit.clicked()
         };
         list(ui, "history_list", &mut |ui| {
-            if row(ui, tl!("(Original)").into(), true, current == 0) {
+            if row(ui, 0, tl!("(Original)").into()) {
                 target = Some(0);
             }
             for (i, l) in done.iter().chain(undone.iter()).enumerate() {
-                if row(ui, format!("{}. {}", i + 1, crate::i18n::tr_any(l)), i < current, i + 1 == current) {
+                if row(ui, i + 1, format!("{}. {}", i + 1, crate::i18n::tr_any(l))) {
                     target = Some(i + 1);
                 }
             }
@@ -1871,28 +1910,30 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let mut pick = None;
         let (frames, current) = (&d.doc.frames, d.doc.current_frame);
         list(ui, "frames_list", &mut |ui| {
+            let bar = bar_room(ui, frames.len(), ui.spacing().interact_size.y);
             for (i, f) in frames.iter().enumerate() {
                 let cur = i == current;
-                ui.horizontal(|ui| {
-                    let text = format!("{}  {}", i + 1, f.name);
-                    if theme::pal().modern {
-                        // Room for the current row's pill, in line with the buttons above.
-                        ui.add_space(5.0);
-                    }
-                    let r = if cur {
-                        theme::current_label(ui, text, Sense::click())
-                    } else {
-                        ui.add(egui::Label::new(RichText::new(text)).sense(Sense::click()).truncate())
-                    };
-                    if r.clicked() {
+                let color = if cur { theme::pal().highlight_text } else { ui.visuals().text_color() };
+                let weak = if cur { color } else { theme::pal().text_weak };
+                let background = ui.painter().add(egui::Shape::Noop);
+                let row = ui.horizontal(|ui| {
+                    if row_hit(ui, ("frame_row", i), 0.0, Sense::click()).clicked() {
                         pick = Some(i);
                     }
+                    ui.add_space(ROW_INDENT);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(f.delay.to_string())
-                    })
-                    .response
-                    .on_hover_text(tl!("Frame delay (1/100 s)"));
+                        ui.add_space(ROW_INDENT + bar);
+                        row_name(ui, RichText::new(f.delay.to_string()).color(weak)).on_hover_text(tl!("Frame delay (1/100 s)"));
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            row_name(ui, RichText::new(format!("{}  {}", i + 1, f.name)).color(color));
+                        });
+                    });
                 });
+                if cur {
+                    let rect = row.response.rect;
+                    let band = egui::Shape::rect_filled(rect, theme::row_radius(rect), theme::pal().highlight);
+                    ui.painter().set(background, band);
+                }
             }
         });
         if let Some(i) = pick {
@@ -1903,6 +1944,9 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
     }
 }
+
+/// Where the text of a frame's or history step's row starts, and how far from its end it stays.
+const ROW_INDENT: f32 = 5.0;
 
 /// Height of the Frames and History lists (about eight rows); longer lists scroll.
 const LIST_HEIGHT: f32 = 150.0;

@@ -40,7 +40,7 @@ Fireworks CS has layers inside layers; Fireworks MX doesn't. Measured in Firewor
 * **Group** across sublayers puts the group in the topmost object's.
 
 FireCraft does the same. In the Layers panel a sublayer has a layer's row, indented, with its own
-eye, lock and open/close arrow; a click makes it current, a double-click renames it, and the New Sublayer
+eye, lock and open/close arrow; a click on its folder or name, or anywhere to the right of them, makes it current, a double-click renames it, and the New Sublayer
 button, Edit > Insert and the options menu make one (not on the Web Layer). As for layers, the eye
 and the lock are no undo steps. An object under a hidden or locked sublayer shows its own eye and
 lock and keeps them; picking a hidden object in the panel shows the sublayers that hide it.
