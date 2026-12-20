@@ -1881,6 +1881,9 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             hit.clicked()
         };
         list(ui, "history_list", &mut |ui| {
+            // (The first and last rows' bands reach past their text too.)
+            let margin = ui.spacing().item_spacing.y / 2.0;
+            ui.add_space(margin);
             if row(ui, 0, tl!("(Original)").into()) {
                 target = Some(0);
             }
@@ -1889,6 +1892,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     target = Some(i + 1);
                 }
             }
+            ui.add_space(margin);
         });
         if let Some(t) = target {
             for _ in t..current {
