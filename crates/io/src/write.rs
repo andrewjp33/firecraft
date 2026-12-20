@@ -660,7 +660,11 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             interpolation,
             ..
         } => {
-            let mut n = el.raw.clone().filter(|r| r.is("ALS")).unwrap_or_else(|| {
+            let mut raw = el.raw.clone();
+            if w.origin != (0.0, 0.0) {
+                firecraft_doc::shift_placing(&mut raw, w.origin.0, w.origin.1);
+            }
+            let mut n = raw.filter(|r| r.is("ALS")).unwrap_or_else(|| {
                 // A new instance, with Fireworks MX's defaults (MTXv goes after MSNi).
                 let frames = w.symbol_frames.get(symbol).copied().unwrap_or(1);
                 Node::vector(

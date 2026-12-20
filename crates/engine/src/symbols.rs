@@ -921,6 +921,62 @@ mod tests {
         d
     }
 
+    /// Fireworks CS6, 2026-12-20: an instance's `ATMv` moves with it, and stays when it is scaled,
+    /// turned or flipped. (Left behind, CS6 drew a moved 9-slice symbol's bitmap stretched
+    /// differently.)
+    #[test]
+    fn where_fireworks_cs_placed_an_instance_moves_with_it() {
+        use firecraft_raster::transform::Affine;
+        let mut d = doc();
+        d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+        d.convert_to_symbol("thing", SymbolKind::Graphic).expect("converted");
+        let bytes = firecraft_io::save_fireworks_png(&d.doc).expect("saved");
+        let mut d = DocState::new(firecraft_io::open(&bytes, None).expect("opened"));
+        let r = ElementRef::new(0, 0);
+        d.selection = vec![r];
+        // As Fireworks CS writes it: where the instance was placed.
+        let raw = d.element_mut(r).and_then(|e| e.raw.as_mut()).expect("its node");
+        let mut at = raw.child("MTX").cloned().expect("a matrix");
+        at.tag = *b"ATM";
+        raw.children.push(at);
+        let at = |d: &DocState| {
+            let bytes = firecraft_io::save_fireworks_png(&d.doc).expect("saved");
+            let mut back = firecraft_io::open(&bytes, None).expect("opened");
+            let origin = firecraft_io::canvas_origin(&back);
+            let raw = back.layers[0].elements_mut(0).and_then(|c| c[0].raw.take()).expect("its node");
+            let get = |t| raw.child("ATM").and_then(|a| a.float_of(t)).expect("a place");
+            // In the file: document coordinates.
+            (get("M20") + origin.0, get("M21") + origin.1)
+        };
+        assert_eq!(at(&d), (80.0, 40.0));
+        d.move_selection(5.0, 3.0, "Move");
+        assert_eq!(at(&d), (85.0, 43.0));
+        let about = |m: Affine| Affine::translate(85.0, 43.0).then(&m.then(&Affine::translate(-85.0, -43.0)));
+        let twice = about(Affine { a: 2.0, d: 1.5, ..Affine::IDENTITY });
+        let originals = d.selected_elements();
+        d.transform_from(&originals, &twice, "Scale");
+        assert_eq!(at(&d), (85.0, 43.0));
+        d.move_selection(10.0, 0.0, "Move");
+        assert_eq!(at(&d), (95.0, 43.0));
+        // One more transform of the same edit, from the objects as they were when it began.
+        d.transform_from(&originals, &Affine::translate(10.0, 4.0).then(&twice), "Move");
+        assert_eq!(at(&d), (95.0, 47.0));
+        // The Scale tool transforms the symbol itself to where the instance goes.
+        let (mut own, now) = (d.element(r).cloned().expect("it"), d.element(r).cloned().expect("it"));
+        let ElementKind::Instance { matrix: to, .. } = &now.kind else { panic!("an instance") };
+        if let ElementKind::Instance { matrix, .. } = &mut own.kind {
+            *matrix = Affine::IDENTITY;
+        }
+        d.transform_from(&[(r, own)], &Affine::translate(-20.0, 1.0).then(to), "Move");
+        assert_eq!(at(&d), (75.0, 48.0));
+        // Canvas Size moves the canvas, not the objects (Fireworks MX).
+        assert!(d.canvas_size(400, 300, crate::Anchor::BottomRight));
+        assert_eq!(at(&d), (75.0, 48.0));
+        d.undo();
+        d.undo();
+        assert_eq!(at(&d), (95.0, 47.0));
+    }
+
     #[test]
     fn convert_and_break_apart_keep_the_picture() {
         let mut d = doc();

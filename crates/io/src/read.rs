@@ -228,6 +228,10 @@ fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
     };
     let mut el = Element::new(kind);
     el.raw = Some(n.clone());
+    if n.is("ALS") && ctx.origin != (0.0, 0.0) {
+        // In canvas coordinates, as the matrix.
+        firecraft_doc::shift_placing(&mut el.raw, -ctx.origin.0, -ctx.origin.1);
+    }
     el.effects = n
         .child("EFL")
         .map(firecraft_doc::effects::read_list)

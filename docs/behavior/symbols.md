@@ -56,6 +56,9 @@ With the bitmap flattened, Fireworks CS renders the instances the same way (pari
 rest is resampling); with the original unflattened bitmap it leaves the text unscaled and
 moves it, which FireCraft doesn't reproduce.
 
+Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
+moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.
+
 Opening a symbol: double-clicking an instance with the Pointer (or Select Behind), or with the
 Subselection tool (as in Fireworks MX), which reaches an instance inside groups and masks: a
 selected instance under the pointer first (chosen in the Layers panel, inside a mask too; a

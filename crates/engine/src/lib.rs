@@ -1851,7 +1851,8 @@ impl DocState {
                     // Edited text is drawn again through its new matrix rather than resampled.
                     let edited = matches!(&orig.kind, ElementKind::Text(t) if t.edited);
                     let redraw = edited || text::drawn_in_perspective(&orig, &m);
-                    *e = text::transformed(&orig, &m, method, attrs, redraw);
+                    let was = std::mem::replace(e, text::transformed(&orig, &m, method, attrs, redraw));
+                    e.keep_placing(&was);
                 }
             }
         });

@@ -31,7 +31,7 @@ pub use pages::{Page, PageContent, Pages, SharedLayer};
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
-pub use element::{
+pub use element::{shift_placing, 
     Animation, Attributes, BezierPoint, Bitmap, Contour, Element, ElementKind, Fill, MaskFlags, MaskMode, Path, PolyLine, PolyPoint, RectShape,
     StoredPolyline, Stroke, Text, TextPath, TextRun, Texture, mask_cache, mask_strength, remap_tiles, tile_refs,
 };

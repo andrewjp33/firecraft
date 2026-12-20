@@ -85,7 +85,10 @@ MSLv  (root) MSTv* symbol definitions: UNMs name, MSNi id, MSYi type (absent Gra
       rectangle at (10,10) becomes -25..25 x -20..20; the instance matrix translates by (35,30))
 ALSv  symbol instance: MSNi (symbol id), ALNi (buttons), MTXv (M00 M01 M10 M11 M20 M21: symbol
       space -> document space, row-vector convention), XFMi 0, ANNi (= the symbol's frame
-      count for new instances), ANXf 0, ANYf 0, ASCf 100 (not yet decoded further)
+      count for new instances), ANXf 0, ANYf 0, ASCf 100 (not yet decoded further); ATMv (Fireworks
+      CS): where the instance was placed, at scale 1. Moving the instance moves it by the same;
+      scaling, turning and flipping leave it (measured in CS6, 2026-12-20). CS6 stretches a 9-slice
+      symbol's bitmaps differently when it doesn't match
 ```
 
 Bezier control points (`XPC/YPC` predecessor, `XSC/YSC` successor) are **absolute** coordinates and

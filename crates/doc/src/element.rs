@@ -852,6 +852,20 @@ pub fn plain_move(m: &Affine) -> Option<(f64, f64)> {
     plain.then_some((m.e, m.f))
 }
 
+/// Move where Fireworks CS placed an instance (`ATMv` in its node `raw`, in the same coordinates as
+/// its matrix). It goes along when the instance is moved and stays through every other transform
+/// (Fireworks CS6, 2026-12-20); how CS6 stretches a 9-slice symbol's bitmaps depends on it.
+pub fn shift_placing(raw: &mut Option<Node>, dx: f64, dy: f64) {
+    let Some(at) = raw.as_mut().filter(|r| r.is("ALS")).and_then(|r| r.child_mut("ATM")) else { return };
+    for (tag, d) in [("M20", dx), ("M21", dy)] {
+        if let Some(v) = at.float_of(tag)
+            && let Some(n) = at.child_mut(tag)
+        {
+            *n = Node::float(tag, v + d);
+        }
+    }
+}
+
 /// A stretch of text with one set of attributes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextRun {
@@ -1244,6 +1258,9 @@ impl Element {
             let (x, y) = (b.x + dx.round() as i64, b.y + dy.round() as i64);
             *b = std::sync::Arc::new(Bitmap { x, y, image: b.image.clone() });
         }
+        if matches!(self.kind, ElementKind::Instance { .. }) {
+            shift_placing(&mut self.raw, dx, dy);
+        }
         match &mut self.kind {
             ElementKind::Text(t) => {
                 t.shift(dx, dy);
@@ -1302,6 +1319,22 @@ impl Element {
         }
     }
 
+    /// After a transform made from a copy taken earlier (or of the symbol itself): an instance's
+    /// `ATMv` (see [`shift_placing`]) as it follows from `before`, the instance as it was until now.
+    pub fn keep_placing(&mut self, before: &Element) {
+        let (ElementKind::Instance { matrix: was, .. }, ElementKind::Instance { matrix: now, .. }) = (&before.kind, &self.kind) else {
+            return;
+        };
+        let moved = was.invert().and_then(|w| plain_move(&now.then(&w)));
+        let at = before.raw.as_ref().and_then(|r| r.child("ATM")).cloned();
+        if let (Some(at), Some(slot)) = (at, self.raw.as_mut().and_then(|r| r.child_mut("ATM"))) {
+            *slot = at;
+            if let Some((dx, dy)) = moved {
+                shift_placing(&mut self.raw, dx, dy);
+            }
+        }
+    }
+
     /// Apply an affine transform to the element's geometry: path anchors and handles, gradient
     /// handles and stroke widths are transformed; bitmaps are resampled (bilinear).
     pub fn transform(&mut self, m: &Affine) {
@@ -1321,6 +1354,9 @@ impl Element {
             EffectValues::Scale => crate::effects::scale_effects(&mut self.effects, m),
             EffectValues::Fireworks => crate::effects::scale_fireworks_effects(&mut self.effects, m),
             EffectValues::Keep => {}
+        }
+        if let (ElementKind::Instance { .. }, Some((dx, dy))) = (&self.kind, plain_move(m)) {
+            shift_placing(&mut self.raw, dx, dy);
         }
         let reshaped = attrs.textures && crate::texture::reshapes(m);
         let map_bitmap = |b: &mut Bitmap| {
