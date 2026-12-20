@@ -200,11 +200,18 @@ enum Row {
 
 /// Where a drag would drop, and the y of the insertion line: objects into a list inside an object
 /// (layer, the object, index), objects or a sublayer somewhere in a layer (and how deep), or a
-/// layer to a slot (bottom first).
+/// layer to a slot (bottom first). `Into`: a layer or sublayer into the row framed.
 enum Drop {
     Inside(usize, ElementRef, usize, f32),
     Item(Spot, usize, f32),
+    Into(Spot, Rect),
     Layer(usize, f32),
+}
+
+/// The top of what layer `li` or its sublayer holds.
+fn top_spot(d: &DocState, li: usize, sublayer: Option<u32>) -> Option<Spot> {
+    let tree = d.doc.layers.get(li)?.tree(d.doc.current_frame);
+    Some(Spot { layer: li, sublayer, at: items_in(&tree, sublayer)?.len() })
 }
 
 /// Where an object or sublayer `dragged` over row `row` (at `rect`) would go.
@@ -244,20 +251,33 @@ fn item_target(d: &DocState, (rect, row): (Rect, Row), dragged: Moved, y: f32) -
                 beside(li, true, &is)
             } else if y > rect.bottom() - edge && (!sub.disclosed || inside.is_empty()) {
                 beside(li, false, &is)
+            } else if dragged != Moved::Selection {
+                Some(Drop::Into(top_spot(d, li, Some(id))?, rect))
             } else {
                 let depth = layer.sublayers.as_ref()?.chain(id)?.len();
                 Some(Drop::Item(Spot { layer: li, sublayer: Some(id), at: inside.len() }, depth, rect.bottom()))
             }
         }
-        Row::Layer(li) => {
-            let at = d.doc.layers.get(li)?.tree(frame).len();
-            Some(Drop::Item(Spot { layer: li, sublayer: None, at }, 0, rect.bottom()))
+        // A sublayer dropped on the edge of a layer's row becomes a layer there: above it, or
+        // below it unless what it holds is listed there (below the Web Layer: the top one).
+        Row::Layer(li) if dragged != Moved::Selection => {
+            let layer = d.doc.layers.get(li)?;
+            let edge = rect.height() / 4.0;
+            let closed = !layer.disclosed || layer.tree(frame).is_empty();
+            if layer.web || (y > rect.bottom() - edge && closed) {
+                Some(Drop::Layer(li, rect.bottom()))
+            } else if y < rect.top() + edge {
+                Some(Drop::Layer(li + 1, rect.top()))
+            } else {
+                Some(Drop::Into(top_spot(d, li, None)?, rect))
+            }
         }
+        Row::Layer(li) => Some(Drop::Item(top_spot(d, li, None)?, 0, rect.bottom())),
     }?;
     // Ordinary objects never go on the Web Layer, nor web objects off it, nor a sublayer into
     // itself: no line there.
     match &target {
-        Drop::Item(spot, ..) if !d.can_move_to(dragged, *spot) => None,
+        Drop::Item(spot, ..) | Drop::Into(spot, _) if !d.can_move_to(dragged, *spot) => None,
         _ => Some(target),
     }
 }
@@ -268,13 +288,32 @@ fn drop_target(
     dragged: Dragged,
     y: f32,
 ) -> Option<Drop> {
+    // A sublayer just below the list becomes the bottom layer.
+    if let (Dragged::Item(Moved::Sublayer(..)), Some((last, _))) = (dragged, rows.last())
+        && (last.bottom()..last.bottom() + last.height()).contains(&y)
+    {
+        return Some(Drop::Layer(0, last.bottom()));
+    }
     let (rect, row) = rows
         .iter()
         .find(|(r, _)| y >= r.top() && y < r.bottom())
         .copied()?;
     match dragged {
         Dragged::Item(what) => item_target(d, (rect, row), what, y),
-        Dragged::Layer(_) => {
+        Dragged::Layer(from) => {
+            // On the middle of another layer's or a sublayer's row: into it.
+            let into = match row {
+                Row::Layer(li) => Some((li, None)),
+                Row::Sublayer(li, id) => Some((li, Some(id))),
+                Row::Object(_) => None,
+            };
+            if let Some((li, id)) = into
+                && (y - rect.center().y).abs() < rect.height() / 4.0
+                && let Some(spot) = top_spot(d, li, id)
+                && d.can_move_to(Moved::Layer(from), spot)
+            {
+                return Some(Drop::Into(spot, rect));
+            }
             // The layer's whole block (its row and its objects' rows).
             let layer_of = |r: &Row| match r {
                 Row::Layer(li) | Row::Sublayer(li, _) => *li,
@@ -1215,15 +1254,24 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         let target = pos.and_then(|p| drop_target(d, &rows, dragged, p.y));
         if let Some(t) = &target {
-            let y = match t {
-                Drop::Inside(_, _, _, y) | Drop::Item(_, _, y) | Drop::Layer(_, y) => *y,
-            };
+            let line = Stroke::new(2.0, theme::select());
             let mut x = rows.first().map_or(ui.min_rect().x_range(), |(r, _)| r.x_range());
-            // In a sublayer the line starts where its objects do.
-            if let Drop::Item(_, depth @ 1.., _) = t {
-                x.min = (x.min + NAMES_AT + *depth as f32 * LEVEL_INDENT).min(x.max);
+            match t {
+                Drop::Into(_, row) => {
+                    let frame = Rect::from_x_y_ranges(x, row.y_range());
+                    ui.painter().rect_stroke(frame, theme::row_radius(frame), line, egui::StrokeKind::Inside);
+                }
+                Drop::Inside(_, _, _, y) | Drop::Layer(_, y) => {
+                    ui.painter().hline(x, *y, line);
+                }
+                Drop::Item(_, depth, y) => {
+                    // In a sublayer the line starts where its objects do.
+                    if *depth > 0 {
+                        x.min = (x.min + NAMES_AT + *depth as f32 * LEVEL_INDENT).min(x.max);
+                    }
+                    ui.painter().hline(x, *y, line);
+                }
             }
-            ui.painter().hline(x, y, Stroke::new(2.0, theme::select()));
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if released || !down {
@@ -1231,7 +1279,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 (Dragged::Item(_), Some(Drop::Inside(li, parent, index, _))) => {
                     d.move_selection_into(li, Some(parent), index);
                 }
-                (Dragged::Item(what), Some(Drop::Item(spot, ..))) => d.move_to(what, spot),
+                (Dragged::Item(what), Some(Drop::Item(spot, _, _) | Drop::Into(spot, _))) => d.move_to(what, spot),
+                (Dragged::Item(Moved::Sublayer(li, id)), Some(Drop::Layer(slot, _))) => d.sublayer_to_layer(li, id, slot),
+                (Dragged::Layer(from), Some(Drop::Into(spot, _))) => d.move_to(Moved::Layer(from), spot),
                 (Dragged::Layer(from), Some(Drop::Layer(slot, _))) => {
                     d.move_layer(from, if from < slot { slot - 1 } else { slot });
                 }

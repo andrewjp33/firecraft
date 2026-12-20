@@ -14,6 +14,54 @@ pub enum Dragged {
     Selection,
     /// A sublayer of a layer, with everything in it.
     Sublayer(usize, u32),
+    /// A whole layer, to become a sublayer.
+    Layer(usize),
+}
+
+/// Where Duplicate Layer puts the copies, as Fireworks names it ("before" is above in the list):
+/// among the layers, or for a sublayer among what it is in holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyPlace {
+    Top,
+    Before,
+    After,
+    Bottom,
+}
+
+impl CopyPlace {
+    /// The copies' position in a list of `len`, the original being at `at` (bottom first).
+    fn index(self, at: usize, len: usize) -> usize {
+        match self {
+            Self::Top => len,
+            Self::Before => at + 1,
+            Self::After => at,
+            Self::Bottom => 0,
+        }
+    }
+}
+
+/// The next free name for a copy of `name`: "Two 1", "Two 2"..., and after "Layer 1" "Layer 2".
+fn copy_name(name: &str, taken: &mut HashSet<String>) -> String {
+    let numbered = name.rsplit_once(' ').and_then(|(stem, n)| Some((stem, n.parse::<u32>().ok()?)));
+    let (stem, last) = numbered.unwrap_or((name, 0));
+    let free = (1..).map(|k| format!("{stem} {}", u64::from(last) + k)).find(|n| !taken.contains(n));
+    let free = free.unwrap_or_else(|| name.to_owned());
+    taken.insert(free.clone());
+    free
+}
+
+/// `b` as a copy: new ids and names, no parameters.
+fn copied(b: Branch, taken: &mut HashSet<String>) -> Branch {
+    fn rename(b: &mut Branch, taken: &mut HashSet<String>) {
+        if let Branch::Sublayer(s, inside) = b {
+            s.name = copy_name(&s.name, taken);
+            inside.iter_mut().for_each(|b| rename(b, taken));
+        }
+    }
+    let mut b = b.renewed();
+    rename(&mut b, taken);
+    b.objects_mut(&mut crate::params::drop_marks);
+    b
 }
 
 /// A place among what a layer (`sublayer` None) or a sublayer holds: above the first `at` of its
@@ -67,6 +115,17 @@ fn branches_in(tree: &mut Vec<Branch>, id: Option<u32>) -> Option<&mut Vec<Branc
         }
     }
     None
+}
+
+/// The list sublayer `id` is in.
+fn list_with(tree: &mut Vec<Branch>, id: u32) -> Option<&mut Vec<Branch>> {
+    if tree.iter().any(|b| matches!(b, Branch::Sublayer(s, _) if s.id == id)) {
+        return Some(tree);
+    }
+    tree.iter_mut().find_map(|b| match b {
+        Branch::Sublayer(_, inside) => list_with(inside, id),
+        Branch::Object(_) => None,
+    })
 }
 
 /// Take what `is` picks out of `tree` (bottom first). `spot`: a sublayer and position in it, moved
@@ -407,6 +466,12 @@ impl DocState {
             && match what {
                 Dragged::Selection => self.selection_fits_layer(to.layer),
                 Dragged::Sublayer(_, id) => !l.web && !chain.contains(&id),
+                Dragged::Layer(i) => {
+                    // A layer shared across frames has one place for what the other has in each.
+                    let frames = |from: &Layer| from.shared || from.cells.iter().filter(|c| !c.is_empty()).count() <= 1;
+                    let fits = |from: &Layer| !from.web && (!l.shared || frames(from));
+                    !l.web && i != to.layer && self.doc.layers.get(i).is_some_and(fits)
+                }
             }
     }
 
@@ -416,10 +481,13 @@ impl DocState {
         if !self.can_move_to(what, to) || self.pixels.is_some() {
             return;
         }
+        if let Dragged::Layer(i) = what {
+            return self.layer_to_sublayer(i, to);
+        }
         let f = self.frame();
         let refs = match what {
             Dragged::Selection => self.stacking_selection(),
-            Dragged::Sublayer(..) => Vec::new(),
+            Dragged::Sublayer(..) | Dragged::Layer(_) => Vec::new(),
         };
         if refs.is_empty() && what == Dragged::Selection {
             return;
@@ -437,7 +505,7 @@ impl DocState {
         }
         let from: Vec<usize> = match what {
             Dragged::Selection => refs.iter().map(|r| r.layer).collect(),
-            Dragged::Sublayer(i, _) => vec![i],
+            Dragged::Sublayer(i, _) | Dragged::Layer(i) => vec![i],
         };
         let mut layers: Vec<usize> = from.iter().copied().chain([to.layer]).collect();
         layers.sort_unstable();
@@ -489,7 +557,7 @@ impl DocState {
             return;
         }
         let label = match what {
-            Dragged::Sublayer(..) => "Move Layer",
+            Dragged::Sublayer(..) | Dragged::Layer(_) => "Move Layer",
             Dragged::Selection if from.iter().any(|i| *i != to.layer) => "Move to Layer",
             Dragged::Selection => "Reorder",
         };
@@ -502,9 +570,194 @@ impl DocState {
             s.bitmap_edit = None;
             s.doc.current_layer = to.layer;
             s.doc.current_sublayer = match what {
-                Dragged::Selection => to.sublayer,
+                Dragged::Selection | Dragged::Layer(_) => to.sublayer,
                 Dragged::Sublayer(_, id) => Some(id),
             };
+        });
+    }
+
+    /// Layer `from` becomes a sublayer at `to`. A sublayer is in one frame, so each frame the
+    /// layer has objects in gets its own (one shared across frames: every frame); the other
+    /// frames' go to the top of the layer, or to its bottom if that is where `to` is.
+    fn layer_to_sublayer(&mut self, from: usize, to: Spot) {
+        let f = self.frame();
+        let mut layers = self.doc.layers.clone();
+        let mut source = layers.remove(from);
+        let dest = if from < to.layer { to.layer - 1 } else { to.layer };
+        let Some(target) = layers.get_mut(dest) else { return };
+        let frames = if target.shared { 1 } else { self.doc.frames.len().max(1) };
+        let here = if target.shared { 0 } else { f };
+        // (Into a shared layer: the one frame with objects, whichever it is.)
+        let only = source.cells.iter().position(|c| !c.is_empty()).unwrap_or(0);
+        let (mut current, mut was, mut moved, mut now) = (None, Vec::new(), Vec::new(), Vec::new());
+        let shared = source.shared.then(|| source.take_tree(0));
+        for k in 0..frames {
+            let inside = match &shared {
+                Some(all) if k == here => all.clone(),
+                Some(all) => all.iter().cloned().map(Branch::renewed).map(|mut b| {
+                    b.objects_mut(&mut crate::params::drop_marks);
+                    b
+                }).collect(),
+                None => source.take_tree(if target.shared { only } else { k }),
+            };
+            if inside.is_empty() && k != here {
+                continue;
+            }
+            let new = Sublayer {
+                visible: source.visible_in(k),
+                locked: source.locked,
+                disclosed: source.disclosed,
+                ..Sublayer::new(source.name.clone())
+            };
+            let mut tree = target.take_tree(k);
+            if k == here {
+                current = Some(new.id);
+                tree.iter().for_each(|b| uids(b, &mut was));
+                inside.iter().for_each(|b| uids(b, &mut moved));
+            }
+            let spot = (k == here).then_some(to.sublayer).flatten();
+            let Some(list) = branches_in(&mut tree, spot) else { return };
+            let at = if k == here { to.at.min(list.len()) } else if to.at == 0 { 0 } else { list.len() };
+            list.insert(at, Branch::Sublayer(Box::new(new), inside));
+            let placed = target.put_tree(k, tree);
+            if k == here {
+                now = placed;
+            }
+        }
+        self.edit("Move Layer", |s| {
+            s.doc.layers = layers;
+            s.remap(|r| {
+                let list = match r.layer {
+                    i if i == from => &moved,
+                    i if i == to.layer => &was,
+                    i => return Some(ElementRef { layer: if i > from { i - 1 } else { i }, ..r }),
+                };
+                let u = list.get(r.index)?;
+                now.iter().position(|n| n == u).map(|index| ElementRef { layer: dest, index, ..r })
+            });
+            s.doc.current_layer = dest;
+            s.doc.current_sublayer = current;
+        });
+    }
+
+    /// Sublayer `id` of layer `i` becomes a layer at `slot` (above the first `slot` layers, under
+    /// the Web Layer), with its objects in the frame it was in, as in Fireworks CS6.
+    pub fn sublayer_to_layer(&mut self, i: usize, id: u32, slot: usize) {
+        if self.pixels.is_some() || self.doc.layers.get(i).is_none_or(|l| l.locked || l.sublayer(id).is_none()) {
+            return;
+        }
+        let f = self.frame();
+        let mut layers = self.doc.layers.clone();
+        let Some(source) = layers.get_mut(i) else { return };
+        let (mut was, mut gone) = (Vec::new(), Vec::new());
+        let mut tree = source.take_tree(f);
+        tree.iter().for_each(|b| uids(b, &mut was));
+        extract(&mut tree, None, &|b| matches!(b, Branch::Sublayer(s, _) if s.id == id), &mut (None, 0), &mut gone);
+        let left = source.put_tree(f, tree);
+        let shared = source.shared;
+        let Some(Branch::Sublayer(s, inside)) = gone.pop() else { return };
+        let mut new = Layer::new(s.name);
+        (new.visible, new.locked, new.disclosed, new.shared) = (s.visible, s.locked, s.disclosed, shared);
+        new.cells = vec![Vec::new(); if shared { 1 } else { self.doc.frames.len().max(1) }];
+        let out = new.put_tree(f, inside);
+        let web = layers.iter().position(|l| l.web).unwrap_or(layers.len());
+        let slot = slot.min(web);
+        layers.insert(slot, new);
+        self.edit("Move Layer", |s| {
+            s.doc.layers = layers;
+            let shifted = |l: usize| if l >= slot { l + 1 } else { l };
+            s.remap(|r| {
+                if r.layer != i {
+                    return Some(ElementRef { layer: shifted(r.layer), ..r });
+                }
+                let u = was.get(r.index)?;
+                let find = |list: &[u32], layer| list.iter().position(|n| n == u).map(|index| ElementRef { layer, index, ..r });
+                find(&out, slot).or_else(|| find(&left, shifted(i)))
+            });
+            s.doc.current_layer = slot;
+            s.doc.current_sublayer = None;
+        });
+    }
+
+    /// Whether Duplicate Layer can copy what is current: not the Web Layer.
+    pub fn can_duplicate_layer(&self) -> bool {
+        self.can_add_sublayer()
+    }
+
+    /// Duplicate Layer: `copies` copies of the current layer, or of the current sublayer, with
+    /// everything in them. The first becomes current, and the copies of selected objects are
+    /// selected (measured in Fireworks MX and CS6, docs/behavior/layers.md#duplicate-layer).
+    pub fn duplicate_layer(&mut self, copies: usize, place: CopyPlace) {
+        if !self.can_duplicate_layer() || copies == 0 {
+            return;
+        }
+        let (i, f) = (self.doc.current_layer, self.frame());
+        let names = |l: &Layer| {
+            let subs = l.sublayers.iter().flat_map(|s| &s.list).map(|s| s.name.clone());
+            std::iter::once(l.name.clone()).chain(subs).collect::<Vec<_>>()
+        };
+        let mut taken: HashSet<String> = self.doc.layers.iter().flat_map(names).collect();
+        let picked: Vec<ElementRef> = self.selection.iter().filter(|r| r.layer == i).copied().collect();
+        if let Some(id) = self.current_sublayer() {
+            self.edit("Duplicate Layer", |s| {
+                let (mut first, mut pairs) = (None, Vec::new());
+                let mut was = Vec::new();
+                s.change_tree(i, f, |tree| {
+                    tree.iter().for_each(|b| uids(b, &mut was));
+                    let Some(list) = list_with(tree, id) else { return };
+                    let is = |b: &Branch| matches!(b, Branch::Sublayer(s, _) if s.id == id);
+                    let Some(at) = list.iter().position(is) else { return };
+                    let Some(original) = list.get(at).cloned() else { return };
+                    let to = place.index(at, list.len());
+                    let mut old = Vec::new();
+                    uids(&original, &mut old);
+                    for k in 0..copies {
+                        let copy = copied(original.clone(), &mut taken);
+                        let mut new = Vec::new();
+                        uids(&copy, &mut new);
+                        pairs.extend(old.iter().copied().zip(new));
+                        if let (Branch::Sublayer(s, _), None) = (&copy, first) {
+                            first = Some(s.id);
+                        }
+                        list.insert(to + k, copy);
+                    }
+                });
+                let Some(l) = s.doc.layers.get(i) else { return };
+                let now = |u: u32| l.elements(f).iter().position(|e| e.place.is_some_and(|p| p.uid == u));
+                let mut selection = Vec::new();
+                for r in &picked {
+                    let Some(u) = was.get(r.index) else { continue };
+                    let copies = pairs.iter().filter(|(old, _)| old == u).filter_map(|(_, new)| now(*new));
+                    selection.extend(copies.map(|index| ElementRef { index, ..*r }));
+                }
+                s.selection = selection;
+                s.pixels = None;
+                s.doc.current_sublayer = first;
+            });
+            return;
+        }
+        let Some(original) = self.doc.layers.get(i) else { return };
+        let copy = |taken: &mut HashSet<String>| {
+            let mut l = original.clone();
+            l.name = copy_name(&l.name, taken);
+            // (All frames out first: the copy's objects and sublayers are its own.)
+            let trees: Vec<Vec<Branch>> = (0..l.cells.len()).map(|k| l.take_tree(k)).collect();
+            l.sublayers = None;
+            for (k, tree) in trees.into_iter().enumerate() {
+                l.put_tree(k, tree.into_iter().map(|b| copied(b, taken)).collect());
+            }
+            l
+        };
+        let new: Vec<Layer> = (0..copies).map(|_| copy(&mut taken)).collect();
+        let web = self.doc.layers.iter().position(|l| l.web).unwrap_or(self.doc.layers.len());
+        let to = place.index(i, web);
+        self.edit("Duplicate Layer", |s| {
+            s.doc.layers.splice(to..to, new);
+            s.selection = (to..to + copies).flat_map(|layer| picked.iter().map(move |r| ElementRef { layer, ..*r })).collect();
+            s.pixels = None;
+            s.bitmap_edit = None;
+            s.doc.current_layer = to;
+            s.doc.current_sublayer = None;
         });
     }
 
@@ -712,6 +965,122 @@ mod tests {
         assert!(d.doc.layers[0].sublayers.is_none());
         d.undo();
         assert_eq!(show(&d), "B(4 A(2 3)) 1 5 | ");
+    }
+
+    /// Layer and sublayer names, bottom first, as in the Layers panel of frame `f`.
+    fn names(d: &DocState) -> Vec<String> {
+        d.doc.layers.iter().filter(|l| !l.web).map(|l| l.name.clone()).collect()
+    }
+
+    #[test]
+    fn duplicating_a_layer() {
+        // Names, order and what is current and selected: Fireworks MX and CS6.
+        let mut d = sample();
+        d.selection = vec![at(&d, "1")];
+        d.duplicate_layer(2, CopyPlace::Before);
+        assert_eq!(names(&d), ["Layer 1", "Layer 2", "Layer 3"]);
+        assert_eq!(show(&d), "1 A(2 3 B(4)) 5 | *1 A 1(2 3 B 1(4)) 5 | *1 A 2(2 3 B 2(4)) 5");
+        assert_eq!((d.doc.current_layer, d.current_sublayer()), (1, None));
+        // Each copy's sublayers are its own.
+        let b1 = id(&d, "B 1");
+        d.toggle_sublayer_visible(1, b1);
+        d.rename_layer(2, "Two");
+        assert_eq!(show(&d), "1 A(2 3 B(4)) 5 | *1 A 1(2 3 B 1(-4)) 5 | *1 A 2(2 3 B 2(4)) 5");
+        d.set_current_layer(2);
+        d.duplicate_layer(1, CopyPlace::After);
+        assert_eq!(names(&d), ["Layer 1", "Layer 2", "Two 1", "Two"]);
+        d.duplicate_layer(1, CopyPlace::Top);
+        assert_eq!(names(&d), ["Layer 1", "Layer 2", "Two 1", "Two", "Two 2"]);
+        d.duplicate_layer(1, CopyPlace::Bottom);
+        assert_eq!(names(&d), ["Two 3", "Layer 1", "Layer 2", "Two 1", "Two", "Two 2"]);
+        assert!(d.doc.layers.last().is_some_and(|l| l.web), "the Web Layer stays on top");
+        d.set_current_layer(6);
+        d.duplicate_layer(1, CopyPlace::Top);
+        assert_eq!(d.doc.layers.len(), 7, "and isn't duplicated");
+    }
+
+    #[test]
+    fn duplicating_a_sublayer() {
+        let after = |place, copies| {
+            let mut d = sample();
+            d.selection = vec![at(&d, "4")];
+            d.set_current_sublayer(0, id(&d, "B"));
+            d.duplicate_layer(copies, place);
+            assert_eq!(d.current_sublayer(), Some(id(&d, "B 1")));
+            show(&d)
+        };
+        assert_eq!(after(CopyPlace::After, 1), "1 A(2 3 B 1(*4) B(4)) 5");
+        assert_eq!(after(CopyPlace::Before, 2), "1 A(2 3 B(4) B 1(*4) B 2(*4)) 5");
+        assert_eq!(after(CopyPlace::Bottom, 1), "1 A(B 1(*4) 2 3 B(4)) 5");
+        let mut d = sample();
+        d.set_current_sublayer(0, id(&d, "A"));
+        d.duplicate_layer(1, CopyPlace::Top);
+        assert_eq!(show(&d), "1 A(2 3 B(4)) 5 A 1(2 3 B 1(4))", "top of what it is in");
+    }
+
+    #[test]
+    fn a_layer_becomes_a_sublayer_and_back() {
+        let mut d = sample();
+        d.new_layer();
+        d.add_element(object("6"), "Add");
+        let (a, name) = (id(&d, "A"), d.doc.layers[1].name.clone());
+        d.doc.layers[1].visible = false;
+        assert!(!d.can_move_to(Dragged::Layer(1), spot(1, None, 0)), "not into itself");
+        assert!(!d.can_move_to(Dragged::Layer(2), spot(0, None, 0)), "not the Web Layer");
+        d.move_to(Dragged::Layer(1), spot(0, Some(a), 1));
+        assert_eq!(show(&d), format!("1 A(2 {name}(-*6) 3 B(4)) 5"));
+        assert_eq!(d.current_sublayer(), Some(id(&d, &name)));
+        // Out again, with its own eye, and between the layers.
+        d.sublayer_to_layer(0, id(&d, &name), 0);
+        assert_eq!(show(&d), "*6 | 1 A(2 3 B(4)) 5");
+        assert!(!d.doc.layers[0].visible && d.doc.layers[0].sublayers.is_none());
+        d.selection = vec![at(&d, "4")];
+        d.sublayer_to_layer(1, id(&d, "A"), 9);
+        assert_eq!(show(&d), "6 | 1 5 | 2 3 B(*4)");
+        assert!(d.doc.layers[3].web);
+        // The layer below one that goes away: the indices shift.
+        d.move_to(Dragged::Layer(0), spot(2, None, 0));
+        assert_eq!(show(&d), format!("1 5 | {name}(-6) 2 3 B(*4)"));
+        d.undo();
+        assert_eq!(names(&d).len(), 3);
+    }
+
+    #[test]
+    fn a_layers_frames_move_with_it() {
+        let mut d = DocState::new(Document::new(50, 50, 72.0, None));
+        d.doc.frames = vec![Default::default(); 3];
+        let layer = |name: &str, cells: [&[&str]; 3]| Layer {
+            cells: cells.iter().map(|c| c.iter().map(|n| object(n)).collect()).collect(),
+            ..Layer::new(name)
+        };
+        let web = d.doc.layers.pop().expect("the Web Layer");
+        d.doc.layers = vec![layer("L", [&["a"], &["b"], &["c"]]), layer("M", [&["x"], &[], &["z"]]), web];
+        let frames = |d: &mut DocState| {
+            let all: Vec<String> = (0..3).map(|f| {
+                d.doc.current_frame = f;
+                show(d)
+            }).collect();
+            d.doc.current_frame = 0;
+            all
+        };
+        let before = d.doc.clone();
+        d.move_to(Dragged::Layer(1), spot(0, None, 1));
+        assert_eq!(frames(&mut d), ["a M(x)", "b", "c M(z)"]);
+        // Out: the frame it is in.
+        d.sublayer_to_layer(0, id(&d, "M"), 1);
+        assert_eq!(frames(&mut d), ["a | x", "b | ", "c M(z) | "]);
+        // Shared across frames, it is still in every one.
+        d.doc = before.clone();
+        d.share_layer(1);
+        d.move_to(Dragged::Layer(1), spot(0, None, 0));
+        assert_eq!(frames(&mut d), ["M(x) a", "M(x) b", "M(x) c"]);
+        // Into a shared layer only with objects in one frame: the others would be lost.
+        d.doc = before;
+        d.share_layer(0);
+        assert!(!d.can_move_to(Dragged::Layer(1), spot(0, None, 0)));
+        d.doc.layers[1].cells[0].clear();
+        d.move_to(Dragged::Layer(1), spot(0, None, 1));
+        assert_eq!(frames(&mut d), ["a M(z)", "a M(z)", "a M(z)"]);
     }
 
     #[test]

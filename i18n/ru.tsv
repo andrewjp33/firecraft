@@ -1171,6 +1171,13 @@ anti-alias	Classic	Классическое
 	Combine Paths	Объединить контуры
 	Contract Marquee...	Сжать выделение...
 	Duplicate Layer...	Дублировать слой...
+	Duplicate Layer	Дублировать слой
+	Number:	Количество:
+	Insert new layer:	Вставить новый слой:
+	At the top	В самый верх
+	Before current layer	Перед текущим слоем
+	After current layer	После текущего слоя
+	At the bottom	В самый низ
 	Edit Mask	Изменить маску
 	Exit Full Screen Mode	Выйти из полноэкранного режима
 	Expand Marquee...	Расширить выделение...

@@ -12,7 +12,8 @@ FireCraft has the same button (`menus::layers_options`; the Modern themes' panel
 open/close arrow, as in Fireworks CS6, so it is the only icon there) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
 works differently). Working: New Image (the panel's New Bitmap Image), New Layer (no dialog yet,
 as the panel's New Layer button), New Sublayer ([below](#sublayers); Fireworks CS's), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
-Mask (as the panel's Add Mask button); the others are disabled until built.
+Mask (as the panel's Add Mask button), and Duplicate Layer ([below](#duplicate-layer)); the others
+are disabled until built.
 
 ## Sublayers
 
@@ -44,8 +45,36 @@ edge below it if it is closed or empty.
 Each frame has its own sublayers; sharing a layer across frames keeps the current frame's, and
 unsharing it to all frames copies them. Flatten Layers leaves none.
 
-Not built: sharing a sublayer across frames (one from a file is kept), making a layer a sublayer or
-the reverse by dragging, and duplicating one.
+**A layer into another, and back.** Dragging a layer onto the middle of another layer's or a
+sublayer's row (framed while the pointer is there) makes it a sublayer at the top of it; dragging a
+sublayer to the top edge of a layer's row, the bottom edge of a closed or empty one's, or just below
+the list makes it a layer there. Both take everything along, with their name, eye, lock and
+sublayers. In Fireworks CS6 (`dom.reorderLayer`, 2026-12-19) a sublayer that becomes a layer has its
+objects in the frame it was in, the same here. A layer moved into another, though, **loses its
+objects in the other frames** in CS6, since a sublayer is in one frame. FireCraft keeps them: each
+frame with objects gets a sublayer of its own (every frame, from a layer shared across frames). A
+layer with objects in several frames can't go into a shared layer, which has one place for them.
+
+**A sublayer can't be shared across frames.** Fireworks CS6 grays Share Layer To States for one.
+Its script (`dom.setLayerSharing`) marks one as shared, but the other frames still don't draw or
+list it, and neither does FireCraft. Sharing the layer it is in shares it too.
+
+## Duplicate Layer
+
+Measured on 2026-12-19 with Fireworks MX's dialog and scripts in MX and CS6 (`dom.duplicateLayer`).
+The options menu's **Duplicate Layer...** copies the current layer (in CS6 also the current
+sublayer), with everything in it:
+
+* The dialog asks for a **Number** and where: At the top, Before current layer (above it), **After
+  current layer** (below it, how it opens) or At the bottom. For a sublayer, top and bottom are those
+  of what it is in.
+* **Names** count on: "Two" gives "Two 1", "Two 2"; "Layer 1" gives "Layer 2", or the next number no
+  layer has. Sublayers in the copy are renamed the same way.
+* Several copies go together, the first lowest. In MX the first is current, in CS6 the last.
+* The copies of selected objects are selected, the originals no longer.
+
+FireCraft does the same, with MX's first copy current. Copied objects lose their parameters, like
+other copies.
 
 ## Delete Selection
 

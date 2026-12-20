@@ -1173,6 +1173,13 @@ anti-alias	Classic	Clásico
 	Combine Paths	Combinar trazados
 	Contract Marquee...	Contraer selección...
 	Duplicate Layer...	Duplicar capa...
+	Duplicate Layer	Duplicar capa
+	Number:	Número:
+	Insert new layer:	Insertar la nueva capa:
+	At the top	Arriba del todo
+	Before current layer	Antes de la capa actual
+	After current layer	Después de la capa actual
+	At the bottom	Abajo del todo
 	Edit Mask	Editar máscara
 	Exit Full Screen Mode	Salir del modo de pantalla completa
 	Expand Marquee...	Expandir selección...

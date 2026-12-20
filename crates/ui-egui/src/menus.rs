@@ -551,7 +551,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, if l.web { tl!("Web Layer").to_owned() } else { l.name.clone() }));
     // The Web Layer's items show Fireworks MX's notice instead.
     let web = current.is_some_and(|l| l.web);
-    // (Sharing sublayers across frames isn't built.)
+    // (Sublayers can't be shared across frames, as in Fireworks CS6: docs/behavior/layers.md.)
     let sub = d.current_sublayer().is_some();
     let can_share = (web || d.can_share_layer(layer)) && !sub;
     let can_sub = d.can_add_sublayer();
@@ -568,7 +568,13 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if item(ui, tl!("New Sublayer"), "", can_sub) {
         with_doc(app, |d| d.new_sublayer());
     }
-    todo(ui, tl!("Duplicate Layer..."), "");
+    if item(ui, tl!("Duplicate Layer..."), "", web || can_sub) {
+        if web {
+            crate::dialogs::offer_web_layer_notice(app);
+        } else {
+            app.dialogs.duplicate_layer = Some(crate::dialogs::DuplicateLayer { doc: id, ..Default::default() });
+        }
+    }
     let mut on = shared;
     let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, tl!("Share This Layer"))).clicked();
     if clicked && web {

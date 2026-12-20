@@ -28,7 +28,7 @@ mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
 mod sublayers;
-pub use sublayers::{Dragged, Spot, find_item, items_in};
+pub use sublayers::{CopyPlace, Dragged, Spot, find_item, items_in};
 mod symbols;
 pub mod text;
 mod tools;

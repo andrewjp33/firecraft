@@ -74,6 +74,7 @@ pub struct Dialogs {
     pub paste_mask: Option<firecraft_engine::Clipboard>,
     /// Share This Layer's question (the Layers panel's options menu).
     pub share_layer: Option<ShareLayer>,
+    pub duplicate_layer: Option<DuplicateLayer>,
     /// The Web Layer can't be renamed, unshared, duplicated or deleted (Fireworks MX's notice);
     /// the value is its Don't show again box.
     pub web_layer_notice: Option<bool>,
@@ -135,6 +136,7 @@ impl Dialogs {
             || self.revert.is_some()
             || self.paste_mask.is_some()
             || self.share_layer.is_some()
+            || self.duplicate_layer.is_some()
             || self.web_layer_notice.is_some()
     }
 }
@@ -147,6 +149,21 @@ pub struct ShareLayer {
     pub layer: usize,
     pub name: String,
     pub unshare: bool,
+}
+
+/// Duplicate Layer, for the current layer or sublayer of document `doc`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DuplicateLayer {
+    pub doc: u64,
+    pub copies: usize,
+    pub place: firecraft_engine::CopyPlace,
+}
+
+impl Default for DuplicateLayer {
+    /// As Fireworks MX's dialog opens.
+    fn default() -> Self {
+        Self { doc: 0, copies: 1, place: firecraft_engine::CopyPlace::After }
+    }
 }
 
 /// Numeric Transform: scale by percentages, resize to pixel sizes, or rotate by degrees,
@@ -501,6 +518,7 @@ impl Default for Dialogs {
             revert: None,
             paste_mask: None,
             share_layer: None,
+            duplicate_layer: None,
             web_layer_notice: None,
         }
     }
@@ -601,6 +619,40 @@ fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     } else if cancel {
         app.dialogs.share_layer = None;
+    }
+}
+
+/// Duplicate Layer: how many copies and where, with Fireworks MX's choices.
+fn duplicate_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
+    use firecraft_engine::CopyPlace;
+    let Some(mut p) = app.dialogs.duplicate_layer else { return };
+    let (mut ok, mut cancel) = (false, false);
+    dialog(tl!("Duplicate Layer")).show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(tl!("Number:"));
+            ui.add(egui::DragValue::new(&mut p.copies).range(1..=99));
+        });
+        ui.add_space(4.0);
+        ui.label(tl!("Insert new layer:"));
+        for (place, name) in [
+            (CopyPlace::Top, tl!("At the top")),
+            (CopyPlace::Before, tl!("Before current layer")),
+            (CopyPlace::After, tl!("After current layer")),
+            (CopyPlace::Bottom, tl!("At the bottom")),
+        ] {
+            ui.radio_value(&mut p.place, place, name);
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
+        });
+    });
+    ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    app.dialogs.duplicate_layer = (!ok && !cancel).then_some(p);
+    if ok && let Some(d) = app.session.docs.iter_mut().find(|d| d.id == p.doc) {
+        d.duplicate_layer(p.copies, p.place);
     }
 }
 
@@ -1182,6 +1234,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     numeric_transform(app, ctx);
     delete_mask(app, ctx);
     share_layer(app, ctx);
+    duplicate_layer(app, ctx);
     web_layer_notice(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);

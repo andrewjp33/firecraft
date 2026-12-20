@@ -1174,6 +1174,13 @@ anti-alias	Classic	クラシック
 	Combine Paths	パスを結合
 	Contract Marquee...	選択範囲を縮小...
 	Duplicate Layer...	レイヤーを複製...
+	Duplicate Layer	レイヤーを複製
+	Number:	数:
+	Insert new layer:	新しいレイヤーの挿入位置:
+	At the top	一番上
+	Before current layer	現在のレイヤーの前
+	After current layer	現在のレイヤーの後
+	At the bottom	一番下
 	Edit Mask	マスクを編集
 	Exit Full Screen Mode	全画面モードを終了
 	Expand Marquee...	選択範囲を拡張...

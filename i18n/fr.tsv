@@ -1173,6 +1173,13 @@ anti-alias	Classic	Classique
 	Combine Paths	Combiner les tracés
 	Contract Marquee...	Contracter la sélection...
 	Duplicate Layer...	Dupliquer le calque...
+	Duplicate Layer	Dupliquer le calque
+	Number:	Nombre :
+	Insert new layer:	Insérer le nouveau calque :
+	At the top	Tout en haut
+	Before current layer	Avant le calque actif
+	After current layer	Après le calque actif
+	At the bottom	Tout en bas
 	Edit Mask	Modifier le masque
 	Exit Full Screen Mode	Quitter le mode plein écran
 	Expand Marquee...	Étendre la sélection...
