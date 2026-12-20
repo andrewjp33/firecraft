@@ -134,6 +134,8 @@ sub-pixel offset:
   not only when it closes.
 * It has a **Done** button (from Fireworks CS) that closes it and returns to the document, or
   to the Symbol Editor it was opened from.
+* **Color math, Perspective symbols and Text** are the document's: its Symbol Editors show and use the
+  same, and changing one there changes the document (undone in the document's window).
 * **Undo** (FireCraft): editing in a Symbol Editor is undone in that window. The document's own
   undo and redo steps keep the symbol as edited (`set_symbol_content_with` writes the edited
   layers, frames and guides into them), so undoing a Break Apart made before the edit brings back

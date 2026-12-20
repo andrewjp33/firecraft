@@ -1106,7 +1106,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             ui.label(tl!("Color math:"));
             let mut math = color_math;
             if crate::dialogs::color_math_combo(ui, "doc_color_math", &mut math)
-                && let Some(d) = app.session.active_doc_mut()
+                && let Some(d) = app.session.settings_doc_mut()
             {
                 d.set_color_math(math);
             }
@@ -1117,7 +1117,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             ui.label(tl!("Perspective symbols:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_perspective);
             if crate::dialogs::perspective_combo(ui, "doc_perspective", &mut mx)
-                && let Some(d) = app.session.active_doc_mut()
+                && let Some(d) = app.session.settings_doc_mut()
             {
                 d.set_mx_perspective(mx);
             }
@@ -1128,7 +1128,7 @@ fn document_with(app: &mut FireCraftApp, ui: &mut egui::Ui, crop: bool) {
             ui.label(tl!("Text:"));
             let mut mx = app.session.active_doc().is_some_and(|d| d.doc.mx_text);
             if crate::dialogs::text_combo(ui, "doc_text", &mut mx)
-                && let Some(d) = app.session.active_doc_mut()
+                && let Some(d) = app.session.settings_doc_mut()
             {
                 d.set_mx_text(mx);
             }

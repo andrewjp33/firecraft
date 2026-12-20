@@ -1552,13 +1552,16 @@ impl Element {
         Some((Slices::Classic(Classic::new(ax, ay), [ax.grown_from(), ay.grown_from()]), rest))
     }
 
-    /// What a 9-slice instance's look depends on besides its matrix and its symbol, for the render
-    /// cache.
-    pub(crate) fn nine_key(&self, ctx: &RenderCtx) -> Option<[Option<bool>; 2]> {
-        match self.nine_split(ctx)?.0 {
+    /// What a 9-slice instance's look depends on besides its matrix and its symbol's objects, for the
+    /// render cache: the guides, and how Classic slices it.
+    pub(crate) fn nine_key(&self, ctx: &RenderCtx) -> Option<impl std::hash::Hash + use<>> {
+        let ElementKind::Instance { symbol, .. } = &self.kind else { return None };
+        let (l, r, t, b) = ctx.symbols.iter().find(|s| s.id == *symbol)?.nine?;
+        let edges = match self.nine_split(ctx)?.0 {
             Slices::Classic(_, edges) => Some(edges),
             Slices::Correct(..) => None,
-        }
+        };
+        Some(([l, r, t, b].map(f64::to_bits), edges))
     }
 
     /// In Fireworks MX mode a perspective instance's contents are mapped one by one (paths and

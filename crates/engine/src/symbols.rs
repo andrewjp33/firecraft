@@ -636,6 +636,7 @@ impl DocState {
         doc.symbols = self.doc.symbols.clone();
         doc.color_math = self.doc.color_math;
         doc.mx_perspective = self.doc.mx_perspective;
+        doc.mx_text = self.doc.mx_text;
         doc.raw_tiles = self.doc.raw_tiles.clone();
         doc.path = Some(format!("Symbol: {}", sym.name));
         Some((doc, offset))
@@ -719,6 +720,42 @@ impl DocState {
 }
 
 impl Session {
+    /// The document that has the active one's settings (Color math, Perspective symbols, Text): a
+    /// Symbol Editor's are its document's ([`sync_symbols`](Self::sync_symbols) passes them on).
+    pub fn settings_doc_mut(&mut self) -> Option<&mut DocState> {
+        let d = self.docs.get(self.active)?;
+        let id = d.symbol_link.map_or(d.id, |l| l.parent);
+        self.docs.iter_mut().find(|d| d.id == id)
+    }
+
+    /// Give Symbol Editors their documents' settings (changed or undone there; an undo in the editor
+    /// brings back the editor's older ones).
+    fn sync_settings(&mut self) {
+        for i in 0..self.docs.len() {
+            let Some(link) = self.docs.get(i).and_then(|d| d.symbol_link) else { continue };
+            let Some(parent) = self.docs.iter().find(|d| d.id == link.parent) else { continue };
+            let (math, perspective, text) = (parent.doc.color_math, parent.doc.mx_perspective, parent.doc.mx_text);
+            let Some(d) = self.docs.get_mut(i) else { continue };
+            if (d.doc.color_math, d.doc.mx_perspective, d.doc.mx_text) == (math, perspective, text) {
+                continue;
+            }
+            // (Its symbol has nothing new to write back, except the text's own change.)
+            let written = d.revision == link.synced;
+            let dirty = d.dirty;
+            (d.doc.color_math, d.doc.mx_perspective) = (math, perspective);
+            let restyle = d.doc.mx_text != text;
+            if restyle {
+                d.doc.mx_text = text;
+                d.match_text_setting();
+            }
+            d.mark_changed();
+            d.dirty = dirty;
+            if written && !restyle {
+                d.symbol_link = Some(SymbolLink { synced: d.revision, ..link });
+            }
+        }
+    }
+
     /// Open symbol `id` of document `doc` (index) in the Symbol Editor (or switch to it if it's
     /// already open).
     pub fn edit_symbol(&mut self, doc: usize, id: u32) {
@@ -889,6 +926,7 @@ impl Session {
                 }
             }
         }
+        self.sync_settings();
         for i in close.into_iter().rev() {
             self.close(i);
         }
@@ -1068,6 +1106,86 @@ mod tests {
         s.sync_symbols();
         assert_eq!(s.docs.len(), 1);
     }
+    /// Moving a 9-slice guide in the Symbol Editor redraws the document's instances (the kept
+    /// picture of a stretched one didn't depend on the guides).
+    #[test]
+    fn moved_nine_slice_guides_show_in_the_document() {
+        for classic in [false, true] {
+            let mut s = Session::default();
+            s.push(doc().doc);
+            let d = s.active_doc_mut().expect("doc");
+            d.doc.mx_perspective = classic;
+            d.selection = vec![ElementRef::new(0, 0), ElementRef::new(0, 1)];
+            let id = d.convert_to_symbol("box", SymbolKind::Graphic).expect("converted");
+            d.set_symbol_nine(id, true);
+            let originals = d.selected_elements();
+            d.transform_from(&originals, &firecraft_raster::transform::Affine { a: 1.6, d: 1.5, ..firecraft_raster::transform::Affine::IDENTITY }, "Scale");
+            // As the canvas draws.
+            let mut cache = firecraft_doc::RenderCache::new();
+            let before = d.doc.render_cached(0, &mut cache);
+            s.edit_symbol(0, id);
+            let ed = s.active_doc_mut().expect("editor");
+            let g = ed.symbol_nine.expect("guides");
+            ed.symbol_nine = Some((g.0 - 12.0, g.1, g.2, g.3 + 8.0));
+            ed.mark_changed();
+            s.sync_symbols();
+            let after = s.docs[0].doc.render_cached(0, &mut cache);
+            assert!(after != before, "drawn with the moved guides");
+            assert!(after == s.docs[0].doc.render(0));
+            // And back.
+            let ed = s.active_doc_mut().expect("editor");
+            ed.symbol_nine = Some(g);
+            ed.mark_changed();
+            s.sync_symbols();
+            assert!(s.docs[0].doc.render_cached(0, &mut cache) == before);
+        }
+    }
+
+    /// Color math, Perspective symbols and Text are the document's, its Symbol Editors' too.
+    #[test]
+    fn symbol_editors_have_their_documents_settings() {
+        let mut s = Session::default();
+        s.push(doc().doc);
+        let d = s.active_doc_mut().expect("doc");
+        (d.doc.mx_perspective, d.doc.mx_text) = (true, true);
+        d.selection = vec![ElementRef::new(0, 0)];
+        let id = d.convert_to_symbol("box", SymbolKind::Graphic).expect("converted");
+        s.edit_symbol(0, id);
+        let settings = |s: &Session, i: usize| {
+            let d = &s.docs[i].doc;
+            (d.mx_perspective, d.mx_text, d.color_math)
+        };
+        assert_eq!(settings(&s, 1), settings(&s, 0));
+        // Changed in the editor: the document's, as a step there.
+        let steps = s.docs[0].history.labels().count();
+        s.settings_doc_mut().expect("the document").set_mx_perspective(false);
+        s.sync_symbols();
+        assert_eq!((settings(&s, 0).0, settings(&s, 1).0), (false, false));
+        assert_eq!((s.docs[0].history.labels().count(), s.docs[1].history.labels().count()), (steps + 1, 0));
+        // Changed in the document, or undone there.
+        s.docs[0].set_color_math(firecraft_raster::ColorMath::Precise);
+        s.docs[0].set_mx_text(false);
+        s.sync_symbols();
+        assert_eq!(settings(&s, 1), settings(&s, 0));
+        (0..3).for_each(|_| s.docs[0].undo());
+        s.sync_symbols();
+        assert!(settings(&s, 1) == settings(&s, 0) && settings(&s, 0).0);
+        // Undoing an edit in the editor doesn't bring back an older setting.
+        let ed = &mut s.docs[1];
+        ed.select_all();
+        ed.move_selection(5.0, 0.0, "Move");
+        s.sync_symbols();
+        s.docs[0].set_mx_perspective(false);
+        s.sync_symbols();
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert_eq!((settings(&s, 0).0, settings(&s, 1).0), (false, false));
+        // Nothing left to write back.
+        let seen = (s.docs[0].revision, s.docs[1].revision);
+        s.sync_symbols();
+        assert_eq!((s.docs[0].revision, s.docs[1].revision), seen);
+    }
+
     /// Edits made in a Symbol Editor are undone there, not by the document's own undo: an
     /// instance broken apart, the symbol then edited, and the Break Apart undone shows the
     /// symbol as edited (it showed the symbol from before the edit until the next edit).
