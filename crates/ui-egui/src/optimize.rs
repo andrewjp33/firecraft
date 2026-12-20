@@ -230,7 +230,7 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
                 tl!("Each frame gets its own color table (up to the Colors count), made for the pixels \
                  it draws, so the animation can show more than 256 colors in all. With Auto Crop \
                  and Auto Difference each table only has to cover what changed. With Web 216, \
-                 Windows or Macintosh and fewer colors than the palette has, each frame takes the \
+                 Windows, or Macintosh and fewer colors than the palette has, each frame takes the \
                  palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames \
                  (Auto Difference leaves unchanged pixels alone)."),
             )
@@ -312,7 +312,7 @@ fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
     ui.horizontal(|ui| {
         ui.label(tl!("Optimize PNG:")).on_hover_text(
             tl!("Lossless recompression on export, like OptiPNG's -o levels: higher levels try more \
-             filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and \
+             filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and \
              can take a long time on large images. The pixels never change."),
         );
         crate::theme::combo("opt_png_level")

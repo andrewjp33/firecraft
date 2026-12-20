@@ -315,7 +315,7 @@ key	Right	Sağ
 	Add Mask (Reveal All): a white bitmap mask to paint on	Maske Ekle (Tümünü Göster): üzerine boyama yapılacak beyaz bir bitmap maskesi
 	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Maske Ekle (Seçimi Göster): seçili alanı gösteren bir bitmap maskesi
 	Add Point	Nokta Ekle
-	Adding, removing and timing frames is on the roadmap.	Kare ekleme, kaldırma ve zamanlama ileride gelecek.
+	Adding, removing, and timing frames is on the roadmap.	Kare ekleme, kaldırma ve zamanlama ileride gelecek.
 	Adjust Color	Rengi Ayarla
 	Affected by:	Etkileyen:
 	Air Brush	Hava Fırçası
@@ -431,7 +431,7 @@ paragraph	After:	Sonra:
 	Chisel Soft	Yumuşak Keski
 	Choke	Daralt
 	Classic Dark	Klasik Koyu
-	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	Klasik: Fireworks MX'in görünümü. Klasik Koyu: aynısı koyu gri tonlarında. Modern: yuvarlatılmış kartlar, yumuşak degradeler ve koyu bir araç kenar çubuğu. Modern Koyu: aynısı koyu gri tonlarında.
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys.	Klasik: Fireworks MX'in görünümü. Klasik Koyu: aynısı koyu gri tonlarında. Modern: yuvarlatılmış kartlar, yumuşak degradeler ve koyu bir araç kenar çubuğu. Modern Koyu: aynısı koyu gri tonlarında.
 	Click a swatch, or a color in the Preview (Esc: cancel).	Bir renk örneğine veya Önizleme'deki bir renge tıklayın (Esc: iptal).
 	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Bu nesneyi grubu veya maskesi içinde seçmek için tıklayın; yeniden adlandırmak için çift tıklayın; sırasını değiştirmek ya da gruptan veya maskeden çıkarmak için sürükleyin
 	Click: zoom in    Right-click or Alt+click: zoom out	Tıklama: yakınlaştır    Sağ tıklama veya Alt+tıklama: uzaklaştır
@@ -455,9 +455,9 @@ paragraph	After:	Sonra:
 	Current Page Only	Yalnızca geçerli sayfa
 	Pages of another shape will be stretched to this size.	Oranları farklı sayfalar bu boyuta esnetilecek.
 	Scale Attributes	Nitelikleri Ölçekle
-	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Konturlar, dolgular ve efektler nesnelerle birlikte ölçeklenir. Kapalı: oldukları gibi kalırlar.
+	Strokes, fills, and effects scale with the objects. Off: they stay as they were.	Konturlar, dolgular ve efektler nesnelerle birlikte ölçeklenir. Kapalı: oldukları gibi kalırlar.
 	Scale strokes and effects	Konturları ve efektleri ölçekle
-	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde, çarpıtıldığında veya yeniden boyutlandırıldığında konturları ve efektleri onları izler. Sayısal Dönüştürme'nin kendi seçeneği vardır; Görüntü Boyutu bunları her zaman ölçekler.
+	When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde, çarpıtıldığında veya yeniden boyutlandırıldığında konturları ve efektleri onları izler. Sayısal Dönüştürme'nin kendi seçeneği vardır; Görüntü Boyutu bunları her zaman ölçekler.
 	Scale textures	Dokuları ölçekle
 	Scale Textures	Dokuları ölçekle
 	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Kontur ve dolgu dokuları, Resim Boyutu dahil, nesneleriyle birlikte ölçeklenir ve döner. Kapalı: Fireworks'teki gibi boyutlarını korur ve yalnızca taşınırlar.
@@ -526,13 +526,14 @@ paragraph	After:	Sonra:
 	Double-click to rename	Yeniden adlandırmak için çift tıklayın
 	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Yeniden adlandırmak için çift tıklayın; taşımak için sürükleyin (başka bir katmana, bir gruba veya maskeye de)
 	Double-click to rename; drag to reorder	Yeniden adlandırmak için çift tıklayın; sıralamak için sürükleyin
+	Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several	Yeniden adlandırmak için çift tıklayın; sıralamak için sürükleyin; birden çok seçmek için Ctrl veya Shift ile tıklayın
 	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Kutu çizin: kutuya sığacak şekilde yakınlaştır    Ctrl+tekerlek: işaretçide yakınlaştır
 	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Boyutlandırmak için bir tutamacı sürükleyin (Shift: oranları koru, Alt: merkezden, Ctrl: alt piksel boyutları).
 	Drag a side handle to slant; a corner handle to taper (perspective).	Eğmek için bir kenar tutamacını, daraltmak için bir köşe tutamacını sürükleyin (perspektif).
 	Drag across an object to set the gradient's start and direction.	Degradenin başlangıcını ve yönünü belirlemek için bir nesnenin üzerinde sürükleyin.
 	Drag any corner or side handle freely.	Herhangi bir köşe veya kenar tutamacını serbestçe sürükleyin.
 	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Herhangi bir köşe veya kenar tutamacını serbestçe sürükleyin.\nKutunun içinde: taşı (Ctrl: alt piksel). Dışında: döndür (Shift: 15 derecelik adımlar).
-	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Tam piksellerle taşımak için kutunun içinde (Ctrl: alt piksel), pivot çevresinde döndürmek için dışında sürükleyin (Shift: 15 derecelik adımlar). Pivotu taşımak için sürükleyin: kutunun köşelerine, kenarlarına ve merkezine yapışır (Ctrl: yapışma yok; Shift: pivotun altındaki tutamacı tut).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Tam piksellerle taşımak için kutunun içinde (Ctrl: alt piksel), pivot çevresinde döndürmek için dışında sürükleyin (Shift: 15 derecelik adımlar). Pivotu taşımak için sürükleyin: kutunun köşelerine, kenarlarına ve merkezine yapışır (Ctrl: yapışma yok; Shift: pivotun altındaki tutamacı tut).
 	Drag on the canvas to draw a crop box.	Kırpma kutusu çizmek için tuval üzerinde sürükleyin.
 	Drag onto the canvas to place an instance; double-click to rename	Örnek yerleştirmek için tuvale sürükleyin; yeniden adlandırmak için çift tıklayın
 	Drag to move it up or down the list	Listede yukarı veya aşağı taşımak için sürükleyin
@@ -540,7 +541,7 @@ paragraph	After:	Sonra:
 	Draw fill color over stroke	Dolgu rengini konturun üzerine çiz
 	Draw only outside selection	Yalnızca seçimin dışına çiz
 	Draw the mask path's fill and stroke under the objects	Maske yolunun dolgusunu ve konturunu nesnelerin altına çiz
-	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Her kare, çizdiği piksellere göre hazırlanan kendi renk tablosunu alır (renk sayısına kadar); böylece animasyon toplamda 256'dan fazla renk gösterebilir. Otomatik Kırp ve Otomatik Fark ile her tablonun yalnızca değişeni kapsaması gerekir. Web 216, Windows veya Macintosh ile paletteki renklerden daha az renk seçildiğinde her kare paletin kendisine en uygun girdilerini alır. Dışa aktarma daha uzun sürer. Dither ile bir karenin yeniden çizdiği alanlar kareler arasında titreşebilir (Otomatik Fark, değişmeyen piksellere dokunmaz).
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows, or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Her kare, çizdiği piksellere göre hazırlanan kendi renk tablosunu alır (renk sayısına kadar); böylece animasyon toplamda 256'dan fazla renk gösterebilir. Otomatik Kırp ve Otomatik Fark ile her tablonun yalnızca değişeni kapsaması gerekir. Web 216, Windows veya Macintosh ile paletteki renklerden daha az renk seçildiğinde her kare paletin kendisine en uygun girdilerini alır. Dışa aktarma daha uzun sürer. Dither ile bir karenin yeniden çizdiği alanlar kareler arasında titreşebilir (Otomatik Fark, değişmeyen piksellere dokunmaz).
 	Each frame only covers the area that changed since the previous frame	Her kare yalnızca önceki kareden bu yana değişen alanı kapsar
 	Edge coverage from the image itself, independent of Tolerance	Görüntünün kendisinden alınan kenar kapsamı, toleranstan bağımsız
 	Edge effect:	Kenar efekti:
@@ -624,7 +625,7 @@ anti-alias	Classic	Klasik
 	Frame delay (1/100 s)	Kare gecikmesi (1/100 sn)
 	Frame {n}	Kare {n}
 	Frames	Kareler
-	Pages, Frames and History	Sayfalar, Kareler ve Geçmiş
+	Pages, Frames, and History	Sayfalar, Kareler ve Geçmiş
 	Pages	Sayfalar
 	New Page	Yeni Sayfa
 	Duplicate Page	Sayfayı Çoğalt
@@ -639,7 +640,8 @@ anti-alias	Classic	Klasik
 	Set Master Page	Ana Sayfayı Ayarla
 	Reset Master Page	Ana Sayfayı Sıfırla
 	Export Pages...	Sayfaları Dışa Aktar...
-	Linked to the master page: it has its size, resolution and canvas	Ana sayfaya bağlı: boyutu, çözünürlüğü ve tuvali aynıdır
+	Export Selected Pages...	Seçili Sayfaları Dışa Aktar...
+	Linked to the master page: it has its size, resolution, and canvas	Ana sayfaya bağlı: boyutu, çözünürlüğü ve tuvali aynıdır
 	Shared with other pages	Diğer sayfalarla paylaşılıyor
 	Add Master Page Layer	Ana Sayfa Katmanını Ekle
 	Share Layer To Pages...	Katmanı Sayfalarla Paylaş...
@@ -765,7 +767,7 @@ anti-alias	Classic	Klasik
 	Lock/Unlock Object	Nesneyi Kilitle/Kilidi Aç
 	Loops:	Döngüler:
 	Lossless	Kayıpsız
-	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Dışa aktarırken kayıpsız yeniden sıkıştırma, OptiPNG'nin -o düzeyleri gibi: yüksek düzeyler daha çok filtre, bit derinliği ve palet azaltması dener ve daha sıkı sıkıştırır. 7, Zopfli'yi de ekler ve büyük görüntülerde uzun sürebilir. Pikseller asla değişmez.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Dışa aktarırken kayıpsız yeniden sıkıştırma, OptiPNG'nin -o düzeyleri gibi: yüksek düzeyler daha çok filtre, bit derinliği ve palet azaltması dener ve daha sıkı sıkıştırır. 7, Zopfli'yi de ekler ve büyük görüntülerde uzun sürebilir. Pikseller asla değişmez.
 	Lumpy	Topaklı
 	Magic Wand tool	Sihirli Değnek aracı
 	Maintain Appearance	Görünümü Koru
@@ -825,7 +827,7 @@ anti-alias	Classic	Klasik
 	Offset Y	Y Kayması
 	Oil	Yağlı Boya
 	On:	Açık:
-	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Açık: nesneler sürüklenirken, ölçeklenirken, döndürülürken, eğilirken veya çarpıtılırken işaretçiyi izler. Kapalı: yalnızca dış çizgileri veya kutuları hareket eder ve tuval bıraktığınızda yeniden çizilir (yavaş bilgisayarlarda daha hafif).
+	On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Açık: nesneler sürüklenirken, ölçeklenirken, döndürülürken, eğilirken veya çarpıtılırken işaretçiyi izler. Kapalı: yalnızca dış çizgileri veya kutuları hareket eder ve tuval bıraktığınızda yeniden çizilir (yavaş bilgisayarlarda daha hafif).
 	Opacity {percent}%	Opaklık %{percent}
 	Open a document and select objects to scale.	Bir belge açın ve ölçeklenecek nesneleri seçin.
 	Open documents in tabs (instead of separate document windows)	Belgeleri sekmelerde aç (ayrı belge pencereleri yerine)
@@ -971,7 +973,7 @@ anti-alias	Classic	Klasik
 	Select Pixels	Pikselleri Seç
 	Select Transparent Color	Saydam Rengi Seç
 	Set every setting back to its default	Tüm ayarları varsayılan değerlerine döndür
-	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	Varsayılan piksel dönüştürme algoritmasını belirle: nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde veya çarpıtıldığında bitmap'lerin nasıl yeniden örnekleneceği. Görüntü Boyutu'nun kendi seçeneği vardır.
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice.	Varsayılan piksel dönüştürme algoritmasını belirle: nesneler ölçeklendiğinde, döndürüldüğünde, eğildiğinde veya çarpıtıldığında bitmap'lerin nasıl yeniden örnekleneceği. Görüntü Boyutu'nun kendi seçeneği vardır.
 	Settings...	Ayarlar...
 	Shade interior	İçi gölgelendir
 	Shadow and Glow	Gölge ve Parıltı
@@ -1033,7 +1035,7 @@ anti-alias	Classic	Klasik
 	Squares	Dörtgenler
 	Starburst	Yıldız Patlaması
 	Strands	Teller
-	Stretch each of red, green and blue to the full range	Kırmızı, yeşil ve maviyi ayrı ayrı tam aralığa yay
+	Stretch each of red, green, and blue to the full range	Kırmızı, yeşil ve maviyi ayrı ayrı tam aralığa yay
 	Stretch vertically	Dikey olarak uzat
 	Stretched	Uzatılmış
 	Stretched Vertically	Dikey Uzatılmış
@@ -1092,7 +1094,7 @@ anti-alias	Classic	Klasik
 	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	Desen FireCraft'ın bir yedeğiyle çizilir: özgün desenler dağıtılamaz
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Seçimin sınırları. Seçili pikselleri buradan ölçekleme veya taşıma henüz yapılmadı.
 	The texture makes the fill transparent instead of lighter	Doku, dolguyu açmak yerine saydamlaştırır
-	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Web Katmanı etkin nokta ve dilim nesneleri içerir. Yeniden adlandırılamaz, paylaşımı kaldırılamaz, çoğaltılamaz veya silinemez.
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Web Katmanı etkin nokta ve dilim nesneleri içerir. Yeniden adlandırılamaz, paylaşımı kaldırılamaz, çoğaltılamaz veya silinemez.
 	Theme:	Tema:
 	These documents have unsaved changes:	Bu belgelerde kaydedilmemiş değişiklikler var:
 	Thick	Kalın
@@ -1267,16 +1269,16 @@ anti-alias	Classic	Klasik
 	Use Your Own Fonts	Kendi Yazı Tiplerinizi Kullanın
 	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Bu tarayıcı** web sitelerinin yüklü yazı tiplerinizi kullanmasına izin vermez, bu nedenle onları bir kez vermeniz gerekir:
 	Open File Explorer (Windows key + E).	Dosya Gezgini'ni açın (Windows tuşu + E).
-	Click the address bar at the top, paste **{path}** and press Enter.	Üstteki adres çubuğuna tıklayın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
-	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** klasörünü bulun ve bu sayfaya sürükleyin. Ya da kopyalayın, buraya dönün ve Ctrl+V tuşlarına basın.
+	Click the address bar at the top, paste **{path}**, and press Enter.	Üstteki adres çubuğuna tıklayın, **{path}** yolunu yapıştırın ve Enter tuşuna basın.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	**Fonts** klasörünü bulun ve bu sayfaya sürükleyin. Ya da kopyalayın, buraya dönün ve Ctrl+V tuşlarına basın.
 	Click **Choose Folder...** below.	Aşağıdaki **Klasör Seç...** düğmesine tıklayın.
-	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	Açılan pencerede Cmd+Shift+G tuşlarına basın, **{path}** yolunu yapıştırın ve Return tuşuna basın.
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	Açılan pencerede Cmd+Shift+G tuşlarına basın, **{path}** yolunu yapıştırın ve Return tuşuna basın.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** klasörünü seçin. Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
-	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	Açılan pencerede Ctrl+L tuşlarına basın, **{path}** yolunu yapıştırın ve sağ alttaki düğmeye tıklayın. Enter tuşuna basmayın: işlemi iptal eder.
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	Açılan pencerede Ctrl+L tuşlarına basın, **{path}** yolunu yapıştırın ve sağ alttaki düğmeye tıklayın. Enter tuşuna basmayın: işlemi iptal eder.
 	If the browser asks about uploading, allow it: nothing is sent.	Tarayıcı yükleme hakkında sorarsa izin verin: hiçbir şey gönderilmez.
 	Copy {path}	{path} yolunu kopyala
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Yazı tipleriniz yalnızca okunur, asla değiştirilmez veya yüklenmez. FireCraft bu tarayıcıda bir kopyasını saklar.
-	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge ve masaüstü için FireCraft bu adımları gerektirmez.
+	Chrome, Edge, and FireCraft for the desktop don't need these steps.	Chrome, Edge ve masaüstü için FireCraft bu adımları gerektirmez.
 	Drop the Fonts folder here	Fonts klasörünü buraya bırakın
 	Not Now	Şimdi Değil
 	Fonts for This Document	Bu Belge İçin Yazı Tipleri

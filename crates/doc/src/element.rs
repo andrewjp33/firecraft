@@ -1394,7 +1394,7 @@ impl Element {
                     s.diameter = (s.diameter * m.scale()).max(0.1);
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
-                // Fireworks: rotated, skewed or distorted rectangles remain rectangles).
+                // Fireworks: rotated, skewed, or distorted rectangles remain rectangles).
                 if let Some(r) = &mut p.rect {
                     r.matrix = m.then(&r.matrix);
                 }

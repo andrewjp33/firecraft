@@ -1,4 +1,4 @@
-//! The right-hand panel dock: Optimize, Layers, Frames and History, Assets, Parameters.
+//! The right-hand panel dock: Optimize, Layers, Pages, Frames, and History, Assets, Parameters.
 
 use egui::{Color32, Rect, RichText, Sense, Stroke, vec2};
 use firecraft_doc::{Element, ElementKind, Item, MaskMode, Sublayer};
@@ -143,7 +143,7 @@ fn dock_contents(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     .style(theme::menu_popup_style())
                     .show(|ui| crate::menus::layers_options(app, ui));
             }
-            group(ui, Group::Frames, tl!("Pages, Frames and History"), default(Group::Frames), false, |ui| {
+            group(ui, Group::Frames, tl!("Pages, Frames, and History"), default(Group::Frames), false, |ui| {
                 frames_history(app, ui)
             });
             group(ui, Group::Assets, tl!("Assets (Library)"), default(Group::Assets), false, |ui| {
@@ -1468,7 +1468,7 @@ fn optimize_align(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The tabs of the Pages, Frames and History group.
+/// The tabs of the Pages, Frames, and History group.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FramesTab {
     Pages,
@@ -1490,19 +1490,20 @@ impl FramesTab {
     }
 }
 
-/// What the Pages list was asked to do, with the page's position.
+/// What the Pages list was asked to do, with the pages' positions.
 enum PageAction {
     Show(usize),
     New,
-    Duplicate(usize),
-    Delete(usize),
+    Duplicate(Vec<usize>),
+    Delete(Vec<usize>),
     Rename(usize, String),
-    Move(usize, usize),
-    /// Link a page to the master page, or end its link.
-    Link(usize, bool),
+    /// Move pages in front of the one at a position.
+    Move(Vec<usize>, usize),
+    /// Link pages to the master page, or end their links.
+    Link(Vec<usize>, bool),
     /// Make a page the master page (`None`: have none).
     Master(Option<usize>),
-    Export,
+    Export(Vec<usize>),
 }
 
 /// The Pages list's state between frames (kept in egui's temporary data).
@@ -1511,12 +1512,39 @@ struct PagesUi {
     renaming: Option<(usize, String)>,
     dragging: Option<usize>,
     thumbs: thumbs::PageCache,
+    /// The selected pages, while the pages (and the one shown) are still `of`.
+    selected: Vec<usize>,
+    of: (Vec<(String, bool)>, usize),
 }
 
-/// The right-click menu of page `i` (Fireworks CS6's items).
-fn page_menu(ui: &mut egui::Ui, d: &DocState, i: usize, name: &str, st: &mut PagesUi, out: &mut Option<PageAction>) {
+/// A click on page `i` with page `shown` on the canvas, as in Fireworks CS6: with Ctrl (`toggle`)
+/// the page joins or leaves the selected ones, with Shift (`range`) all up to it join them; else it
+/// is the only one. Whether to show it.
+fn pick_page(selected: &mut Vec<usize>, shown: usize, i: usize, toggle: bool, range: bool) -> bool {
+    if range {
+        selected.extend(shown.min(i)..=shown.max(i));
+    } else if toggle && selected.contains(&i) {
+        // (One stays.)
+        if selected.len() > 1 {
+            selected.retain(|k| *k != i);
+        }
+    } else if toggle {
+        selected.push(i);
+    } else {
+        *selected = vec![i];
+        return i != shown;
+    }
+    selected.sort_unstable();
+    selected.dedup();
+    false
+}
+
+/// The right-click menu of the selected pages (Fireworks CS6's items).
+fn page_menu(ui: &mut egui::Ui, d: &DocState, st: &mut PagesUi, out: &mut Option<PageAction>) {
     let pages = d.page_list();
-    let (has_master, is_master) = (pages.iter().any(|(_, m)| *m), pages.get(i).is_some_and(|(_, m)| *m));
+    let picked = st.selected.clone();
+    let one = if let [i] = picked.as_slice() { Some(*i) } else { None };
+    let is_master = |i: usize| pages.get(i).is_some_and(|(_, m)| *m);
     let mut item = |ui: &mut egui::Ui, label: &str, on: bool, action: PageAction| {
         if ui.add_enabled(on, egui::Button::new(label)).clicked() {
             *out = Some(action);
@@ -1524,38 +1552,52 @@ fn page_menu(ui: &mut egui::Ui, d: &DocState, i: usize, name: &str, st: &mut Pag
         }
     };
     item(ui, tl!("New Page"), true, PageAction::New);
-    item(ui, tl!("Duplicate Page"), true, PageAction::Duplicate(i));
-    item(ui, tl!("Delete Page"), true, PageAction::Delete(i));
-    if ui.button(tl!("Rename Page")).clicked() {
-        st.renaming = Some((i, name.to_owned()));
+    item(ui, tl!("Duplicate Page"), true, PageAction::Duplicate(picked.clone()));
+    item(ui, tl!("Delete Page"), true, PageAction::Delete(picked.clone()));
+    if ui.add_enabled(one.is_some(), egui::Button::new(tl!("Rename Page"))).clicked() {
+        st.renaming = one.and_then(|i| Some((i, pages.get(i)?.0.clone())));
         ui.close();
     }
-    match d.page_link(i) {
-        Some(true) => item(ui, tl!("Unlink From Master Page"), true, PageAction::Link(i, false)),
-        link => item(ui, tl!("Link to Master Page"), link.is_some(), PageAction::Link(i, true)),
+    // (The master page can't be linked: with it selected, none.)
+    let links: Option<Vec<bool>> = picked.iter().map(|i| d.page_link(*i)).collect();
+    if links.as_ref().is_some_and(|l| l.contains(&true)) {
+        item(ui, tl!("Unlink From Master Page"), true, PageAction::Link(picked.clone(), false));
+    } else {
+        item(ui, tl!("Link to Master Page"), links.is_some(), PageAction::Link(picked.clone(), true));
     }
     ui.separator();
-    item(ui, tl!("Set As Master Page"), !is_master, PageAction::Master(Some(i)));
-    item(ui, tl!("Reset Master Page"), has_master, PageAction::Master(None));
+    item(ui, tl!("Set As Master Page"), one.is_some_and(|i| !is_master(i)), PageAction::Master(one));
+    item(ui, tl!("Reset Master Page"), pages.iter().any(|(_, m)| *m), PageAction::Master(None));
     ui.separator();
-    item(ui, tl!("Export Pages..."), pages.len() > 1, PageAction::Export);
+    item(ui, tl!("Export Selected Pages..."), pages.len() > 1, PageAction::Export(picked));
 }
 
-/// The rows of the Pages list: a click shows a page, a double-click renames it, a drag moves it, a
-/// right-click opens its menu.
-fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
+/// The rows of the Pages list, clickable along their whole length: a click shows a page (with Ctrl
+/// or Shift it selects several), a double-click renames it, a drag moves the selected ones, a
+/// right-click opens their menu. Returns the selected pages.
+fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) -> Vec<usize> {
     let state_id = egui::Id::unique(("pages_ui", d.id));
     let mut st: PagesUi = ui.ctx().data(|m| m.get_temp(state_id)).unwrap_or_default();
     let current = d.current_page();
+    let of = (d.page_list(), current);
+    if st.of != of {
+        // Other pages, or another one shown: that one is selected.
+        (st.selected, st.of) = (vec![current], of);
+    }
     let mut rows: Vec<Rect> = Vec::new();
     let mut number = 0;
     st.thumbs.begin(d.revision);
     for (i, (name, master)) in d.page_list().into_iter().enumerate() {
         // As Fireworks CS6: the master page isn't counted.
         number += usize::from(!master);
+        let linked = d.page_link(i) == Some(true);
+        let selected = st.selected.contains(&i);
+        let editing = st.renaming.as_ref().is_some_and(|(k, _)| *k == i);
+        // The selected rows' band, drawn behind the row once its size is known.
+        let background = ui.painter().add(egui::Shape::Noop);
         let row = ui.horizontal(|ui| {
             thumbs::show_page(ui, &mut st.thumbs, d, i);
-            if let Some((_, text)) = st.renaming.as_mut().filter(|(k, _)| *k == i) {
+            if let Some((_, text)) = st.renaming.as_mut().filter(|_| editing) {
                 let r = ui.add(egui::TextEdit::singleline(text).desired_width(130.0));
                 if !r.has_focus() && !r.lost_focus() {
                     r.request_focus();
@@ -1569,78 +1611,103 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
                 }
                 return;
             }
-            if theme::pal().modern {
-                // Room for the current row's pill.
-                ui.add_space(3.0);
-            }
             let text = if master {
                 crate::i18n::trf("{name} [Master Page]", &[("name", &name)])
             } else {
                 format!("{number:02}  {name}")
             };
-            let r = if i == current {
-                theme::current_label(ui, text, Sense::click_and_drag())
-            } else {
-                let label = egui::Label::new(RichText::new(text)).selectable(false);
-                ui.add(label.sense(Sense::click_and_drag()).truncate())
-            };
-            let hint = if master {
-                tl!("The master page: the other pages show its objects")
-            } else {
-                tl!("Double-click to rename; drag to reorder")
-            };
-            let r = r.on_hover_text(hint);
-            if (r.clicked() || r.secondary_clicked()) && i != current {
-                *out = Some(PageAction::Show(i));
+            let mut text = RichText::new(text);
+            if selected {
+                text = text.color(theme::pal().highlight_text);
             }
-            if r.double_clicked() {
-                st.renaming = Some((i, name.clone()));
-            }
-            if r.drag_started() {
-                st.dragging = Some(i);
-            }
-            egui::Popup::context_menu(&r)
-                .style(theme::menu_popup_style())
-                .show(|ui| page_menu(ui, d, i, &name, &mut st, out));
-            if d.page_link(i) == Some(true) {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (rect, resp) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
-                    icons::paint_glyph(ui.painter(), rect, Glyph::Link, theme::pal().glyph);
-                    resp.on_hover_text(tl!("Linked to the master page: it has its size, resolution and canvas"));
-                });
-            }
+            let room = vec2(ui.available_width() - if linked { LINK_W } else { 0.0 }, ui.available_height());
+            ui.allocate_ui_with_layout(room, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(text).selectable(false).truncate());
+            });
+            ui.add_space(ui.available_width());
         });
-        rows.push(row.response.rect);
+        let rect = row.response.rect;
+        rows.push(rect);
+        if selected {
+            let band = egui::Shape::rect_filled(rect, theme::row_radius(rect), theme::pal().highlight);
+            ui.painter().set(background, band);
+        }
+        let link = Rect::from_min_max(egui::pos2(rect.right() - LINK_W, rect.top()), rect.max);
+        if linked {
+            let color = if selected { theme::pal().highlight_text } else { theme::pal().glyph };
+            icons::paint_glyph(ui.painter(), Rect::from_center_size(link.center(), vec2(10.0, 16.0)), Glyph::Link, color);
+        }
+        if editing {
+            continue;
+        }
+        let on_link = linked && ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| link.contains(p));
+        let hint = if on_link {
+            tl!("Linked to the master page: it has its size, resolution, and canvas")
+        } else if master {
+            tl!("The master page: the other pages show its objects")
+        } else {
+            tl!("Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several")
+        };
+        let r = ui.interact(rect, ui.scope_id().with(("page_row", i)), Sense::click_and_drag()).on_hover_text(hint);
+        let keys = ui.input(|i| i.modifiers);
+        let plain = !keys.command && !keys.shift;
+        let show = if r.clicked() {
+            pick_page(&mut st.selected, current, i, keys.command, keys.shift)
+        } else {
+            // The menu is the selected pages', or this one's.
+            r.secondary_clicked() && !selected && pick_page(&mut st.selected, current, i, false, false)
+        };
+        if show {
+            *out = Some(PageAction::Show(i));
+        }
+        if r.double_clicked() && plain {
+            st.renaming = Some((i, name));
+        }
+        if r.drag_started() {
+            st.dragging = Some(i);
+        }
+        egui::Popup::context_menu(&r).style(theme::menu_popup_style()).show(|ui| page_menu(ui, d, &mut st, out));
     }
     if st.thumbs.end() {
         ui.ctx().request_repaint();
     }
-    if let Some(from) = st.dragging {
-        let (pos, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_down()));
-        // The slot above the first row whose middle is below the pointer.
-        let slot = pos.map(|p| rows.iter().position(|r| p.y < r.center().y).unwrap_or(rows.len()));
-        if let Some(slot) = slot {
-            let y = rows.get(slot).map(|r| r.top()).or(rows.last().map(|r| r.bottom()));
-            if let (Some(y), Some(first)) = (y, rows.first()) {
-                ui.painter().hline(first.x_range(), y, Stroke::new(2.0, theme::select()));
-            }
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        }
-        if !down {
-            if let Some(slot) = slot {
-                *out = Some(PageAction::Move(from, if from < slot { slot - 1 } else { slot }));
-            }
-            st.dragging = None;
-        }
-    }
+    drag_pages(ui, &mut st, &rows, out);
+    let selected = st.selected.clone();
     ui.ctx().data_mut(|m| m.insert_temp(state_id, st));
+    selected
+}
+
+/// Room at the right end of a page's row for the link to the master page.
+const LINK_W: f32 = 18.0;
+
+/// A drag in the Pages list: a line where the pages go, and their move when it ends. A page that
+/// isn't selected goes alone.
+fn drag_pages(ui: &egui::Ui, st: &mut PagesUi, rows: &[Rect], out: &mut Option<PageAction>) {
+    let Some(from) = st.dragging else { return };
+    let (pos, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_down()));
+    // The slot above the first row whose middle is below the pointer.
+    let slot = pos.map(|p| rows.iter().position(|r| p.y < r.center().y).unwrap_or(rows.len()));
+    if let Some(slot) = slot {
+        let y = rows.get(slot).map(|r| r.top()).or(rows.last().map(|r| r.bottom()));
+        if let (Some(y), Some(first)) = (y, rows.first()) {
+            ui.painter().hline(first.x_range(), y, Stroke::new(2.0, theme::select()));
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+    if !down {
+        if let Some(slot) = slot {
+            let pages = if st.selected.contains(&from) { st.selected.clone() } else { vec![from] };
+            *out = Some(PageAction::Move(pages, slot));
+        }
+        st.dragging = None;
+    }
 }
 
 /// Do what the Pages list was asked, ending edits in progress on the page shown.
 fn page_action(app: &mut FireCraftApp, action: PageAction) {
     let i = app.session.active;
-    if matches!(action, PageAction::Export) {
-        return crate::menus::export_pages(app);
+    if let PageAction::Export(pages) = &action {
+        return crate::menus::export_pages(app, Some(pages));
     }
     if !matches!(action, PageAction::Rename(..) | PageAction::Move(..)) {
         app.end_editing(i);
@@ -1649,13 +1716,13 @@ fn page_action(app: &mut FireCraftApp, action: PageAction) {
     match action {
         PageAction::Show(p) => d.show_page(p),
         PageAction::New => d.new_page(),
-        PageAction::Duplicate(p) => d.duplicate_page(p),
-        PageAction::Delete(p) => d.delete_page(p),
+        PageAction::Duplicate(p) => d.duplicate_pages(&p),
+        PageAction::Delete(p) => d.delete_pages(&p),
         PageAction::Rename(p, name) => d.rename_page(p, &name),
-        PageAction::Move(from, to) => d.move_page(from, to),
-        PageAction::Link(p, on) => d.link_page(p, on),
+        PageAction::Move(p, slot) => d.move_pages(&p, slot),
+        PageAction::Link(p, on) => d.link_pages(&p, on),
         PageAction::Master(p) => d.set_master_page(p),
-        PageAction::Export => {}
+        PageAction::Export(_) => {}
     }
 }
 
@@ -1718,9 +1785,10 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if tab == FramesTab::Pages {
         // (A symbol open in the Symbol Editor has none.)
         let can = d.symbol_link.is_none();
+        let mut selected = Vec::new();
         list(ui, "pages_list", &mut |ui| {
             if can {
-                page_rows(ui, d, &mut action);
+                selected = page_rows(ui, d, &mut action);
             }
         });
         let (at, pages) = (d.current_page(), d.page_list());
@@ -1735,7 +1803,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if icons::glyph_button(ui, Glyph::Trash, 16.0, can).on_hover_text(tl!("Delete Page")).clicked() {
-                        action = Some(PageAction::Delete(at));
+                        action = Some(PageAction::Delete(selected.clone()));
                     }
                     if icons::glyph_button(ui, Glyph::NewPage, 16.0, can).on_hover_text(tl!("New Page")).clicked() {
                         action = Some(PageAction::New);
@@ -1831,7 +1899,7 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             d.doc.current_frame = i;
         }
         footer(ui, &mut |ui| {
-            ui.weak(tl!("Adding, removing and timing frames is on the roadmap."));
+            ui.weak(tl!("Adding, removing, and timing frames is on the roadmap."));
         });
     }
 }
@@ -1845,6 +1913,28 @@ const FOOTER_HEIGHT: f32 = 32.0;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicks_select_pages_as_in_fireworks_cs6() {
+        let mut s = vec![0];
+        // Ctrl: in and out, nothing shown; one stays.
+        assert!(!pick_page(&mut s, 0, 3, true, false) && !pick_page(&mut s, 0, 2, true, false));
+        assert_eq!(s, [0, 2, 3]);
+        pick_page(&mut s, 0, 0, true, false);
+        pick_page(&mut s, 0, 2, true, false);
+        pick_page(&mut s, 0, 3, true, false);
+        assert_eq!(s, [3]);
+        // Shift: from the page shown.
+        let mut s = vec![1];
+        pick_page(&mut s, 1, 3, false, true);
+        assert_eq!(s, [1, 2, 3]);
+        pick_page(&mut s, 1, 0, false, true);
+        assert_eq!(s, [0, 1, 2, 3]);
+        // Plain: only it, shown.
+        assert!(pick_page(&mut s, 1, 2, false, false));
+        assert_eq!(s, [2]);
+        assert!(!pick_page(&mut s, 2, 2, false, false));
+    }
 
     fn plain() -> Element {
         Element::new(ElementKind::Group(Vec::new()))

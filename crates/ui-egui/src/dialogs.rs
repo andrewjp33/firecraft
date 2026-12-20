@@ -406,7 +406,7 @@ fn add_frames(app: &mut FireCraftApp, ctx: &egui::Context) {
 /// sessions).
 fn scale_attributes_box(ui: &mut egui::Ui, prefs: &mut crate::Prefs, textures: &mut bool) {
     ui.checkbox(&mut prefs.scale_attributes, tl!("Scale Attributes"))
-        .on_hover_text(tl!("Strokes, fills and effects scale with the objects. Off: they stay as they were."));
+        .on_hover_text(tl!("Strokes, fills, and effects scale with the objects. Off: they stay as they were."));
     ui.checkbox(textures, tl!("Scale Textures"))
         .on_hover_text(tl!("Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with."));
 }
@@ -731,7 +731,7 @@ fn web_layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut dont_show) = app.dialogs.web_layer_notice else { return };
     let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
     dialog("FireCraft").show(ctx, |ui| {
-        ui.label(tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted."));
+        ui.label(tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted."));
         ui.separator();
         ui.horizontal(|ui| {
             ui.checkbox(&mut dont_show, tl!("Don't show again"));
@@ -934,8 +934,8 @@ fn own_fonts_steps(os: egui::os::OperatingSystem) -> (&'static str, [&'static st
             "C:\\Windows",
             [
                 tm!("Open File Explorer (Windows key + E)."),
-                tm!("Click the address bar at the top, paste **{path}** and press Enter."),
-                tm!("Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V."),
+                tm!("Click the address bar at the top, paste **{path}**, and press Enter."),
+                tm!("Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V."),
             ],
             false,
         ),
@@ -943,7 +943,7 @@ fn own_fonts_steps(os: egui::os::OperatingSystem) -> (&'static str, [&'static st
             "/System/Library/Fonts",
             [
                 choose,
-                tm!("In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return."),
+                tm!("In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return."),
                 confirm,
             ],
             true,
@@ -953,7 +953,7 @@ fn own_fonts_steps(os: egui::os::OperatingSystem) -> (&'static str, [&'static st
             [
                 choose,
                 // (Enter there closes GTK's folder window without a folder: tried in Chromium, 2026-12-19)
-                tm!("In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels."),
+                tm!("In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels."),
                 tm!("If the browser asks about uploading, allow it: nothing is sent."),
             ],
             true,
@@ -992,7 +992,7 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
         ui.add_space(4.0);
         ui.weak(tl!("Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser."));
-        ui.weak(tl!("Chrome, Edge and FireCraft for the desktop don't need these steps."));
+        ui.weak(tl!("Chrome, Edge, and FireCraft for the desktop don't need these steps."));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             choose = window && ui.button(tl!("Choose Folder...")).clicked();
@@ -1462,7 +1462,7 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
             .on_disabled_hover_text(crate::menus::FOLLOW_SYSTEM_UNKNOWN);
         })
         .response
-        .on_hover_text(tl!("Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys."));
+        .on_hover_text(tl!("Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys."));
         ui.horizontal(|ui| {
             use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
             ui.label(tl!("Accent color:"));
@@ -1492,9 +1492,9 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.checkbox(&mut prefs.mouse_highlight, tl!("Mouse highlight"))
             .on_hover_text(tl!("Outline in red the object the Pointer (or Subselection tool) would select under the mouse."));
         ui.checkbox(&mut prefs.live_drag, tl!("Show objects while moving them"))
-            .on_hover_text(tl!("On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers)."));
+            .on_hover_text(tl!("On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers)."));
         ui.checkbox(&mut prefs.scale_strokes_effects, tl!("Scale strokes and effects"))
-            .on_hover_text(tl!("When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them."));
+            .on_hover_text(tl!("When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them."));
         ui.checkbox(&mut prefs.scale_textures, tl!("Scale textures"))
             .on_hover_text(tl!("Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks."));
         ui.horizontal(|ui| {
@@ -1512,7 +1512,7 @@ fn preferences(app: &mut FireCraftApp, ctx: &egui::Context) {
                 });
         })
         .response
-        .on_hover_text(tl!("Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice."));
+        .on_hover_text(tl!("Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice."));
         ui.separator();
         ui.strong(tl!("Fireworks compatibility"));
         ui.label(tl!("New documents:")).on_hover_text(tl!("Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector."));

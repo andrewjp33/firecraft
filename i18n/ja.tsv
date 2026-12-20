@@ -314,7 +314,7 @@ key	Right	右
 	Add Mask (Reveal All): a white bitmap mask to paint on	マスクを追加（すべて表示）: 描画用の白いビットマップマスク
 	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	マスクを追加（選択範囲を表示）: 矩形選択の範囲を表示するビットマップマスク
 	Add Point	ポイントを追加
-	Adding, removing and timing frames is on the roadmap.	フレームの追加・削除とタイミング設定は今後の予定です。
+	Adding, removing, and timing frames is on the roadmap.	フレームの追加・削除とタイミング設定は今後の予定です。
 	Adjust Color	色を調整
 	Affected by:	影響を受ける対象:
 	Air Brush	エアブラシ
@@ -430,7 +430,7 @@ paragraph	After:	後:
 	Chisel Soft	チゼルソフト
 	Choke	境界のぼかし幅
 	Classic Dark	クラシックダーク
-	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	クラシック: Fireworks MXの見た目です。クラシックダーク: 同じ見た目を濃いグレーにしたものです。モダン: 角の丸いカード、柔らかなグラデーション、濃い色のツールサイドバーです。モダンダーク: 同じ見た目を濃いグレーにしたものです。
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys.	クラシック: Fireworks MXの見た目です。クラシックダーク: 同じ見た目を濃いグレーにしたものです。モダン: 角の丸いカード、柔らかなグラデーション、濃い色のツールサイドバーです。モダンダーク: 同じ見た目を濃いグレーにしたものです。
 	Click a swatch, or a color in the Preview (Esc: cancel).	スウォッチ、またはプレビュー内の色をクリックしてください（Esc: キャンセル）。
 	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	クリックするとグループまたはマスク内のこのオブジェクトを選択します。ダブルクリックで名前を変更し、ドラッグで並べ替えたり、グループやマスクの外へ移動したりできます
 	Click: zoom in    Right-click or Alt+click: zoom out	クリック: 拡大    右クリックまたはAlt+クリック: 縮小
@@ -455,9 +455,9 @@ paragraph	After:	後:
 	Current Page Only	現在のページのみ
 	Pages of another shape will be stretched to this size.	縦横比の異なるページは、このサイズに合わせて変形されます。
 	Scale Attributes	属性も拡大・縮小
-	Strokes, fills and effects scale with the objects. Off: they stay as they were.	線、塗り、効果もオブジェクトに合わせて拡大・縮小します。オフ: そのままの大きさを保ちます。
+	Strokes, fills, and effects scale with the objects. Off: they stay as they were.	線、塗り、効果もオブジェクトに合わせて拡大・縮小します。オフ: そのままの大きさを保ちます。
 	Scale strokes and effects	線と効果も拡大・縮小
-	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	オブジェクトを拡大・縮小、回転、傾斜、変形、サイズ変更すると、線と効果も追従します。数値による変形には専用の設定があり、画像サイズでは常に拡大・縮小されます。
+	When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	オブジェクトを拡大・縮小、回転、傾斜、変形、サイズ変更すると、線と効果も追従します。数値による変形には専用の設定があり、画像サイズでは常に拡大・縮小されます。
 	Scale textures	テクスチャも拡大・縮小
 	Scale Textures	テクスチャも拡大・縮小
 	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	線と塗りのテクスチャは、画像サイズの変更も含め、オブジェクトに合わせて拡大・縮小・回転します。オフ: Fireworksと同様、大きさはそのままで移動だけします。
@@ -527,13 +527,14 @@ paragraph	After:	後:
 	Double-click to rename	ダブルクリックで名前を変更
 	Double-click to rename; drag to move (also to another layer, or into a group or mask)	ダブルクリックで名前を変更、ドラッグで移動（別のレイヤー、グループ、マスクの中へも移動できます）
 	Double-click to rename; drag to reorder	ダブルクリックで名前を変更、ドラッグで並べ替え
+	Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several	ダブルクリックで名前を変更、ドラッグで並べ替え、Ctrl または Shift を押しながらクリックで複数選択
 	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	ドラッグで囲む: その範囲に合わせてズーム    Ctrl+ホイール: ポインター位置でズーム
 	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	ハンドルをドラッグしてサイズ変更（Shift: 縦横比を固定、Alt: 中心から、Ctrl: サブピクセル単位）。
 	Drag a side handle to slant; a corner handle to taper (perspective).	辺のハンドルをドラッグすると傾斜、角のハンドルをドラッグすると先細り（遠近）になります。
 	Drag across an object to set the gradient's start and direction.	オブジェクト上をドラッグして、グラデーションの開始位置と方向を設定します。
 	Drag any corner or side handle freely.	角や辺のハンドルを自由にドラッグできます。
 	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	角や辺のハンドルを自由にドラッグできます。\nボックス内: 移動（Ctrl: サブピクセル単位）。ボックス外: 回転（Shift: 15度刻み）。
-	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	ボックス内をドラッグすると整数ピクセル単位で移動（Ctrl: サブピクセル単位）、ボックス外をドラッグするとピボットを中心に回転（Shift: 15度刻み）します。ピボットをドラッグすると移動でき、ボックスの角・辺・中心にスナップします（Ctrl: スナップなし、Shift: ピボットの下にあるハンドルをつかむ）。
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	ボックス内をドラッグすると整数ピクセル単位で移動（Ctrl: サブピクセル単位）、ボックス外をドラッグするとピボットを中心に回転（Shift: 15度刻み）します。ピボットをドラッグすると移動でき、ボックスの角・辺・中心にスナップします（Ctrl: スナップなし、Shift: ピボットの下にあるハンドルをつかむ）。
 	Drag on the canvas to draw a crop box.	キャンバス上をドラッグして切り抜き範囲を描きます。
 	Drag onto the canvas to place an instance; double-click to rename	キャンバスへドラッグしてインスタンスを配置、ダブルクリックで名前を変更
 	Drag to move it up or down the list	ドラッグしてリスト内で上下に移動
@@ -541,7 +542,7 @@ paragraph	After:	後:
 	Draw fill color over stroke	線の上に塗りの色を描く
 	Draw only outside selection	選択範囲の外側だけに描く
 	Draw the mask path's fill and stroke under the objects	マスクパスの塗りと線をオブジェクトの下に描く
-	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	各フレームには、そのフレームが描くピクセル用に作られた専用のカラーテーブル（色数の上限まで）が割り当てられるため、アニメーション全体では256色を超えて表示できます。自動切り抜きと自動差分を使うと、各テーブルは変化した部分だけをカバーすれば済みます。Web 216、Windows、Macintoshで、パレットの色数より少ない色数を指定した場合、各フレームには最も合うパレット項目が選ばれます。書き出しには時間がかかります。ディザを使うと、フレームが描き直す領域がフレーム間でちらつくことがあります（自動差分では変化のないピクセルはそのままです）。
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows, or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	各フレームには、そのフレームが描くピクセル用に作られた専用のカラーテーブル（色数の上限まで）が割り当てられるため、アニメーション全体では256色を超えて表示できます。自動切り抜きと自動差分を使うと、各テーブルは変化した部分だけをカバーすれば済みます。Web 216、Windows、Macintoshで、パレットの色数より少ない色数を指定した場合、各フレームには最も合うパレット項目が選ばれます。書き出しには時間がかかります。ディザを使うと、フレームが描き直す領域がフレーム間でちらつくことがあります（自動差分では変化のないピクセルはそのままです）。
 	Each frame only covers the area that changed since the previous frame	各フレームは、前のフレームから変化した領域だけをカバーします
 	Edge coverage from the image itself, independent of Tolerance	許容値とは関係なく、画像自体から求めたエッジのカバー率
 	Edge effect:	エッジ効果:
@@ -624,7 +625,7 @@ anti-alias	Classic	クラシック
 	Frame delay (1/100 s)	フレームの遅延（1/100秒）
 	Frame {n}	フレーム {n}
 	Frames	フレーム
-	Pages, Frames and History	ページ、フレームと履歴
+	Pages, Frames, and History	ページ、フレームと履歴
 	Pages	ページ
 	New Page	新規ページ
 	Duplicate Page	ページを複製
@@ -639,7 +640,8 @@ anti-alias	Classic	クラシック
 	Set Master Page	マスターページを設定
 	Reset Master Page	マスターページをリセット
 	Export Pages...	ページを書き出し...
-	Linked to the master page: it has its size, resolution and canvas	マスターページにリンク済み: サイズ、解像度、キャンバスが同じになります
+	Export Selected Pages...	選択したページを書き出し...
+	Linked to the master page: it has its size, resolution, and canvas	マスターページにリンク済み: サイズ、解像度、キャンバスが同じになります
 	Shared with other pages	他のページと共有
 	Add Master Page Layer	マスターページレイヤーを追加
 	Share Layer To Pages...	レイヤーをページと共有...
@@ -765,7 +767,7 @@ anti-alias	Classic	クラシック
 	Lock/Unlock Object	オブジェクトをロック／ロック解除
 	Loops:	ループ回数:
 	Lossless	可逆圧縮
-	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	書き出し時の可逆再圧縮です。OptiPNGの-oレベルと同様で、レベルが高いほどフィルター、ビット深度、パレット削減を多く試し、より強く圧縮します。7ではZopfliが追加され、大きな画像では長時間かかることがあります。ピクセルは決して変わりません。
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	書き出し時の可逆再圧縮です。OptiPNGの-oレベルと同様で、レベルが高いほどフィルター、ビット深度、パレット削減を多く試し、より強く圧縮します。7ではZopfliが追加され、大きな画像では長時間かかることがあります。ピクセルは決して変わりません。
 	Lumpy	でこぼこ
 	Magic Wand tool	自動選択ツール
 	Maintain Appearance	外観を保持
@@ -825,7 +827,7 @@ anti-alias	Classic	クラシック
 	Offset Y	Yオフセット
 	Oil	油絵具
 	On:	オン:
-	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	オン: ドラッグ、拡大・縮小、回転、傾斜、変形の間、オブジェクトがポインターに追従します。オフ: 輪郭またはボックスだけが移動し、キャンバスは離したときに再描画されます（遅いコンピューターでは軽くなります）。
+	On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	オン: ドラッグ、拡大・縮小、回転、傾斜、変形の間、オブジェクトがポインターに追従します。オフ: 輪郭またはボックスだけが移動し、キャンバスは離したときに再描画されます（遅いコンピューターでは軽くなります）。
 	Opacity {percent}%	不透明度 {percent}%
 	Open a document and select objects to scale.	ドキュメントを開き、拡大・縮小するオブジェクトを選択してください。
 	Open documents in tabs (instead of separate document windows)	ドキュメントをタブで開く（個別のドキュメントウィンドウの代わり）
@@ -971,7 +973,7 @@ anti-alias	Classic	クラシック
 	Select Pixels	ピクセルを選択
 	Select Transparent Color	透明色を選択
 	Set every setting back to its default	すべての設定を初期値に戻す
-	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	ピクセル変換アルゴリズムの初期値を設定します。オブジェクトの拡大・縮小、回転、傾斜、変形時にビットマップをどのようにリサンプリングするかです。画像サイズには個別の設定があります。
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice.	ピクセル変換アルゴリズムの初期値を設定します。オブジェクトの拡大・縮小、回転、傾斜、変形時にビットマップをどのようにリサンプリングするかです。画像サイズには個別の設定があります。
 	Settings...	設定...
 	Settings:	設定:
 	Shade interior	内側に陰影
@@ -1034,7 +1036,7 @@ anti-alias	Classic	クラシック
 	Squares	四角形
 	Starburst	スターバースト
 	Strands	毛束
-	Stretch each of red, green and blue to the full range	赤・緑・青の各チャンネルを全範囲に引き伸ばす
+	Stretch each of red, green, and blue to the full range	赤・緑・青の各チャンネルを全範囲に引き伸ばす
 	Stretch vertically	垂直方向に引き伸ばす
 	Stretched	引き伸ばし
 	Stretched Vertically	垂直方向に引き伸ばし
@@ -1094,7 +1096,7 @@ anti-alias	Classic	クラシック
 	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	パターンはFireCraftの代替品で描画されます。元のパターンは同梱できません
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	選択範囲の境界です。ここから選択ピクセルを拡大・縮小したり移動したりする機能はまだ実装されていません。
 	The texture makes the fill transparent instead of lighter	テクスチャにより、塗りが明るくなるのではなく透明になります
-	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Webレイヤーにはホットスポットとスライスのオブジェクトが含まれます。名前の変更、共有の解除、複製、削除はできません。
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Webレイヤーにはホットスポットとスライスのオブジェクトが含まれます。名前の変更、共有の解除、複製、削除はできません。
 	Theme:	テーマ:
 	These documents have unsaved changes:	次のドキュメントには未保存の変更があります:
 	Thick	太線
@@ -1270,16 +1272,16 @@ anti-alias	Classic	クラシック
 	Use Your Own Fonts	自分のフォントを使用
 	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**このブラウザー**では、Webサイトがインストール済みのフォントを使用できないため、一度だけフォントを渡す必要があります:
 	Open File Explorer (Windows key + E).	エクスプローラーを開きます（Windowsキー + E）。
-	Click the address bar at the top, paste **{path}** and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
-	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。
+	Click the address bar at the top, paste **{path}**, and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。
 	Click **Choose Folder...** below.	下の **フォルダーを選択...** をクリックします。
-	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてReturnキーを押します。
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてReturnキーを押します。
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** フォルダーを選択します。ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
-	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けて、右下のボタンをクリックします。Enterキーを押すとキャンセルされるので、押さないでください。
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けて、右下のボタンをクリックします。Enterキーを押すとキャンセルされるので、押さないでください。
 	If the browser asks about uploading, allow it: nothing is sent.	ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
 	Copy {path}	{path} をコピー
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	フォントは読み込まれるだけで、変更やアップロードは行われません。FireCraftはこのブラウザー内にコピーを保存します。
-	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome、Edge、デスクトップ版のFireCraftでは、この手順は不要です。
+	Chrome, Edge, and FireCraft for the desktop don't need these steps.	Chrome、Edge、デスクトップ版のFireCraftでは、この手順は不要です。
 	Drop the Fonts folder here	Fontsフォルダーをここにドロップ
 	Not Now	後で
 	Fonts for This Document	このドキュメント用のフォント

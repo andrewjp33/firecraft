@@ -17,7 +17,7 @@ exec dbus-run-session -- bash -c '
   # The server picks a free display and says which, once it is ready.
   rm "$OUT/display" 2>/dev/null
   Xvfb -displayfd 5 -screen 0 1400x900x24 -nolisten tcp 5>"$OUT/display" >/dev/null 2>&1 & XP=$!
-  for i in $(seq 100); do [ -s "$OUT/display" ] && break; sleep 0.1; done
+  for i in $(seq 600); do [ -s "$OUT/display" ] && break; sleep 0.1; done
   export DISPLAY=:$(cat "$OUT/display")
   /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 & BP=$!
   sleep 1

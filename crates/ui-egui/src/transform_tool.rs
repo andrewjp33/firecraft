@@ -99,7 +99,7 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
         .as_ref()
         .is_none_or(|e| e.doc != d.id || e.refs != d.selection || e.revision != d.revision);
     if stale {
-        // A single symbol instance: the box is its own outline (rotated, skewed or distorted as
+        // A single symbol instance: the box is its own outline (rotated, skewed, or distorted as
         // the instance is; the same whichever transform tool), and edits rebuild its matrix from
         // its symbol's content rectangle, so perspective is kept and nothing accumulates.
         // (Not when a linked mask moves with it: then everything transforms on the canvas.)
@@ -817,7 +817,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
             Tool::Distort => tl!("Drag any corner or side handle freely."),
             _ => tl!("Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes)."),
         });
-        ui.weak(tl!("Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot)."));
+        ui.weak(tl!("Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot)."));
         let has = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
         if !has {
             ui.weak(tl!("Select one or more objects first."));

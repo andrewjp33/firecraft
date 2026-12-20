@@ -3,7 +3,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [input, out] = a.as_slice() else { return Err("usage: export_pages <in.png> <out.zip>".into()) };
     let doc = firecraft_io::open(&std::fs::read(input)?, None)?;
-    let files = firecraft_io::export::export_pages(&doc)?;
+    let files = firecraft_io::export::export_pages(&doc, None)?;
     std::fs::write(out, firecraft_io::export::zip(&files))?;
     for (name, bytes) in &files {
         println!("{name}: {} bytes", bytes.len());

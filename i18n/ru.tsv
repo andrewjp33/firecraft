@@ -314,7 +314,7 @@ key	Right	Вправо
 	Add Mask (Reveal All): a white bitmap mask to paint on	Добавить маску (Показать всё): белая растровая маска для рисования
 	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Добавить маску (Показать выделение): растровая маска, показывающая выделенную область
 	Add Point	Добавить точку
-	Adding, removing and timing frames is on the roadmap.	Добавление и удаление кадров и настройка их длительности запланированы.
+	Adding, removing, and timing frames is on the roadmap.	Добавление и удаление кадров и настройка их длительности запланированы.
 	Adjust Color	Коррекция цвета
 	Affected by:	Зависит от:
 	Air Brush	Аэрограф
@@ -430,7 +430,7 @@ paragraph	After:	После:
 	Chisel Soft	Резец мягкий
 	Choke	Стягивание
 	Classic Dark	Классическая тёмная
-	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	Классическая: оформление Fireworks MX. Классическая тёмная: то же в тёмно-серых тонах. Современная: скруглённые карточки, мягкие градиенты и тёмная боковая панель инструментов. Современная тёмная: то же в тёмно-серых тонах.
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys.	Классическая: оформление Fireworks MX. Классическая тёмная: то же в тёмно-серых тонах. Современная: скруглённые карточки, мягкие градиенты и тёмная боковая панель инструментов. Современная тёмная: то же в тёмно-серых тонах.
 	Click a swatch, or a color in the Preview (Esc: cancel).	Щёлкните образец или цвет в области просмотра (Esc — отмена).
 	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Щелчок — выбрать этот объект внутри его группы или маски; двойной щелчок — переименовать; перетаскивание — изменить порядок или вынести из группы или маски
 	Click: zoom in    Right-click or Alt+click: zoom out	Щелчок: увеличить    Правый щелчок или Alt+щелчок: уменьшить
@@ -454,9 +454,9 @@ paragraph	After:	После:
 	Current Page Only	Только текущая страница
 	Pages of another shape will be stretched to this size.	Страницы с другими пропорциями будут растянуты до этого размера.
 	Scale Attributes	Масштабировать атрибуты
-	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Обводки, заливки и эффекты масштабируются вместе с объектами. Выкл.: они остаются прежними.
+	Strokes, fills, and effects scale with the objects. Off: they stay as they were.	Обводки, заливки и эффекты масштабируются вместе с объектами. Выкл.: они остаются прежними.
 	Scale strokes and effects	Масштабировать обводки и эффекты
-	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Когда объекты масштабируются, поворачиваются, наклоняются, искажаются или меняют размер, их обводки и эффекты следуют за ними. У команды «Числовое преобразование» своя настройка, а «Размер изображения» масштабирует их всегда.
+	When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Когда объекты масштабируются, поворачиваются, наклоняются, искажаются или меняют размер, их обводки и эффекты следуют за ними. У команды «Числовое преобразование» своя настройка, а «Размер изображения» масштабирует их всегда.
 	Scale textures	Масштабировать текстуры
 	Scale Textures	Масштабировать текстуры
 	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Текстуры обводок и заливок масштабируются и поворачиваются вместе с объектами, в том числе командой «Размер изображения». Выкл.: они сохраняют размер и только перемещаются, как в Fireworks.
@@ -525,13 +525,14 @@ paragraph	After:	После:
 	Double-click to rename	Двойной щелчок — переименовать
 	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Двойной щелчок — переименовать; перетаскивание — переместить (в том числе на другой слой, в группу или маску)
 	Double-click to rename; drag to reorder	Двойной щелчок — переименовать; перетаскивание — изменить порядок
+	Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several	Двойной щелчок — переименовать; перетаскивание — изменить порядок; щелчок с Ctrl или Shift — выбрать несколько
 	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Рамка: увеличить до неё    Ctrl+колесо: масштаб у указателя
 	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Перетащите маркер, чтобы изменить размер (Shift — сохранять пропорции, Alt — от центра, Ctrl — субпиксельные размеры).
 	Drag a side handle to slant; a corner handle to taper (perspective).	Перетащите боковой маркер для наклона, угловой — для сужения (перспектива).
 	Drag across an object to set the gradient's start and direction.	Проведите по объекту, чтобы задать начало и направление градиента.
 	Drag any corner or side handle freely.	Свободно перетаскивайте любой угловой или боковой маркер.
 	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Свободно перетаскивайте любой угловой или боковой маркер.\nВнутри рамки: перемещение (Ctrl — субпиксельно). Снаружи: поворот (Shift — шаг 15 градусов).
-	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Перетаскивание внутри рамки перемещает на целые пиксели (Ctrl — субпиксельно), снаружи — поворачивает вокруг точки поворота (Shift — шаг 15 градусов). Перетащите точку поворота, чтобы переместить её: она привязывается к углам, сторонам и центру рамки (Ctrl — без привязки; Shift — взять маркер под точкой поворота).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Перетаскивание внутри рамки перемещает на целые пиксели (Ctrl — субпиксельно), снаружи — поворачивает вокруг точки поворота (Shift — шаг 15 градусов). Перетащите точку поворота, чтобы переместить её: она привязывается к углам, сторонам и центру рамки (Ctrl — без привязки; Shift — взять маркер под точкой поворота).
 	Drag on the canvas to draw a crop box.	Проведите по холсту, чтобы нарисовать рамку кадрирования.
 	Drag onto the canvas to place an instance; double-click to rename	Перетащите на холст, чтобы разместить экземпляр; двойной щелчок — переименовать
 	Drag to move it up or down the list	Перетащите, чтобы переместить вверх или вниз по списку
@@ -539,7 +540,7 @@ paragraph	After:	После:
 	Draw fill color over stroke	Рисовать цвет заливки поверх обводки
 	Draw only outside selection	Рисовать только вне выделения
 	Draw the mask path's fill and stroke under the objects	Рисовать заливку и обводку контура маски под объектами
-	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Каждый кадр получает собственную таблицу цветов (не больше заданного числа цветов), построенную для его пикселей, поэтому анимация в целом может показывать более 256 цветов. С автокадрированием и автоматической разницей каждой таблице нужно охватить только изменившееся. При Web 216, Windows или Macintosh и меньшем числе цветов, чем в палитре, каждый кадр берёт из палитры наиболее подходящие ему цвета. Экспорт идёт дольше. С дизерингом области, которые кадр перерисовывает, могут мерцать от кадра к кадру (автоматическая разница не трогает неизменившиеся пиксели).
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows, or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Каждый кадр получает собственную таблицу цветов (не больше заданного числа цветов), построенную для его пикселей, поэтому анимация в целом может показывать более 256 цветов. С автокадрированием и автоматической разницей каждой таблице нужно охватить только изменившееся. При Web 216, Windows или Macintosh и меньшем числе цветов, чем в палитре, каждый кадр берёт из палитры наиболее подходящие ему цвета. Экспорт идёт дольше. С дизерингом области, которые кадр перерисовывает, могут мерцать от кадра к кадру (автоматическая разница не трогает неизменившиеся пиксели).
 	Each frame only covers the area that changed since the previous frame	Каждый кадр охватывает только область, изменившуюся с предыдущего кадра
 	Edge coverage from the image itself, independent of Tolerance	Покрытие края по самому изображению, независимо от допуска
 	Edge effect:	Эффект края:
@@ -622,7 +623,7 @@ anti-alias	Classic	Классическое
 	Frame delay (1/100 s)	Задержка кадра (1/100 с)
 	Frame {n}	Кадр {n}
 	Frames	Кадры
-	Pages, Frames and History	Страницы, кадры и история
+	Pages, Frames, and History	Страницы, кадры и история
 	Pages	Страницы
 	New Page	Новая страница
 	Duplicate Page	Дублировать страницу
@@ -637,7 +638,8 @@ anti-alias	Classic	Классическое
 	Set Master Page	Назначить страницу-шаблон
 	Reset Master Page	Сбросить страницу-шаблон
 	Export Pages...	Экспортировать страницы...
-	Linked to the master page: it has its size, resolution and canvas	Связана со страницей-шаблоном: у неё те же размер, разрешение и холст
+	Export Selected Pages...	Экспортировать выбранные страницы...
+	Linked to the master page: it has its size, resolution, and canvas	Связана со страницей-шаблоном: у неё те же размер, разрешение и холст
 	Shared with other pages	Общий с другими страницами
 	Add Master Page Layer	Добавить слой страницы-шаблона
 	Share Layer To Pages...	Сделать слой общим для страниц...
@@ -763,7 +765,7 @@ anti-alias	Classic	Классическое
 	Lock/Unlock Object	Заблокировать/разблокировать объект
 	Loops:	Повторы:
 	Lossless	Без потерь
-	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Сжатие без потерь при экспорте, как уровни -o в OptiPNG: более высокие уровни перебирают больше фильтров, глубин цвета и сокращений палитры и сжимают сильнее. Уровень 7 добавляет Zopfli и на больших изображениях может работать долго. Пиксели никогда не меняются.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Сжатие без потерь при экспорте, как уровни -o в OptiPNG: более высокие уровни перебирают больше фильтров, глубин цвета и сокращений палитры и сжимают сильнее. Уровень 7 добавляет Zopfli и на больших изображениях может работать долго. Пиксели никогда не меняются.
 	Lumpy	Комковатый
 	Magic Wand tool	Инструмент «Волшебная палочка»
 	Maintain Appearance	Сохранить вид
@@ -823,7 +825,7 @@ anti-alias	Classic	Классическое
 	Offset Y	Смещение Y
 	Oil	Масло
 	On:	Вкл.:
-	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Вкл.: объекты следуют за указателем при перетаскивании, масштабировании, повороте, наклоне или искажении. Выкл.: двигается только их контур или рамка, а холст перерисовывается, когда вы отпускаете кнопку (легче для медленных компьютеров).
+	On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Вкл.: объекты следуют за указателем при перетаскивании, масштабировании, повороте, наклоне или искажении. Выкл.: двигается только их контур или рамка, а холст перерисовывается, когда вы отпускаете кнопку (легче для медленных компьютеров).
 	Opacity {percent}%	Непрозрачность {percent} %
 	Open a document and select objects to scale.	Откройте документ и выделите объекты для масштабирования.
 	Open documents in tabs (instead of separate document windows)	Открывать документы во вкладках (а не в отдельных окнах)
@@ -969,7 +971,7 @@ anti-alias	Classic	Классическое
 	Select Pixels	Выделить пиксели
 	Select Transparent Color	Выбрать прозрачный цвет
 	Set every setting back to its default	Вернуть всем параметрам значения по умолчанию
-	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	Задать алгоритм преобразования пикселей по умолчанию: как пересчитываются растры при масштабировании, повороте, наклоне или искажении объектов. У «Размера изображения» свой выбор.
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice.	Задать алгоритм преобразования пикселей по умолчанию: как пересчитываются растры при масштабировании, повороте, наклоне или искажении объектов. У «Размера изображения» свой выбор.
 	Settings...	Настройки...
 	Shade interior	Затенять внутреннюю часть
 	Shadow and Glow	Тень и свечение
@@ -1031,7 +1033,7 @@ anti-alias	Classic	Классическое
 	Squares	Квадраты
 	Starburst	Звёздная вспышка
 	Strands	Пряди
-	Stretch each of red, green and blue to the full range	Растянуть каждый из каналов — красный, зелёный и синий — на весь диапазон
+	Stretch each of red, green, and blue to the full range	Растянуть каждый из каналов — красный, зелёный и синий — на весь диапазон
 	Stretch vertically	Растянуть по высоте
 	Stretched	Растянуто
 	Stretched Vertically	Растянуто по высоте
@@ -1091,7 +1093,7 @@ anti-alias	Classic	Классическое
 	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	Узор рисуется заменой FireCraft: оригинальные узоры нельзя распространять
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Границы выделения. Масштабирование и перемещение выделенных пикселей отсюда пока не реализованы.
 	The texture makes the fill transparent instead of lighter	Текстура делает заливку прозрачной, а не светлее
-	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	Веб-слой содержит объекты горячих точек и фрагментов. Его нельзя переименовать, сделать необщим, дублировать или удалить.
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Веб-слой содержит объекты горячих точек и фрагментов. Его нельзя переименовать, сделать необщим, дублировать или удалить.
 	Theme:	Тема:
 	These documents have unsaved changes:	В этих документах есть несохранённые изменения:
 	Thick	Толстый
@@ -1267,16 +1269,16 @@ anti-alias	Classic	Классическое
 	Use Your Own Fonts	Использовать свои шрифты
 	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Этот браузер** не позволяет сайтам использовать установленные шрифты, поэтому их нужно передать один раз:
 	Open File Explorer (Windows key + E).	Откройте Проводник (клавиша Windows + E).
-	Click the address bar at the top, paste **{path}** and press Enter.	Щёлкните адресную строку вверху, вставьте **{path}** и нажмите Enter.
-	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Найдите папку **Fonts** и перетащите её на эту страницу. Или скопируйте её, вернитесь сюда и нажмите Ctrl+V.
+	Click the address bar at the top, paste **{path}**, and press Enter.	Щёлкните адресную строку вверху, вставьте **{path}** и нажмите Enter.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	Найдите папку **Fonts** и перетащите её на эту страницу. Или скопируйте её, вернитесь сюда и нажмите Ctrl+V.
 	Click **Choose Folder...** below.	Нажмите **Выбрать папку...** ниже.
-	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	В открывшемся окне нажмите Cmd+Shift+G, вставьте **{path}** и нажмите Return.
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	В открывшемся окне нажмите Cmd+Shift+G, вставьте **{path}** и нажмите Return.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Выберите папку **Fonts**. Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
-	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	В открывшемся окне нажмите Ctrl+L, вставьте **{path}** и нажмите кнопку справа внизу. Не нажимайте Enter: это отменит выбор.
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	В открывшемся окне нажмите Ctrl+L, вставьте **{path}** и нажмите кнопку справа внизу. Не нажимайте Enter: это отменит выбор.
 	If the browser asks about uploading, allow it: nothing is sent.	Если браузер спросит об отправке файлов, разрешите: ничего не отправляется.
 	Copy {path}	Копировать {path}
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Ваши шрифты только читаются: они не изменяются и никуда не отправляются. FireCraft хранит копию в этом браузере.
-	Chrome, Edge and FireCraft for the desktop don't need these steps.	В Chrome, Edge и FireCraft для компьютера эти шаги не нужны.
+	Chrome, Edge, and FireCraft for the desktop don't need these steps.	В Chrome, Edge и FireCraft для компьютера эти шаги не нужны.
 	Drop the Fonts folder here	Перетащите папку Fonts сюда
 	Not Now	Не сейчас
 	Fonts for This Document	Шрифты для этого документа

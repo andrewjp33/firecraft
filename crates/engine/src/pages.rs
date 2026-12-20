@@ -70,16 +70,19 @@ impl DocState {
         });
     }
 
-    /// Duplicate Page: a copy of page `i` after it, shown.
-    pub fn duplicate_page(&mut self, i: usize) {
-        let Some((name, _)) = self.page_list().into_iter().nth(i) else { return };
+    /// The positions in `pages` there are pages at, in order.
+    fn pages_at(&self, pages: &[usize]) -> Vec<usize> {
+        (0..self.page_list().len()).filter(|i| pages.contains(i)).collect()
+    }
+
+    /// A copy of page `i` as a page of its own.
+    fn copy_of_page(&self, i: usize) -> Option<Page> {
+        let (name, _) = self.page_list().into_iter().nth(i)?;
         let copy = names::local_name("{name} Copy").replace("{name}", &name);
         let name = self.free_page_name(copy.clone(), |k| format!("{copy} {k}"));
-        self.leave_page();
-        let shown = i == self.current_page();
         let mut page = self.doc.pages.as_deref().and_then(|p| p.list.get(i)).cloned().unwrap_or_else(|| Page::new(""));
         (page.name, page.master) = (name, false);
-        if shown {
+        if i == self.current_page() {
             page.content = Some(self.doc.page_content());
         }
         if let Some(n) = &mut page.node {
@@ -90,16 +93,35 @@ impl DocState {
         for e in page.content.iter_mut().flat_map(|c| &mut c.layers).flat_map(|l| l.cells.iter_mut().flatten()) {
             crate::params::drop_marks(e);
         }
+        Some(page)
+    }
+
+    /// Duplicate Page: a copy of each of `pages` after it. The copy of the page shown is shown (or
+    /// the first one).
+    pub fn duplicate_pages(&mut self, pages: &[usize]) {
+        let (pages, current) = (self.pages_at(pages), self.current_page());
+        let show = pages.iter().position(|i| *i == current).unwrap_or(0);
+        let Some(shown) = pages.get(show).map(|i| i + show + 1) else { return };
+        self.leave_page();
         self.edit("Duplicate Page", |s| {
-            firecraft_io::add_page(&mut s.doc, i + 1, page);
-            s.set_page(i + 1);
+            for (before, i) in pages.iter().enumerate() {
+                if let Some(page) = s.copy_of_page(i + before) {
+                    firecraft_io::add_page(&mut s.doc, i + before + 1, page);
+                }
+            }
+            s.set_page(shown);
         });
     }
 
-    /// Delete page `i`. The only one is replaced by an empty one, as in Fireworks CS6.
-    pub fn delete_page(&mut self, i: usize) {
+    /// Delete `pages`. The only page is replaced by an empty one; of several, the first one stays
+    /// if all are to go (Fireworks CS6).
+    pub fn delete_pages(&mut self, pages: &[usize]) {
         let (count, current) = (self.page_list().len(), self.current_page());
-        if i >= count {
+        let mut gone = self.pages_at(pages);
+        if count > 1 && gone.len() == count {
+            gone.retain(|i| *i != 0);
+        }
+        if gone.is_empty() {
             return;
         }
         let name = self.new_page_name();
@@ -108,10 +130,16 @@ impl DocState {
             if count == 1 {
                 firecraft_io::add_page(&mut s.doc, 1, Page::new(name));
             }
-            if i == current {
-                s.set_page(if i == 0 { 1 } else { i - 1 });
+            if gone.contains(&current) {
+                // The one before it, or else after it.
+                let stays = |i: &usize| !gone.contains(i);
+                if let Some(to) = (0..current).rev().find(stays).or_else(|| (current + 1..count.max(2)).find(stays)) {
+                    s.set_page(to);
+                }
             }
-            firecraft_io::remove_page(&mut s.doc, i);
+            for i in gone.iter().rev() {
+                firecraft_io::remove_page(&mut s.doc, *i);
+            }
         });
     }
 
@@ -129,23 +157,21 @@ impl DocState {
         });
     }
 
-    /// Move page `from` to position `to`.
-    pub fn move_page(&mut self, from: usize, to: usize) {
-        let count = self.page_list().len();
-        let to = to.min(count.saturating_sub(1));
-        if from == to || from >= count {
+    /// Move `pages` together in front of the page at position `slot` (the number of pages: to the
+    /// end).
+    pub fn move_pages(&mut self, pages: &[usize], slot: usize) {
+        let (count, moved) = (self.page_list().len(), self.pages_at(pages));
+        let mut order: Vec<usize> = (0..count).filter(|i| !moved.contains(i)).collect();
+        let at = order.iter().filter(|i| **i < slot).count();
+        order.splice(at..at, moved);
+        if order.iter().copied().eq(0..count) {
             return;
         }
         self.edit("Move Page", |s| {
             s.change_pages(|p| {
-                let page = p.list.remove(from);
-                p.list.insert(to, page);
-                p.current = match p.current {
-                    c if c == from => to,
-                    c if from < c && c <= to => c - 1,
-                    c if to <= c && c < from => c + 1,
-                    c => c,
-                };
+                p.current = order.iter().position(|i| *i == p.current).unwrap_or(0);
+                let mut old: Vec<Option<Page>> = p.list.drain(..).map(Some).collect();
+                p.list = order.iter().filter_map(|i| old.get_mut(*i)?.take()).collect();
             });
         });
     }
@@ -171,11 +197,14 @@ impl DocState {
     }
 
     /// Link to Master Page, Unlink From Master Page.
-    pub fn link_page(&mut self, i: usize, on: bool) {
-        if self.page_link(i).is_some_and(|was| was != on) {
+    pub fn link_pages(&mut self, pages: &[usize], on: bool) {
+        let pages: Vec<usize> = pages.iter().copied().filter(|i| self.page_link(*i) == Some(!on)).collect();
+        if !pages.is_empty() {
             self.leave_page();
             self.edit(if on { "Link to Master Page" } else { "Unlink From Master Page" }, |s| {
-                firecraft_io::link_page(&mut s.doc, i, on);
+                for i in pages {
+                    firecraft_io::link_page(&mut s.doc, i, on);
+                }
             });
         }
     }
@@ -286,20 +315,20 @@ mod tests {
         d.show_page(0);
         d.new_page();
         assert_eq!(show(&d), "Page 1 1, *Page 3 0, Page 2 2");
-        d.duplicate_page(2);
+        d.duplicate_pages(&[2]);
         assert_eq!(show(&d), "Page 1 1, Page 3 0, Page 2 2, *Page 2 Copy 2");
-        d.duplicate_page(2);
+        d.duplicate_pages(&[2]);
         assert_eq!(show(&d), "Page 1 1, Page 3 0, Page 2 2, *Page 2 Copy 1 2, Page 2 Copy 2");
-        d.delete_page(3);
-        d.delete_page(1);
+        d.delete_pages(&[3]);
+        d.delete_pages(&[1]);
         assert_eq!(show(&d), "Page 1 1, *Page 2 2, Page 2 Copy 2");
-        d.move_page(0, 2);
+        d.move_pages(&[0], 3);
         assert_eq!(show(&d), "*Page 2 2, Page 2 Copy 2, Page 1 1");
         d.rename_page(2, " Home ");
-        d.delete_page(0);
+        d.delete_pages(&[0]);
         assert_eq!(show(&d), "*Page 2 Copy 2, Home 1");
-        d.delete_page(0);
-        d.delete_page(0);
+        d.delete_pages(&[0]);
+        d.delete_pages(&[0]);
         assert_eq!(show(&d), "*Page 1 0", "the only one leaves an empty one");
     }
 
@@ -403,6 +432,58 @@ mod tests {
         assert_eq!(layers(&saved(&d))[2], "Layer 1 3");
     }
 
+    /// Several pages at once, each in one undo step.
+    #[test]
+    fn several_pages_at_once() {
+        let names = |d: &DocState| {
+            let list = d.page_list().into_iter().enumerate();
+            list.map(|(i, (n, _))| if i == d.current_page() { format!("{n}*") } else { n }).collect::<Vec<_>>()
+        };
+        let mut d = three();
+        let start = ["Page 1*", "Page 2", "Page 3"];
+        let objects = layers(&d);
+        assert_eq!(names(&d), start);
+        d.duplicate_pages(&[2, 0]);
+        assert_eq!(names(&d), ["Page 1", "Page 1 Copy*", "Page 2", "Page 3", "Page 3 Copy"]);
+        assert_eq!(layers(&d), ["Layer 1 1", "Layer 1 1", "Layer 1 2", "Layer 1 3", "Layer 1 3"]);
+        assert_eq!(layers(&saved(&d)), layers(&d));
+        d.undo();
+        assert_eq!((names(&d), layers(&d)), (start.map(str::to_owned).to_vec(), objects.clone()));
+        d.duplicate_pages(&[1, 2]);
+        assert_eq!(names(&d), ["Page 1", "Page 2", "Page 2 Copy*", "Page 3", "Page 3 Copy"]);
+        d.undo();
+        d.delete_pages(&[0, 2]);
+        assert_eq!(names(&d), ["Page 2*"]);
+        d.undo();
+        assert_eq!((names(&d), layers(&d)), (start.map(str::to_owned).to_vec(), objects.clone()));
+        d.show_page(1);
+        d.delete_pages(&[1, 2]);
+        assert_eq!(names(&d), ["Page 1*"]);
+        d.undo();
+        // All: the first one stays.
+        d.delete_pages(&[0, 1, 2]);
+        assert_eq!((names(&d), layers(&d)), (vec!["Page 1*".to_owned()], vec!["Layer 1 1".to_owned()]));
+        d.undo();
+        assert_eq!(names(&d), ["Page 1", "Page 2*", "Page 3"]);
+        d.move_pages(&[0, 1], 3);
+        assert_eq!(names(&d), ["Page 3", "Page 1", "Page 2*"]);
+        assert_eq!(layers(&d), ["Layer 1 3", "Layer 1 1", "Layer 1 2"]);
+        d.undo();
+        d.move_pages(&[0, 2], 1);
+        assert_eq!(names(&d), ["Page 1", "Page 3", "Page 2*"]);
+        d.undo();
+        let steps = d.history.labels().count();
+        d.move_pages(&[0, 1], 1);
+        d.move_pages(&[], 2);
+        d.delete_pages(&[7]);
+        assert_eq!(d.history.labels().count(), steps);
+        d.set_master_page(Some(0));
+        d.link_pages(&[0, 1, 2], true);
+        assert_eq!([0, 1, 2].map(|i| d.page_link(i)), [None, Some(true), Some(true)]);
+        d.undo();
+        assert_eq!([0, 1, 2].map(|i| d.page_link(i)), [None, Some(false), Some(false)]);
+    }
+
     /// Pages of 200x100, 300x150 and 120x240, with an object at 10, 50 and 70 across, 10 down
     /// (as measured in Fireworks CS6), the first shown.
     fn three_sizes() -> DocState {
@@ -499,7 +580,7 @@ mod tests {
         use firecraft_raster::transform::Resample::Bicubic;
         let mut d = three_sizes();
         d.set_master_page(Some(0));
-        d.link_page(2, true);
+        d.link_pages(&[2], true);
         d.show_page(1);
         let start = places(&d);
         assert_eq!(start, ["200x100: 10,10 8x20", "300x150: 10,10 8x20 | 50,10 8x20", "200x100: 10,10 8x20 | 70,10 8x20"]);

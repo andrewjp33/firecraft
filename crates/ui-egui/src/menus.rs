@@ -90,7 +90,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             let several = app.session.active_doc().is_some_and(|d| d.page_list().len() > 1);
             if item(ui, tl!("Export Pages..."), "", several) {
-                export_pages(app);
+                export_pages(app, None);
             }
             todo(ui, tl!("Export Preview..."), "Ctrl+Shift+X");
             todo(ui, tl!("Update HTML..."), "");
@@ -1002,13 +1002,13 @@ pub fn export(app: &mut FireCraftApp) {
 }
 
 /// File > Export Pages: every page but the master page as a file of its own.
-pub(crate) fn export_pages(app: &mut FireCraftApp) {
+pub(crate) fn export_pages(app: &mut FireCraftApp, only: Option<&[usize]>) {
     if app.pending_save.is_some() {
         return;
     }
     let Some(d) = app.session.active_doc() else { return };
     let title = d.doc.title();
-    match firecraft_io::export::export_pages(&d.doc) {
+    match firecraft_io::export::export_pages(&d.doc, only) {
         Ok(files) => {
             let status = app.platform.export_files(title.rsplit_once('.').map_or(title.as_str(), |(s, _)| s), &files);
             app.save_status(SaveTarget::Export, status);

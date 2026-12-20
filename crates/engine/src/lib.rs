@@ -498,7 +498,7 @@ pub struct DocState {
     /// what the stroke touched rather than its whole canvas-sized bitmap. The canvas takes it
     /// as it draws; the stroke's next update starts a new one.
     pub paint_damage: Option<PaintDamage>,
-    /// How bitmaps are resampled when objects are scaled, rotated, skewed or distorted
+    /// How bitmaps are resampled when objects are scaled, rotated, skewed, or distorted
     /// (Fireworks MX's Preferences > General > Interpolation, `EditTransformMode`; the app sets
     /// it from its preferences).
     pub interpolation: firecraft_raster::transform::Resample,

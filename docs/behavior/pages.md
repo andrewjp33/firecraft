@@ -35,11 +35,20 @@ Measured on 2026-12-19 by script and in the Pages panel (`tools/fwcs6-oracle`):
   the master page, whichever was shown when saving.
 * Canvas Size and Image Size have a **Current page only** checkbox: see
   [canvas-size.md](canvas-size.md#all-pages-fireworks-cs6).
+* **Several pages** are selected with Ctrl+click (joins or leaves; the page shown can leave too) and
+  Shift+click (all from the page shown to that one join). The page shown stays, with a blue frame
+  around its thumbnail. A right-click on a page that isn't selected selects and shows it. Duplicate,
+  Delete and Link to Master Page are for all the selected pages, each in one undo step: every copy
+  comes after its page, and the copy of the page shown is shown; after a delete the page before the one
+  shown is, or else the one after; if all are deleted the first one stays, with its objects. Rename and
+  Set As Master Page are for one page. The link item says Unlink if one of them is linked, and is gray
+  with the master page among them. New Page goes after the page shown. A drag moves only the page
+  dragged.
 * The panel lists "01 Page 1" with a thumbnail, and has New and Delete buttons.
 
 ## FireCraft
 
-The **Pages** tab of the Pages, Frames and History group (in Fireworks CS it is beside Layers; here
+The **Pages** tab of the Pages, Frames, and History group (in Fireworks CS it is beside Layers; here
 it is with the frames, the user's choice). A click shows a page, a double-click renames it, a drag
 moves it. New Page is also in Edit > Insert and the rows' right-click menu, which has Duplicate,
 Delete and Rename too, and CS6's master page items. Page Up and Page Down show the previous and next
@@ -48,6 +57,9 @@ page. Each row has the page's picture; a chain at its right end marks a page lin
 New, copied, deleted and moved pages are as in CS6. A copied page is shown. Copied objects lose their
 parameters, like other copies.
 
+* **Selecting several pages** is as in CS6; a row can be clicked along its whole length, the thumbnail
+  too. A drag moves all the selected pages together. **Export Selected Pages...** in the right-click
+  menu is for those pages, the master page too if it is selected.
 * **Undo** covers the whole document: undoing an edit made on another page shows that page. Adding,
   copying, deleting, renaming and moving pages are steps; showing one isn't, as picking a layer isn't.
 * **Canvas Size and Image Size** change all pages when Current Page Only is off.
@@ -69,5 +81,4 @@ parameters, like other copies.
   keeps its instances, and the file the symbol.
 * A page is read when it is first shown or changed. Until then it is saved exactly as Fireworks wrote it.
 
-Not built: selecting several pages, and turning the
-numbers off.
+Not built: turning the numbers off.

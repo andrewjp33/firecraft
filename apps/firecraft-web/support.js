@@ -310,7 +310,7 @@
     }
     if (wasStarting) {
       panel.appendChild(element("p", "margin:0 0 10px",
-        "FireCraft needs a browser from about 2019 or later: Safari 13 or newer, or a recent Firefox, Chrome or Edge."));
+        "FireCraft needs a browser from about 2019 or later: Safari 13 or newer, or a recent Firefox, Chrome, or Edge."));
     } else {
       panel.appendChild(element("p", "margin:0 0 10px", "Reload the page to start FireCraft again."));
     }

@@ -1440,11 +1440,12 @@ fn page_file_name(name: &str) -> String {
     if clean.is_empty() { "_".to_owned() } else { clean.to_owned() }
 }
 
-/// Every page but the master page as a file named after it, each with its own export settings.
-pub fn export_pages(doc: &Document) -> Result<Vec<(String, Vec<u8>)>> {
+/// The pages at the positions `only` lists, or every page but the master page, as files named after
+/// them, each with its own export settings.
+pub fn export_pages(doc: &Document, only: Option<&[usize]>) -> Result<Vec<(String, Vec<u8>)>> {
     let pages = doc.pages.as_deref().map(|p| p.list.as_slice()).unwrap_or_default();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
-    for (i, page) in pages.iter().enumerate().filter(|(_, p)| !p.master) {
+    for (i, page) in pages.iter().enumerate().filter(|(i, p)| only.map_or(!p.master, |o| o.contains(i))) {
         let Some(view) = crate::page_view(doc, i) else { continue };
         let (stem, ext) = (page_file_name(&page.name), view.export.format.extension());
         // (Two names may differ only in case, which some systems don't tell apart.)
@@ -1515,12 +1516,16 @@ mod tests {
         crate::show_page(&mut d, 3);
         d.width = 33;
         d.export.format = ExportFormat::Png32;
-        let files = export_pages(&d).expect("exports");
+        let files = export_pages(&d, None).expect("exports");
         let names: Vec<&str> = files.iter().map(|(n, _)| n.rsplit_once('.').expect("an extension").0).collect();
         assert_eq!(names, ["Page 1", "a_b", "A_b 2", "Last"]);
         assert_eq!(crate::decode_png(&files[3].1).expect("a picture").width(), 33);
         crate::set_master_page(&mut d, Some(0));
-        assert_eq!(export_pages(&d).expect("exports").len(), 3, "not the master page");
+        assert_eq!(export_pages(&d, None).expect("exports").len(), 3, "not the master page");
+        // Chosen ones, the master page too.
+        let all = export_pages(&d, Some(&[0, 1, 2, 3])).expect("exports");
+        assert_eq!(export_pages(&d, Some(&[0, 2])).expect("exports").len(), 2);
+        assert_eq!(all.len(), 4);
         // The archive: as the format says, and the known check sum.
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
         let z = zip(&files);

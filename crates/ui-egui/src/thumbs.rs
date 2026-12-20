@@ -235,7 +235,7 @@ impl PageCache {
     }
 }
 
-/// Draw the thumbnail of page `i` of `d` (allocating its frame).
+/// Draw the thumbnail of page `i` of `d` (allocating its frame); the page shown has a blue frame.
 pub fn show_page(ui: &mut egui::Ui, cache: &mut PageCache, d: &firecraft_engine::DocState, i: usize) {
     let (r, _) = ui.allocate_exact_size(FRAME, Sense::hover());
     let stamp = d.doc.pages.as_deref().and_then(|p| p.list.get(i)).map_or(0, |p| p.stamp);
@@ -271,7 +271,15 @@ pub fn show_page(ui: &mut egui::Ui, cache: &mut PageCache, d: &firecraft_engine:
         checker(p, Rect::from_center_size(inner.center(), vec2(w * s, h * s)));
         p.image(e.tex.id(), inner, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
     }
-    p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::from_gray(0x69)), StrokeKind::Inside);
+    let blue = Stroke::new(2.0, crate::theme::select());
+    if shown && crate::theme::pal().highlight == blue.color {
+        // On a selected row of the same blue: a white line around it.
+        p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::pal().highlight_text), StrokeKind::Inside);
+        p.rect_stroke(r.shrink(1.0), 0.0, blue, StrokeKind::Inside);
+    } else {
+        let frame = if shown { blue } else { Stroke::new(1.0, Color32::from_gray(0x69)) };
+        p.rect_stroke(r, 0.0, frame, StrokeKind::Inside);
+    }
 }
 
 /// The page `doc` shows, on its canvas, averaged down to fit `size`.

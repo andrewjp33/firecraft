@@ -317,7 +317,7 @@ key	Right	Derecha
 	Add Mask (Reveal All): a white bitmap mask to paint on	Añadir máscara (Mostrar todo): una máscara de mapa de bits blanca para pintar
 	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Añadir máscara (Mostrar selección): una máscara de mapa de bits que muestra el área seleccionada
 	Add Point	Añadir punto
-	Adding, removing and timing frames is on the roadmap.	Está previsto poder añadir, quitar y temporizar fotogramas.
+	Adding, removing, and timing frames is on the roadmap.	Está previsto poder añadir, quitar y temporizar fotogramas.
 	Adjust Color	Ajustar color
 	Affected by:	Afectado por:
 	Air Brush	Aerógrafo
@@ -433,7 +433,7 @@ paragraph	After:	Después:
 	Chisel Soft	Cincel suave
 	Choke	Contraer
 	Classic Dark	Clásico oscuro
-	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients and a dark tool sidebar. Modern Dark: the same in dark greys.	Clásico: el aspecto de Fireworks MX. Clásico oscuro: lo mismo en grises oscuros. Moderno: tarjetas redondeadas, degradados suaves y una barra lateral de herramientas oscura. Moderno oscuro: lo mismo en grises oscuros.
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys.	Clásico: el aspecto de Fireworks MX. Clásico oscuro: lo mismo en grises oscuros. Moderno: tarjetas redondeadas, degradados suaves y una barra lateral de herramientas oscura. Moderno oscuro: lo mismo en grises oscuros.
 	Click a swatch, or a color in the Preview (Esc: cancel).	Haga clic en una muestra o en un color de la vista previa (Esc: cancelar).
 	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Haga clic para seleccionar este objeto dentro de su grupo o máscara; doble clic para cambiar el nombre; arrastre para reordenarlo o sacarlo del grupo o la máscara
 	Click: zoom in    Right-click or Alt+click: zoom out	Clic: acercar    Clic derecho o Alt+clic: alejar
@@ -457,9 +457,9 @@ paragraph	After:	Después:
 	Current Page Only	Solo la página actual
 	Pages of another shape will be stretched to this size.	Las páginas con otras proporciones se deformarán a este tamaño.
 	Scale Attributes	Escalar atributos
-	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Los trazos, rellenos y efectos se escalan con los objetos. Desactivado: se quedan como estaban.
+	Strokes, fills, and effects scale with the objects. Off: they stay as they were.	Los trazos, rellenos y efectos se escalan con los objetos. Desactivado: se quedan como estaban.
 	Scale strokes and effects	Escalar trazos y efectos
-	When objects are scaled, rotated, skewed, distorted or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Al escalar, rotar, sesgar, distorsionar o cambiar el tamaño de los objetos, sus trazos y efectos los siguen. Transformación numérica tiene su propia opción, y Tamaño de imagen siempre los escala.
+	When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Al escalar, rotar, sesgar, distorsionar o cambiar el tamaño de los objetos, sus trazos y efectos los siguen. Transformación numérica tiene su propia opción, y Tamaño de imagen siempre los escala.
 	Scale textures	Escalar texturas
 	Scale Textures	Escalar texturas
 	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	Las texturas de trazos y rellenos se escalan y giran con sus objetos, también con Tamaño de imagen. Desactivado: conservan su tamaño y solo se mueven, como en Fireworks.
@@ -528,13 +528,14 @@ paragraph	After:	Después:
 	Double-click to rename	Doble clic para cambiar el nombre
 	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Doble clic para cambiar el nombre; arrastre para mover (también a otra capa, o a un grupo o máscara)
 	Double-click to rename; drag to reorder	Doble clic para cambiar el nombre; arrastre para reordenar
+	Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several	Doble clic para cambiar el nombre; arrastre para reordenar; Ctrl+clic o Mayús+clic para seleccionar varias
 	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Arrastrar un recuadro: ajustar el zoom a él    Ctrl+rueda: zoom en el puntero
 	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Arrastre un control para cambiar el tamaño (Mayús: mantener proporciones, Alt: desde el centro, Ctrl: tamaños subpíxel).
 	Drag a side handle to slant; a corner handle to taper (perspective).	Arrastre un control lateral para inclinar y uno de esquina para estrechar (perspectiva).
 	Drag across an object to set the gradient's start and direction.	Arrastre sobre un objeto para fijar el inicio y la dirección del degradado.
 	Drag any corner or side handle freely.	Arrastre libremente cualquier control de esquina o lateral.
 	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Arrastre libremente cualquier control de esquina o lateral.\nDentro del cuadro: mover (Ctrl: subpíxel). Fuera: girar (Mayús: pasos de 15 grados).
-	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Arrastre dentro del cuadro para mover por píxeles enteros (Ctrl: subpíxel) y fuera para girar alrededor del pivote (Mayús: pasos de 15 grados). Arrastre el pivote para moverlo: se ajusta a las esquinas, los lados y el centro del cuadro (Ctrl: sin ajuste; Mayús: tomar el control que hay bajo el pivote).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Arrastre dentro del cuadro para mover por píxeles enteros (Ctrl: subpíxel) y fuera para girar alrededor del pivote (Mayús: pasos de 15 grados). Arrastre el pivote para moverlo: se ajusta a las esquinas, los lados y el centro del cuadro (Ctrl: sin ajuste; Mayús: tomar el control que hay bajo el pivote).
 	Drag on the canvas to draw a crop box.	Arrastre en el lienzo para dibujar un cuadro de recorte.
 	Drag onto the canvas to place an instance; double-click to rename	Arrastre al lienzo para colocar una instancia; doble clic para cambiar el nombre
 	Drag to move it up or down the list	Arrastre para subirlo o bajarlo en la lista
@@ -542,7 +543,7 @@ paragraph	After:	Después:
 	Draw fill color over stroke	Dibujar el color de relleno sobre el trazo
 	Draw only outside selection	Dibujar solo fuera de la selección
 	Draw the mask path's fill and stroke under the objects	Dibujar el relleno y el trazo del trazado de la máscara bajo los objetos
-	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Cada fotograma tiene su propia tabla de colores (hasta el número de colores), creada para los píxeles que dibuja, de modo que la animación puede mostrar más de 256 colores en total. Con Recorte automático y Diferencia automática, cada tabla solo tiene que cubrir lo que cambió. Con Web 216, Windows o Macintosh y menos colores de los que tiene la paleta, cada fotograma toma las entradas de la paleta que mejor le encajan. La exportación tarda más. Con tramado, las zonas que un fotograma vuelve a dibujar pueden parpadear entre fotogramas (Diferencia automática no toca los píxeles sin cambios).
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows, or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Cada fotograma tiene su propia tabla de colores (hasta el número de colores), creada para los píxeles que dibuja, de modo que la animación puede mostrar más de 256 colores en total. Con Recorte automático y Diferencia automática, cada tabla solo tiene que cubrir lo que cambió. Con Web 216, Windows o Macintosh y menos colores de los que tiene la paleta, cada fotograma toma las entradas de la paleta que mejor le encajan. La exportación tarda más. Con tramado, las zonas que un fotograma vuelve a dibujar pueden parpadear entre fotogramas (Diferencia automática no toca los píxeles sin cambios).
 	Each frame only covers the area that changed since the previous frame	Cada fotograma solo cubre la zona que cambió desde el fotograma anterior
 	Edge coverage from the image itself, independent of Tolerance	Cobertura del borde a partir de la propia imagen, independiente de la tolerancia
 	Edge effect:	Efecto de borde:
@@ -625,7 +626,7 @@ anti-alias	Classic	Clásico
 	Frame delay (1/100 s)	Retardo del fotograma (1/100 s)
 	Frame {n}	Fotograma {n}
 	Frames	Fotogramas
-	Pages, Frames and History	Páginas, fotogramas e historial
+	Pages, Frames, and History	Páginas, fotogramas e historial
 	Pages	Páginas
 	New Page	Nueva página
 	Duplicate Page	Duplicar página
@@ -640,7 +641,8 @@ anti-alias	Classic	Clásico
 	Set Master Page	Establecer página maestra
 	Reset Master Page	Restablecer página maestra
 	Export Pages...	Exportar páginas...
-	Linked to the master page: it has its size, resolution and canvas	Vinculada a la página maestra: tiene su tamaño, resolución y lienzo
+	Export Selected Pages...	Exportar páginas seleccionadas...
+	Linked to the master page: it has its size, resolution, and canvas	Vinculada a la página maestra: tiene su tamaño, resolución y lienzo
 	Shared with other pages	Compartida con otras páginas
 	Add Master Page Layer	Añadir capa de la página maestra
 	Share Layer To Pages...	Compartir capa con páginas...
@@ -766,7 +768,7 @@ anti-alias	Classic	Clásico
 	Lock/Unlock Object	Bloquear/desbloquear objeto
 	Loops:	Repeticiones:
 	Lossless	Sin pérdida
-	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Recompresión sin pérdida al exportar, como los niveles -o de OptiPNG: los niveles más altos prueban más filtros, profundidades de bits y reducciones de paleta, y comprimen más. El 7 añade Zopfli y puede tardar mucho en imágenes grandes. Los píxeles nunca cambian.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Recompresión sin pérdida al exportar, como los niveles -o de OptiPNG: los niveles más altos prueban más filtros, profundidades de bits y reducciones de paleta, y comprimen más. El 7 añade Zopfli y puede tardar mucho en imágenes grandes. Los píxeles nunca cambian.
 	Lumpy	Grumoso
 	Magic Wand tool	Herramienta Varita mágica
 	Maintain Appearance	Mantener apariencia
@@ -826,7 +828,7 @@ anti-alias	Classic	Clásico
 	Offset Y	Desplazamiento Y
 	Oil	Óleo
 	On:	Activado:
-	On: objects follow the pointer when dragged, scaled, rotated, skewed or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Activado: los objetos siguen al puntero al arrastrarlos, escalarlos, girarlos, inclinarlos o distorsionarlos. Desactivado: solo se mueve su contorno o su cuadro, y el lienzo se vuelve a dibujar al soltar (más ligero en equipos lentos).
+	On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Activado: los objetos siguen al puntero al arrastrarlos, escalarlos, girarlos, inclinarlos o distorsionarlos. Desactivado: solo se mueve su contorno o su cuadro, y el lienzo se vuelve a dibujar al soltar (más ligero en equipos lentos).
 	Opacity {percent}%	Opacidad {percent} %
 	Open a document and select objects to scale.	Abra un documento y seleccione los objetos que quiera escalar.
 	Open documents in tabs (instead of separate document windows)	Abrir los documentos en pestañas (en lugar de ventanas de documento separadas)
@@ -972,7 +974,7 @@ anti-alias	Classic	Clásico
 	Select Pixels	Seleccionar píxeles
 	Select Transparent Color	Seleccionar color transparente
 	Set every setting back to its default	Devolver todos los ajustes a su valor predeterminado
-	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed or distorted. Image Size has its own choice.	Establecer el algoritmo predeterminado de transformación de píxeles: cómo se remuestrean los mapas de bits al escalar, girar, inclinar o distorsionar objetos. Tamaño de imagen tiene su propia opción.
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice.	Establecer el algoritmo predeterminado de transformación de píxeles: cómo se remuestrean los mapas de bits al escalar, girar, inclinar o distorsionar objetos. Tamaño de imagen tiene su propia opción.
 	Settings...	Ajustes...
 	Shade interior	Sombrear el interior
 	Shadow and Glow	Sombra y resplandor
@@ -1034,7 +1036,7 @@ anti-alias	Classic	Clásico
 	Squares	Cuadrados
 	Starburst	Estallido estelar
 	Strands	Hebras
-	Stretch each of red, green and blue to the full range	Estirar el rojo, el verde y el azul por separado a todo el rango
+	Stretch each of red, green, and blue to the full range	Estirar el rojo, el verde y el azul por separado a todo el rango
 	Stretch vertically	Estirar verticalmente
 	Stretched	Estirado
 	Stretched Vertically	Estirado verticalmente
@@ -1094,7 +1096,7 @@ anti-alias	Classic	Clásico
 	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	El motivo se dibuja con un sustituto de FireCraft: los motivos originales no se pueden distribuir
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Los límites de la selección. Aún no se pueden escalar ni mover desde aquí los píxeles seleccionados.
 	The texture makes the fill transparent instead of lighter	La textura hace que el relleno sea transparente en lugar de más claro
-	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated or deleted.	La capa Web contiene objetos de zona activa y de sector. No se puede cambiar de nombre, dejar de compartir, duplicar ni eliminar.
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	La capa Web contiene objetos de zona activa y de sector. No se puede cambiar de nombre, dejar de compartir, duplicar ni eliminar.
 	Theme:	Tema:
 	These documents have unsaved changes:	Estos documentos tienen cambios sin guardar:
 	Thick	Grueso
@@ -1269,16 +1271,16 @@ anti-alias	Classic	Clásico
 	Use Your Own Fonts	Usar sus propias fuentes
 	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Este navegador** no permite que los sitios web usen sus fuentes instaladas, así que debe entregarlas una vez:
 	Open File Explorer (Windows key + E).	Abra el Explorador de archivos (tecla Windows + E).
-	Click the address bar at the top, paste **{path}** and press Enter.	Haga clic en la barra de direcciones de arriba, pegue **{path}** y pulse Entrar.
-	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here and press Ctrl+V.	Busque la carpeta **Fonts** y arrástrela a esta página. O cópiela, vuelva aquí y pulse Ctrl+V.
+	Click the address bar at the top, paste **{path}**, and press Enter.	Haga clic en la barra de direcciones de arriba, pegue **{path}** y pulse Entrar.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	Busque la carpeta **Fonts** y arrástrela a esta página. O cópiela, vuelva aquí y pulse Ctrl+V.
 	Click **Choose Folder...** below.	Haga clic abajo en **Elegir carpeta...**.
-	In the window that opens, press Cmd+Shift+G, paste **{path}** and press Return.	En la ventana que se abre, pulse Cmd+Mayús+G, pegue **{path}** y pulse Intro.
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	En la ventana que se abre, pulse Cmd+Mayús+G, pegue **{path}** y pulse Intro.
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Elija la carpeta **Fonts**. Si el navegador pregunta por la subida, permítala: no se envía nada.
-	In the window that opens, press Ctrl+L, paste **{path}** and click the button at the bottom right. Don't press Enter: it cancels.	En la ventana que se abre, pulse Ctrl+L, pegue **{path}** y haga clic en el botón de abajo a la derecha. No pulse Entrar: cancela la operación.
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	En la ventana que se abre, pulse Ctrl+L, pegue **{path}** y haga clic en el botón de abajo a la derecha. No pulse Entrar: cancela la operación.
 	If the browser asks about uploading, allow it: nothing is sent.	Si el navegador pregunta por la subida, permítala: no se envía nada.
 	Copy {path}	Copiar {path}
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Sus fuentes solo se leen; nunca se modifican ni se suben. FireCraft guarda una copia en este navegador.
-	Chrome, Edge and FireCraft for the desktop don't need these steps.	Chrome, Edge y FireCraft para escritorio no necesitan estos pasos.
+	Chrome, Edge, and FireCraft for the desktop don't need these steps.	Chrome, Edge y FireCraft para escritorio no necesitan estos pasos.
 	Drop the Fonts folder here	Suelte aquí la carpeta Fonts
 	Not Now	Ahora no
 	Fonts for This Document	Fuentes para este documento

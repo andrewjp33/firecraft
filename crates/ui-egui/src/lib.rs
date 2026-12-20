@@ -352,7 +352,7 @@ pub struct Prefs {
     pub dock_open: Vec<String>,
     /// The Optimize and Align group shows its Align tab (else Optimize), as the user left it.
     pub align_tab: bool,
-    /// The tab the Pages, Frames and History group shows, as the user left it.
+    /// The tab the Pages, Frames, and History group shows, as the user left it.
     pub frames_tab: panels::FramesTab,
     /// Fireworks' install folder (or a folder of textures), for its textures; empty: look in
     /// the usual places.

@@ -253,7 +253,7 @@ pub fn levels(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     ui.add_space(4.0);
     if ui
         .add_enabled(st.hist.is_some(), egui::Button::new(tl!("Auto")))
-        .on_hover_text(tl!("Stretch each of red, green and blue to the full range"))
+        .on_hover_text(tl!("Stretch each of red, green, and blue to the full range"))
         .clicked()
         && let Some(h) = st.hist.as_ref()
     {
@@ -481,7 +481,7 @@ pub fn curves(ui: &mut Ui, e: &mut EffectEntry, st: &mut TableEditor) -> bool {
     }
     if ui
         .add_enabled(st.hist.is_some(), egui::Button::new(tl!("Auto")))
-        .on_hover_text(tl!("Stretch each of red, green and blue to the full range"))
+        .on_hover_text(tl!("Stretch each of red, green, and blue to the full range"))
         .clicked()
         && let Some(h) = st.hist.as_ref()
     {
