@@ -420,6 +420,22 @@ fn mask_kind(mask: &Element, mode: MaskMode) -> &'static str {
     }
 }
 
+/// The arrow that opens and closes a row (a layer's, sublayer's, group's...) called `name`, in a
+/// space of `size`, and that space.
+fn open_arrow(ui: &mut egui::Ui, size: egui::Vec2, open: bool, name: &str) -> (Rect, egui::Response) {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    let g = if open { Glyph::TriangleDown } else { Glyph::TriangleRight };
+    let c = if resp.hovered() { theme::select() } else { theme::pal().text_weak };
+    icons::paint_glyph(ui.painter(), Rect::from_center_size(r.center(), vec2(ARROW_W, ARROW_W)), g, c);
+    let label = if open {
+        crate::i18n::trf("Close {name}", &[("name", name)])
+    } else {
+        crate::i18n::trf("Open {name}", &[("name", name)])
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    (r, resp)
+}
+
 /// The object's eye and lock (Fireworks CS), in the layer's eye and lock columns; returns the
 /// columns' rectangle.
 fn eye_and_lock(ui: &mut egui::Ui, r: ElementRef, el: &Element, edited: bool, out: &mut RowActions) -> Rect {
@@ -483,18 +499,11 @@ fn object_rows(
     let row = ui.horizontal(|ui| {
         buttons = eye_and_lock(ui, r, el, edited, out);
         ui.add_space(depth as f32 * LEVEL_INDENT);
-        let (a, resp) = ui.allocate_exact_size(vec2(ARROW_W, 20.0), Sense::click());
-        arrow = a;
-        if expandable(el) {
-            let g = if open { Glyph::TriangleDown } else { Glyph::TriangleRight };
-            let c = if resp.hovered() { theme::select() } else { theme::pal().text_weak };
-            icons::paint_glyph(ui.painter(), a.shrink2(vec2(0.0, 4.0)), g, c);
-            let name = if open {
-                crate::i18n::trf("Close {name}", &[("name", &row_label(el))])
-            } else {
-                crate::i18n::trf("Open {name}", &[("name", &row_label(el))])
-            };
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        if !expandable(el) {
+            arrow = ui.allocate_exact_size(vec2(ARROW_W, 20.0), Sense::click()).0;
+        } else {
+            let (a, resp) = open_arrow(ui, vec2(ARROW_W, 20.0), open, &row_label(el));
+            arrow = a;
             let tip = if matches!(el.kind, ElementKind::Masked { .. }) {
                 tl!("Show or hide the mask and the objects it masks")
             } else {
@@ -994,8 +1003,7 @@ fn sublayer_row(
             out.sub_lock = this;
         }
         ui.add_space(depth as f32 * LEVEL_INDENT);
-        let glyph = if sub.disclosed { Glyph::Minus } else { Glyph::Plus };
-        if icons::glyph_button(ui, glyph, 14.0, true).clicked() {
+        if open_arrow(ui, vec2(ARROW_W, 14.0), sub.disclosed, &sub.name).1.clicked() {
             out.sub_open = this;
         }
         icons::glyph(ui, Glyph::Folder, 15.0);
@@ -1125,12 +1133,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         };
         let current = d.doc.current_layer == li && current_sub.is_none();
         let header = ui.horizontal(|ui| {
-            let glyph = if layer.disclosed {
-                Glyph::Minus
-            } else {
-                Glyph::Plus
-            };
-            if icons::glyph_button(ui, glyph, 14.0, true).clicked() {
+            let shown = if layer.web { tl!("Web Layer") } else { layer.name.as_str() };
+            if open_arrow(ui, vec2(14.0, 14.0), layer.disclosed, shown).1.clicked() {
                 toggle_disc = Some(li);
             }
             let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, layer.visible);
@@ -1333,7 +1337,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             {
                 d.new_sublayer();
             }
-            if icons::glyph_button(ui, Glyph::Plus, 16.0, true)
+            if icons::glyph_button(ui, Glyph::NewLayer, 16.0, true)
                 .on_hover_text(tl!("New Layer"))
                 .clicked()
             {

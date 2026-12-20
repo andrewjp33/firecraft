@@ -11,7 +11,7 @@ Panel Group (seen 2026-12-06).
 FireCraft has the same button (`menus::layers_options`; the Modern themes' panel titles have no
 open/close arrow, as in Fireworks CS6, so it is the only icon there) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
 works differently). Working: New Image (the panel's New Bitmap Image), New Layer (no dialog yet,
-as the panel's + button), New Sublayer ([below](#sublayers); Fireworks CS's), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
+as the panel's New Layer button), New Sublayer ([below](#sublayers); Fireworks CS's), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
 Mask (as the panel's Add Mask button); the others are disabled until built.
 
 ## Sublayers
@@ -31,7 +31,7 @@ Fireworks CS has layers inside layers; Fireworks MX doesn't. Measured in Firewor
 * **Group** across sublayers puts the group in the topmost object's.
 
 FireCraft does the same. In the Layers panel a sublayer has a layer's row, indented, with its own
-eye, lock and +/- button; a click makes it current, a double-click renames it, and the New Sublayer
+eye, lock and open/close arrow; a click makes it current, a double-click renames it, and the New Sublayer
 button, Edit > Insert and the options menu make one (not on the Web Layer). As for layers, the eye
 and the lock are no undo steps. An object under a hidden or locked sublayer shows its own eye and
 lock and keeps them; picking a hidden object in the panel shows the sublayers that hide it.
@@ -46,6 +46,13 @@ unsharing it to all frames copies them. Flatten Layers leaves none.
 
 Not built: sharing a sublayer across frames (one from a file is kept), making a layer a sublayer or
 the reverse by dragging, and duplicating one.
+
+## Open and close arrows
+
+Every row of FireCraft's Layers panel that opens has the same arrow: layers, sublayers, groups and
+masked objects (the user's choice, 2026-12-19; Fireworks MX has +/- buttons on layers and doesn't
+list what is in groups). A layer's or sublayer's folder tells it from a group, which has a thumbnail.
+The New Layer and New Sublayer buttons are that folder with a plus.
 
 ## Share Across Frames
 

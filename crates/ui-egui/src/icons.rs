@@ -307,9 +307,10 @@ pub enum Glyph {
     /// Add Mask (the Layers panel's footer): a frame with a filled circle in it.
     AddMask,
     Plus,
-    /// New Sublayer: a branch to a plus.
+    /// New Layer: a layer's folder with a plus.
+    NewLayer,
+    /// New Sublayer: the same, smaller, on a branch.
     NewSubLayer,
-    Minus,
     Trash,
     /// The Layers panel's New Bitmap Image: a transparent (checkered) image.
     NewBitmap,
@@ -350,6 +351,15 @@ pub enum Glyph {
     /// A layer shared across frames (the right end of its row in the Layers panel): a film
     /// strip, a frame between two sprocket edges.
     Shared,
+}
+
+/// A layer's folder filling `r`, faded by `strength` (1: as it is).
+fn folder(p: &Painter, r: Rect, strength: f32) {
+    let (w, h) = (r.width(), r.height());
+    let body = Rect::from_min_max(pos2(r.left(), r.top() + h * 0.15), r.max);
+    let tab = Rect::from_min_size(r.min, vec2(w * 0.44, h * 0.23));
+    p.rect_filled(body, 1.0, Color32::from_rgb(240, 200, 90).gamma_multiply(strength));
+    p.rect_filled(tab, 1.0, Color32::from_rgb(220, 170, 60).gamma_multiply(strength));
 }
 
 pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
@@ -444,11 +454,9 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
                 egui::StrokeKind::Inside,
             );
         }
-        Glyph::Plus | Glyph::Minus => {
+        Glyph::Plus => {
             p.line_segment([at(0.2, 0.5), at(0.8, 0.5)], Stroke::new(1.5, c));
-            if g == Glyph::Plus {
-                p.line_segment([at(0.5, 0.2), at(0.5, 0.8)], Stroke::new(1.5, c));
-            }
+            p.line_segment([at(0.5, 0.2), at(0.5, 0.8)], Stroke::new(1.5, c));
         }
         Glyph::Trash => {
             p.rect_stroke(
@@ -460,11 +468,23 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.line_segment([at(0.18, 0.25), at(0.82, 0.25)], s);
             p.line_segment([at(0.42, 0.15), at(0.58, 0.15)], s);
         }
-        Glyph::NewSubLayer => {
-            p.line_segment([at(0.14, 0.08), at(0.14, 0.64)], s);
-            p.line_segment([at(0.14, 0.64), at(0.34, 0.64)], s);
-            p.line_segment([at(0.42, 0.64), at(0.94, 0.64)], s);
-            p.line_segment([at(0.68, 0.38), at(0.68, 0.9)], s);
+        Glyph::NewLayer | Glyph::NewSubLayer => {
+            let body = if g == Glyph::NewLayer {
+                Rect::from_min_max(at(0.04, 0.14), at(0.96, 0.88))
+            } else {
+                let branch = Stroke::new(1.0, c);
+                p.line_segment([at(0.06, 0.02), at(0.06, 0.58)], branch);
+                p.line_segment([at(0.06, 0.58), at(0.24, 0.58)], branch);
+                Rect::from_min_max(at(0.28, 0.22), at(0.98, 0.86))
+            };
+            let enabled = c != crate::theme::pal().glyph_disabled;
+            folder(p, body, if enabled { 1.0 } else { 0.35 });
+            // The plus is on the folder, so it is dark in every theme.
+            let m = pos2(body.center().x, body.top() + body.height() * 0.6);
+            let arm = body.height() * 0.3;
+            let plus = Stroke::new(1.2, Color32::from_rgb(90, 60, 10).gamma_multiply(if enabled { 1.0 } else { 0.5 }));
+            p.line_segment([m - vec2(arm, 0.0), m + vec2(arm, 0.0)], plus);
+            p.line_segment([m - vec2(0.0, arm), m + vec2(0.0, arm)], plus);
         }
         Glyph::NewBitmap => {
             let frame = Rect::from_min_max(at(0.1, 0.15), at(0.9, 0.85));
@@ -485,18 +505,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.rect_filled(corner, 0.0, c);
             p.rect_filled(corner.shrink(corner.width() * 0.3), 0.0, Color32::WHITE);
         }
-        Glyph::Folder => {
-            p.rect_filled(
-                Rect::from_min_max(at(0.1, 0.3), at(0.9, 0.85)),
-                1.0,
-                Color32::from_rgb(240, 200, 90),
-            );
-            p.rect_filled(
-                Rect::from_min_max(at(0.1, 0.2), at(0.45, 0.35)),
-                1.0,
-                Color32::from_rgb(220, 170, 60),
-            );
-        }
+        Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85)), 1.0),
         Glyph::Globe => {
             p.circle_stroke(
                 at(0.5, 0.5),
