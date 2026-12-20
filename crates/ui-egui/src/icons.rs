@@ -362,37 +362,81 @@ fn folder(p: &Painter, r: Rect) {
     p.rect_filled(tab, 1.0, Color32::from_rgb(220, 170, 60));
 }
 
-/// New Layer, or New Sublayer (`sub`): a gray folder, the sublayer's smaller and on a branch, with
-/// a plus over its lower right corner (the user's design, newLayerSketch_fc.png). `o` is the
-/// folder's corner; sizes are in points, edges on whole pixels.
-fn new_layer(p: &Painter, o: egui::Pos2, sub: bool, c: Color32) {
-    let pal = crate::theme::pal();
-    let enabled = c != pal.glyph_disabled;
-    // Light themes: the grays as bright as the layers' yellow folder. Dark ones: as many steps of
-    // perceived lightness (L*) from the panel, the other way.
-    let (body, tab, plus) = if pal.dark { (0x5E, 0x77, Color32::WHITE) } else { (0xCC, 0xB2, Color32::BLACK) };
-    let gray = |v: u8| Color32::from_gray(v).gamma_multiply(if enabled { 1.0 } else { 0.5 });
-    let scale = p.pixels_per_point();
-    let snap = |v: f32| (v * scale).round() / scale;
-    let fill = |x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, color: Color32| {
-        let r = Rect::from_min_max(pos2(snap(o.x + x0), snap(o.y + y0)), pos2(snap(o.x + x1), snap(o.y + y1)));
-        p.rect_filled(r, radius, color);
-    };
-    let line = scale.round().max(1.0) / scale;
-    let (left, top, tab_width) = if sub { (2.5, 1.0, 4.0) } else { (0.0, 0.0, 4.5) };
-    if sub {
-        fill(-0.5, -1.5, -0.5 + line, 6.0, 0.0, c);
-        fill(-0.5, 6.0 - line, left, 6.0, 0.0, c);
+/// The Layers panel's New buttons: what they make in gray, with a plus over its lower right corner
+/// (the user's design, newLayerSketch_fc.png). Positions are in points from `o`, edges on whole
+/// pixels.
+struct NewIcon<'a> {
+    p: &'a Painter,
+    o: egui::Pos2,
+    c: Color32,
+    enabled: bool,
+    dark: bool,
+    /// Physical pixels per point.
+    scale: f32,
+}
+
+impl<'a> NewIcon<'a> {
+    fn new(p: &'a Painter, o: egui::Pos2, c: Color32) -> Self {
+        let pal = crate::theme::pal();
+        Self { p, o, c, enabled: c != pal.glyph_disabled, dark: pal.dark, scale: p.pixels_per_point() }
     }
-    fill(left, top + 1.5, 11.0, 9.0, 1.5, gray(body));
-    fill(left, top, left + tab_width, top + 2.0, 1.0, gray(tab));
-    // The plus: both arms equally long on either side of the same square.
-    let (x, y) = (snap(o.x + 10.0 - line / 2.0), snap(o.y + 7.75 - line / 2.0));
-    let arm = snap(3.25 - line / 2.0);
-    let plus = if enabled { plus } else { c };
-    let square = Rect::from_min_size(pos2(x, y), vec2(line, line));
-    p.rect_filled(square.expand2(vec2(arm, 0.0)), 0.0, plus);
-    p.rect_filled(square.expand2(vec2(0.0, arm)), 0.0, plus);
+
+    fn snap(&self, v: f32) -> f32 {
+        (v * self.scale).round() / self.scale
+    }
+
+    /// A line's width: about a point.
+    fn line(&self) -> f32 {
+        self.scale.round().max(1.0) / self.scale
+    }
+
+    fn fill(&self, x0: f32, y0: f32, x1: f32, y1: f32, radius: f32, color: Color32) {
+        let at = |x: f32, y: f32| pos2(self.snap(self.o.x + x), self.snap(self.o.y + y));
+        self.p.rect_filled(Rect::from_min_max(at(x0, y0), at(x1, y1)), radius, color);
+    }
+
+    /// `light` in light themes: the grays as bright as the layers' yellow folder. `dark` in dark
+    /// ones: as many steps of perceived lightness (L*) from the panel, the other way.
+    fn gray(&self, light: u8, dark: u8) -> Color32 {
+        Color32::from_gray(if self.dark { dark } else { light }).gamma_multiply(if self.enabled { 1.0 } else { 0.5 })
+    }
+
+    /// New Layer, or New Sublayer (`sub`): a folder, the sublayer's smaller and on a branch.
+    fn folder(&self, sub: bool) {
+        let (left, top, tab_width) = if sub { (2.5, 1.0, 4.0) } else { (0.0, 0.0, 4.5) };
+        if sub {
+            self.fill(-0.5, -1.5, -0.5 + self.line(), 6.0, 0.0, self.c);
+            self.fill(-0.5, 6.0 - self.line(), left, 6.0, 0.0, self.c);
+        }
+        self.fill(left, top + 1.5, 11.0, 9.0, 1.5, self.gray(0xCC, 0x5E));
+        self.fill(left, top, left + tab_width, top + 2.0, 1.0, self.gray(0xB2, 0x77));
+        self.plus();
+    }
+
+    /// New Bitmap Image: an empty (checkered) picture.
+    fn bitmap(&self) {
+        self.fill(0.0, 1.0, 11.0, 9.0, 0.0, self.gray(0xB2, 0x77));
+        self.fill(1.0, 2.0, 10.0, 8.0, 0.0, self.gray(0xFF, 0x2C));
+        for (x, y) in [(1.0, 2.0), (7.0, 2.0), (4.0, 5.0)] {
+            self.fill(x, y, x + 3.0, y + 3.0, 0.0, self.gray(0xCC, 0x5E));
+        }
+        self.plus();
+    }
+
+    /// The plus: both arms equally long on either side of the same square.
+    fn plus(&self) {
+        let line = self.line();
+        let at = |v: f32| self.snap(v - line / 2.0);
+        let square = Rect::from_min_size(pos2(at(self.o.x + 10.0), at(self.o.y + 7.75)), vec2(line, line));
+        let arm = at(3.25);
+        let color = match (self.enabled, self.dark) {
+            (false, _) => self.c,
+            (true, false) => Color32::BLACK,
+            (true, true) => Color32::WHITE,
+        };
+        self.p.rect_filled(square.expand2(vec2(arm, 0.0)), 0.0, color);
+        self.p.rect_filled(square.expand2(vec2(0.0, arm)), 0.0, color);
+    }
 }
 
 pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
@@ -501,26 +545,8 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             p.line_segment([at(0.18, 0.25), at(0.82, 0.25)], s);
             p.line_segment([at(0.42, 0.15), at(0.58, 0.15)], s);
         }
-        Glyph::NewLayer | Glyph::NewSubLayer => new_layer(p, r.min, g == Glyph::NewSubLayer, c),
-        Glyph::NewBitmap => {
-            let frame = Rect::from_min_max(at(0.1, 0.15), at(0.9, 0.85));
-            p.rect_filled(frame, 0.0, Color32::WHITE);
-            // A 3 x 2 checkerboard, as Fireworks shows transparency.
-            for (cx, cy) in [(0, 0), (2, 0), (1, 1)] {
-                let x = 0.1 + cx as f32 * 0.8 / 3.0;
-                let y = 0.15 + cy as f32 * 0.35;
-                p.rect_filled(
-                    Rect::from_min_max(at(x, y), at(x + 0.8 / 3.0, y + 0.35)),
-                    0.0,
-                    Color32::from_gray(190),
-                );
-            }
-            p.rect_stroke(frame, 0.0, s, egui::StrokeKind::Inside);
-            // The "new" corner.
-            let corner = Rect::from_min_max(at(0.02, 0.55), at(0.4, 0.95));
-            p.rect_filled(corner, 0.0, c);
-            p.rect_filled(corner.shrink(corner.width() * 0.3), 0.0, Color32::WHITE);
-        }
+        Glyph::NewLayer | Glyph::NewSubLayer => NewIcon::new(p, r.min, c).folder(g == Glyph::NewSubLayer),
+        Glyph::NewBitmap => NewIcon::new(p, r.min, c).bitmap(),
         Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85))),
         Glyph::Globe => {
             p.circle_stroke(
