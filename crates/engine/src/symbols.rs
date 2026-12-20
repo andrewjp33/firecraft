@@ -857,8 +857,12 @@ impl Session {
                 close.push(i);
                 continue;
             }
-            let Some(editor) = self.docs.get(i) else { continue };
-            if editor.revision != link.synced {
+            let Some(editor) = self.docs.get_mut(i) else { continue };
+            if editor.revision == link.synced {
+                // Saved with its document, not on its own (a drag that has ended marks it changed
+                // after its last change was written back).
+                editor.dirty = false;
+            } else {
                 let (content, revision, guides) = (editor.doc.clone(), editor.revision, editor.symbol_nine);
                 let mut parent_rev = link.parent_seen;
                 if let Some(parent) = self.docs.get_mut(p) {
@@ -908,7 +912,10 @@ impl Session {
                 parent.doc.raw_tiles.clone(),
                 parent.revision,
             );
+            // (Its guides too: the Library turns them on and off.)
+            let guides = symbols.iter().find(|s| s.id == link.symbol).and_then(|s| s.nine);
             if let Some(editor) = self.docs.get_mut(i) {
+                editor.symbol_nine = guides;
                 let same = Arc::ptr_eq(&editor.doc.symbols, &symbols);
                 if !same {
                     editor.doc.symbols = symbols;
@@ -1139,6 +1146,68 @@ mod tests {
             s.sync_symbols();
             assert!(s.docs[0].doc.render_cached(0, &mut cache) == before);
         }
+    }
+
+    /// A drag of a 9-slice guide is one undo step in the Symbol Editor, and the document follows.
+    #[test]
+    fn moving_a_nine_slice_guide_can_be_undone() {
+        let mut s = Session::default();
+        s.push(doc().doc);
+        let d = s.active_doc_mut().expect("doc");
+        d.selection = vec![ElementRef::new(0, 0)];
+        let id = d.convert_to_symbol("box", SymbolKind::Graphic).expect("converted");
+        s.edit_symbol(0, id);
+        // Turned on in the Library while the editor is open: there at once.
+        s.docs[0].set_symbol_nine(id, true);
+        s.sync_symbols();
+        let start = s.docs[1].symbol_nine.expect("guides");
+        let nine = |s: &Session| s.docs[0].doc.symbols.iter().find(|x| x.id == id).and_then(|x| x.nine);
+        let labels = |s: &Session| s.docs[1].history.labels().map(str::to_owned).collect::<Vec<_>>();
+        // An edit, then a drag with several positions.
+        s.docs[1].select_all();
+        s.docs[1].move_selection(5.0, 0.0, "Move");
+        let moved = |by: f64| (start.0 + by, start.1, start.2, start.3);
+        s.docs[1].begin_guide_move("Move Guide");
+        for by in [1.0, 4.0, 7.0] {
+            s.docs[1].move_guides(moved(by));
+            s.sync_symbols();
+            assert_eq!(nine(&s), Some(moved(by)), "live");
+        }
+        s.docs[1].end_guide_move();
+        assert_eq!(labels(&s), ["Move", "Move Guide"]);
+        s.sync_symbols();
+        assert!(s.docs[0].dirty && !s.docs[1].dirty, "the document has the change to save");
+        // Not while nothing is dragged, and no step for one put back.
+        s.docs[1].move_guides(moved(9.0));
+        s.docs[1].begin_guide_move("Move Guide");
+        s.docs[1].move_guides(moved(9.0));
+        s.docs[1].move_guides(moved(7.0));
+        s.docs[1].end_guide_move();
+        assert_eq!((s.docs[1].symbol_nine, labels(&s).len()), (Some(moved(7.0)), 2));
+        // Undo the drag: the guides go back, the edit before it stays.
+        let x = |s: &Session| s.docs[1].element(ElementRef::new(0, 0)).and_then(Element::bounds).map(|b| b.0);
+        let edited = x(&s);
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert_eq!((s.docs[1].symbol_nine, nine(&s), x(&s)), (Some(start), Some(start), edited));
+        s.docs[1].redo();
+        s.sync_symbols();
+        assert_eq!((s.docs[1].symbol_nine, nine(&s)), (Some(moved(7.0)), Some(moved(7.0))));
+        s.docs[1].undo();
+        s.docs[1].redo();
+        s.docs[1].undo();
+        assert_eq!(s.docs[1].symbol_nine, Some(start));
+        // Another edit's undo leaves the guides alone.
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert_eq!(s.docs[1].symbol_nine, Some(start));
+        s.docs[0].set_symbol_nine(id, false);
+        s.sync_symbols();
+        s.docs[1].select_all();
+        s.docs[1].move_selection(1.0, 0.0, "Move");
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert_eq!((s.docs[1].symbol_nine, nine(&s)), (None, None));
     }
 
     /// Color math, Perspective symbols and Text are the document's, its Symbol Editors' too.

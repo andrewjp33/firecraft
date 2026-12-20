@@ -669,7 +669,7 @@ impl DocState {
 
     pub fn undo(&mut self) {
         self.commit_live_edit();
-        let now = self.selected_now();
+        let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.undo(&self.doc, now) {
             self.doc = d;
             self.restore_selected(sel);
@@ -678,7 +678,7 @@ impl DocState {
 
     pub fn redo(&mut self) {
         self.commit_live_edit();
-        let now = self.selected_now();
+        let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.redo(&self.doc, now) {
             self.doc = d;
             self.restore_selected(sel);
@@ -688,6 +688,9 @@ impl DocState {
     /// After undo or redo: the step's pixel selection comes back with the bitmap it applied to;
     /// without one, the objects selected now stay selected (those that still exist).
     fn restore_selected(&mut self, sel: Selected) {
+        if let Some(guides) = sel.guides {
+            self.symbol_nine = guides;
+        }
         self.pixels = sel.pixels.map(|p| (*p).clone());
         self.bitmap_edit = sel.editing;
         if self.pixels.is_some() || self.bitmap_edit.is_some() {
@@ -1976,8 +1979,42 @@ impl DocState {
     pub fn cancel_live_edit(&mut self) {
         if let Some(e) = self.live_edit.take() {
             self.doc = e.before;
+            if let Some(guides) = e.selected.guides {
+                self.symbol_nine = guides;
+            }
             self.after_history();
             self.dirty = e.dirty;
+        }
+    }
+
+    /// The Symbol Editor's 9-slice guides are about to be dragged: one undo step, `label`
+    /// ([`end_guide_move`](Self::end_guide_move) ends it).
+    pub fn begin_guide_move(&mut self, label: &str) {
+        self.begin_live_edit(label);
+        if let Some(e) = &mut self.live_edit {
+            e.selected.guides = Some(self.symbol_nine);
+        }
+    }
+
+    /// Where the guides were when the drag in progress began.
+    pub fn guides_before_move(&self) -> Option<history::Guides> {
+        self.live_edit.as_ref().and_then(|e| e.selected.guides)
+    }
+
+    /// Move the guides, while they are being dragged.
+    pub fn move_guides(&mut self, guides: (f64, f64, f64, f64)) {
+        if self.guides_before_move().is_some() && self.symbol_nine != Some(guides) {
+            self.symbol_nine = Some(guides);
+            self.touch();
+        }
+    }
+
+    /// The guides were let go. Back where they were, there is no step.
+    pub fn end_guide_move(&mut self) {
+        match self.guides_before_move() {
+            Some(before) if before == self.symbol_nine => self.discard_live_edit(),
+            Some(_) => self.commit_live_edit(),
+            None => {}
         }
     }
 

@@ -632,6 +632,7 @@ anti-alias	Classic	クラシック
 	Rename Page	ページ名を変更
 	Delete Page	ページを削除
 	Move Page	ページを移動
+	Move 9-slice Guide	9スライスガイドを移動
 	{name} [Master Page]	{name} [マスターページ]
 	Master Page	マスターページ
 	Link to Master Page	マスターページにリンク

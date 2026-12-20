@@ -1262,6 +1262,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 if g.hovered() || g.dragged() {
                     ctx.set_cursor_icon(cursor);
                 }
+                if g.drag_started() {
+                    d.begin_guide_move(tm!("Move 9-slice Guide"));
+                }
                 if g.dragged()
                     && let Some(pos) = ctx.pointer_interact_pos()
                 {
@@ -1284,8 +1287,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 // Keep each pair in order.
                 let (l, r) = (g[0].min(g[1]), g[0].max(g[1]));
                 let (t, b) = (g[2].min(g[3]), g[2].max(g[3]));
-                d.symbol_nine = Some((l, r, t, b));
-                d.mark_changed();
+                d.move_guides((l, r, t, b));
+            }
+            // (Wherever it is let go: over an object a guide no longer gets the pointer.)
+            if d.guides_before_move().is_some() && !ctx.input(|i| i.pointer.any_down()) {
+                d.end_guide_move();
             }
         }
     }

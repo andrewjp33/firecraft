@@ -17,7 +17,13 @@ pub struct Selected {
     pub pixels: Option<Arc<PixelSelection>>,
     /// The bitmap being edited in bitmap mode without a pixel selection (double-clicked).
     pub editing: Option<ElementRef>,
+    /// The Symbol Editor's 9-slice guides, kept by a step that moved them (else `None`: undoing it
+    /// leaves them as they are).
+    pub guides: Option<Guides>,
 }
+
+/// A symbol's 9-slice guides (left, right, top, bottom), if it has them.
+pub type Guides = Option<(f64, f64, f64, f64)>;
 
 /// One undo step: its label and the document and selection before it.
 type Step = (String, Document, Selected);
@@ -67,6 +73,7 @@ impl History {
             objects: objects.to_vec(),
             pixels,
             editing,
+            guides: None,
         }
     }
 
@@ -105,16 +112,18 @@ impl History {
     }
 
     /// Step back: the document and selection before the newest step (`current` goes to redo).
-    pub fn undo(&mut self, current: &Document, selected: Selected) -> Option<(Document, Selected)> {
+    pub fn undo(&mut self, current: &Document, mut selected: Selected) -> Option<(Document, Selected)> {
         let (label, doc, sel) = self.undo.pop()?;
         self.serial += 1;
+        selected.guides = selected.guides.filter(|_| sel.guides.is_some());
         self.redo.push((label, current.clone(), selected));
         Some((doc, sel))
     }
 
-    pub fn redo(&mut self, current: &Document, selected: Selected) -> Option<(Document, Selected)> {
+    pub fn redo(&mut self, current: &Document, mut selected: Selected) -> Option<(Document, Selected)> {
         let (label, doc, sel) = self.redo.pop()?;
         self.serial += 1;
+        selected.guides = selected.guides.filter(|_| sel.guides.is_some());
         self.undo.push((label, current.clone(), selected));
         Some((doc, sel))
     }

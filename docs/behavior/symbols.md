@@ -136,7 +136,8 @@ sub-pixel offset:
   to the Symbol Editor it was opened from.
 * **Color math, Perspective symbols and Text** are the document's: its Symbol Editors show and use the
   same, and changing one there changes the document (undone in the document's window).
-* **Undo** (FireCraft): editing in a Symbol Editor is undone in that window. The document's own
+* **Undo** (FireCraft): editing in a Symbol Editor is undone in that window, a drag of a 9-slice guide too
+  (one "Move 9-slice Guide" step). The document's own
   undo and redo steps keep the symbol as edited (`set_symbol_content_with` writes the edited
   layers, frames and guides into them), so undoing a Break Apart made before the edit brings back
   an instance showing the edited symbol. Changes the document itself made to the symbol (its

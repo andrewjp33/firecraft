@@ -630,6 +630,7 @@ anti-alias	Classic	Классическое
 	Rename Page	Переименовать страницу
 	Delete Page	Удалить страницу
 	Move Page	Переместить страницу
+	Move 9-slice Guide	Переместить направляющую 9 фрагментов
 	{name} [Master Page]	{name} [Страница-шаблон]
 	Master Page	Страница-шаблон
 	Link to Master Page	Связать со страницей-шаблоном
