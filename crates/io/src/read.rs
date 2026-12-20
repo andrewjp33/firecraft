@@ -232,6 +232,9 @@ fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
         // In canvas coordinates, as the matrix.
         firecraft_doc::shift_placing(&mut el.raw, -ctx.origin.0, -ctx.origin.1);
     }
+    if ctx.origin != (0.0, 0.0) {
+        firecraft_doc::auto_shape::shift(&mut el.raw, -ctx.origin.0, -ctx.origin.1);
+    }
     el.effects = n
         .child("EFL")
         .map(firecraft_doc::effects::read_list)

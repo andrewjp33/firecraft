@@ -1304,3 +1304,11 @@ anti-alias	Classic	Классическое
 	Fades out from the center in a rectangle	Растворяется от центра по прямоугольнику
 	Fades out in waves	Растворяется волнами
 	Replaces the object's mask.	Заменяет маску объекта.
+	Star tool	Инструмент «Звезда»
+	Star	Звезда
+	Edit Auto Shape	Изменить автофигуру
+	Outer radius	Внешний радиус
+	Inner radius	Внутренний радиус
+	Outer roundness	Внешнее скругление
+	Inner roundness	Внутреннее скругление
+	Points: {n}	Лучей: {n}

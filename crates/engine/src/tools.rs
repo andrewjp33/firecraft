@@ -40,6 +40,8 @@ pub enum Tool {
     Pen,
     Rectangle,
     Ellipse,
+    /// Fireworks CS's Star, an Auto Shape (the Rectangle's flyout).
+    Star,
     Text,
     Freeform,
     Knife,
@@ -80,6 +82,7 @@ impl Tool {
             Tool::Pen => "Pen tool",
             Tool::Rectangle => "Rectangle tool",
             Tool::Ellipse => "Ellipse tool",
+            Tool::Star => "Star tool",
             Tool::Text => "Text tool",
             Tool::Freeform => "Freeform tool",
             Tool::Knife => "Knife tool",
@@ -109,7 +112,7 @@ impl Tool {
             Tool::PaintBucket | Tool::Gradient => 'G',
             Tool::Line => 'N',
             Tool::Pen => 'P',
-            Tool::Rectangle | Tool::Ellipse => 'U',
+            Tool::Rectangle | Tool::Ellipse | Tool::Star => 'U',
             Tool::Text => 'T',
             Tool::Freeform => 'O',
             Tool::Knife => 'K',
@@ -147,6 +150,7 @@ impl Tool {
                 | Tool::Line
                 | Tool::Rectangle
                 | Tool::Ellipse
+                | Tool::Star
                 | Tool::Hand
                 | Tool::Zoom
                 | Tool::Eyedropper

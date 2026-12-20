@@ -248,6 +248,14 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
                 s,
             ));
         }
+        Tool::Star => {
+            let point = |i: u32| {
+                let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };
+                let a = std::f32::consts::PI * (i as f32) / 5.0;
+                at(0.5 + far * a.sin(), 0.54 - far * a.cos())
+            };
+            p.add(Shape::closed_line((0..10).map(point).collect(), s));
+        }
         Tool::Text => {
             p.text(
                 r.center(),

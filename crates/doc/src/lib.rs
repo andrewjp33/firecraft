@@ -17,6 +17,7 @@ pub mod stroke_fw;
 pub mod texture;
 
 mod cache;
+pub mod auto_shape;
 mod fingerprint;
 mod pages;
 mod sublayers;

@@ -1332,7 +1332,10 @@ impl Element {
                 b.x += dx.round() as i64;
                 b.y += dy.round() as i64;
             }
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.translate(dx, dy)),
+            ElementKind::Group(children) => {
+                crate::auto_shape::shift(&mut self.raw, dx, dy);
+                children.iter_mut().for_each(|c| c.translate(dx, dy));
+            }
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {
@@ -1479,7 +1482,10 @@ impl Element {
                 }
             }
             ElementKind::Other { cached: Some(b), .. } => map_bitmap(b),
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.transform_attrs(m, method, attrs)),
+            ElementKind::Group(children) => {
+                crate::auto_shape::transform(&mut self.raw, m);
+                children.iter_mut().for_each(|c| c.transform_attrs(m, method, attrs));
+            }
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {

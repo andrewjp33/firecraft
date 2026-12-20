@@ -577,9 +577,11 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
         ElementKind::Bitmap(b) => write_bitmap(b, el.raw.as_ref().filter(|r| r.is("IMG")), w),
         ElementKind::Path(p) => write_path(p, el.raw.as_ref().filter(|r| r.is("PTH")), w),
         ElementKind::Group(children) if depth < 64 => {
-            let mut g = el
-                .raw
-                .clone()
+            let mut raw = el.raw.clone();
+            if w.origin != (0.0, 0.0) {
+                firecraft_doc::auto_shape::shift(&mut raw, w.origin.0, w.origin.1);
+            }
+            let mut g = raw
                 .filter(|r| r.is("GRP"))
                 .unwrap_or_else(|| Node::vector("GRP", vec![Node::int("GRT", 0)]));
             put(

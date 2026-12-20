@@ -1306,3 +1306,11 @@ anti-alias	Classic	Classique
 	Fades out from the center in a rectangle	S'estompe en rectangle à partir du centre
 	Fades out in waves	S'estompe en vagues
 	Replaces the object's mask.	Remplace le masque de l'objet.
+	Star tool	Outil Étoile
+	Star	Étoile
+	Edit Auto Shape	Modifier la forme automatique
+	Outer radius	Rayon extérieur
+	Inner radius	Rayon intérieur
+	Outer roundness	Arrondi extérieur
+	Inner roundness	Arrondi intérieur
+	Points: {n}	Branches : {n}

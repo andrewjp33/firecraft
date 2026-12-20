@@ -1307,3 +1307,11 @@ anti-alias	Classic	クラシック
 	Fades out from the center in a rectangle	中央から長方形にフェードアウト
 	Fades out in waves	波状にフェードアウト
 	Replaces the object's mask.	オブジェクトのマスクを置き換えます。
+	Star tool	スターツール
+	Star	スター
+	Edit Auto Shape	オートシェイプを編集
+	Outer radius	外側の半径
+	Inner radius	内側の半径
+	Outer roundness	外側の丸み
+	Inner roundness	内側の丸み
+	Points: {n}	頂点: {n}

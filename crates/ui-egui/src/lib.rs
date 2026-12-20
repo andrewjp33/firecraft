@@ -49,6 +49,7 @@ mod stroke_dialog;
 mod stroke_panel;
 mod tables_ui;
 mod text_editor;
+mod shape_handles;
 mod text_handles;
 mod text_menu;
 mod text_tool;
@@ -831,6 +832,8 @@ pub struct FireCraftApp {
     path_drag: Option<motion_path::PathDrag>,
     /// A text block's resize handle being dragged.
     text_resize: Option<text_handles::TextResize>,
+    /// The Auto Shape control point being dragged.
+    shape_drag: Option<shape_handles::ShapeDrag>,
     effects_ui: effects_ui::EffectsUi,
     params_ui: params_ui::ParamsUi,
     /// Edit > Copy/Cut: the objects, and the note put on the system clipboard (pasting the
@@ -906,6 +909,7 @@ impl FireCraftApp {
             fill_drag: None,
             path_drag: None,
             text_resize: None,
+            shape_drag: None,
             effects_ui: effects_ui::EffectsUi::default(),
             params_ui: params_ui::ParamsUi::default(),
             clipboard: None,
@@ -1581,6 +1585,7 @@ impl FireCraftApp {
                 | Tool::Pen
                 | Tool::Rectangle
                 | Tool::Ellipse
+                | Tool::Star
                 | Tool::Text
                 | Tool::Freeform
                 | Tool::Hotspot
@@ -1609,6 +1614,7 @@ impl FireCraftApp {
                 | firecraft_engine::Tool::Line
                 | firecraft_engine::Tool::Rectangle
                 | firecraft_engine::Tool::Ellipse
+                | firecraft_engine::Tool::Star
                 | firecraft_engine::Tool::Freeform
                 | firecraft_engine::Tool::Knife
         ) {

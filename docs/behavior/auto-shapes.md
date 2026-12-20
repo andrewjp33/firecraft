@@ -1,0 +1,66 @@
+# Auto Shapes (Fireworks CS)
+
+Fireworks MX 2004 and later have shapes drawn from a few values and reshaped by dragging control
+points: thirteen share the Rectangle tool's flyout (Arrow, Arrow Line, Beveled, Chamfer and Rounded
+Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie, Smart Polygon, Spiral, Star), more
+are in the Auto Shapes panel. Fireworks MX opens them as groups.
+
+**FireCraft has Star**; the others are kept as they are, shown and saved, not editable. The code is
+`crates/doc/src/auto_shape.rs` (the shapes and their data), `crates/engine/src/shapes.rs` and
+`crates/ui-egui/src/shape_handles.rs`. FirePixel's scripts (v0.2.24, Apache-2.0) were the starting
+point for the geometry, checked against Fireworks CS6 (measurements in
+`~/Documents/work/probes/auto_shapes/`, 2026-12-20).
+
+## In the file
+
+A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
+
+| Node | What |
+|---|---|
+| `ISSv/FILs` | the shape's name, `Star` |
+| `ISSv/JSVv/JSSs` | its JavaScript, in pieces of at most 32767 characters |
+| `ISSv/MTXv` | its matrix, from the shape's own coordinates to the canvas |
+| `ISSv/CPSv/CPTv` | its control points: `XLCf`, `YLCf` on the canvas, `TTPs` tip, `TTDb` tip follows the drag, `OBNs` name, `VISb` shown |
+| `DTAv/DCEv` | its values: `DCKs` name, `DCVs` the value as text, or `GDTv` with entries of its own |
+
+* **Moving** a shape moves its control points and leaves the matrix; **turning** it maps the control
+  points and puts the transform in the matrix (measured). FireCraft does the same; until 2026-12-20 it
+  left the control points where they were, so a Fireworks shape moved in FireCraft came apart when
+  it was next dragged in Fireworks.
+* FireCraft draws known shapes with its own code and never runs a file's script. It changes values,
+  control points and matrix, and keeps everything else, so Adobe's script goes on working.
+* A **new** shape gets a script of FireCraft's own (`crates/doc/src/auto_shape/star.js`), which
+  Fireworks CS runs when a control point is dragged. It must be complete in itself (FirePixel's
+  scripts call helpers that aren't in the file, and CS6 can't edit its shapes), and wrapped in a
+  function: scripts share their global names with every other script that runs. A script gets the
+  control points, nodes and pointer in the shape's own coordinates, and Fireworks applies the matrix
+  itself (measured with a turned star; converting them in the script turns the shape twice).
+
+## Star
+
+Values: `radius0`, `radius1` (points, inner corners), `round0`, `round1` (how far their anchors are
+drawn; different from the radius: rounded), `nodes` (points, 3 to 50) and `constants`, its limits
+(`maxNodes` 50, `minNodes` 3). CS6 won't let the control points be dragged without `constants`,
+whatever the script.
+
+| Control point | At | Dragged |
+|---|---|---|
+| 0 | the top point | `radius0` is its distance from the center; `round0` keeps its difference |
+| 1 | the first inner corner | `radius1`, `round1` likewise |
+| 2 | the next point's anchor | `round0` |
+| 3 | the next inner corner's anchor | `round1` |
+| 4 | left of the star | the number of points, by its height: 3 at the bottom, 50 at the top, rounded down, whatever the star's size; it follows the longer radius |
+| 5 | the center, hidden | |
+
+Shift, Ctrl and Alt change nothing in a drag run by script (with the mouse: not measured). A click
+with the tool gives 5 points, radius 100 and 50, its box starting at the click. A drag gives a
+radius of half the longer side, growing from where it began; Alt draws from the center (as
+FirePixel measured). FireCraft's stars match CS6's values, control points and nodes as inserted and
+in the 35 drags and pairs of drags measured (`star_cs6.txt`). The other way round, CS6 drags the
+control points of FireCraft's saved stars (a new one, one turned and stretched, and CS6's own
+reshaped in FireCraft) exactly as FireCraft does, 30 drags within 0.005 pixels
+(`crates/engine/examples/star_file.rs`).
+
+**FireCraft differs** in one case: 3 points with an inner radius exactly half the outer have flat
+inner corners; rounding them divides by zero, and CS6 draws spikes 3000 pixels long. FireCraft keeps
+such a corner sharp.

@@ -25,6 +25,8 @@ Adapted:
   truncating shadow offset as measured in FirePixel's `fp-raster/src/mask.rs` and `fp-effects/src/shadow.rs`.
 - `crates/raster/src/bevel.rs` (AngleSoftness): direction averaging and map softening as measured in
   FirePixel's `fp-effects/src/bevel.rs`.
+- `crates/doc/src/auto_shape.rs`: the Auto Shapes' geometry started from FirePixel's
+  `crates/fp-script/src/autoshape/shapes`, checked and corrected against Fireworks CS6.
 - `crates/text`: fonts, layout and rasterising, adapted from FirePixel's `fp-text` crate.
 - `crates/doc/src/brush_presets.rs`: Fireworks' stroke presets with their brush settings, from
   FirePixel's `fp-engine/src/commands/panel.rs` (`BRUSH_PRESETS`) and the English names from its

@@ -141,7 +141,7 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Tool::Scale | Tool::Skew | Tool::Distort if has_selection => object(app, ui),
             t @ (Tool::Scale | Tool::Skew | Tool::Distort) => crate::transform_tool::inspector(app, ui, t),
             Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso => marquee(app, ui, tool),
-            Tool::Rectangle | Tool::Ellipse | Tool::Line | Tool::Pen if !has_selection => {
+            Tool::Rectangle | Tool::Ellipse | Tool::Star | Tool::Line | Tool::Pen if !has_selection => {
                 shape_tool(app, ui, tool)
             }
             Tool::Zoom | Tool::Hand => view_tool(ui, tool),
@@ -675,6 +675,9 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         Some(ElementKind::Path(p)) if p.contours.iter().all(|c| c.closed) => (tl!("Path").into(), Some(Tool::Pen)),
         Some(ElementKind::Path(_)) => (tl!("Path").into(), Some(Tool::Line)),
         Some(ElementKind::Text(_)) => (tl!("Text").into(), Some(Tool::Text)),
+        Some(ElementKind::Group(_)) if paint.as_ref().is_some_and(|e| firecraft_doc::auto_shape::kind(e).is_some()) => {
+            (tl!("Star").into(), Some(Tool::Star))
+        }
         Some(ElementKind::Group(_)) => (tl!("Group").into(), Some(Tool::Pointer)),
         Some(ElementKind::Masked { content, .. }) => (crate::i18n::trn(content.len() as u64, "Group: {n} object", "Group: {n} objects"), Some(Tool::Pointer)),
         Some(ElementKind::Instance { .. }) if animation.is_some() => (tl!("Animation").into(), Some(Tool::Pointer)),

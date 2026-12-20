@@ -1396,7 +1396,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::W, &[Tool::MagicWand]),
         (Key::I, &[Tool::Eyedropper]),
         (Key::N, &[Tool::Line]),
-        (Key::U, &[Tool::Rectangle, Tool::Ellipse]),
+        (Key::U, &[Tool::Rectangle, Tool::Ellipse, Tool::Star]),
         (Key::H, &[Tool::Hand]),
         (Key::Z, &[Tool::Zoom]),
         (Key::L, &[Tool::Lasso, Tool::PolygonLasso]),

@@ -25,6 +25,7 @@ pub use fade::Fade;
 mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
 mod objects;
+mod shapes;
 mod pages;
 mod paint;
 mod params;

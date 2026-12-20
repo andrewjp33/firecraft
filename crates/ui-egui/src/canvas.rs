@@ -848,6 +848,7 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
         | Tool::Line
         | Tool::Rectangle
         | Tool::Ellipse
+        | Tool::Star
         | Tool::Text
         | Tool::Freeform
         | Tool::Hotspot
@@ -1311,6 +1312,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::MagicWand
             | Tool::Rectangle
             | Tool::Ellipse
+            | Tool::Star
             | Tool::Line
             | Tool::Pen
             | Tool::Eyedropper
@@ -1348,6 +1350,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         // Subselection arrow, Select Behind).
         let own = match tool {
             _ if over_text_handle => Some(crate::cursors::Cur::Subselect),
+            _ if crate::shape_handles::takes(tool)
+                && crate::shape_handles::hovering(&app.shape_drag, d, resp.hover_pos(), vp) =>
+            {
+                Some(crate::cursors::Cur::Subselect)
+            }
             Tool::Pointer => Some(crate::cursors::Cur::Pointer),
             Tool::Subselect => Some(crate::cursors::Cur::Subselect),
             Tool::SelectBehind => Some(crate::cursors::Cur::SelectBehind),
@@ -1368,7 +1375,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Hand => Some(crate::cursors::Cur::Hand),
             Tool::Zoom => Some(crate::cursors::Cur::Zoom(ctx.input(|i| i.modifiers.alt))),
             // The vector shape tools: the marquee's thin cross, plain.
-            Tool::Line | Tool::Rectangle | Tool::Ellipse => {
+            Tool::Line | Tool::Rectangle | Tool::Ellipse | Tool::Star => {
                 Some(crate::cursors::Cur::Marquee(crate::cursors::Badge::None))
             }
             Tool::MagicWand if !over_marquee => {
@@ -1474,6 +1481,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             return;
         }
     }
+    // A selected Auto Shape's control points, over everything else a press there could reach.
+    if active && !view.preview && !text_handles_busy && crate::shape_handles::takes(tool) {
+        let busy = crate::shape_handles::handles(&mut app.shape_drag, d, resp, vp);
+        if busy {
+            crate::shape_handles::draw(&p, d, vp);
+            return;
+        }
+    }
     // The Subselection tool's double-click edits the text it reaches, inside groups too, with
     // the caret where it was clicked (Fireworks MX and CS6: the way to edit a grouped label),
     // and opens a symbol inside groups and masks too (Fireworks MX): the instance it reaches is
@@ -1511,6 +1526,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             &app.session.options,
             &app.prefs,
         );
+        if active && !view.preview && crate::shape_handles::takes(tool) {
+            crate::shape_handles::draw(&p, d, vp);
+        }
         return;
     }
     // The Crop tool too (Escape and finished bitmap crops go back to the Pointer tool).
@@ -1783,6 +1801,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     };
                     d.add_shape(rect, tool == Tool::Ellipse, &options)
                 }
+                // A star from where the drag began, or around it with Alt; corners on the pixel
+                // grid as the Rectangle's.
+                Tool::Star => {
+                    let free = mods.ctrl || mods.command;
+                    let on = |v: f64| if free { v } else { v.round() };
+                    d.add_star((on(ax), on(ay)), (on(bx), on(by)), mods.alt, &options);
+                }
                 Tool::Line => {
                     let (a, b) = shape_points(tool, (ax, ay), (bx, by), mods);
                     d.add_line(a, b, &options)
@@ -1895,6 +1920,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 None => d.deselect(),
             },
             Tool::SelectBehind => d.select_behind(x, y),
+            // A click puts one of the default size there (Fireworks CS6).
+            Tool::Star => d.add_star((x.round(), y.round()), (x.round(), y.round()), false, &options),
             // A click inside the pixel selection ends it (Fireworks MX, recorded as "Select
             // Pixels"); elsewhere the wand selects.
             Tool::MagicWand if combine == Combine::Replace && d.pixels_contain(x, y) => d.deselect_pixels(),
@@ -2133,6 +2160,18 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         Stroke::new(1.0, theme::HANDLE_BLUE),
                     ));
                 }
+                Tool::Star => {
+                    let free = mods.ctrl || mods.command;
+                    let on = |v: (f64, f64)| if free { v } else { (v.0.round(), v.1.round()) };
+                    let star = firecraft_doc::auto_shape::star(on(vp.to_doc(a)), on(vp.to_doc(b)), mods.alt, |_| None, None);
+                    if let firecraft_doc::ElementKind::Group(parts) = &star.kind
+                        && let Some(firecraft_doc::ElementKind::Path(path)) = parts.first().map(|e| &e.kind)
+                        && let Some(c) = path.contours.first()
+                    {
+                        let pts = c.points.iter().map(|q| vp.to_screen((q.x, q.y))).collect();
+                        p.add(Shape::closed_line(pts, Stroke::new(1.0, theme::HANDLE_BLUE)));
+                    }
+                }
                 Tool::Rectangle => {
                     let r = if mods.ctrl || mods.command { exact() } else { grid() };
                     p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::HANDLE_BLUE), StrokeKind::Middle);
@@ -2156,6 +2195,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 _ => {}
             }
         }
+    }
+    // A selected Auto Shape's control points.
+    if active && !view.preview && !dragging && crate::shape_handles::takes(tool) {
+        crate::shape_handles::draw(&p, d, vp);
     }
     // Mouse highlight: the object a click would select, outlined in red (Fireworks).
     if app.prefs.mouse_highlight
