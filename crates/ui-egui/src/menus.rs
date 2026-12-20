@@ -114,6 +114,10 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 if item(ui, tl!("New Layer"), "", has_doc) {
                     with_doc(app, |d| d.new_layer());
                 }
+                let can = app.session.active_doc().is_some_and(DocState::can_add_sublayer);
+                if item(ui, tl!("New Sublayer"), "", can) {
+                    with_doc(app, |d| d.new_sublayer());
+                }
                 ui.separator();
                 if item(ui, tl!("Empty Bitmap"), "", has_doc) {
                     with_doc(app, |d| d.insert_empty_bitmap());
@@ -547,8 +551,11 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, if l.web { tl!("Web Layer").to_owned() } else { l.name.clone() }));
     // The Web Layer's items show Fireworks MX's notice instead.
     let web = current.is_some_and(|l| l.web);
-    let can_share = web || d.can_share_layer(layer);
-    let can_delete = web || d.doc.layers.iter().filter(|l| !l.web).count() > 1;
+    // (Sharing sublayers across frames isn't built.)
+    let sub = d.current_sublayer().is_some();
+    let can_share = (web || d.can_share_layer(layer)) && !sub;
+    let can_sub = d.can_add_sublayer();
+    let can_delete = web || sub || d.doc.layers.iter().filter(|l| !l.web).count() > 1;
     let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
     let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
     if item(ui, tl!("New Image"), "", true) {
@@ -557,6 +564,9 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.separator();
     if item(ui, tl!("New Layer"), "", true) {
         with_doc(app, |d| d.new_layer());
+    }
+    if item(ui, tl!("New Sublayer"), "", can_sub) {
+        with_doc(app, |d| d.new_sublayer());
     }
     todo(ui, tl!("Duplicate Layer..."), "");
     let mut on = shared;
@@ -584,7 +594,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if web {
             crate::dialogs::offer_web_layer_notice(app);
         } else {
-            with_doc(app, |d| d.delete_layer(layer));
+            with_doc(app, |d| d.delete_current_layer());
         }
     }
     ui.separator();

@@ -1256,13 +1256,8 @@ impl DocState {
             as_fireworks_cs_styles(&mut t);
         }
         let layer = self.writable_layer();
-        let frame = self.frame();
-        let mut index = 0;
-        if let Some(list) = self.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(frame)) {
-            list.push(Element::new(ElementKind::Text(t)));
-            index = list.len() - 1;
-        }
-        let r = ElementRef::new(layer, index);
+        let new = self.push_new(layer, vec![Element::new(ElementKind::Text(t))]).pop();
+        let r = new.unwrap_or(ElementRef::new(layer, 0));
         self.selection = vec![r];
         self.pixels = None;
         self.mark_changed();

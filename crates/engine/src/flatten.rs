@@ -235,7 +235,7 @@ impl DocState {
                             if f == current {
                                 moved.insert((li, i), (0, cell.len()));
                             }
-                            cell.push(e.clone());
+                            cell.push(Element { place: None, ..e.clone() });
                         }
                     }
                 }

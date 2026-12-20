@@ -274,7 +274,9 @@ impl DocState {
                 cell.insert(at, instance);
                 s.selection = vec![ElementRef::new(top.layer, at)];
             }
-            s.doc.current_layer = top.layer;
+            if let Some(r) = s.selection.first().copied() {
+                s.make_current(r);
+            }
         });
         Some(id)
     }

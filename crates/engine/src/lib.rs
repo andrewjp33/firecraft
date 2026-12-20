@@ -27,6 +27,8 @@ mod paint;
 mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
+mod sublayers;
+pub use sublayers::{Dragged, Spot, find_item, items_in};
 mod symbols;
 pub mod text;
 mod tools;
@@ -480,6 +482,9 @@ pub struct DocState {
     /// The bitmap double-clicked into bitmap mode (Fireworks MX: "Edit Bitmap"), while it has no
     /// pixel selection yet; it counts while it stays selected.
     pub bitmap_edit: Option<ElementRef>,
+    /// An object just made by the edit in progress, whose sublayer becomes current once the edit
+    /// has given it one ([`make_current`](Self::make_current)).
+    make_current_after: Option<ElementRef>,
     /// The last Marquee, Oval Marquee or Magic Wand selection, for Live marquee to redo.
     live_selection: Option<live_marquee::LiveSelection>,
     /// Image stamps of the bitmaps Insert > Empty Bitmap made: a bitmap still holding one is
@@ -535,6 +540,7 @@ impl DocState {
             live_paint: None,
             empty_bitmaps: Vec::new(),
             bitmap_edit: None,
+            make_current_after: None,
             live_selection: None,
             revision: 0,
             paint_damage: None,
@@ -603,9 +609,13 @@ impl DocState {
         self.commit_live_edit();
         let selected = self.selected_now();
         self.history.push(label, &self.doc, selected);
+        self.make_current_after = None;
         f(self);
         if let Some(before) = self.history.newest() {
-            firecraft_doc::inherit_sublayers(&mut self.doc.layers, &before.layers);
+            firecraft_doc::settle_sublayers(&mut self.doc.layers, &before.layers);
+        }
+        if let Some(r) = self.make_current_after.take() {
+            self.make_current(r);
         }
         self.touch();
     }
@@ -955,18 +965,23 @@ impl DocState {
                 if let Some(e) = s.element_mut(r) {
                     e.visible = true;
                 }
+                s.show_sublayers_of(r);
             }
         });
     }
 
     /// Show/hide an object (Layers panel eye). One undo step.
     pub fn toggle_object_visible(&mut self, r: ElementRef) {
-        let Some(on) = self.element(r).map(|e| !e.visible) else {
+        let Some(on) = self.element(r).map(|e| !e.own_visible()) else {
             return;
         };
         self.edit(if on { "Show Object" } else { "Hide Object" }, |s| {
             if let Some(e) = s.element_mut(r) {
-                e.visible = on;
+                // Its own eye, under a hidden sublayer's.
+                match e.place.as_mut().and_then(|p| p.visible.as_mut()) {
+                    Some(own) => *own = on,
+                    None => e.visible = on,
+                }
             }
             // Only what is being hidden leaves the selection: the object and anything selected
             // inside it; other objects stay selected (FireCraft's choice; Fireworks MX deselects
@@ -991,12 +1006,15 @@ impl DocState {
     /// Lock/unlock an object (Fireworks CS's per-object lock; Layers panel). A locked object
     /// can't be selected, so locking deselects it. One undo step.
     pub fn toggle_object_locked(&mut self, r: ElementRef) {
-        let Some(on) = self.element(r).map(|e| !e.locked) else {
+        let Some(on) = self.element(r).map(|e| !e.own_locked()) else {
             return;
         };
         self.edit(if on { "Lock Object" } else { "Unlock Object" }, |s| {
             if let Some(e) = s.element_mut(r) {
-                e.locked = on;
+                match e.place.as_mut().and_then(|p| p.locked.as_mut()) {
+                    Some(own) => *own = on,
+                    None => e.locked = on,
+                }
             }
             if on {
                 s.selection.retain(|x| *x != r && !x.is_within(r));
@@ -1145,7 +1163,7 @@ impl DocState {
             }
             s.bitmap_edit = Some(r);
             s.selection = vec![r];
-            s.doc.current_layer = r.layer;
+            s.make_current(r);
         });
         true
     }
@@ -1174,7 +1192,7 @@ impl DocState {
                 s.bitmap_edit = Some(r);
             }
             s.selection = vec![r];
-            s.doc.current_layer = r.layer;
+            s.make_current(r);
         });
         true
     }
@@ -1182,16 +1200,8 @@ impl DocState {
     /// Layers panel: make layer `i` current. With pixels selected this ends the pixel
     /// selection, as an undo step ("Layer Change", measured in Fireworks MX).
     pub fn set_current_layer(&mut self, i: usize) {
-        if self.doc.layers.get(i).is_none() {
-            return;
-        }
-        if self.pixels.is_some() {
-            self.select_step("Layer Change", |s| {
-                s.pixels = None;
-                s.doc.current_layer = i;
-            });
-        } else {
-            self.doc.current_layer = i;
+        if self.doc.layers.get(i).is_some() {
+            self.set_current(i, None);
         }
     }
 
@@ -1381,7 +1391,7 @@ impl DocState {
         self.pixels = next;
         self.selection = target.into_iter().collect();
         if let Some(t) = target {
-            self.doc.current_layer = t.layer;
+            self.make_current(t);
         }
     }
 
@@ -1487,10 +1497,12 @@ impl DocState {
                 .and_then(|l| l.elements_mut(f))
             {
                 let at = (target.index + 1).min(cell.len());
-                cell.insert(at, new);
+                // In the sublayer of the bitmap it comes from.
+                let place = cell.get(target.index).and_then(|e| e.place).map(|p| firecraft_doc::Place::new(p.sublayer));
+                cell.insert(at, Element { place, ..new });
                 let r = ElementRef::new(target.layer, at);
                 s.selection = vec![r];
-                s.doc.current_layer = target.layer;
+                s.make_current(target);
                 if let Some(p) = s.pixels.as_mut() {
                     p.target = Some(r);
                 }
@@ -1520,11 +1532,8 @@ impl DocState {
         let image = RgbaImage::new(self.doc.width.max(1), self.doc.height.max(1), Rgba::TRANSPARENT);
         let stamp = image.stamp();
         let layer = self.writable_layer();
-        let f = self.frame();
-        let cell = self.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f))?;
-        cell.push(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })));
-        let r = ElementRef::new(layer, cell.len() - 1);
-        self.doc.current_layer = layer;
+        let new = Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image }));
+        let r = self.push_new(layer, vec![new]).pop()?;
         self.empty_bitmaps.push(stamp);
         Some(r)
     }
@@ -1950,7 +1959,10 @@ impl DocState {
     /// in Fireworks, which records the gesture).
     pub fn commit_live_edit(&mut self) {
         if let Some(e) = self.live_edit.take() {
-            firecraft_doc::inherit_sublayers(&mut self.doc.layers, &e.before.layers);
+            firecraft_doc::settle_sublayers(&mut self.doc.layers, &e.before.layers);
+            if let Some(r) = self.make_current_after.take() {
+                self.make_current(r);
+            }
             self.history.push(&e.label, &e.before, e.selected);
             self.dirty = true;
         }
@@ -2072,11 +2084,7 @@ impl DocState {
     pub fn add_element(&mut self, el: Element, label: &str) {
         let layer = self.writable_layer();
         self.edit(label, |s| {
-            let f = s.frame();
-            if let Some(cell) = s.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f)) {
-                cell.push(el);
-                s.selection = vec![ElementRef::new(layer, cell.len() - 1)];
-            }
+            s.selection = s.push_new(layer, vec![el]);
             s.pixels = None;
         });
     }
@@ -2095,7 +2103,7 @@ impl DocState {
     }
 
     pub fn new_layer(&mut self) {
-        let n = self.doc.layers.iter().filter(|l| !l.web).count() + 1;
+        let name = self.new_layer_name();
         let at = self
             .doc
             .layers
@@ -2105,10 +2113,11 @@ impl DocState {
             .min(self.doc.current_layer + 1);
         let frames = self.doc.frames.len();
         self.edit("New Layer", |s| {
-            let mut l = Layer::new(firecraft_doc::names::local_numbered("Layer {n}", n));
+            let mut l = Layer::new(name);
             l.cells = vec![Vec::new(); frames.max(1)];
             s.doc.layers.insert(at, l);
             s.doc.current_layer = at;
+            s.doc.current_sublayer = None;
         });
     }
 
@@ -2143,9 +2152,12 @@ impl DocState {
         let f = self.frame();
         self.edit("Layer Options", |s| {
             if let Some(l) = s.doc.layers.get_mut(i) {
-                let kept = l.elements(f).to_vec();
-                l.cells = vec![kept];
+                // (With the frame's sublayers.)
+                let kept = l.take_tree(f);
+                l.sublayers = None;
+                l.cells = vec![Vec::new()];
                 l.shared = true;
+                l.put_tree(0, kept);
             }
         });
     }
@@ -2160,19 +2172,23 @@ impl DocState {
         let (f, frames) = (self.frame(), self.doc.frames.len().max(1));
         self.edit("Layer Options", |s| {
             if let Some(l) = s.doc.layers.get_mut(i) {
-                let objects = l.elements(0).to_vec();
+                let objects = l.take_tree(0);
                 // The current frame keeps the objects; the other frames' are copies, without
                 // parameters.
-                let mut copies = objects.clone();
-                copies.iter_mut().for_each(params::drop_marks);
-                l.cells = (0..frames)
-                    .map(|k| match (k == f, to_all) {
-                        (true, _) => objects.clone(),
-                        (false, true) => copies.clone(),
-                        (false, false) => Vec::new(),
+                let copies: Vec<_> = objects
+                    .iter()
+                    .cloned()
+                    .map(|mut b| {
+                        b.objects_mut(&mut params::drop_marks);
+                        b
                     })
                     .collect();
+                l.cells = vec![Vec::new(); frames];
                 l.shared = false;
+                for k in (0..frames).filter(|k| to_all && *k != f) {
+                    l.put_tree(k, copies.iter().cloned().map(firecraft_doc::Branch::renewed).collect());
+                }
+                l.put_tree(f, objects);
             }
         });
     }
@@ -2216,8 +2232,8 @@ impl DocState {
         } else {
             self.selection = hits;
         }
-        if let Some(top) = self.selection.iter().max() {
-            self.doc.current_layer = top.layer;
+        if let Some(top) = self.selection.iter().max().copied() {
+            self.make_current(top);
         }
         self.pixels = None;
         self.revision = self.revision.wrapping_add(1);

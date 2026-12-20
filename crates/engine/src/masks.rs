@@ -107,7 +107,7 @@ impl DocState {
                 }
             };
             s.selection = selection;
-            s.doc.current_layer = target.layer;
+            s.make_current(target);
             s.pixels = None;
         });
     }
@@ -204,7 +204,7 @@ impl DocState {
             let content = std::mem::replace(el, Element::new(ElementKind::Group(Vec::new())));
             *el = masked_one(content, mask, MaskMode::Grayscale);
             s.selection = target.mask().into_iter().collect();
-            s.doc.current_layer = target.layer;
+            s.make_current(target);
             s.pixels = None;
         });
     }
@@ -333,7 +333,7 @@ impl DocState {
             });
             if s.insert_in_list(at, masked) {
                 s.selection = vec![at];
-                s.doc.current_layer = at.layer;
+                s.make_current(at);
             }
         });
     }
@@ -376,7 +376,7 @@ impl DocState {
                 }
             }
             s.selection = vec![target];
-            s.doc.current_layer = target.layer;
+            s.make_current(target);
             s.pixels = None;
         });
     }

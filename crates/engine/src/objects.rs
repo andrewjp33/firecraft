@@ -180,15 +180,7 @@ impl DocState {
         }
         self.edit("Paste", |s| {
             s.adopt(&clip);
-            let f = s.frame();
-            if let Some(cell) = s.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f)) {
-                let start = cell.len();
-                cell.extend(clip.elements.iter().cloned());
-                s.selection = (start..cell.len())
-                    .map(|index| ElementRef::new(layer, index))
-                    .collect();
-            }
-            s.doc.current_layer = layer;
+            s.selection = s.push_new(layer, clip.elements.clone());
             s.pixels = None;
         });
     }
@@ -587,7 +579,9 @@ impl DocState {
                 cell.insert(at, Element::new(ElementKind::Group(children)));
                 s.selection = vec![ElementRef::new(top.layer, at)];
             }
-            s.doc.current_layer = top.layer;
+            if let Some(r) = s.selection.first().copied() {
+                s.make_current(r);
+            }
         });
     }
 
@@ -698,6 +692,11 @@ impl DocState {
             let mut selection = Vec::new();
             // Per list: a layer's objects, or a group's members (Subselection).
             for (first, mine) in by_list(&refs) {
+                if !first.is_nested() && s.doc.layers.get(first.layer).is_some_and(|l| l.sublayers.is_some()) {
+                    s.arrange_in_tree(first.layer, how);
+                    selection.extend(s.selection.iter().filter(|r| r.layer == first.layer && !r.is_nested()));
+                    continue;
+                }
                 let Some(cell) = s.list_mut(first) else {
                     continue;
                 };
@@ -706,27 +705,7 @@ impl DocState {
                     .enumerate()
                     .map(|(i, e)| (e, mine.contains(&i)))
                     .collect();
-                match how {
-                    // Stable partitions keep the selected objects' own order.
-                    Arrange::BringToFront => items.sort_by_key(|(_, sel)| *sel),
-                    Arrange::SendToBack => items.sort_by_key(|(_, sel)| !*sel),
-                    Arrange::BringForward => {
-                        for i in (0..items.len().saturating_sub(1)).rev() {
-                            let sel = |k: usize| items.get(k).is_some_and(|x| x.1);
-                            if sel(i) && !sel(i + 1) {
-                                items.swap(i, i + 1);
-                            }
-                        }
-                    }
-                    Arrange::SendBackward => {
-                        for i in 1..items.len() {
-                            let sel = |k: usize| items.get(k).is_some_and(|x| x.1);
-                            if sel(i) && !sel(i - 1) {
-                                items.swap(i, i - 1);
-                            }
-                        }
-                    }
-                }
+                crate::sublayers::arrange_list(&mut items, how);
                 for (i, (e, sel)) in items.into_iter().enumerate() {
                     if sel {
                         selection.push(first.sibling(i));
@@ -1002,6 +981,11 @@ impl DocState {
     }
 
     pub fn move_selection_into(&mut self, layer: usize, parent: Option<ElementRef>, index: usize) {
+        self.move_selection_at(layer, parent, index, None);
+    }
+
+    /// [`move_selection_into`](Self::move_selection_into), into sublayer `place` of the layer.
+    pub(crate) fn move_selection_at(&mut self, layer: usize, parent: Option<ElementRef>, index: usize, place: Option<u32>) {
         // Masks stay with their objects; an object inside another selected one moves with it.
         let sel = self.stacking_selection();
         let refs: Vec<ElementRef> = sel
@@ -1061,7 +1045,17 @@ impl DocState {
                 *cell = tree.list(&old, li, None, None);
             }
             s.selection = tree.selection;
-            s.doc.current_layer = layer;
+            if let Some(id) = place {
+                for r in s.selection.clone() {
+                    if let Some(e) = s.element_mut(r) {
+                        e.place = Some(firecraft_doc::Place::new(id));
+                    }
+                }
+            }
+            match s.selection.first().copied() {
+                Some(r) => s.make_current(r),
+                None => s.doc.current_layer = layer,
+            }
         });
     }
 
@@ -1503,19 +1497,24 @@ mod tests {
     #[test]
     fn a_group_is_in_the_sublayer_of_its_objects() {
         let mut d = DocState::new(Document::new(100, 100, 72.0, None));
-        let (own, sub) = (firecraft_doc::new_sublayer_id(), firecraft_doc::new_sublayer_id());
-        let object = |x: i64, id: u32| Element {
-            sublayer: Some(id),
-            ..Element::new(ElementKind::Bitmap(Bitmap { x, y: 0, image: RgbaImage::new(4, 4, Rgba::WHITE) }))
+        let object = |x: i64| {
+            let b = Bitmap { x, y: 0, image: RgbaImage::new(4, 4, Rgba::WHITE) };
+            firecraft_doc::Branch::Object(Box::new(Element::new(ElementKind::Bitmap(b))))
         };
-        d.doc.layers[0].sublayers = Some(firecraft_doc::Sublayers { own, locked: false, list: Vec::new() });
-        d.doc.layers[0].cells = vec![vec![object(0, own), object(10, sub), object(20, sub), object(30, own)]];
-        let ids = |d: &DocState| d.doc.layers[0].elements(0).iter().map(|e| e.sublayer).collect::<Vec<_>>();
+        let sub = firecraft_doc::Sublayer::new("Sub");
+        let id = sub.id;
+        let sub = firecraft_doc::Branch::Sublayer(Box::new(sub), vec![object(10), object(20)]);
+        d.doc.layers[0].put_tree(0, vec![object(0), sub, object(30)]);
+        let inside = |d: &DocState| {
+            let l = &d.doc.layers[0];
+            l.elements(0).iter().map(|e| l.sublayer_of(e) == Some(id)).collect::<Vec<_>>()
+        };
         d.selection = vec![ElementRef::new(0, 1), ElementRef::new(0, 2)];
         d.group();
-        assert_eq!(ids(&d), [Some(own), Some(sub), Some(own)]);
+        assert_eq!(inside(&d), [false, true, false]);
+        assert_eq!(d.current_sublayer(), Some(id));
         d.ungroup();
-        assert_eq!(ids(&d), [Some(own), Some(sub), Some(sub), Some(own)]);
+        assert_eq!(inside(&d), [false, true, true, false]);
     }
 
     #[test]

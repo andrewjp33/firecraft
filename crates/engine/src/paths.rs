@@ -233,10 +233,7 @@ impl DocState {
         // Its History state appears on mouse up, with the drag that shapes the point.
         self.begin_live_edit("Pen");
         let layer = self.writable_layer();
-        let f = self.frame();
-        let cell = self.doc.layers.get_mut(layer)?.elements_mut(f)?;
-        cell.push(Element::new(ElementKind::Path(path)));
-        let r = ElementRef::new(layer, cell.len() - 1);
+        let r = self.push_new(layer, vec![Element::new(ElementKind::Path(path))]).pop()?;
         self.selection = vec![r];
         self.pixels = None;
         self.touch();

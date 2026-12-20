@@ -386,7 +386,7 @@ impl DocState {
         if layer.is_some_and(|l| !l.shared) && at.cell < self.doc.frames.len() {
             self.doc.current_frame = at.cell;
         }
-        self.doc.current_layer = at.object.layer;
+        self.make_current(at.object);
         self.pixels = None;
         self.bitmap_edit = None;
         self.selection = vec![at.object];

@@ -307,6 +307,8 @@ pub enum Glyph {
     /// Add Mask (the Layers panel's footer): a frame with a filled circle in it.
     AddMask,
     Plus,
+    /// New Sublayer: a branch to a plus.
+    NewSubLayer,
     Minus,
     Trash,
     /// The Layers panel's New Bitmap Image: a transparent (checkered) image.
@@ -457,6 +459,12 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
             );
             p.line_segment([at(0.18, 0.25), at(0.82, 0.25)], s);
             p.line_segment([at(0.42, 0.15), at(0.58, 0.15)], s);
+        }
+        Glyph::NewSubLayer => {
+            p.line_segment([at(0.14, 0.08), at(0.14, 0.64)], s);
+            p.line_segment([at(0.14, 0.64), at(0.34, 0.64)], s);
+            p.line_segment([at(0.42, 0.64), at(0.94, 0.64)], s);
+            p.line_segment([at(0.68, 0.38), at(0.68, 0.9)], s);
         }
         Glyph::NewBitmap => {
             let frame = Rect::from_min_max(at(0.1, 0.15), at(0.9, 0.85));

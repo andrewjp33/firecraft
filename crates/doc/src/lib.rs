@@ -26,7 +26,7 @@ pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
-pub use sublayers::{Sublayer, Sublayers, inherit_sublayers, new_sublayer_id};
+pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
 pub use element::{
@@ -244,7 +244,7 @@ pub struct Layer {
     pub cells: Vec<Vec<Element>>,
     /// Original Fireworks node, for properties FireCraft does not model yet.
     pub raw: Option<Node>,
-    /// The sublayers of a layer from Fireworks CS, whose objects are among `cells`.
+    /// The layer's sublayers, whose objects are among `cells` (see `sublayers.rs`).
     pub sublayers: Option<Sublayers>,
 }
 
@@ -413,6 +413,8 @@ pub struct Document {
     pub layers: Vec<Layer>,
     pub frames: Vec<Frame>,
     pub current_layer: usize,
+    /// The current sublayer of the current layer (new objects go there); stale ids are ignored.
+    pub current_sublayer: Option<u32>,
     pub current_frame: usize,
     /// The whole original Fireworks tree (preset lists, grid, guides, export settings...).
     /// Used as the template when saving so unmodelled data is preserved.
@@ -461,6 +463,7 @@ impl Document {
             layers: vec![Layer::new(names::local_numbered("Layer {n}", 1)), Layer::web_layer()],
             frames: vec![Frame::default()],
             current_layer: 0,
+            current_sublayer: None,
             current_frame: 0,
             raw: None,
             raw_secondary: None,

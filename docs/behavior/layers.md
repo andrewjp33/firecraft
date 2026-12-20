@@ -11,8 +11,41 @@ Panel Group (seen 2026-12-06).
 FireCraft has the same button (`menus::layers_options`; the Modern themes' panel titles have no
 open/close arrow, as in Fireworks CS6, so it is the only icon there) and the same items up to Thumbnail Options (the panel-group items are left out: its dock
 works differently). Working: New Image (the panel's New Bitmap Image), New Layer (no dialog yet,
-as the panel's + button), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
+as the panel's + button), New Sublayer ([below](#sublayers); Fireworks CS's), Share This Layer, Delete Layer, Flatten Selection, Merge Down and Add
 Mask (as the panel's Add Mask button); the others are disabled until built.
+
+## Sublayers
+
+Fireworks CS has layers inside layers; Fireworks MX doesn't. Measured in Fireworks CS6 on
+2026-12-19 by script (`tools/fwcs6-oracle`), how they are stored in
+[fireworks-png.md](../fireworks-png.md#sublayers):
+
+* **New Sub Layer** makes an empty one at the top of the current layer or sublayer, names it like a
+  layer (the next "Layer n") and makes it current. New objects go on top of the current one. New
+  Layer makes a layer, also while a sublayer is current.
+* A sublayer's **eye and lock are its own**: hiding or locking what it is in and showing or
+  unlocking that again leaves a sublayer inside as it was.
+* Drawing while a **locked** sublayer is current puts the object in the layer it is in.
+* **Deleting** one deletes everything in it; what it was in becomes current.
+* **Arrange** moves objects within their sublayer.
+* **Group** across sublayers puts the group in the topmost object's.
+
+FireCraft does the same. In the Layers panel a sublayer has a layer's row, indented, with its own
+eye, lock and +/- button; a click makes it current, a double-click renames it, and the New Sublayer
+button, Edit > Insert and the options menu make one (not on the Web Layer). As for layers, the eye
+and the lock are no undo steps. An object under a hidden or locked sublayer shows its own eye and
+lock and keeps them; picking a hidden object in the panel shows the sublayers that hide it.
+
+Dragging moves objects into and out of sublayers, and a sublayer (with what is in it) anywhere in a
+layer or another sublayer, but not into itself. The line shows where, starting further right inside
+a sublayer. On a sublayer's row, the top edge drops above it, the middle into it, and the bottom
+edge below it if it is closed or empty.
+
+Each frame has its own sublayers; sharing a layer across frames keeps the current frame's, and
+unsharing it to all frames copies them. Flatten Layers leaves none.
+
+Not built: sharing a sublayer across frames (one from a file is kept), making a layer a sublayer or
+the reverse by dragging, and duplicating one.
 
 ## Share Across Frames
 

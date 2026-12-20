@@ -6,12 +6,14 @@
 //! date from `MKBv`: changed layers are written anew, the others keep Fireworks CS's node.
 
 use std::borrow::Cow;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use firecraft_doc::{Document, Layer, Pages};
 use firecraft_fwpng::{Node, tree::MAX_DEPTH};
 
 use crate::sublayers::{assign, has_sublayers, nested};
-use crate::write::put;
+use crate::write::{CS_ROOT_ONLY, put};
 
 /// A layer shared between pages is stored once, in `MKBv > LSMv > LSEv{UIDs, ISPb, LAYv}`; the
 /// pages hold `LSAv{UIDs, ISPb}` in its place. FireCraft keeps the `UIDs` in the layer's node to
@@ -86,8 +88,14 @@ pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &mut [Layer]) -> Optio
 /// its layers in `doc`'s order). Empty for a document without other pages. Also completes
 /// `root`, which holds what the pages have in common: shared layers and symbols.
 pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
-    let Some(pages) = doc.pages.as_deref() else {
-        return Vec::new();
+    let made;
+    let pages = match doc.pages.as_deref() {
+        Some(p) => p,
+        None if needs_page(doc) => {
+            made = new_page(root);
+            &made
+        }
+        None => return Vec::new(),
     };
     let Some(read) = pages.nodes.get(pages.current) else {
         return pages.nodes.clone();
@@ -166,9 +174,52 @@ pub(crate) fn write(doc: &Document, root: &mut Node) -> Vec<Node> {
     nodes
 }
 
+/// Whether the document has what only Fireworks CS's copy of a page (`PDCv`) can hold.
+pub(crate) fn needs_page(doc: &Document) -> bool {
+    let in_symbols = doc.symbols.iter().flat_map(|s| &s.layers);
+    doc.pages.is_some() || doc.layers.iter().chain(in_symbols).any(|l| l.sublayers.is_some())
+}
+
+/// The page of a document that has none from a file, and `root`'s fields that tell Fireworks CS
+/// to read it, with the values Fireworks CS6 writes in a new document.
+fn new_page(root: &mut Node) -> Pages {
+    // An id for each, from the document itself: the same document gives the same file.
+    let id = |salt: u64| {
+        let mut h = DefaultHasher::new();
+        (salt, root.to_bytes()).hash(&mut h);
+        let a = h.finish();
+        a.hash(&mut h);
+        (a, h.finish())
+    };
+    let uuid = |salt| {
+        let (a, b) = id(salt);
+        let (x, y, z) = ((a >> 32) as u32, (a >> 16) as u16, a as u16 & 0xfff);
+        format!("{x:08x}-{y:04x}-4{z:03x}-{:04x}-{:012x}", (b >> 48) as u16 & 0x3fff | 0x8000, b & 0xffff_ffff_ffff)
+    };
+    let (random, ids) = (id(0).0 as u32 & 0x7fff_ffff, (uuid(1), uuid(2)));
+    let version = [Node::int("VRS", 10), Node::int("VRM", 1)];
+    let common = |id: &str| [Node::bool("IMP", false), Node::bool("PIL", false), Node::string("PID", id), Node::vector("LSM", vec![])];
+    root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
+    put(root, Node::int("RQN", i64::from(random)));
+    let mut page = root.clone();
+    page.tag = *b"PDC";
+    page.children.retain(|c| !["MSL", "GRD", "FCM", "FCP", "FCT"].iter().any(|t| c.is(t)));
+    let named = [Node::string("PGN", "Page 1")].into_iter().chain(common(&ids.1));
+    insert_before_layers(&mut page, named);
+    page.children.splice(0..0, version.clone());
+    insert_before_layers(root, common(&ids.0).into_iter().chain([Node::bool("ILL", false)]));
+    root.children.splice(0..0, version);
+    Pages { nodes: vec![page], current: 0, layers: Vec::new() }
+}
+
+fn insert_before_layers(root: &mut Node, nodes: impl IntoIterator<Item = Node>) {
+    let at = root.children.iter().position(|c| c.is("LYL")).unwrap_or(root.children.len());
+    root.children.splice(at..at, nodes);
+}
+
 /// The same objects (the layer's name, visibility, lock and disclosure aside).
 fn same_content(a: &Layer, b: &Layer) -> bool {
-    a.web == b.web && a.shared == b.shared && shared_id(a) == shared_id(b) && a.cells == b.cells
+    (a.web, a.shared, shared_id(a)) == (b.web, b.shared, shared_id(b)) && a.sublayers == b.sublayers && a.cells == b.cells
 }
 
 fn same_state(a: &Layer, b: &Layer) -> bool {

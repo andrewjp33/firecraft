@@ -70,7 +70,8 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
     // can hold everything, so drop them: CS then reads the file like an MX one, as it does files
     // from Fireworks MX (otherwise it shows an empty canvas). With several pages or sublayers,
     // which only PDCv nodes have, FireCraft writes those too (pages.rs) and the fields stay.
-    if doc.pages.is_none() {
+    let with_page = crate::pages::needs_page(doc);
+    if !with_page {
         root.children.retain(|c| !CS_ROOT_ONLY.iter().any(|t| c.is(t)));
     }
     let origin = (
@@ -116,7 +117,7 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
     root.children.retain(|c| !c.is("FCT"));
     if !doc.mx_text {
         root.children.push(Node::int("FCT", 1));
-    } else if doc.pages.is_some() {
+    } else if with_page {
         root.children.push(Node::int("FCT", 0));
     }
     let frames = doc.frames.len().max(1);
@@ -256,7 +257,7 @@ pub(crate) fn new_root() -> Node {
 }
 
 /// Root fields only Fireworks CS writes (see `fireworks_tree`).
-const CS_ROOT_ONLY: [&str; 8] = ["VRS", "VRM", "PID", "PIL", "ILL", "IMP", "LSM", "ZSL"];
+pub(crate) const CS_ROOT_ONLY: [&str; 8] = ["VRS", "VRM", "PID", "PIL", "ILL", "IMP", "LSM", "ZSL"];
 
 /// Whether any instance of symbol `id` (in the document or in symbols) is skewed or in
 /// perspective (its transformed axes aren't perpendicular, or it isn't affine).

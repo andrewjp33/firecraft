@@ -170,31 +170,22 @@ Measured with Fireworks CS6 on 2026-12-19. A sublayer is an `LSLv`, built like a
 objects in a layer's `ELMv` (so it has a place in the stacking), or in another sublayer's; `LLLi` is
 its depth, 0 for a layer.
 
-* It is in **one frame** of its layer: it has a single cell, and a single `VISb` in `VIFv` (one per
-  frame if it is shared across frames, `MCLb{0}`, though it is still stored in one frame only).
+* It is in **one frame** of its layer. Made in a document with several frames it has a cell and a
+  `VISb` for each, but its objects and its lock are always in its **first** cell, whichever frame
+  it is in, and hiding it clears every `VISb`. Frames added later don't add cells. One shared
+  across frames (`MCLb{0}`) has one cell and a `VISb` per frame, and is still stored in one frame.
 * It can be empty. `VIFv` hides it and its cell's `LCKb` locks it. Locking a layer also sets
   `LCKb` on its sublayers; hiding one leaves theirs alone.
 * `MKBv` has the objects without the sublayers, and **doesn't tell which were hidden or locked**:
   a hidden sublayer's objects are visible there.
 * Symbols exist only in `MKBv`, and keep their sublayers there.
 
-FireCraft has no sublayers in its interface: their objects show among the layer's, hidden or
-locked one by one if their sublayer is. Each object remembers its sublayer (`Element::sublayer`),
-and one that replaces others (Group, Convert to Path, Flatten...) takes over theirs. Saving nests
-them again (`crates/io/src/sublayers.rs`), and writes the `PDCv` for a page that has sublayers even
-if it is the only one. An object moved out of its sublayer's place in the stacking, or a new one, is
-the layer's own; one put between two objects of a sublayer is in it. Showing one object of a hidden
-sublayer shows the sublayer and leaves its other objects hidden (the same for locks). An empty
-sublayer stays, near where it was.
-
-Text records: CS4 and later mark a text without `LFAf`..`BOAf` as legacy text (a dialog on opening), so FireCraft writes
-them on its own texts too, and keeps CS's own `LFT`..`BOT` (CS clips text it lays out to it) and font names; see
-`docs/behavior/text.md` ("Font names in the file", "Fireworks CS's legacy text").
-
-9-slice guides (`NGSv` in a symbol, see `docs/behavior/symbols.md`) are read by CS. CS never
-skews or distorts a 9-slice instance (it asks to remove the slices) and hangs opening a file
-that has one; for a symbol with such an instance FireCraft writes the guides in its own node
-`FNGv` (same `NGCf` values) instead, which MX and CS ignore, so CS shows it unsliced.
+FireCraft keeps a layer's objects in one list and the sublayers beside it
+(`crates/doc/src/sublayers.rs`; what they do: [behavior/layers.md](behavior/layers.md#sublayers)).
+`crates/io/src/sublayers.rs` reads them from `PDCv` (from `MKBv` in symbols) and nests the objects
+again on saving. A document with sublayers is saved with a `PDCv` even if it has one page; one
+made in FireCraft gets the page and `MKBv`'s CS root fields as Fireworks CS6 writes them. In
+`MKBv` the objects of a hidden sublayer are hidden one by one, so Fireworks MX doesn't show them.
 
 ## Clipboard
 

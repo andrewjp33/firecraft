@@ -1,8 +1,8 @@
 //! The right-hand panel dock: Optimize, Layers, Frames and History, Assets, Parameters.
 
 use egui::{Color32, Rect, RichText, Sense, Stroke, vec2};
-use firecraft_doc::{Element, ElementKind, MaskMode};
-use firecraft_engine::{DocState, ElementRef};
+use firecraft_doc::{Element, ElementKind, Item, MaskMode, Sublayer};
+use firecraft_engine::{DocState, Dragged as Moved, ElementRef, Spot, find_item, items_in};
 
 use crate::icons::{self, Glyph};
 use crate::thumbs::{self, Subject, Which};
@@ -179,29 +179,87 @@ struct LayersUi {
     dragging: Option<Dragged>,
 }
 
-/// A layer (object `None`) or an object being renamed, and its name.
-type Rename = (usize, Option<ElementRef>, String);
+/// What is being renamed, and the name being typed.
+type Rename = (Row, String);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dragged {
     Layer(usize),
-    /// The selected objects.
-    Objects,
+    /// The selected objects, or a sublayer.
+    Item(Moved),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Row {
     Layer(usize),
+    /// A sublayer of a layer, by its id.
+    Sublayer(usize, u32),
     /// An object's row: top-level, or inside a group or a mask.
     Object(ElementRef),
 }
 
-/// Where a drag would drop: objects into a list (layer, the object whose list it is or None
-/// for the layer's, index), or a layer to a slot (bottom first), and the y of the insertion
-/// line.
+/// Where a drag would drop, and the y of the insertion line: objects into a list inside an object
+/// (layer, the object, index), objects or a sublayer somewhere in a layer (and how deep), or a
+/// layer to a slot (bottom first).
 enum Drop {
-    Objects(usize, Option<ElementRef>, usize, f32),
+    Inside(usize, ElementRef, usize, f32),
+    Item(Spot, usize, f32),
     Layer(usize, f32),
+}
+
+/// Where an object or sublayer `dragged` over row `row` (at `rect`) would go.
+fn item_target(d: &DocState, (rect, row): (Rect, Row), dragged: Moved, y: f32) -> Option<Drop> {
+    let upper = y < rect.center().y;
+    let frame = d.doc.current_frame;
+    // Rows list the top of a stack first: the upper half drops above (after) it.
+    let beside = |li: usize, above: bool, is: &dyn Fn(&Item) -> bool| {
+        let layer = d.doc.layers.get(li)?;
+        let (sublayer, i) = find_item(&layer.tree(frame), is)?;
+        let depth = sublayer.and_then(|id| layer.sublayers.as_ref()?.chain(id)).map_or(0, |c| c.len());
+        let spot = Spot { layer: li, sublayer, at: if above { i + 1 } else { i } };
+        Some(Drop::Item(spot, depth, if above { rect.top() } else { rect.bottom() }))
+    };
+    let target = match row {
+        Row::Object(r) => match r.parent() {
+            // (A group or mask holds objects, not sublayers.)
+            Some(p) if dragged == Moved::Selection && d.selection_fits_layer(r.layer) => Some(Drop::Inside(
+                r.layer,
+                p,
+                if upper { r.position() + 1 } else { r.position() },
+                if upper { rect.top() } else { rect.bottom() },
+            )),
+            Some(_) => None,
+            None => beside(r.layer, upper, &|i| *i == Item::Object(r.index)),
+        },
+        Row::Sublayer(li, id) => {
+            let layer = d.doc.layers.get(li)?;
+            let sub = layer.sublayer(id)?;
+            let tree = layer.tree(frame);
+            let inside = items_in(&tree, Some(id))?;
+            let is = |i: &Item| matches!(i, Item::Sublayer(s, _) if *s == id);
+            // The row's top edge drops above it, the middle into it, at the top; the bottom edge
+            // below it, unless what it holds is listed there.
+            let edge = rect.height() / 4.0;
+            if y < rect.top() + edge {
+                beside(li, true, &is)
+            } else if y > rect.bottom() - edge && (!sub.disclosed || inside.is_empty()) {
+                beside(li, false, &is)
+            } else {
+                let depth = layer.sublayers.as_ref()?.chain(id)?.len();
+                Some(Drop::Item(Spot { layer: li, sublayer: Some(id), at: inside.len() }, depth, rect.bottom()))
+            }
+        }
+        Row::Layer(li) => {
+            let at = d.doc.layers.get(li)?.tree(frame).len();
+            Some(Drop::Item(Spot { layer: li, sublayer: None, at }, 0, rect.bottom()))
+        }
+    }?;
+    // Ordinary objects never go on the Web Layer, nor web objects off it, nor a sublayer into
+    // itself: no line there.
+    match &target {
+        Drop::Item(spot, ..) if !d.can_move_to(dragged, *spot) => None,
+        _ => Some(target),
+    }
 }
 
 fn drop_target(
@@ -214,34 +272,12 @@ fn drop_target(
         .iter()
         .find(|(r, _)| y >= r.top() && y < r.bottom())
         .copied()?;
-    let upper = y < rect.center().y;
-    // Ordinary objects never go on the Web Layer, nor web objects off it: no line there.
-    let fits = |li: usize| d.selection_fits_layer(li);
     match dragged {
-        Dragged::Objects if !fits(match row {
-            Row::Object(r) => r.layer,
-            Row::Layer(li) => li,
-        }) =>
-        {
-            None
-        }
-        Dragged::Objects => match row {
-            // Rows list the top of a stack first: the upper half drops above (after) it.
-            Row::Object(r) => Some(Drop::Objects(
-                r.layer,
-                r.parent(),
-                if upper { r.position() + 1 } else { r.position() },
-                if upper { rect.top() } else { rect.bottom() },
-            )),
-            Row::Layer(li) => {
-                let n = d.doc.layers.get(li)?.elements(d.doc.current_frame).len();
-                Some(Drop::Objects(li, None, n, rect.bottom()))
-            }
-        },
+        Dragged::Item(what) => item_target(d, (rect, row), what, y),
         Dragged::Layer(_) => {
             // The layer's whole block (its row and its objects' rows).
             let layer_of = |r: &Row| match r {
-                Row::Layer(li) => *li,
+                Row::Layer(li) | Row::Sublayer(li, _) => *li,
                 Row::Object(o) => o.layer,
             };
             let li = layer_of(&row);
@@ -261,7 +297,7 @@ fn drop_target(
 
 /// A name being edited: Enter or clicking elsewhere keeps it, Escape cancels.
 fn name_edit(ui: &mut egui::Ui, st: &mut LayersUi, rename: &mut Option<Rename>) {
-    let Some((li, obj, text)) = st.renaming.as_mut() else {
+    let Some((row, text)) = st.renaming.as_mut() else {
         return;
     };
     let r = ui.add(egui::TextEdit::singleline(text).desired_width(110.0));
@@ -271,7 +307,7 @@ fn name_edit(ui: &mut egui::Ui, st: &mut LayersUi, rename: &mut Option<Rename>) 
     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         st.renaming = None;
     } else if r.lost_focus() {
-        *rename = Some((*li, *obj, text.clone()));
+        *rename = Some((*row, text.clone()));
         st.renaming = None;
     }
 }
@@ -302,6 +338,9 @@ pub(crate) const MASK_EDIT_GREEN: Color32 = Color32::from_rgb(0x66, 0xFF, 0x00);
 const ARROW_W: f32 = 12.0;
 const LEVEL_INDENT: f32 = 12.0;
 
+/// Where the objects' names and thumbnails start, after the eye and lock columns.
+const NAMES_AT: f32 = 56.0;
+
 /// What the object rows asked for, applied once the list is drawn.
 #[derive(Default)]
 struct RowActions {
@@ -323,6 +362,12 @@ struct RowActions {
     toggle_open: Option<ElementRef>,
     /// A drag started on this top-level object's row.
     drag: Option<ElementRef>,
+    /// Sublayers (layer, id) to make current, show or hide, lock or unlock, open or close, drag.
+    sub_current: Option<(usize, u32)>,
+    sub_vis: Option<(usize, u32)>,
+    sub_lock: Option<(usize, u32)>,
+    sub_open: Option<(usize, u32)>,
+    sub_drag: Option<(usize, u32)>,
     rename: Option<Rename>,
 }
 
@@ -380,12 +425,12 @@ fn mask_kind(mask: &Element, mode: MaskMode) -> &'static str {
 fn eye_and_lock(ui: &mut egui::Ui, r: ElementRef, el: &Element, edited: bool, out: &mut RowActions) -> Rect {
     ui.horizontal(|ui| {
         ui.add_space(14.0 + ui.spacing().item_spacing.x);
-        let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, el.visible);
+        let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, el.own_visible());
         if eye.on_hover_text(tl!("Show/Hide Object")).clicked() {
             out.toggle_vis = Some(r);
         }
-        let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, el.locked);
-        if !el.locked {
+        let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, el.own_locked());
+        if !el.own_locked() {
             // The bitmap the pixel selection applies to shows a pencil in this column, as in
             // Fireworks MX.
             if edited {
@@ -427,7 +472,7 @@ fn object_rows(
     let editing = st
         .renaming
         .as_ref()
-        .is_some_and(|(l, o, _)| *l == r.layer && *o == Some(r));
+        .is_some_and(|(row, _)| *row == Row::Object(r));
     let open = expandable(el) && st.open.contains(&r);
     // The whole row (thumbnail, name and the space after it) selects the object.
     let background = ui.painter().add(egui::Shape::Noop);
@@ -523,7 +568,7 @@ fn object_rows(
     }
     if !editing {
         let hit = Rect::from_min_max(egui::pos2(arrow.right(), rect.top()), rect.max);
-        let hint = if depth == 0 {
+        let hint = if !r.is_nested() {
             tl!("Double-click to rename; drag to move (also to another layer, or into a group or mask)")
         } else {
             tl!("Click to select this object inside its group or mask; double-click to rename; drag to \
@@ -550,7 +595,7 @@ fn object_rows(
                 .show(|ui| mask_menu(ui, d, r, out));
         }
         if click.double_clicked() {
-            st.renaming = Some((r.layer, Some(r), el.name.clone().unwrap_or_default()));
+            st.renaming = Some((Row::Object(r), el.name.clone().unwrap_or_default()));
         }
         if click.drag_started() && selectable {
             out.drag = Some(r);
@@ -641,7 +686,7 @@ fn mask_row(
     let editing = st
         .renaming
         .as_ref()
-        .is_some_and(|(l, o, _)| *l == r.layer && *o == Some(r));
+        .is_some_and(|(row, _)| *row == Row::Object(r));
     let row = ui.horizontal(|ui| {
         // Empty eye and lock columns: the mask shows and hides with its object.
         buttons = ui
@@ -755,7 +800,7 @@ fn mask_row(
                 &[("mask", mask_kind(mask, mode)), ("name", &row_label(mask)), ("mode", mode_text)],
             ));
         if click.double_clicked() {
-            st.renaming = Some((r.layer, Some(r), mask.name.clone().unwrap_or_default()));
+            st.renaming = Some((Row::Object(r), mask.name.clone().unwrap_or_default()));
         }
         if click.clicked() && !locked {
             let at = click.interact_pointer_pos();
@@ -892,6 +937,91 @@ fn content_row(
     }
 }
 
+/// The rows of what a layer or sublayer holds (`items`), top first. `depth` counts the sublayers
+/// they are in.
+#[allow(clippy::too_many_arguments)]
+fn tree_rows(
+    ui: &mut egui::Ui,
+    st: &mut LayersUi,
+    d: &DocState,
+    page: &thumbs::Page,
+    li: usize,
+    items: &[Item],
+    depth: usize,
+    out: &mut RowActions,
+    rows: &mut Vec<(Rect, Row)>,
+) {
+    let Some(layer) = d.doc.layers.get(li) else { return };
+    for item in items.iter().rev() {
+        match item {
+            Item::Object(i) => {
+                if let Some(el) = layer.elements(page.ctx.frame).get(*i) {
+                    object_rows(ui, st, d, page, ElementRef::new(li, *i), el, depth, false, out, rows);
+                }
+            }
+            Item::Sublayer(id, inside) => {
+                let Some(sub) = layer.sublayer(*id) else { continue };
+                sublayer_row(ui, st, d, li, sub, depth, out, rows);
+                if sub.disclosed {
+                    tree_rows(ui, st, d, page, li, inside, depth + 1, out, rows);
+                }
+            }
+        }
+    }
+}
+
+/// A sublayer's row: a layer's, in the columns of the objects beside it.
+#[allow(clippy::too_many_arguments)]
+fn sublayer_row(
+    ui: &mut egui::Ui,
+    st: &mut LayersUi,
+    d: &DocState,
+    li: usize,
+    sub: &Sublayer,
+    depth: usize,
+    out: &mut RowActions,
+    rows: &mut Vec<(Rect, Row)>,
+) {
+    let this = Some((li, sub.id));
+    let row = ui.horizontal(|ui| {
+        ui.add_space(14.0 + ui.spacing().item_spacing.x);
+        let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, sub.visible);
+        if eye.on_hover_text(tl!("Show/Hide Layer")).clicked() {
+            out.sub_vis = this;
+        }
+        let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, sub.locked);
+        if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
+            out.sub_lock = this;
+        }
+        ui.add_space(depth as f32 * LEVEL_INDENT);
+        let glyph = if sub.disclosed { Glyph::Minus } else { Glyph::Plus };
+        if icons::glyph_button(ui, glyph, 14.0, true).clicked() {
+            out.sub_open = this;
+        }
+        icons::glyph(ui, Glyph::Folder, 15.0);
+        if st.renaming.as_ref().is_some_and(|(row, _)| *row == Row::Sublayer(li, sub.id)) {
+            name_edit(ui, st, &mut out.rename);
+            return;
+        }
+        let r = if d.doc.current_layer == li && d.current_sublayer() == Some(sub.id) {
+            theme::current_label(ui, sub.name.clone(), Sense::click_and_drag())
+        } else {
+            ui.add(egui::Label::new(RichText::new(&sub.name)).selectable(false).sense(Sense::click_and_drag()).truncate())
+        };
+        let r = r.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+        if r.clicked() {
+            out.sub_current = this;
+        }
+        if r.double_clicked() {
+            st.renaming = Some((Row::Sublayer(li, sub.id), sub.name.clone()));
+        }
+        if r.drag_started() {
+            out.sub_drag = this;
+        }
+    });
+    rows.push((row.response.rect, Row::Sublayer(li, sub.id)));
+}
+
 /// The object rows' drag start, open/close, link and Disable Mask requests.
 fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
     if let Some(r) = actions.drag {
@@ -900,7 +1030,24 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
             d.selection = vec![r];
             d.pixels = None;
         }
-        st.dragging = Some(Dragged::Objects);
+        st.dragging = Some(Dragged::Item(Moved::Selection));
+    }
+    if let Some((li, id)) = actions.sub_drag {
+        st.dragging = Some(Dragged::Item(Moved::Sublayer(li, id)));
+    }
+    if let Some((li, id)) = actions.sub_vis {
+        d.toggle_sublayer_visible(li, id);
+    }
+    if let Some((li, id)) = actions.sub_lock {
+        d.toggle_sublayer_locked(li, id);
+    }
+    if let Some((li, id)) = actions.sub_open
+        && let Some(s) = d.doc.layers.get_mut(li).and_then(|l| l.sublayer_mut(id))
+    {
+        s.disclosed = !s.disclosed;
+    }
+    if let Some((li, id)) = actions.sub_current {
+        d.set_current_sublayer(li, id);
     }
     if let Some(r) = actions.toggle_open
         && !st.open.remove(&r)
@@ -917,7 +1064,7 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
     {
         // Picked in the Layers panel, hidden objects show (one "Show Object" step).
         d.show_picked(&refs);
-        d.doc.current_layer = first.layer;
+        d.make_current(*first);
         d.selection = refs;
         d.pixels = None;
     }
@@ -970,12 +1117,13 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         },
     };
     st.thumbs.begin(d.revision);
+    let current_sub = d.current_sublayer();
     // Top layer first, as Fireworks lists them.
     for li in (0..d.doc.layers.len()).rev() {
         let Some(layer) = d.doc.layers.get(li) else {
             continue;
         };
-        let current = d.doc.current_layer == li;
+        let current = d.doc.current_layer == li && current_sub.is_none();
         let header = ui.horizontal(|ui| {
             let glyph = if layer.disclosed {
                 Glyph::Minus
@@ -997,7 +1145,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if st
                 .renaming
                 .as_ref()
-                .is_some_and(|(l, o, _)| *l == li && o.is_none())
+                .is_some_and(|(row, _)| *row == Row::Layer(li))
             {
                 name_edit(ui, &mut st, &mut rename);
                 return;
@@ -1007,7 +1155,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             let r = if current {
                 theme::current_label(ui, name, Sense::click_and_drag())
             } else {
-                ui.add(egui::Label::new(RichText::new(name)).sense(Sense::click_and_drag()).truncate())
+                ui.add(egui::Label::new(RichText::new(name)).selectable(false).sense(Sense::click_and_drag()).truncate())
             };
             let r = if layer.web {
                 r
@@ -1022,7 +1170,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     // Fireworks MX's notice: the Web Layer can't be renamed.
                     web_notice = true;
                 } else {
-                    st.renaming = Some((li, None, layer.name.clone()));
+                    st.renaming = Some((Row::Layer(li), layer.name.clone()));
                 }
             }
             if r.drag_started() && !layer.web {
@@ -1039,9 +1187,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         rows.push((header.response.rect, Row::Layer(li)));
         if layer.disclosed {
-            for (ei, el) in layer.elements(frame).iter().enumerate().rev() {
-                object_rows(ui, &mut st, d, &page, ElementRef::new(li, ei), el, 0, false, &mut actions, &mut rows);
-            }
+            tree_rows(ui, &mut st, d, &page, li, &layer.tree(frame), 0, &mut actions, &mut rows);
         }
     }
     if st.thumbs.end() {
@@ -1066,17 +1212,22 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let target = pos.and_then(|p| drop_target(d, &rows, dragged, p.y));
         if let Some(t) = &target {
             let y = match t {
-                Drop::Objects(_, _, _, y) | Drop::Layer(_, y) => *y,
+                Drop::Inside(_, _, _, y) | Drop::Item(_, _, y) | Drop::Layer(_, y) => *y,
             };
-            let x = rows.first().map_or(ui.min_rect().x_range(), |(r, _)| r.x_range());
+            let mut x = rows.first().map_or(ui.min_rect().x_range(), |(r, _)| r.x_range());
+            // In a sublayer the line starts where its objects do.
+            if let Drop::Item(_, depth @ 1.., _) = t {
+                x.min = (x.min + NAMES_AT + *depth as f32 * LEVEL_INDENT).min(x.max);
+            }
             ui.painter().hline(x, y, Stroke::new(2.0, theme::select()));
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if released || !down {
             match (dragged, target) {
-                (Dragged::Objects, Some(Drop::Objects(li, parent, index, _))) => {
-                    d.move_selection_into(li, parent, index);
+                (Dragged::Item(_), Some(Drop::Inside(li, parent, index, _))) => {
+                    d.move_selection_into(li, Some(parent), index);
                 }
+                (Dragged::Item(what), Some(Drop::Item(spot, ..))) => d.move_to(what, spot),
                 (Dragged::Layer(from), Some(Drop::Layer(slot, _))) => {
                     d.move_layer(from, if from < slot { slot - 1 } else { slot });
                 }
@@ -1085,10 +1236,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             st.dragging = None;
         }
     }
-    if let Some((li, obj, name)) = rename {
-        match obj {
-            None => d.rename_layer(li, &name),
-            Some(r) => d.rename_object(r, &name),
+    if let Some((row, name)) = rename {
+        match row {
+            Row::Layer(li) => d.rename_layer(li, &name),
+            Row::Sublayer(li, id) => d.rename_sublayer(li, id, &name),
+            Row::Object(r) => d.rename_object(r, &name),
         }
     }
     if let Some(i) = toggle_vis {
@@ -1125,7 +1277,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if let Some(r) = select
         && (shift || !d.edit_bitmap(r))
     {
-        d.doc.current_layer = r.layer;
+        d.make_current(r);
         // Shift+click adds or removes an object, as on the canvas.
         if shift {
             if let Some(k) = d.selection.iter().position(|s| *s == r) {
@@ -1151,7 +1303,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 if d.doc.layers.get(cur).is_some_and(|l| l.web) {
                     web_notice = true;
                 } else {
-                    d.delete_layer(cur);
+                    d.delete_current_layer();
                 }
             }
             if icons::glyph_button(ui, Glyph::NewBitmap, 16.0, true)
@@ -1174,6 +1326,12 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 } else {
                     d.add_mask(true);
                 }
+            }
+            if icons::glyph_button(ui, Glyph::NewSubLayer, 16.0, d.can_add_sublayer())
+                .on_hover_text(tl!("New Sublayer"))
+                .clicked()
+            {
+                d.new_sublayer();
             }
             if icons::glyph_button(ui, Glyph::Plus, 16.0, true)
                 .on_hover_text(tl!("New Layer"))

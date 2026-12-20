@@ -1,9 +1,6 @@
 //! Reading and writing Fireworks CS's sublayers (`LSLv`, docs/fireworks-png.md, "Sublayers").
 
-use std::collections::HashSet;
-use std::ops::Range;
-
-use firecraft_doc::{Element, Layer, Sublayer, Sublayers, new_sublayer_id};
+use firecraft_doc::{Element, Item, Layer, Place, Sublayer, Sublayers, new_sublayer_id};
 use firecraft_fwpng::{Node, tree::MAX_DEPTH};
 
 use crate::write::put;
@@ -16,12 +13,6 @@ fn objects(cell: &Node) -> &[Node] {
     cell.child("ELM").map(|e| e.children.as_slice()).unwrap_or_default()
 }
 
-/// Which of a sublayer's cells (or visibility flags) shows in `frame` of its layer: its own for
-/// the frame, or the only one (a sublayer is in one frame and then has one).
-fn cell_for(list: &[Node], frame: usize) -> usize {
-    if frame < list.len() { frame } else { 0 }
-}
-
 pub(crate) fn has_sublayers(layer: &Node) -> bool {
     cells(layer).iter().any(|c| objects(c).iter().any(|n| n.is("LSL")))
 }
@@ -32,51 +23,48 @@ pub(crate) fn flattened(layer: &Node) -> Node {
     let mut flat = layer.clone();
     for (frame, cell) in flat.child_mut("CLL").map(|c| c.children.iter_mut()).into_iter().flatten().enumerate() {
         let mut found = Found::default();
-        walk(objects(cell), frame, None, (false, false), 0, &mut found);
-        let nodes = found.objects.into_iter().map(|o| o.node.clone()).collect();
+        walk(objects(cell), frame, None, false, 0, &mut found);
+        let nodes = found.objects.into_iter().map(|(n, _)| n.clone()).collect();
         put(cell, Node::vector("ELM", nodes));
     }
     flat
 }
 
-struct Object<'a> {
-    node: &'a Node,
-    sublayer: Option<u32>,
-    hidden: bool,
-    locked: bool,
-}
-
-/// A cell's objects and sublayers, top first.
+/// A cell's objects (top first), each with its sublayer, and its sublayers.
 #[derive(Default)]
 struct Found<'a> {
-    objects: Vec<Object<'a>>,
+    objects: Vec<(&'a Node, Option<u32>)>,
     sublayers: Vec<Sublayer>,
 }
 
-fn walk<'a>(nodes: &'a [Node], frame: usize, parent: Option<u32>, (hidden, locked): (bool, bool), depth: usize, out: &mut Found<'a>) {
+fn walk<'a>(nodes: &'a [Node], frame: usize, parent: Option<u32>, locked_above: bool, depth: usize, out: &mut Found<'a>) {
     // Each sublayer directly in this one, and how many objects came before its end.
     let mut ends = Vec::new();
     for n in nodes {
         if !n.is("LSL") {
-            out.objects.push(Object { node: n, sublayer: parent, hidden, locked });
+            out.objects.push((n, parent));
             continue;
         }
         if depth >= MAX_DEPTH {
             continue;
         }
-        let flags = n.child("VIF").map(|v| v.children.as_slice()).unwrap_or_default();
-        let off = flags.get(cell_for(flags, frame)).and_then(Node::as_bool) == Some(false);
-        let cell = cell_for(cells(n), frame);
-        let lock = cells(n).get(cell).and_then(|c| c.bool_of("LCK")) == Some(true);
-        let mut node = n.clone();
-        if let Some(elm) = node.child_mut("CLL").and_then(|c| c.children.get_mut(cell)).and_then(|c| c.child_mut("ELM")) {
-            elm.children.clear();
-        }
-        let id = new_sublayer_id();
-        let at = out.sublayers.len();
-        out.sublayers.push(Sublayer { id, parent, frame, below: 0, node, cell, hidden: off, locked: lock });
-        let inside = cells(n).get(cell).map(objects).unwrap_or_default();
-        walk(inside, frame, Some(id), (hidden || off, locked || lock), depth + 1, out);
+        // A sublayer is in one frame, and its objects and lock are in its first cell whichever
+        // that is (measured in Fireworks CS6); hiding it clears the flags of every frame.
+        let cell = cells(n).first();
+        let locked = cell.and_then(|c| c.bool_of("LCK")) == Some(true);
+        let s = Sublayer {
+            visible: n.child("VIF").and_then(|v| v.bool_of("VIS")) != Some(false),
+            // Locking a layer locks its sublayers in the file; that isn't a sublayer's own lock.
+            locked: locked && !locked_above,
+            disclosed: n.bool_of("DIS") != Some(false),
+            parent,
+            frame,
+            node: Some(n.clone()),
+            ..Sublayer::new(n.str_of("LNM").unwrap_or("Layer"))
+        };
+        let (id, at) = (s.id, out.sublayers.len());
+        out.sublayers.push(s);
+        walk(cell.map(objects).unwrap_or_default(), frame, Some(id), locked_above || locked, depth + 1, out);
         ends.push((at, out.objects.len()));
     }
     for (at, end) in ends {
@@ -88,8 +76,8 @@ fn walk<'a>(nodes: &'a [Node], frame: usize, parent: Option<u32>, (hidden, locke
 }
 
 /// Note in `layer`, read without sublayers, which of its objects are in which sublayer of
-/// `source`, the layer as Fireworks CS keeps it. Objects of a hidden or locked sublayer become
-/// hidden or locked (`MKBv` doesn't tell). Nothing is done if the two don't match.
+/// `source`, the layer as Fireworks CS keeps it, so they are hidden and locked with it (`MKBv`
+/// doesn't tell). Nothing is done if the two don't match.
 pub(crate) fn assign(layer: &mut Layer, source: &Node) {
     if !has_sublayers(source) {
         return;
@@ -97,11 +85,10 @@ pub(crate) fn assign(layer: &mut Layer, source: &Node) {
     let mut frames = Vec::new();
     for (frame, cell) in cells(source).iter().enumerate() {
         let mut found = Found::default();
-        walk(objects(cell), frame, None, (false, false), 0, &mut found);
-        let total = found.objects.len();
+        walk(objects(cell), frame, None, layer.locked, 0, &mut found);
         let read = layer.cells.get(frame).map(Vec::as_slice).unwrap_or_default();
-        let matches = |(e, o): (&Element, &Object)| e.raw.as_ref().is_some_and(|r| r.tag == o.node.tag);
-        if read.len() != total || !read.iter().rev().zip(&found.objects).all(matches) {
+        let matches = |(e, (n, _)): (&Element, &(&Node, Option<u32>))| e.raw.as_ref().is_some_and(|r| r.tag == n.tag);
+        if read.len() != found.objects.len() || !read.iter().rev().zip(&found.objects).all(matches) {
             return;
         }
         frames.push(found);
@@ -109,39 +96,24 @@ pub(crate) fn assign(layer: &mut Layer, source: &Node) {
     let own = new_sublayer_id();
     let mut list = Vec::new();
     for (cell, found) in layer.cells.iter_mut().zip(frames) {
-        for (e, o) in cell.iter_mut().rev().zip(&found.objects) {
-            e.sublayer = Some(o.sublayer.unwrap_or(own));
-            let (visible, locked) = (o.node.bool_of("VIS") != Some(false), o.node.bool_of("LCK") == Some(true));
-            e.visible = visible && !o.hidden;
-            // Locking a layer locks its sublayers in the file; that isn't the objects' own lock.
-            e.locked = locked || (o.locked && !layer.locked);
-            // The object's own state stays in its node (see `restore`).
-            if let Some(raw) = &mut e.raw {
-                set_flag(raw, "VIS", (!visible).then_some(false));
-                set_flag(raw, "LCK", o.node.bool_of("LCK"));
-            }
+        for (e, (n, sublayer)) in cell.iter_mut().rev().zip(&found.objects) {
+            e.place = Some(Place::new(sublayer.unwrap_or(own)));
+            e.visible = n.bool_of("VIS") != Some(false);
+            e.locked = n.bool_of("LCK") == Some(true);
         }
         list.extend(found.sublayers);
     }
-    layer.sublayers = Some(Sublayers { own, locked: layer.locked, list });
-}
-
-fn set_flag(n: &mut Node, tag: &str, value: Option<bool>) {
-    match (value, n.children.iter().position(|c| c.is(tag))) {
-        (None, at) => {
-            at.map(|i| n.children.remove(i));
-        }
-        (Some(v), Some(_)) => put(n, Node::bool(tag, v)),
-        // Fireworks reads an object's flags at the start of its node.
-        (Some(v), None) => n.children.insert(0, Node::bool(tag, v)),
-    }
+    layer.sublayers = Some(Sublayers { own, list });
+    layer.fold();
 }
 
 /// `written`, the node of `layer` with all objects in one list, with its sublayers again.
 pub(crate) fn nested(mut written: Node, layer: &Layer) -> Node {
-    let Some(subs) = &layer.sublayers else {
+    if layer.sublayers.is_none() {
         return written;
-    };
+    }
+    let count = |tag: &str| written.child(tag).map_or(1, |c| c.children.len().max(1));
+    let (cells, flags) = (count("CLL"), count("VIF"));
     for (frame, cell) in written.child_mut("CLL").map(|c| c.children.iter_mut()).into_iter().flatten().enumerate() {
         let elements = layer.elements(frame);
         let mut nodes = objects(cell).to_vec();
@@ -149,129 +121,87 @@ pub(crate) fn nested(mut written: Node, layer: &Layer) -> Node {
         if nodes.len() != elements.len() {
             continue;
         }
-        let nest = Nest { subs, frame, elements, nodes, locked: layer.locked };
-        let mut top_first = nest.level(0..elements.len(), &paths(subs, elements), None, (false, false));
-        top_first.reverse();
+        let nest = Nest { layer, elements, nodes, cells, flags };
+        let top_first = nest.list(&layer.tree(frame), layer.locked, 1);
         put(cell, Node::vector("ELM", top_first));
     }
     written
 }
 
-/// The sublayers each object is in, outermost first. One the layer doesn't know is in the
-/// sublayer it lies inside of: those its known neighbours below and above are both in.
-fn paths(subs: &Sublayers, elements: &[Element]) -> Vec<Vec<u32>> {
-    let known: Vec<Option<Vec<u32>>> = elements.iter().map(|e| subs.path(e)).collect();
-    let around = |i: usize| -> Option<Vec<u32>> {
-        let below = known.get(..i)?.iter().rev().flatten().next()?;
-        let above = known.get(i + 1..)?.iter().flatten().next()?;
-        Some(below.iter().zip(above).take_while(|(a, b)| a == b).map(|(a, _)| *a).collect())
-    };
-    known.iter().enumerate().map(|(i, p)| p.clone().or_else(|| around(i)).unwrap_or_default()).collect()
-}
-
 struct Nest<'a> {
-    subs: &'a Sublayers,
-    frame: usize,
+    layer: &'a Layer,
     /// Bottom first, as `nodes`.
     elements: &'a [Element],
     nodes: Vec<Node>,
-    /// The layer is locked.
-    locked: bool,
+    /// How many cells and visibility flags the layer has, for a new sublayer's node.
+    cells: usize,
+    flags: usize,
 }
 
 impl Nest<'_> {
-    /// The objects `range`, bottom first, with the sublayers in `parent`. `paths` are relative to
-    /// it. `restore`: whether objects hidden or locked by a sublayer get their own state back.
-    fn level(&self, range: Range<usize>, paths: &[Vec<u32>], parent: Option<u32>, restore: (bool, bool)) -> Vec<Node> {
-        // Runs of objects in the same sublayer.
-        let mut runs: Vec<(Option<u32>, Range<usize>)> = Vec::new();
-        for (i, path) in range.clone().zip(paths) {
-            let first = path.first().copied();
-            match runs.last_mut() {
-                Some((id, run)) if *id == first && first.is_some() => run.end = i + 1,
-                _ => runs.push((first, i..i + 1)),
-            }
-        }
-        // A sublayer is in one place: the rest of one torn apart (an object brought to the front)
-        // is directly in the parent.
-        let longest = |id: u32| {
-            let its = runs.iter().filter(|(r, _)| *r == Some(id)).map(|(_, run)| run);
-            its.rev().max_by_key(|run| run.len()).cloned()
+    /// The nodes of `items`, top first. `locked`: what they are in is.
+    fn list(&self, items: &[Item], locked: bool, depth: usize) -> Vec<Node> {
+        let one = |i: &Item| match i {
+            Item::Object(i) => self.object(*i),
+            Item::Sublayer(id, inside) => self.sublayer(self.layer.sublayer(*id)?, inside, locked, depth),
         };
-        // Each node with how many objects there are up to its top.
-        let mut out: Vec<(usize, Node)> = Vec::new();
-        let mut placed = HashSet::new();
-        for (id, run) in &runs {
-            match id.and_then(|id| self.subs.get(id)).filter(|s| longest(s.id).as_ref() == Some(run)) {
-                Some(s) => {
-                    placed.insert(s.id);
-                    let inner: Vec<Vec<u32>> = run
-                        .clone()
-                        .filter_map(|i| paths.get(i - range.start))
-                        .map(|p| p.get(1..).unwrap_or_default().to_vec())
-                        .collect();
-                    out.push((run.end, self.sublayer(s, run.clone(), &inner, restore)));
-                }
-                None => out.extend(run.clone().map(|i| (i + 1, self.object(i, restore)))),
-            }
-        }
-        // Empty ones go back to their place, from the bottom up.
-        for s in self.subs.list.iter().rev() {
-            if s.parent != parent || s.frame != self.frame || placed.contains(&s.id) {
-                continue;
-            }
-            let at = out.iter().rposition(|(top, _)| *top - range.start <= s.below).map_or(0, |i| i + 1);
-            let height = at.checked_sub(1).and_then(|i| out.get(i)).map_or(range.start, |(top, _)| *top);
-            out.insert(at, (height, self.sublayer(s, height..height, &[], restore)));
-        }
-        out.into_iter().map(|(_, n)| n).collect()
+        items.iter().rev().filter_map(one).collect()
     }
 
-    fn sublayer(&self, s: &Sublayer, range: Range<usize>, paths: &[Vec<u32>], restore: (bool, bool)) -> Node {
-        let inside = self.elements.get(range.clone()).unwrap_or_default();
-        // Still hidden or locked as a whole, or have its objects been shown or unlocked?
-        let hidden = s.hidden && inside.iter().all(|e| !e.visible);
-        let locked = s.locked && !self.subs.locked && inside.iter().all(|e| e.locked);
-        let mut top_first = self.level(range, paths, Some(s.id), (restore.0 || hidden, restore.1 || locked));
-        top_first.reverse();
-        let mut n = s.node.clone();
-        if s.hidden && !hidden {
-            let flags = n.child_mut("VIF").map(|v| v.children.as_mut_slice()).unwrap_or_default();
-            let at = cell_for(flags, self.frame);
-            if let Some(f) = flags.get_mut(at) {
-                *f = Node::bool("VIS", true);
-            }
+    fn sublayer(&self, s: &Sublayer, inside: &[Item], locked: bool, depth: usize) -> Option<Node> {
+        if depth >= MAX_DEPTH {
+            return None;
         }
-        if let Some(cell) = n.child_mut("CLL").and_then(|c| c.children.get_mut(s.cell)) {
-            put(cell, Node::bool("LCK", locked || self.locked));
-            put(cell, Node::vector("ELM", top_first));
+        let locked = locked || s.locked;
+        // As Fireworks CS6 writes a new one.
+        let mut n = s.node.clone().unwrap_or_else(|| {
+            let cell = Node::vector("CEL", vec![Node::bool("LCK", false), Node::vector("ELM", vec![])]);
+            Node::vector(
+                "LSL",
+                vec![
+                    Node::bool("BKG", false),
+                    Node::bool("URL", false),
+                    Node::string("LNM", ""),
+                    Node::int("LLL", 1),
+                    Node::bool("MSL", false),
+                    Node::bool("MCL", !self.layer.shared),
+                    Node::bool("DIS", true),
+                    Node::vector("CLL", vec![cell; self.cells]),
+                    Node::vector("VIF", vec![Node::bool("VIS", true); self.flags]),
+                ],
+            )
+        });
+        put(&mut n, Node::string("LNM", &s.name));
+        put(&mut n, Node::int("LLL", depth as i64));
+        put(&mut n, Node::bool("DIS", s.disclosed));
+        for flag in n.child_mut("VIF").into_iter().flat_map(|v| &mut v.children) {
+            *flag = Node::bool("VIS", s.visible);
         }
-        n
+        // (Its first cell: see `walk`.)
+        if let Some(cell) = n.child_mut("CLL").and_then(|c| c.children.first_mut()) {
+            put(cell, Node::bool("LCK", locked));
+            put(cell, Node::vector("ELM", self.list(inside, locked, depth + 1)));
+        }
+        Some(n)
     }
 
-    fn object(&self, i: usize, restore: (bool, bool)) -> Node {
-        let (Some(e), Some(node)) = (self.elements.get(i), self.nodes.get(i)) else {
-            return Node::vector("GRP", Vec::new());
-        };
-        let mut node = node.clone();
-        // Hidden or locked by a sublayer when read (`assign`)?
-        let path = self.subs.path(e).unwrap_or_default();
-        let by = |f: fn(&Sublayer) -> bool| path.iter().filter_map(|id| self.subs.get(*id)).any(f);
-        let own = |tag: &str| e.raw.as_ref().and_then(|r| r.bool_of(tag));
-        if restore.0 && by(|s| s.hidden) {
-            set_flag(&mut node, "VIS", own("VIS"));
+    /// An object with its own visibility and lock, not those its sublayer gives it.
+    fn object(&self, i: usize) -> Option<Node> {
+        let (e, mut n) = (self.elements.get(i)?, self.nodes.get(i)?.clone());
+        if e.own_visible() && !e.visible {
+            n.children.retain(|c| !c.is("VIS"));
         }
-        if restore.1 && by(|s| s.locked) {
-            set_flag(&mut node, "LCK", own("LCK"));
+        if !e.own_locked() && e.locked {
+            put(&mut n, Node::bool("LCK", false));
         }
-        node
+        Some(n)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use firecraft_doc::{Document, ElementKind};
+    use firecraft_doc::{Branch, Document, ElementKind};
     use firecraft_fwpng::FwPng;
 
     fn path(x: i64) -> Node {
@@ -287,6 +217,7 @@ mod tests {
                 Node::bool("BKG", false),
                 Node::bool("URL", false),
                 Node::string("LNM", name),
+                Node::int("LLL", 0),
                 Node::bool("MSL", false),
                 Node::bool("MCL", true),
                 Node::bool("DIS", true),
@@ -294,6 +225,17 @@ mod tests {
                 Node::vector("VIF", vec![Node::bool("VIS", visible)]),
             ],
         )
+    }
+
+    /// `layer` with its depth and its sublayers' in `LLLi`, as Fireworks CS writes it.
+    fn at_depth(mut layer: Node, depth: i64) -> Node {
+        put(&mut layer, Node::int("LLL", depth));
+        for n in layer.child_mut("CLL").into_iter().flat_map(|c| &mut c.children).filter_map(|c| c.child_mut("ELM")) {
+            for s in n.children.iter_mut().filter(|n| n.is("LSL")) {
+                *s = at_depth(s.clone(), depth + 1);
+            }
+        }
+        layer
     }
 
     fn sub(name: &str, visible: bool, locked: bool, objects: Vec<Node>) -> Node {
@@ -313,6 +255,13 @@ mod tests {
         let flat = crate::export_png(&doc).expect("a picture");
         let file = FwPng::assemble(&flat, &root, &[page], None, &[], &[]).expect("a file");
         crate::open(&file.to_bytes(), None).expect("opens")
+    }
+
+    /// Change the first layer's objects as an edit in the engine does.
+    fn edit(doc: &mut Document, f: impl FnOnce(&mut Vec<Element>)) {
+        let before = doc.layers.clone();
+        f(doc.layers[0].elements_mut(0).expect("a cell"));
+        firecraft_doc::settle_sublayers(&mut doc.layers, &before);
     }
 
     fn saved(doc: &Document) -> Vec<Node> {
@@ -360,7 +309,7 @@ mod tests {
             path(8),
             sub("Low", true, false, vec![sub("Lower", true, false, vec![])]),
         ];
-        lay("LAY", "Art", true, false, objects)
+        at_depth(lay("LAY", "Art", true, false, objects), 0)
     }
     const SHAPE: &str = "Top() 1 A(B(4) 3 In() 2) -Hid(5 -6) !Lck(7) 8 Low(Lower())";
 
@@ -387,11 +336,12 @@ mod tests {
         assert_eq!(saved_shape(&doc), SHAPE);
         // An object moved, one deleted (its sublayer stays, empty), and a new one on top.
         let (four, seven) = (at(&doc, "4"), at(&doc, "7"));
-        let cell = doc.layers[0].elements_mut(0).expect("a cell");
-        cell[four].opacity = 50.0;
-        cell.remove(seven);
-        cell.push(Element::new(ElementKind::Group(Vec::new())));
-        let edited = "Top() new 1 A(B(4) 3 In() 2) -Hid(5 -6) !Lck() 8 Low(Lower())";
+        edit(&mut doc, |cell| {
+            cell[four].opacity = 50.0;
+            cell.remove(seven);
+            cell.push(Element::new(ElementKind::Group(Vec::new())));
+        });
+        let edited = "new Top() 1 A(B(4) 3 In() 2) -Hid(5 -6) !Lck() 8 Low(Lower())";
         assert_eq!(saved_shape(&doc), edited);
         // And once more, from FireCraft's file.
         let again = crate::open(&crate::save_fireworks_png(&doc).expect("saves"), None).expect("opens");
@@ -400,34 +350,54 @@ mod tests {
         assert_eq!((hidden(&doc), hidden(&again)), (2, 2));
     }
 
+    /// A sublayer's own settings, and one made in FireCraft, in a document made in FireCraft.
     #[test]
-    fn stacking_decides_where_moved_and_new_objects_go() {
-        // Brought to the front: the layer's own. A new one between two of a sublayer's: in it.
-        let mut doc = open(&source());
-        let two = at(&doc, "2");
-        let cell = doc.layers[0].elements_mut(0).expect("a cell");
-        let e = cell.remove(two);
-        cell.push(e);
-        let three = at(&doc, "3");
-        doc.layers[0].elements_mut(0).expect("a cell").insert(three + 1, Element::new(ElementKind::Group(Vec::new())));
-        let shape = saved_shape(&doc);
-        assert!(shape.starts_with("2 ") || shape.starts_with("Top() 2 "), "{shape}");
-        // (An empty sublayer has no objects to keep its place by: In is now one further up.)
-        assert!(shape.contains("A(B(4) new In() 3)"), "{shape}");
-        // Every object is still there once.
-        for x in ["1", "2", "3", "4", "5", "6", "7", "8"] {
-            assert_eq!(shape.matches(x).count(), 1, "{x} in {shape}");
-        }
+    fn a_new_documents_sublayers_are_saved() {
+        let object = |name: &str| {
+            let e = Element { name: Some(name.into()), ..Element::new(ElementKind::Group(Vec::new())) };
+            Branch::Object(Box::new(e))
+        };
+        let hidden = Sublayer { visible: false, disclosed: false, ..Sublayer::new("Hid") };
+        let locked = Sublayer { locked: true, ..Sublayer::new("Lck") };
+        let inner = Branch::Sublayer(Box::new(locked), vec![object("b")]);
+        let tree = vec![object("a"), Branch::Sublayer(Box::new(hidden), vec![inner, object("c")])];
+        let mut doc = Document::new(50, 50, 72.0, None);
+        doc.layers[0].put_tree(0, tree);
+        let shape = "-Hid(c !Lck(b)) a";
+        assert_eq!(saved_shape(&doc), shape);
+        let back = crate::open(&crate::save_fireworks_png(&doc).expect("saves"), None).expect("opens");
+        assert_eq!(saved_shape(&back), shape);
+        let subs = &back.layers[0].sublayers.as_ref().expect("sublayers").list;
+        assert_eq!(subs.iter().map(|s| (s.name.as_str(), s.disclosed)).collect::<Vec<_>>(), [("Hid", false), ("Lck", true)]);
+        assert!(back.layers[0].elements(0).iter().skip(1).all(|e| !e.visible));
+        // Taken apart again it is an ordinary document.
+        let mut flat = doc.clone();
+        flat.layers[0].take_tree(0);
+        flat.layers[0].put_tree(0, vec![object("a")]);
+        assert!(saved(&flat).is_empty());
     }
 
+    /// Fireworks CS6: a sublayer made in the second of two frames has two cells, its objects in the
+    /// first.
     #[test]
-    fn showing_or_unlocking_an_object_opens_its_sublayer() {
-        let mut doc = open(&source());
-        let (five, seven) = (at(&doc, "5"), at(&doc, "7"));
-        let cell = doc.layers[0].elements_mut(0).expect("a cell");
-        cell[five].visible = true;
-        cell[seven].locked = false;
-        assert_eq!(saved_shape(&doc), "Top() 1 A(B(4) 3 In() 2) Hid(5 -6) Lck(7) 8 Low(Lower())");
+    fn a_later_frames_sublayer_has_its_objects_in_its_first_cell() {
+        let mut doc = Document::new(50, 50, 72.0, None);
+        doc.frames = vec![Default::default(); 2];
+        doc.layers[0].cells = vec![Vec::new(); 2];
+        let object = Branch::Object(Box::new(Element::new(ElementKind::Group(Vec::new()))));
+        let hidden = Sublayer { visible: false, ..Sublayer::new("Second") };
+        doc.layers[0].put_tree(1, vec![Branch::Sublayer(Box::new(hidden), vec![object])]);
+        let pages = saved(&doc);
+        let layer = &pages[0].child("LYL").expect("layers").children[0];
+        assert!(objects(&cells(layer)[0]).is_empty());
+        let sub = &objects(&cells(layer)[1])[0];
+        let held: Vec<usize> = cells(sub).iter().map(|c| objects(c).len()).collect();
+        assert_eq!(held, [1, 0]);
+        assert!(sub.child("VIF").expect("flags").children.iter().all(|f| f.as_bool() == Some(false)));
+        let back = crate::open(&crate::save_fireworks_png(&doc).expect("saves"), None).expect("opens");
+        assert_eq!(back.layers[0].tree(1).len(), 1);
+        let e = &back.layers[0].elements(1)[0];
+        assert!(back.layers[0].sublayer_of(e).is_some() && !e.visible);
     }
 
     #[test]

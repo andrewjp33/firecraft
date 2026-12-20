@@ -560,20 +560,16 @@ impl DocState {
             None => {
                 let buf = RgbaImage::new(cw.max(1) as u32, ch.max(1) as u32, Rgba::TRANSPARENT);
                 let layer = self.writable_layer();
-                let f = self.frame();
                 let el = Element::new(ElementKind::Bitmap(Bitmap {
                     x: 0,
                     y: 0,
                     image: buf.clone(),
                 }));
-                let Some(cell) = self.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f)) else {
+                let Some(r) = self.push_new(layer, vec![el]).pop() else {
                     self.discard_live_edit();
                     return false;
                 };
-                cell.push(el);
-                let r = ElementRef::new(layer, cell.len() - 1);
                 self.selection = vec![r];
-                self.doc.current_layer = layer;
                 // A marquee drawn on empty canvas: the new bitmap is the one it applies to now.
                 if let Some(p) = self.pixels.as_mut() {
                     p.target = Some(r);
@@ -917,14 +913,11 @@ impl DocState {
                     t
                 }
                 None => {
-                    let f = s.frame();
-                    let Some(cell) = s.doc.layers.get_mut(layer).and_then(|l| l.elements_mut(f)) else {
+                    let new = Element::new(ElementKind::Bitmap(bitmap));
+                    let Some(r) = s.push_new(layer, vec![new]).pop() else {
                         return;
                     };
-                    cell.push(Element::new(ElementKind::Bitmap(bitmap)));
-                    let r = ElementRef::new(layer, cell.len() - 1);
                     s.selection = vec![r];
-                    s.doc.current_layer = layer;
                     if let Some(p) = s.pixels.as_mut() {
                         p.target = Some(r);
                     }

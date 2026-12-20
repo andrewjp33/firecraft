@@ -848,7 +848,7 @@ pub fn current_label(ui: &mut egui::Ui, text: impl Into<String>, sense: egui::Se
     let text = text.into();
     if !p.modern {
         let rt = egui::RichText::new(text).color(p.highlight_text).background_color(p.highlight);
-        return ui.add(egui::Label::new(rt).sense(sense).truncate());
+        return ui.add(egui::Label::new(rt).selectable(false).sense(sense).truncate());
     }
     // A long name ends in an ellipsis within the row (the whole name in a tooltip), room left
     // for the pill's sides, rather than widening its panel.
