@@ -28,6 +28,12 @@ pub struct Page {
     pub name: String,
     /// The master page, whose objects the other pages show in a layer of their own.
     pub master: bool,
+    /// The page follows the master page's size, resolution and canvas (Link to Master Page).
+    pub linked: bool,
+    /// Its id in the file (`PIDs`), if other than `node`'s: pages link to the master page by it.
+    pub id: Option<String>,
+    /// Another number whenever the page may look different than before (thumbnails).
+    pub stamp: u32,
     /// Fireworks CS's node for the page (`PDCv`) as read; `None` for a page made here.
     pub node: Option<Node>,
     /// The page's layers as read, each with Fireworks CS's own node for it. A layer that is
@@ -47,13 +53,31 @@ pub struct Pages {
     /// What Fireworks CS keeps once for all pages (nodes of `MKBv`: symbols, shared layers...),
     /// as read.
     pub common: Option<Node>,
-    /// Layers shared between pages, by their id (`UIDs`), as last changed on any page.
-    pub shared: Vec<(String, Layer)>,
+    /// Layers shared between pages, as last changed on any page.
+    pub shared: Vec<SharedLayer>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharedLayer {
+    /// Its id in the file (`UIDs`).
+    pub id: String,
+    pub layer: Layer,
+    /// Pages made from now on get it too (it was shared with all pages).
+    pub on_new_pages: bool,
 }
 
 impl Page {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), master: false, node: None, layers: Vec::new(), content: None }
+        Self {
+            name: name.into(),
+            master: false,
+            linked: false,
+            id: None,
+            stamp: crate::new_sublayer_id(),
+            node: None,
+            layers: Vec::new(),
+            content: None,
+        }
     }
 }
 

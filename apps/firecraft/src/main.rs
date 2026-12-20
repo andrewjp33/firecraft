@@ -77,6 +77,30 @@ impl Platform for Desktop {
         }
     }
 
+    fn export_files(&mut self, _name: &str, files: &[(String, Vec<u8>)]) -> SaveStatus {
+        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+            return SaveStatus::Cancelled;
+        };
+        let there = files.iter().filter(|(name, _)| dir.join(name).exists()).count();
+        if there > 0 {
+            let answer = rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title("FireCraft")
+                .set_description(tl!("The folder has files with the same names. Replace them?"))
+                .set_buttons(rfd::MessageButtons::OkCancel)
+                .show();
+            if answer != rfd::MessageDialogResult::Ok {
+                return SaveStatus::Cancelled;
+            }
+        }
+        for (name, bytes) in files {
+            if let Err(e) = std::fs::write(dir.join(name), bytes) {
+                return SaveStatus::Failed(format!("{name}: {e}"));
+            }
+        }
+        SaveStatus::Saved(dir.display().to_string())
+    }
+
     fn open_image(&mut self) -> Option<(String, Vec<u8>)> {
         let path = rfd::FileDialog::new()
             .add_filter(tl!("Images"), &["png", "gif"])

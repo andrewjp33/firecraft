@@ -141,6 +141,11 @@ pub trait Platform {
     fn export_file(&mut self, suggested: &str, bytes: &[u8]) -> SaveStatus {
         self.save_file(suggested, bytes)
     }
+    /// Ask where to save several exports and write them. Default (a browser saves one file at a
+    /// time): together in `name`.zip.
+    fn export_files(&mut self, name: &str, files: &[(String, Vec<u8>)]) -> SaveStatus {
+        self.export_file(&format!("{name}.zip"), &firecraft_io::export::zip(files))
+    }
     /// Write to a known path (Save on an already-saved document). Default: ask.
     fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {
         self.save_file(path, bytes)

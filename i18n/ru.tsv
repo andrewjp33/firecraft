@@ -627,7 +627,24 @@ anti-alias	Classic	Классическое
 	Rename Page	Переименовать страницу
 	Delete Page	Удалить страницу
 	Move Page	Переместить страницу
-	Master	Шаблон
+	{name} [Master Page]	{name} [Страница-шаблон]
+	Master Page	Страница-шаблон
+	Link to Master Page	Связать со страницей-шаблоном
+	Unlink From Master Page	Отвязать от страницы-шаблона
+	Set As Master Page	Сделать страницей-шаблоном
+	Set Master Page	Назначить страницу-шаблон
+	Reset Master Page	Сбросить страницу-шаблон
+	Export Pages...	Экспортировать страницы...
+	Linked to the master page: it has its size, resolution and canvas	Связана со страницей-шаблоном: у неё те же размер, разрешение и холст
+	Shared with other pages	Общий с другими страницами
+	Add Master Page Layer	Добавить слой страницы-шаблона
+	Share Layer To Pages...	Сделать слой общим для страниц...
+	Share Layer To Pages	Сделать слой общим для страниц
+	Share Layer To All Pages	Сделать слой общим для всех страниц
+	Exclude Shared Layer	Исключить общий слой
+	Detach Shared Layer	Отсоединить общий слой
+	Pages that have this layer:	Страницы с этим слоем:
+	The folder has files with the same names. Replace them?	В папке есть файлы с такими же именами. Заменить их?
 	The master page: the other pages show its objects	Страница-шаблон: её объекты видны на остальных страницах
 	Page {n}	Страница {n}
 	Page {n} of {count}	Страница {n} из {count}

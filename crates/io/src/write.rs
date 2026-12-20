@@ -439,22 +439,25 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
     }
 }
 
+/// A new layer's node, as Fireworks MX writes one.
+pub(crate) fn new_layer_node() -> Node {
+    Node::vector(
+        "LAY",
+        vec![
+            Node::bool("BKG", false),
+            Node::bool("URL", false),
+            Node::string("LNM", ""),
+            Node::bool("MSL", false),
+            Node::bool("MCL", false),
+            Node::bool("DIS", true),
+            Node::vector("CLL", vec![]),
+            Node::vector("VIF", vec![]),
+        ],
+    )
+}
+
 fn write_layer(layer: &Layer, frames: usize, w: &mut Writer) -> Node {
-    let mut n = layer.raw.clone().unwrap_or_else(|| {
-        Node::vector(
-            "LAY",
-            vec![
-                Node::bool("BKG", false),
-                Node::bool("URL", false),
-                Node::string("LNM", ""),
-                Node::bool("MSL", false),
-                Node::bool("MCL", false),
-                Node::bool("DIS", true),
-                Node::vector("CLL", vec![]),
-                Node::vector("VIF", vec![]),
-            ],
-        )
-    });
+    let mut n = layer.raw.clone().unwrap_or_else(new_layer_node);
     put(&mut n, Node::bool("URL", layer.web));
     put(&mut n, Node::string("LNM", &layer.name));
     // MSLb: meaning unknown (1 on the Web Layer); kept as read, set for new layers.

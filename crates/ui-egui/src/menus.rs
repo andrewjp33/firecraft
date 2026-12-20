@@ -88,6 +88,10 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Export..."), "Ctrl+Shift+R", has_doc) {
                 export(app);
             }
+            let several = app.session.active_doc().is_some_and(|d| d.page_list().len() > 1);
+            if item(ui, tl!("Export Pages..."), "", several) {
+                export_pages(app);
+            }
             todo(ui, tl!("Export Preview..."), "Ctrl+Shift+X");
             todo(ui, tl!("Update HTML..."), "");
             ui.separator();
@@ -542,6 +546,31 @@ pub(crate) const FOLLOW_SYSTEM_UNKNOWN: &str = tm!("FireCraft couldn't detect th
 
 pub(crate) const FOLLOW_SYSTEM_TIP: &str = tm!("Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.");
 
+/// The options menu's items about layer `li` and the other pages (Fireworks CS6), in a document that
+/// has some.
+fn page_layer_items(app: &mut FireCraftApp, ui: &mut egui::Ui, li: usize) {
+    let Some(d) = app.session.active_doc().filter(|d| d.page_list().len() > 1) else { return };
+    let can = d.can_share_to_pages(li) && d.current_sublayer().is_none();
+    let shared = d.doc.layers.get(li).is_some_and(|l| l.page_share().is_some()) && d.current_sublayer().is_none();
+    let (id, on, can_add) = (d.id, d.layer_pages(li), d.can_add_master_layer());
+    ui.separator();
+    if item(ui, tl!("Add Master Page Layer"), "", can_add) {
+        with_doc(app, DocState::add_master_layer);
+    }
+    if item(ui, tl!("Share Layer To Pages..."), "", can) {
+        app.dialogs.share_to_pages = Some(crate::dialogs::ShareToPages { doc: id, layer: li, on: on.clone() });
+    }
+    if item(ui, tl!("Share Layer To All Pages"), "", can) {
+        with_doc(app, |d| d.share_layer_to_pages(li, vec![true; on.len()], true));
+    }
+    if item(ui, tl!("Exclude Shared Layer"), "", shared) {
+        with_doc(app, |d| d.delete_layer(li));
+    }
+    if item(ui, tl!("Detach Shared Layer"), "", shared) {
+        with_doc(app, |d| d.detach_layer(li));
+    }
+}
+
 /// The Layers panel's options menu, Fireworks MX's items in its order (its panel-group items,
 /// Help to Close Panel Group, left out). Items FireCraft doesn't have yet are disabled.
 pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -606,6 +635,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             with_doc(app, |d| d.delete_current_layer());
         }
     }
+    page_layer_items(app, ui, layer);
     ui.separator();
     if item(ui, tl!("Flatten Selection"), FLATTEN_KEY, can_flatten) {
         with_doc(app, |d| d.flatten_selection());
@@ -953,6 +983,22 @@ pub fn export(app: &mut FireCraftApp) {
     match firecraft_io::export::export_file(&d.doc, &d.doc.export) {
         Ok(bytes) => {
             let status = app.platform.export_file(&name, &bytes);
+            app.save_status(SaveTarget::Export, status);
+        }
+        Err(e) => app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),
+    }
+}
+
+/// File > Export Pages: every page but the master page as a file of its own.
+pub(crate) fn export_pages(app: &mut FireCraftApp) {
+    if app.pending_save.is_some() {
+        return;
+    }
+    let Some(d) = app.session.active_doc() else { return };
+    let title = d.doc.title();
+    match firecraft_io::export::export_pages(&d.doc) {
+        Ok(files) => {
+            let status = app.platform.export_files(title.rsplit_once('.').map_or(title.as_str(), |(s, _)| s), &files);
             app.save_status(SaveTarget::Export, status);
         }
         Err(e) => app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),

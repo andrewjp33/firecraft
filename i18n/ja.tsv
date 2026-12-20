@@ -629,7 +629,24 @@ anti-alias	Classic	クラシック
 	Rename Page	ページ名を変更
 	Delete Page	ページを削除
 	Move Page	ページを移動
-	Master	マスター
+	{name} [Master Page]	{name} [マスターページ]
+	Master Page	マスターページ
+	Link to Master Page	マスターページにリンク
+	Unlink From Master Page	マスターページからのリンクを解除
+	Set As Master Page	マスターページに設定
+	Set Master Page	マスターページを設定
+	Reset Master Page	マスターページをリセット
+	Export Pages...	ページを書き出し...
+	Linked to the master page: it has its size, resolution and canvas	マスターページにリンク済み: サイズ、解像度、キャンバスが同じになります
+	Shared with other pages	他のページと共有
+	Add Master Page Layer	マスターページレイヤーを追加
+	Share Layer To Pages...	レイヤーをページと共有...
+	Share Layer To Pages	レイヤーをページと共有
+	Share Layer To All Pages	レイヤーをすべてのページと共有
+	Exclude Shared Layer	共有レイヤーを除外
+	Detach Shared Layer	共有レイヤーを切り離す
+	Pages that have this layer:	このレイヤーを持つページ:
+	The folder has files with the same names. Replace them?	フォルダーに同じ名前のファイルがあります。置き換えますか?
 	The master page: the other pages show its objects	マスターページ: 他のページにもこのページのオブジェクトが表示されます
 	Page {n}	ページ {n}
 	Page {n} of {count}	{n}/{count} ページ

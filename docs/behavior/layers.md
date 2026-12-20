@@ -19,6 +19,10 @@ are disabled until built.
 does, and opens the same menu (seen 2026-12-19; Fireworks MX has no such menu). FireCraft does the
 same for layers, sublayers and objects; a masked object opens its mask's menu instead.
 
+In a document with several pages the menu also has Fireworks CS6's items for
+[pages](pages.md): Add Master Page Layer, Share Layer To Pages, Share Layer To All Pages, Exclude and
+Detach Shared Layer.
+
 ## Sublayers
 
 Fireworks CS has layers inside layers; Fireworks MX doesn't. Measured in Fireworks CS6 on

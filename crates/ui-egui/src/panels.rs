@@ -1211,8 +1211,10 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut rename: Option<Rename> = None;
     let mut actions = RowActions::default();
     let mut rows: Vec<(Rect, Row)> = Vec::new();
+    // (Another page's rows are other objects at the same places.)
+    let stamp = d.doc.pages.as_deref().and_then(|p| p.list.get(p.current)).map_or(0, |p| p.stamp);
     let page = thumbs::Page {
-        doc_id: d.id,
+        doc_id: d.id ^ (u64::from(stamp) << 32),
         revision: d.revision,
         width: d.doc.width,
         height: d.doc.height,
@@ -1287,6 +1289,13 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
                     icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Shared, theme::pal().glyph);
                     resp.on_hover_text(tl!("Shared across frames"));
+                });
+            }
+            if layer.page_share().is_some() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                    icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::SharedPages, theme::pal().glyph);
+                    resp.on_hover_text(tl!("Shared with other pages"));
                 });
             }
         });
@@ -1489,6 +1498,11 @@ enum PageAction {
     Delete(usize),
     Rename(usize, String),
     Move(usize, usize),
+    /// Link a page to the master page, or end its link.
+    Link(usize, bool),
+    /// Make a page the master page (`None`: have none).
+    Master(Option<usize>),
+    Export,
 }
 
 /// The Pages list's state between frames (kept in egui's temporary data).
@@ -1496,6 +1510,35 @@ enum PageAction {
 struct PagesUi {
     renaming: Option<(usize, String)>,
     dragging: Option<usize>,
+    thumbs: thumbs::PageCache,
+}
+
+/// The right-click menu of page `i` (Fireworks CS6's items).
+fn page_menu(ui: &mut egui::Ui, d: &DocState, i: usize, name: &str, st: &mut PagesUi, out: &mut Option<PageAction>) {
+    let pages = d.page_list();
+    let (has_master, is_master) = (pages.iter().any(|(_, m)| *m), pages.get(i).is_some_and(|(_, m)| *m));
+    let mut item = |ui: &mut egui::Ui, label: &str, on: bool, action: PageAction| {
+        if ui.add_enabled(on, egui::Button::new(label)).clicked() {
+            *out = Some(action);
+            ui.close();
+        }
+    };
+    item(ui, tl!("New Page"), true, PageAction::New);
+    item(ui, tl!("Duplicate Page"), true, PageAction::Duplicate(i));
+    item(ui, tl!("Delete Page"), true, PageAction::Delete(i));
+    if ui.button(tl!("Rename Page")).clicked() {
+        st.renaming = Some((i, name.to_owned()));
+        ui.close();
+    }
+    match d.page_link(i) {
+        Some(true) => item(ui, tl!("Unlink From Master Page"), true, PageAction::Link(i, false)),
+        link => item(ui, tl!("Link to Master Page"), link.is_some(), PageAction::Link(i, true)),
+    }
+    ui.separator();
+    item(ui, tl!("Set As Master Page"), !is_master, PageAction::Master(Some(i)));
+    item(ui, tl!("Reset Master Page"), has_master, PageAction::Master(None));
+    ui.separator();
+    item(ui, tl!("Export Pages..."), pages.len() > 1, PageAction::Export);
 }
 
 /// The rows of the Pages list: a click shows a page, a double-click renames it, a drag moves it, a
@@ -1505,14 +1548,14 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
     let mut st: PagesUi = ui.ctx().data(|m| m.get_temp(state_id)).unwrap_or_default();
     let current = d.current_page();
     let mut rows: Vec<Rect> = Vec::new();
+    let mut number = 0;
+    st.thumbs.begin(d.revision);
     for (i, (name, master)) in d.page_list().into_iter().enumerate() {
+        // As Fireworks CS6: the master page isn't counted.
+        number += usize::from(!master);
         let row = ui.horizontal(|ui| {
-            if theme::pal().modern {
-                // Room for the current row's pill, in line with the buttons above.
-                ui.add_space(5.0);
-            }
+            thumbs::show_page(ui, &mut st.thumbs, d, i);
             if let Some((_, text)) = st.renaming.as_mut().filter(|(k, _)| *k == i) {
-                ui.label(format!("{:02}", i + 1));
                 let r = ui.add(egui::TextEdit::singleline(text).desired_width(130.0));
                 if !r.has_focus() && !r.lost_focus() {
                     r.request_focus();
@@ -1526,14 +1569,27 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
                 }
                 return;
             }
-            let text = format!("{:02}  {name}", i + 1);
+            if theme::pal().modern {
+                // Room for the current row's pill.
+                ui.add_space(3.0);
+            }
+            let text = if master {
+                crate::i18n::trf("{name} [Master Page]", &[("name", &name)])
+            } else {
+                format!("{number:02}  {name}")
+            };
             let r = if i == current {
                 theme::current_label(ui, text, Sense::click_and_drag())
             } else {
                 let label = egui::Label::new(RichText::new(text)).selectable(false);
                 ui.add(label.sense(Sense::click_and_drag()).truncate())
             };
-            let r = r.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+            let hint = if master {
+                tl!("The master page: the other pages show its objects")
+            } else {
+                tl!("Double-click to rename; drag to reorder")
+            };
+            let r = r.on_hover_text(hint);
             if (r.clicked() || r.secondary_clicked()) && i != current {
                 *out = Some(PageAction::Show(i));
             }
@@ -1543,30 +1599,21 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
             if r.drag_started() {
                 st.dragging = Some(i);
             }
-            egui::Popup::context_menu(&r).style(theme::menu_popup_style()).show(|ui| {
-                for (label, action) in [
-                    (tl!("New Page"), PageAction::New),
-                    (tl!("Duplicate Page"), PageAction::Duplicate(i)),
-                    (tl!("Delete Page"), PageAction::Delete(i)),
-                ] {
-                    if ui.button(label).clicked() {
-                        *out = Some(action);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if ui.button(tl!("Rename Page")).clicked() {
-                    st.renaming = Some((i, name.clone()));
-                    ui.close();
-                }
-            });
-            if master {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(tl!("Master")))
-                    .inner
-                    .on_hover_text(tl!("The master page: the other pages show its objects"));
+            egui::Popup::context_menu(&r)
+                .style(theme::menu_popup_style())
+                .show(|ui| page_menu(ui, d, i, &name, &mut st, out));
+            if d.page_link(i) == Some(true) {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
+                    icons::paint_glyph(ui.painter(), rect, Glyph::Link, theme::pal().glyph);
+                    resp.on_hover_text(tl!("Linked to the master page: it has its size, resolution and canvas"));
+                });
             }
         });
         rows.push(row.response.rect);
+    }
+    if st.thumbs.end() {
+        ui.ctx().request_repaint();
     }
     if let Some(from) = st.dragging {
         let (pos, down) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_down()));
@@ -1592,6 +1639,9 @@ fn page_rows(ui: &mut egui::Ui, d: &DocState, out: &mut Option<PageAction>) {
 /// Do what the Pages list was asked, ending edits in progress on the page shown.
 fn page_action(app: &mut FireCraftApp, action: PageAction) {
     let i = app.session.active;
+    if matches!(action, PageAction::Export) {
+        return crate::menus::export_pages(app);
+    }
     if !matches!(action, PageAction::Rename(..) | PageAction::Move(..)) {
         app.end_editing(i);
     }
@@ -1603,6 +1653,9 @@ fn page_action(app: &mut FireCraftApp, action: PageAction) {
         PageAction::Delete(p) => d.delete_page(p),
         PageAction::Rename(p, name) => d.rename_page(p, &name),
         PageAction::Move(from, to) => d.move_page(from, to),
+        PageAction::Link(p, on) => d.link_page(p, on),
+        PageAction::Master(p) => d.set_master_page(p),
+        PageAction::Export => {}
     }
 }
 
@@ -1670,11 +1723,14 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 page_rows(ui, d, &mut action);
             }
         });
-        let (at, count) = (d.current_page(), d.page_list().len());
+        let (at, pages) = (d.current_page(), d.page_list());
+        let counted = |to: usize| pages.iter().take(to).filter(|(_, master)| !master).count();
         footer(ui, &mut |ui| {
             ui.horizontal(|ui| {
-                if can {
-                    let (n, count) = ((at + 1).to_string(), count.to_string());
+                if can && pages.get(at).is_some_and(|(_, master)| *master) {
+                    ui.label(tl!("Master Page"));
+                } else if can {
+                    let (n, count) = (counted(at + 1).to_string(), counted(pages.len()).to_string());
                     ui.label(crate::i18n::trf("Page {n} of {count}", &[("n", &n), ("count", &count)]));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

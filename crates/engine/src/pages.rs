@@ -56,9 +56,8 @@ impl DocState {
     }
 
     fn new_page_name(&self) -> String {
-        let n = self.page_list().len() + 1;
         let name = |n| names::local_numbered("Page {n}", n);
-        self.free_page_name(name(n), |k| name(n + k))
+        self.free_page_name(name(1), |k| name(k + 1))
     }
 
     /// New Page: an empty one of this one's size, resolution and canvas, after it, and shown.
@@ -151,6 +150,87 @@ impl DocState {
         });
     }
 
+    /// Set As Master Page: page `i` moves to the front, and the others show its objects. Reset
+    /// Master Page (`None`): there is none.
+    pub fn set_master_page(&mut self, i: Option<usize>) {
+        let pages = self.page_list();
+        let now = pages.iter().position(|(_, m)| *m);
+        if i == now || i.is_some_and(|i| i >= pages.len()) {
+            return;
+        }
+        self.leave_page();
+        self.edit(if i.is_some() { "Set Master Page" } else { "Reset Master Page" }, |s| {
+            firecraft_io::set_master_page(&mut s.doc, i);
+        });
+    }
+
+    /// Whether page `i` is linked to the master page; `None` if it can't be.
+    pub fn page_link(&self, i: usize) -> Option<bool> {
+        let master = self.page_list().iter().position(|(_, m)| *m)?;
+        (master != i).then(|| firecraft_io::page_linked(&self.doc, i))
+    }
+
+    /// Link to Master Page, Unlink From Master Page.
+    pub fn link_page(&mut self, i: usize, on: bool) {
+        if self.page_link(i).is_some_and(|was| was != on) {
+            self.leave_page();
+            self.edit(if on { "Link to Master Page" } else { "Unlink From Master Page" }, |s| {
+                firecraft_io::link_page(&mut s.doc, i, on);
+            });
+        }
+    }
+
+    /// Whether Add Master Page Layer has one to add to the page shown.
+    pub fn can_add_master_layer(&self) -> bool {
+        firecraft_io::has_master_layer(&self.doc) == Some(false)
+    }
+
+    pub fn add_master_layer(&mut self) {
+        if self.can_add_master_layer() {
+            self.leave_page();
+            self.edit("Add Master Page Layer", |s| firecraft_io::add_master_layer(&mut s.doc));
+        }
+    }
+
+    /// Whether layer `li` can be shared with other pages: there are some, and it is neither the Web
+    /// Layer nor the master page's (shown on the other pages anyway).
+    pub fn can_share_to_pages(&self, li: usize) -> bool {
+        let master = self.page_list().iter().position(|(_, m)| *m) == Some(self.current_page());
+        self.page_list().len() > 1 && !master && self.doc.layers.get(li).is_some_and(|l| !l.web && !self.is_master_layer(li))
+    }
+
+    /// Whether layer `li` is the Master Page Layer.
+    fn is_master_layer(&self, li: usize) -> bool {
+        li == 0 && firecraft_io::has_master_layer(&self.doc) == Some(true)
+    }
+
+    /// Which pages have layer `li`.
+    pub fn layer_pages(&self, li: usize) -> Vec<bool> {
+        firecraft_io::layer_pages(&self.doc, li)
+    }
+
+    /// Share Layer To Pages: layer `li` is on the pages `on` says (this one always) and no others.
+    /// `new_too`: also on pages made later (Share Layer To All Pages).
+    pub fn share_layer_to_pages(&mut self, li: usize, mut on: Vec<bool>, new_too: bool) {
+        if !self.can_share_to_pages(li) {
+            return;
+        }
+        if let Some(here) = on.get_mut(self.current_page()) {
+            *here = true;
+        }
+        if on == self.layer_pages(li) && !new_too {
+            return;
+        }
+        self.edit("Share Layer To Pages", |s| firecraft_io::share_layer_to_pages(&mut s.doc, li, &on, new_too));
+    }
+
+    /// Detach Shared Layer: the layer stays on this page as its own.
+    pub fn detach_layer(&mut self, li: usize) {
+        if self.doc.layers.get(li).is_some_and(|l| l.page_share().is_some()) {
+            self.edit("Detach Shared Layer", |s| firecraft_io::detach_layer(&mut s.doc, li));
+        }
+    }
+
     fn change_pages(&mut self, change: impl FnOnce(&mut Pages)) {
         let name = names::local_numbered("Page {n}", 1);
         let one = || Arc::new(Pages { list: vec![Page::new(name)], current: 0, common: None, shared: Vec::new() });
@@ -206,7 +286,107 @@ mod tests {
         assert_eq!(show(&d), "*Page 2 Copy 2, Home 1");
         d.delete_page(0);
         d.delete_page(0);
-        assert_eq!(show(&d), "*Page 2 0", "the only one leaves an empty one");
+        assert_eq!(show(&d), "*Page 1 0", "the only one leaves an empty one");
+    }
+
+    /// The layers of every page with how many objects each has, without the Web Layer.
+    fn layers(d: &DocState) -> Vec<String> {
+        let of = |doc: &Document| {
+            let l = doc.layers.iter().filter(|l| !l.web);
+            l.map(|l| format!("{} {}", l.name, l.elements(0).len())).collect::<Vec<_>>().join(", ")
+        };
+        (0..d.page_list().len()).map(|i| firecraft_io::page_view(&d.doc, i).map_or_else(|| of(&d.doc), |v| of(&v))).collect()
+    }
+
+    fn saved(d: &DocState) -> DocState {
+        let bytes = firecraft_io::save_fireworks_png(&d.doc).expect("saves");
+        DocState::new(firecraft_io::open(&bytes, None).expect("opens"))
+    }
+
+    /// Three pages with 1, 2 and 3 objects, the first shown.
+    fn three() -> DocState {
+        let mut d = DocState::new(Document::new(60, 40, 72.0, Some(Rgba::WHITE)));
+        add(&mut d, 1);
+        for n in 2..=3 {
+            d.new_page();
+            (0..n).for_each(|x| add(&mut d, x));
+        }
+        d.show_page(0);
+        d
+    }
+
+    #[test]
+    fn a_master_page_shows_on_the_others() {
+        let mut d = three();
+        // It goes to the front (Fireworks CS6), and to the bottom of every other page.
+        d.set_master_page(Some(1));
+        let all = ["Layer 1 2", "Master Page Layer 2, Layer 1 1", "Master Page Layer 2, Layer 1 3"];
+        assert_eq!((show(&d).as_str(), layers(&d)), ("Page 2 2, *Page 1 3, Page 3 5", all.map(str::to_owned).to_vec()));
+        assert!(d.doc.layers[0].locked && d.page_link(0).is_none());
+        // It follows the master page; a new page gets it.
+        d.show_page(0);
+        add(&mut d, 9);
+        d.show_page(2);
+        d.new_page();
+        assert_eq!(layers(&d)[1..], ["Master Page Layer 3, Layer 1 1", "Master Page Layer 3, Layer 1 3", "Master Page Layer 3, Layer 1 0"]);
+        assert_eq!(layers(&saved(&d)), layers(&d));
+        // Off one page and back.
+        assert!(!d.can_add_master_layer());
+        d.delete_layer(0);
+        assert_eq!(layers(&saved(&d))[3], "Layer 1 0");
+        d.add_master_layer();
+        assert_eq!(layers(&d)[3], "Master Page Layer 3, Layer 1 0");
+        // Another one, then none.
+        d.set_master_page(Some(1));
+        assert_eq!(layers(&d)[..2], ["Layer 1 1", "Master Page Layer 1, Layer 1 3"]);
+        d.set_master_page(None);
+        assert_eq!(layers(&d), ["Layer 1 1", "Layer 1 3", "Layer 1 3", "Layer 1 0"]);
+        assert_eq!(layers(&saved(&d)), layers(&d));
+        d.undo();
+        assert_eq!(layers(&d)[1], "Master Page Layer 1, Layer 1 3");
+    }
+
+    #[test]
+    fn layers_are_shared_between_pages() {
+        let mut d = three();
+        d.new_layer();
+        add(&mut d, 5);
+        d.share_layer_to_pages(1, vec![true, false, true], false);
+        let all = ["Layer 1 1, Layer 2 1", "Layer 1 2", "Layer 1 3, Layer 2 1"];
+        assert_eq!((layers(&d), d.layer_pages(1)), (all.map(str::to_owned).to_vec(), vec![true, false, true]));
+        // A change is for all of them, also in the file.
+        d.show_page(2);
+        assert_eq!(d.doc.layers[1].name, "Layer 2");
+        d.set_current_layer(1);
+        add(&mut d, 6);
+        assert_eq!(layers(&d)[0], "Layer 1 1, Layer 2 2");
+        let mut back = saved(&d);
+        assert_eq!(layers(&back), layers(&d));
+        assert_eq!(back.layer_pages(1), [true, false, true]);
+        back.set_current_layer(1);
+        add(&mut back, 7);
+        assert_eq!(layers(&back)[2], "Layer 1 3, Layer 2 3");
+        // With all pages, also new ones.
+        d.share_layer_to_pages(1, vec![true; 3], true);
+        d.new_page();
+        assert_eq!(layers(&d)[1], "Layer 1 2, Layer 2 2");
+        assert_eq!(layers(&d)[3], "Layer 1 0, Layer 2 2");
+        let mut back = saved(&d);
+        back.new_page();
+        assert_eq!(layers(&back)[1], "Layer 1 0, Layer 2 2", "as the file says");
+        // Detached here, it no longer changes there; a copy is the page's own too.
+        d.detach_layer(1);
+        d.set_current_layer(1);
+        add(&mut d, 8);
+        assert_eq!((layers(&d)[0].as_str(), layers(&d)[3].as_str()), ("Layer 1 1, Layer 2 2", "Layer 1 0, Layer 2 3"));
+        d.show_page(0);
+        d.set_current_layer(1);
+        d.duplicate_layer(1, crate::CopyPlace::Before);
+        assert!(d.doc.layers[2].page_share().is_none() && d.doc.layers[1].page_share().is_some());
+        // With this page only: not shared.
+        d.share_layer_to_pages(1, vec![false; 4], false);
+        assert!(d.doc.layers[1].page_share().is_none());
+        assert_eq!(layers(&saved(&d))[2], "Layer 1 3");
     }
 
     #[test]

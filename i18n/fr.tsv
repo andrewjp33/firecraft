@@ -630,7 +630,24 @@ anti-alias	Classic	Classique
 	Rename Page	Renommer la page
 	Delete Page	Supprimer la page
 	Move Page	Déplacer la page
-	Master	Gabarit
+	{name} [Master Page]	{name} [Page gabarit]
+	Master Page	Page gabarit
+	Link to Master Page	Lier à la page gabarit
+	Unlink From Master Page	Délier de la page gabarit
+	Set As Master Page	Définir comme page gabarit
+	Set Master Page	Définir la page gabarit
+	Reset Master Page	Réinitialiser la page gabarit
+	Export Pages...	Exporter les pages...
+	Linked to the master page: it has its size, resolution and canvas	Liée à la page gabarit : mêmes taille, résolution et canevas
+	Shared with other pages	Partagé avec d'autres pages
+	Add Master Page Layer	Ajouter le calque de la page gabarit
+	Share Layer To Pages...	Partager le calque avec des pages...
+	Share Layer To Pages	Partager le calque avec des pages
+	Share Layer To All Pages	Partager le calque avec toutes les pages
+	Exclude Shared Layer	Exclure le calque partagé
+	Detach Shared Layer	Détacher le calque partagé
+	Pages that have this layer:	Pages qui ont ce calque :
+	The folder has files with the same names. Replace them?	Le dossier contient des fichiers portant les mêmes noms. Les remplacer ?
 	The master page: the other pages show its objects	La page gabarit : les autres pages affichent ses objets
 	Page {n}	Page {n}
 	Page {n} of {count}	Page {n} sur {count}

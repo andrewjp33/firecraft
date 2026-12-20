@@ -195,6 +195,92 @@ pub fn show(
     resp
 }
 
+/// The Pages list's thumbnails: a page's picture, kept until the page changes. The page shown
+/// follows the document as the Layers panel's do: once it has settled, not during a drag.
+#[derive(Clone, Default)]
+pub struct PageCache {
+    /// By page stamp (`firecraft_doc::Page::stamp`; 0: a document's only page).
+    map: HashMap<u32, PageEntry>,
+    tick: u64,
+    /// A picture was drawn this frame: one is enough, whole pages can take long.
+    drawn: bool,
+    pending: bool,
+    /// The revision seen last, and since when.
+    seen: Option<(u64, Instant)>,
+}
+
+#[derive(Clone)]
+struct PageEntry {
+    /// The document revision it was drawn at, for the page shown.
+    revision: Option<u64>,
+    size: (u32, u32),
+    tex: egui::TextureHandle,
+    used: u64,
+}
+
+impl PageCache {
+    pub fn begin(&mut self, revision: u64) {
+        self.tick += 1;
+        (self.drawn, self.pending) = (false, false);
+        if self.seen.is_none_or(|(r, _)| r != revision) {
+            self.seen = Some((revision, Instant::now()));
+        }
+    }
+
+    /// End a frame: true when some are still to be drawn.
+    pub fn end(&mut self) -> bool {
+        let tick = self.tick;
+        self.map.retain(|_, e| tick.saturating_sub(e.used) < 600);
+        self.pending
+    }
+}
+
+/// Draw the thumbnail of page `i` of `d` (allocating its frame).
+pub fn show_page(ui: &mut egui::Ui, cache: &mut PageCache, d: &firecraft_engine::DocState, i: usize) {
+    let (r, _) = ui.allocate_exact_size(FRAME, Sense::hover());
+    let stamp = d.doc.pages.as_deref().and_then(|p| p.list.get(i)).map_or(0, |p| p.stamp);
+    let shown = i == d.current_page();
+    let known = cache.map.get(&stamp).map(|e| e.revision);
+    let stale = match known {
+        None => true,
+        Some(at) => shown && at != Some(d.revision),
+    };
+    let settled = cache.seen.is_some_and(|(_, since)| since.elapsed() >= SETTLE) && !ui.input(|i| i.pointer.any_down());
+    if stale && known.is_some() && !settled {
+        ui.ctx().request_repaint_after(SETTLE);
+    } else if stale && cache.drawn {
+        cache.pending = true;
+    } else if stale {
+        cache.drawn = true;
+        let view = if shown { None } else { firecraft_io::page_view(&d.doc, i) };
+        let doc = view.as_ref().unwrap_or(&d.doc);
+        let size = r.size() - vec2(2.0, 2.0);
+        let img = page_picture(doc, (size.x as u32, size.y as u32));
+        let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img.to_rgba_bytes());
+        let tex = ui.ctx().load_texture(format!("page_thumb_{}_{stamp}", d.id), color, egui::TextureOptions::LINEAR);
+        let entry = PageEntry { revision: shown.then_some(d.revision), size: (doc.width, doc.height), tex, used: cache.tick };
+        cache.map.insert(stamp, entry);
+    }
+    let p = ui.painter();
+    let inner = r.shrink(1.0);
+    p.rect_filled(inner, 0.0, crate::theme::pal().field);
+    if let Some(e) = cache.map.get_mut(&stamp) {
+        e.used = cache.tick;
+        let (w, h) = (e.size.0.max(1) as f32, e.size.1.max(1) as f32);
+        let s = (inner.width() / w).min(inner.height() / h);
+        checker(p, Rect::from_center_size(inner.center(), vec2(w * s, h * s)));
+        p.image(e.tex.id(), inner, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    }
+    p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::from_gray(0x69)), StrokeKind::Inside);
+}
+
+/// The page `doc` shows, on its canvas, averaged down to fit `size`.
+fn page_picture(doc: &firecraft_doc::Document, size: (u32, u32)) -> RgbaImage {
+    let picture = firecraft_doc::Bitmap { x: 0, y: 0, image: doc.render(doc.current_frame) };
+    let picture = Element::new(firecraft_doc::ElementKind::Bitmap(picture));
+    firecraft_doc::thumbnail(std::slice::from_ref(&picture), None, (doc.width, doc.height), size, &RenderCtx::EMPTY)
+}
+
 /// Where the page sits in a thumbnail's picture area (fitted, centred).
 fn page_rect(inner: Rect, page: &Page) -> Rect {
     let (w, h) = (page.width.max(1) as f32, page.height.max(1) as f32);

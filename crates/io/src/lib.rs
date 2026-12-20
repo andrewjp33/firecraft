@@ -23,7 +23,10 @@ pub use clip::{
 };
 pub use dib::{decode_bmp, decode_dib, encode_dib};
 pub use flat::{Resolution, convert_resolution_unit, decode_png, encode_png, encode_png_at, jfif_dpi, png_ppm, resolution_from_ppm};
-pub use pages::{add_page, page_view, remove_page, show_page};
+pub use pages::{
+    add_master_layer, add_page, detach_layer, has_master_layer, layer_pages, link_page, page_linked, page_view, remove_page, set_master_page,
+    share_layer_to_pages, show_page,
+};
 pub use read::document_from_fireworks;
 pub use write::{canvas_origin, fireworks_tree, shift_canvas_origin};
 

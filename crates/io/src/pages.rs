@@ -11,7 +11,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use firecraft_doc::{Document, Layer, Page, PageContent, Pages};
+use firecraft_doc::{Document, Layer, Page, PageContent, Pages, SharedLayer, new_sublayer_id};
 use firecraft_fwpng::{Node, tree::MAX_DEPTH};
 
 use crate::sublayers::{assign, has_sublayers, nested};
@@ -39,7 +39,7 @@ fn shared_layer<'a>(root: &'a Node, uid: &str) -> Option<&'a Node> {
 }
 
 fn shared_id(layer: &Layer) -> Option<&str> {
-    layer.raw.as_ref()?.str_of(SHARED_ID)
+    layer.page_share()
 }
 
 /// The pages of a file (`nodes`: its `PDCv` nodes), whose `MKBv` is `root` and was read as
@@ -91,6 +91,7 @@ pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &mut [Layer]) -> Optio
         .enumerate()
         .map(|(i, n)| Page {
             master: n.bool_of("IMP") == Some(true),
+            linked: n.bool_of("PIL") == Some(true),
             node: Some(n.clone()),
             ..Page::new(n.str_of("PGN").map_or_else(|| format!("Page {}", i + 1), str::to_owned))
         })
@@ -107,16 +108,26 @@ pub(crate) fn read(nodes: Vec<Node>, root: &Node, layers: &mut [Layer]) -> Optio
 const COMMON: [&str; 10] = ["VRS", "VRM", "MSL", "ZSL", "IMP", "PIL", "PID", "LSM", "ILL", "GRD"];
 
 /// The layers shared between pages as they are now: last changed on page shown, or before it.
-fn shared_now(doc: &Document, pages: &Pages) -> Vec<(String, Layer)> {
+fn shared_now(doc: &Document, pages: &Pages) -> Vec<SharedLayer> {
     let mut all = pages.shared.clone();
     for l in &doc.layers {
-        let Some(uid) = shared_id(l) else { continue };
-        match all.iter_mut().find(|(u, _)| u == uid) {
-            Some((_, was)) => *was = l.clone(),
-            None => all.push((uid.to_owned(), l.clone())),
+        let Some(id) = shared_id(l) else { continue };
+        match all.iter_mut().find(|s| s.id == id) {
+            Some(s) => s.layer = l.clone(),
+            None => all.push(SharedLayer { id: id.to_owned(), layer: l.clone(), on_new_pages: read_on_new_pages(pages, id) }),
         }
     }
     all
+}
+
+/// The file's layers shared between pages (`LSEv` nodes).
+fn shared_nodes(pages: &Pages) -> &[Node] {
+    let all = pages.common.as_ref().and_then(|c| c.child("LSM"));
+    all.map(|l| l.children.as_slice()).unwrap_or_default()
+}
+
+fn read_on_new_pages(pages: &Pages, id: &str) -> bool {
+    shared_nodes(pages).iter().any(|e| e.str_of(SHARED_ID) == Some(id) && e.bool_of("ISP") == Some(true))
 }
 
 /// What page `i` holds, and its layers as read with Fireworks CS's nodes. Layers it shares with
@@ -133,10 +144,16 @@ fn content(doc: &Document, pages: &Pages, i: usize) -> Option<(PageContent, Vec<
         }
     };
     if i != pages.current {
-        for (uid, now) in shared_now(doc, pages) {
-            if let Some(l) = content.layers.iter_mut().find(|l| shared_id(l) == Some(uid.as_str())) {
-                *l = now;
+        for s in shared_now(doc, pages) {
+            if let Some(l) = content.layers.iter_mut().find(|l| shared_id(l) == Some(s.id.as_str())) {
+                *l = s.layer;
             }
+        }
+        if page.linked
+            && let Some(m) = master(pages)
+            && let Some((m, _)) = self::content(doc, pages, m)
+        {
+            follow(&mut content, &m);
         }
     }
     if !page.master
@@ -148,6 +165,31 @@ fn content(doc: &Document, pages: &Pages, i: usize) -> Option<(PageContent, Vec<
         *was = l.clone();
     }
     Some((content, layers))
+}
+
+fn master(pages: &Pages) -> Option<usize> {
+    pages.list.iter().position(|p| p.master)
+}
+
+/// Give a page linked to the master page `m` its size, resolution and canvas.
+fn follow(page: &mut PageContent, m: &PageContent) {
+    (page.width, page.height, page.canvas) = (m.width, m.height, m.canvas);
+    (page.resolution, page.resolution_cm) = (m.resolution, m.resolution_cm);
+}
+
+/// Whether page `i` is linked to the master page: changing the size, resolution or canvas of the
+/// page shown ends its link (Fireworks CS6).
+fn still_linked(doc: &Document, pages: &Pages, i: usize) -> bool {
+    let Some(m) = master(pages).filter(|m| *m != i) else { return false };
+    let follows = || {
+        let (m, _) = content(doc, pages, m)?;
+        let now = doc.page_content();
+        let mut same = now.clone();
+        follow(&mut same, &m);
+        let of = |p: &PageContent| (p.width, p.height, p.canvas, p.resolution, p.resolution_cm);
+        Some(of(&now) == of(&same))
+    };
+    pages.list.get(i).is_some_and(|p| p.linked) && (i != pages.current || follows() == Some(true))
 }
 
 /// Read a page from its node.
@@ -173,9 +215,8 @@ fn load(doc: &Document, pages: &Pages, node: &Node) -> (PageContent, Vec<(Layer,
 /// The layer in which a page shows the master page's objects (`link`: its `MPLv`): all of them,
 /// as Fireworks CS6 puts them into `MKBv`. Locked: they are edited on the master page.
 fn master_layer(doc: &Document, pages: &Pages, link: &Node) -> Option<Layer> {
-    let i = pages.list.iter().position(|p| p.master)?;
-    let (master, _) = content(doc, pages, i)?;
-    let elements = master.layers.iter().filter(|l| !l.web).flat_map(|l| {
+    let (from, _) = content(doc, pages, master(pages)?)?;
+    let elements = from.layers.iter().filter(|l| !l.web).flat_map(|l| {
         let shown = l.visible_in(0);
         l.elements(0).iter().cloned().map(move |mut e| {
             e.visible &= shown;
@@ -209,8 +250,17 @@ pub fn show_page(doc: &mut Document, i: usize) {
     let mut pages = Arc::unwrap_or_clone(pages);
     pages.shared = shared_now(doc, &pages);
     let old = pages.current;
+    let linked = still_linked(doc, &pages, old);
+    // Others may show what changed here.
+    let seen = pages.list.get(old).is_some_and(|p| p.master) || doc.layers.iter().any(|l| shared_id(l).is_some());
+    for (k, p) in pages.list.iter_mut().enumerate() {
+        if seen || k == old {
+            p.stamp = new_sublayer_id();
+        }
+    }
     if let Some(p) = pages.list.get_mut(old) {
         p.content = Some(doc.page_content());
+        p.linked = linked;
     }
     if let Some(p) = pages.list.get_mut(i) {
         (p.content, p.layers) = (None, layers);
@@ -220,28 +270,32 @@ pub fn show_page(doc: &mut Document, i: usize) {
     doc.set_page_content(new);
 }
 
+/// The document's pages, taken out to be changed and put back.
+fn take(doc: &mut Document) -> Pages {
+    doc.pages.take().map(Arc::unwrap_or_clone).unwrap_or_else(|| one_page(doc))
+}
+
 /// Add `page` (made with [`Page::new`]; without `content`: an empty page like the one shown, with
-/// the master page's layer if there is one) at position `at`. It isn't shown yet.
+/// the master page's layer if there is one, and the layers shared with all pages) at position
+/// `at`. It isn't shown yet.
 pub fn add_page(doc: &mut Document, at: usize, mut page: Page) {
-    let mut pages = doc.pages.take().map(Arc::unwrap_or_clone).unwrap_or_else(|| one_page(doc));
-    if page.content.is_none() && page.node.is_none() {
+    let mut pages = take(doc);
+    let blank = page.content.is_none() && page.node.is_none();
+    if blank {
         let mut new = PageContent::blank(doc);
-        if let Some(master) = pages.list.iter().find(|p| p.master).and_then(|p| p.node.as_ref()?.str_of("PID")) {
-            let link = Node::vector(
-                "MPL",
-                vec![
-                    Node::string("PID", master),
-                    Node::bool("DIS", false),
-                    Node::string("LNM", "Master Page Layer"),
-                    Node::vector("VIF", vec![]),
-                ],
-            );
-            if let Some(l) = master_layer(doc, &pages, &link) {
-                new.layers.insert(0, l.clone());
-                new.current_layer = 1;
-                page.layers.push((l, link));
-            }
-        }
+        let now = shared_now(doc, &pages);
+        // Ones only pages not shown yet have are still as in the file.
+        let unread: Vec<Node> = shared_nodes(&pages)
+            .iter()
+            .filter(|e| e.bool_of("ISP") == Some(true) && now.iter().all(|s| e.str_of(SHARED_ID) != Some(&s.id)))
+            .filter_map(|e| {
+                let link = Node::vector("LSA", vec![Node::string(SHARED_ID, e.str_of(SHARED_ID)?)]);
+                page_layer(&link, pages.common.as_ref()?).map(Cow::into_owned)
+            })
+            .collect();
+        let unread = crate::read::read_page_layers(doc, &Node::vector("MKB", vec![]), &unread);
+        let shared = now.into_iter().filter(|s| s.on_new_pages).map(|s| s.layer).chain(unread);
+        new.layers.splice(1..1, shared);
         page.content = Some(new);
     }
     let at = at.min(pages.list.len());
@@ -249,43 +303,246 @@ pub fn add_page(doc: &mut Document, at: usize, mut page: Page) {
     if at <= pages.current {
         pages.current += 1;
     }
+    if blank {
+        link_master_layer(doc, &mut pages, at);
+    }
     doc.pages = Some(Arc::new(pages));
 }
 
 /// Remove page `i`, which isn't the one shown. The master page takes its objects with it from the
 /// other pages, as in Fireworks CS6.
 pub fn remove_page(doc: &mut Document, i: usize) {
-    let Some(mut pages) = doc.pages.take().map(Arc::unwrap_or_clone) else { return };
+    let mut pages = take(doc);
     if i < pages.list.len() && i != pages.current {
         let gone = pages.list.remove(i);
         if i < pages.current {
             pages.current -= 1;
         }
         if gone.master {
-            let current = pages.current;
-            for (k, p) in pages.list.iter_mut().enumerate() {
-                let Some(at) = p.layers.iter().position(|(_, n)| n.is("MPL")) else {
-                    if let Some(l) = p.node.as_mut().and_then(|n| n.child_mut("LYL")) {
-                        l.children.retain(|c| !c.is("MPL"));
-                    }
-                    continue;
-                };
-                let (was, _) = p.layers.remove(at);
-                let drop_from = |layers: &mut Vec<Layer>, now: &mut usize| {
-                    if let Some(at) = layers.iter().position(|l| same_content(l, &was) && same_state(l, &was)) {
-                        layers.remove(at);
-                        *now = now.saturating_sub(usize::from(at < *now));
-                    }
-                };
-                if k == current {
-                    drop_from(&mut doc.layers, &mut doc.current_layer);
-                } else if let Some(c) = &mut p.content {
-                    drop_from(&mut c.layers, &mut c.current_layer);
+            drop_master_layers(doc, &mut pages);
+        }
+    }
+    doc.pages = Some(Arc::new(pages));
+}
+
+/// Have page `i` read, if it isn't yet, to change it.
+fn read_page(doc: &Document, pages: &mut Pages, i: usize) {
+    if i != pages.current
+        && pages.list.get(i).is_some_and(|p| p.content.is_none())
+        && let Some((new, layers)) = content(doc, pages, i)
+        && let Some(p) = pages.list.get_mut(i)
+    {
+        (p.content, p.layers) = (Some(new), layers);
+    }
+}
+
+/// Change the layers of page `i` (and which is current), and those it was read with.
+fn change_layers<T>(doc: &mut Document, pages: &mut Pages, i: usize, change: impl FnOnce(&mut Vec<Layer>, &mut usize, &mut Vec<(Layer, Node)>) -> T) -> Option<T> {
+    read_page(doc, pages, i);
+    let shown = i == pages.current;
+    let p = pages.list.get_mut(i)?;
+    p.stamp = new_sublayer_id();
+    Some(match &mut p.content {
+        Some(c) if !shown => change(&mut c.layers, &mut c.current_layer, &mut p.layers),
+        _ => change(&mut doc.layers, &mut doc.current_layer, &mut p.layers),
+    })
+}
+
+/// The position of the Master Page Layer among `layers`, if it is still that.
+fn master_layer_at(layers: &[Layer], read: &[(Layer, Node)]) -> Option<usize> {
+    let (was, _) = read.iter().find(|(_, n)| n.is("MPL"))?;
+    layers.iter().position(|l| same_content(l, was) && same_state(l, was))
+}
+
+/// Take the Master Page Layer off every page.
+fn drop_master_layers(doc: &mut Document, pages: &mut Pages) {
+    for k in 0..pages.list.len() {
+        if let Some(p) = pages.list.get_mut(k) {
+            p.linked = false;
+            if p.content.is_none() && k != pages.current {
+                // Not read yet: in its node.
+                if let Some(l) = p.node.as_mut().and_then(|n| n.child_mut("LYL")) {
+                    l.children.retain(|c| !c.is("MPL"));
                 }
+                p.stamp = new_sublayer_id();
+                continue;
+            }
+        }
+        change_layers(doc, pages, k, |layers, now, read| {
+            if let Some(at) = master_layer_at(layers, read) {
+                layers.remove(at);
+                *now = now.saturating_sub(usize::from(at < *now));
+            }
+            read.retain(|(_, n)| !n.is("MPL"));
+        });
+    }
+}
+
+/// Give page `i` the Master Page Layer, at the bottom, if there is a master page and it has none.
+fn link_master_layer(doc: &mut Document, pages: &mut Pages, i: usize) {
+    let Some(id) = master(pages).filter(|m| *m != i).and_then(|m| page_id(pages.list.get(m)?)) else { return };
+    let link = Node::vector(
+        "MPL",
+        vec![
+            Node::string("PID", &id),
+            Node::bool("DIS", false),
+            Node::string("LNM", "Master Page Layer"),
+            Node::vector("VIF", vec![]),
+        ],
+    );
+    let Some(layer) = master_layer(doc, pages, &link) else { return };
+    change_layers(doc, pages, i, |layers, now, read| {
+        if master_layer_at(layers, read).is_none() {
+            read.retain(|(_, n)| !n.is("MPL"));
+            read.push((layer.clone(), link));
+            layers.insert(0, layer);
+            *now += 1;
+        }
+    });
+}
+
+fn page_id(p: &Page) -> Option<String> {
+    p.id.clone().or_else(|| p.node.as_ref()?.str_of("PID").map(str::to_owned))
+}
+
+/// An id for something new in the document, that nothing in `used` has.
+fn new_id(name: &str, used: impl Fn(&str) -> bool) -> String {
+    let of = Node::string("LNM", name);
+    (0..).map(|k| made_ids(&of, k + new_sublayer_id() as usize).0).find(|id| !used(id)).unwrap_or_default()
+}
+
+/// Make page `i` the master page (`None`: have none). As in Fireworks CS6 it moves to the front,
+/// and every other page shows its objects in a Master Page Layer at the bottom.
+pub fn set_master_page(doc: &mut Document, i: Option<usize>) {
+    let mut pages = take(doc);
+    drop_master_layers(doc, &mut pages);
+    pages.list.iter_mut().for_each(|p| p.master = false);
+    if let Some(i) = i.filter(|i| *i < pages.list.len()) {
+        read_page(doc, &mut pages, i);
+        let mut page = pages.list.remove(i);
+        if page_id(&page).is_none() {
+            page.id = Some(new_id(&page.name, |id| pages.list.iter().any(|p| page_id(p).as_deref() == Some(id))));
+        }
+        page.master = true;
+        pages.list.insert(0, page);
+        pages.current = match pages.current {
+            c if c == i => 0,
+            c if c < i => c + 1,
+            c => c,
+        };
+        for k in 1..pages.list.len() {
+            link_master_layer(doc, &mut pages, k);
+        }
+    }
+    doc.pages = Some(Arc::new(pages));
+}
+
+/// Whether page `i` follows the master page's size, resolution and canvas.
+pub fn page_linked(doc: &Document, i: usize) -> bool {
+    doc.pages.as_deref().is_some_and(|p| still_linked(doc, p, i))
+}
+
+/// Link page `i` to the master page, or end its link (it stays as it is).
+pub fn link_page(doc: &mut Document, i: usize, on: bool) {
+    let mut pages = take(doc);
+    let from = master(&pages).filter(|m| *m != i).and_then(|m| content(doc, &pages, m));
+    if let Some((m, _)) = from {
+        read_page(doc, &mut pages, i);
+        let shown = i == pages.current;
+        if let Some(p) = pages.list.get_mut(i) {
+            (p.linked, p.stamp) = (on, new_sublayer_id());
+            match &mut p.content {
+                Some(c) if on && !shown => follow(c, &m),
+                _ if on && shown => {
+                    let mut now = doc.page_content();
+                    follow(&mut now, &m);
+                    doc.set_page_content(now);
+                }
+                _ => {}
             }
         }
     }
     doc.pages = Some(Arc::new(pages));
+}
+
+/// Whether the page shown has the Master Page Layer, if it could (`None`: there is no other page
+/// that is the master page).
+pub fn has_master_layer(doc: &Document) -> Option<bool> {
+    let pages = doc.pages.as_deref()?;
+    master(pages).filter(|m| *m != pages.current)?;
+    Some(master_layer_at(&doc.layers, &pages.list.get(pages.current)?.layers).is_some())
+}
+
+/// Put the Master Page Layer back on the page shown.
+pub fn add_master_layer(doc: &mut Document) {
+    let mut pages = take(doc);
+    let i = pages.current;
+    link_master_layer(doc, &mut pages, i);
+    doc.pages = Some(Arc::new(pages));
+}
+
+/// Which pages have layer `li` of the page shown.
+pub fn layer_pages(doc: &Document, li: usize) -> Vec<bool> {
+    let Some(pages) = doc.pages.as_deref() else { return vec![true] };
+    let id = doc.layers.get(li).and_then(shared_id);
+    let has = |p: &Page| match (&p.content, &p.node) {
+        (Some(c), _) => c.layers.iter().any(|l| shared_id(l) == id),
+        (None, Some(n)) => n.child("LYL").is_some_and(|l| l.children.iter().any(|c| c.is("LSA") && c.str_of(SHARED_ID) == id)),
+        (None, None) => false,
+    };
+    pages.list.iter().enumerate().map(|(k, p)| k == pages.current || (id.is_some() && has(p))).collect()
+}
+
+/// Share layer `li` of the page shown with the pages `on` says, and no others: they get it on top,
+/// or lose it. `on_new_pages`: pages made later get it too.
+pub fn share_layer_to_pages(doc: &mut Document, li: usize, on: &[bool], on_new_pages: bool) {
+    if doc.layers.get(li).is_none_or(|l| l.web) {
+        return;
+    }
+    let was = layer_pages(doc, li);
+    let mut pages = take(doc);
+    let used = |id: &str| {
+        pages.shared.iter().any(|s| s.id == id) || shared_nodes(&pages).iter().any(|e| e.str_of(SHARED_ID) == Some(id))
+    };
+    let Some(l) = doc.layers.get_mut(li) else { return };
+    let id = shared_id(l).map_or_else(|| new_id(&l.name, used), str::to_owned);
+    put(l.raw.get_or_insert_with(crate::write::new_layer_node), Node::string(SHARED_ID, &id));
+    let layer = l.clone();
+    for (k, had) in was.into_iter().enumerate() {
+        let want = on.get(k).copied().unwrap_or(false);
+        if k == pages.current || had == want {
+            continue;
+        }
+        change_layers(doc, &mut pages, k, |layers, now, _| {
+            if want {
+                let at = layers.iter().position(|l| l.web).unwrap_or(layers.len());
+                layers.insert(at, layer.clone());
+            } else if let Some(at) = layers.iter().position(|l| shared_id(l) == Some(id.as_str())) {
+                layers.remove(at);
+                *now = now.saturating_sub(usize::from(at < *now));
+                if layers.iter().all(|l| l.web) {
+                    layers.insert(0, Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
+                    *now = 0;
+                }
+            }
+        });
+    }
+    pages.shared = shared_now(doc, &pages);
+    if let Some(s) = pages.shared.iter_mut().find(|s| s.id == id) {
+        s.on_new_pages = on_new_pages;
+    }
+    let alone = on.iter().enumerate().all(|(k, on)| !on || k == pages.current) && !on_new_pages;
+    doc.pages = Some(Arc::new(pages));
+    if alone {
+        detach_layer(doc, li);
+    }
+}
+
+/// Make layer `li` the page's own, as it is; the other pages keep sharing it.
+pub fn detach_layer(doc: &mut Document, li: usize) {
+    if let Some(n) = doc.layers.get_mut(li).and_then(|l| l.raw.as_mut()) {
+        n.children.retain(|c| !c.is(SHARED_ID));
+    }
 }
 
 /// The pages of a document that has only the one shown.
@@ -315,11 +572,18 @@ pub(crate) fn write(doc: &Document, page_root: &mut dyn FnMut(&Document, bool) -
         if i != first
             && i != pages.current
             && page.content.is_none()
+            && !page.linked
+            && page.id.is_none()
             && let Some(n) = &page.node
             && n.child("PID").is_some()
         {
             let mut n = n.clone();
             put(&mut n, Node::string("PGN", &page.name));
+            for (tag, on) in [("IMP", page.master), ("PIL", false)] {
+                if (n.bool_of(tag) == Some(true)) != on {
+                    put(&mut n, Node::bool(tag, on));
+                }
+            }
             nodes.push(n);
             continue;
         }
@@ -327,7 +591,9 @@ pub(crate) fn write(doc: &Document, page_root: &mut dyn FnMut(&Document, bool) -
         let mut view = doc.clone();
         view.set_page_content(content);
         let mut root = page_root(&view, i == first);
-        nodes.push(page_node(&view, page, &layers, &mut root, &mut shared, common, i));
+        let mut node = page_node(&view, page, &layers, &mut root, &mut shared, common, i);
+        put(&mut node, Node::bool("PIL", still_linked(doc, pages, i)));
+        nodes.push(node);
         if i == first {
             main = Some(root);
         }
@@ -336,6 +602,11 @@ pub(crate) fn write(doc: &Document, page_root: &mut dyn FnMut(&Document, bool) -
     // `MKBv` and its page share their RQNi.
     if let Some(id) = nodes.get(first).and_then(|n| n.child("RQN")) {
         put(&mut root, id.clone());
+    }
+    for s in shared_now(doc, pages) {
+        if let Some(e) = shared.list.children.iter_mut().find(|e| e.str_of(SHARED_ID) == Some(&s.id)) {
+            put(e, Node::bool("ISP", s.on_new_pages));
+        }
     }
     complete(&mut root, common, shared.list);
     keep_symbols(doc, common, &mut root, &nodes);
@@ -414,8 +685,10 @@ fn page_node(doc: &Document, page: &Page, layers: &[(Layer, Node)], root: &mut N
         n.children.splice(0..0, version.map(|v| common.child(v.tag_str()).cloned().unwrap_or(v)));
         n
     });
-    if read.child("PID").is_none() {
-        insert_before(&mut read, &["LSM", "LYL"], Node::string("PID", &id));
+    let id = page.id.clone().or_else(|| read.str_of("PID").map(str::to_owned)).unwrap_or(id);
+    match read.child("PID") {
+        Some(_) => put(&mut read, Node::string("PID", &id)),
+        None => insert_before(&mut read, &["LSM", "LYL"], Node::string("PID", &id)),
     }
     if read.child("RQN").is_none() {
         insert_before(&mut read, &["XLC", "WID", "LYL"], Node::int("RQN", random));
@@ -444,6 +717,13 @@ fn page_node(doc: &Document, page: &Page, layers: &[(Layer, Node)], root: &mut N
         let uid = node.str_of(SHARED_ID).map(str::to_owned).filter(|u| !here.contains(u));
         let mut plain = node.clone();
         plain.children.retain(|c| !c.is(SHARED_ID));
+        if let Some(u) = &uid
+            && !shared.list.children.iter().any(|e| e.str_of(SHARED_ID) == Some(u))
+        {
+            // Shared since the file was read.
+            let new = vec![Node::string(SHARED_ID, u), Node::bool("ISP", false), Node::vector("LAY", vec![])];
+            shared.list.children.push(Node::vector("LSE", new));
+        }
         let store = uid.as_ref().and_then(|u| {
             let all = shared.list.children.iter_mut();
             all.into_iter().find(|e| e.str_of(SHARED_ID) == Some(u)).and_then(|e| e.child_mut("LAY"))
@@ -791,7 +1071,8 @@ mod tests {
         let mut doc = open(&file());
         add_page(&mut doc, 2, Page::new("New"));
         show_page(&mut doc, 2);
-        assert_eq!(shown(&doc), ["Master Page Layer 1", "Layer 1 0", "Web Layer 0"], "with the master page's objects");
+        let new = ["Master Page Layer 1", "Layer 1 0", "Shared 1", "Web Layer 0"];
+        assert_eq!(shown(&doc), new, "with the master page's objects, and the layer shared with all pages");
         let (_, pages) = saved(&doc);
         let titles = |p: &[Node]| p.iter().filter_map(|n| n.str_of("PGN").map(str::to_owned)).collect::<Vec<_>>();
         assert_eq!(titles(&pages), ["Master", "Home", "New", "About"]);
@@ -800,7 +1081,7 @@ mod tests {
         assert_eq!(names(&pages[2])[0].0, "MPL");
         // Without the master page: its objects go from every page.
         remove_page(&mut doc, 0);
-        assert_eq!(shown(&doc), ["Layer 1 0", "Web Layer 0"]);
+        assert_eq!(shown(&doc), ["Layer 1 0", "Shared 1", "Web Layer 0"]);
         let back = open(&crate::save_fireworks_png(&doc).expect("saves"));
         assert_eq!(shown(&back), ["Art 2", "Shared 1", "Web Layer 0"]);
         assert_eq!(titles(&saved(&back).1), ["Home", "New", "About"]);

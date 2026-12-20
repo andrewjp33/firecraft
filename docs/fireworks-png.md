@@ -148,6 +148,7 @@ size, resolution, canvas, frames (`FRCi`, written twice with the same value), `E
 * `MKBv` repeats the **first page that isn't the master page**, whichever page was open when
   saving; the two have the same `RQNi`. Its Web Layer is first, a `PDCv`'s last.
 * Sublayers: see below. In `MKBv` their objects are the parent layer's own.
+* A page linked to the master page (its size, resolution and canvas) has `PILb{1}`.
 * The master page has `IMPb{1}`. On the other pages it is a link in `LYLv`,
   `MPLv{PIDs (the master's), DISb, LNMs, VIFv}`; `MKBv` has a copy of the objects instead, in a
   layer named "Master Page Layer".

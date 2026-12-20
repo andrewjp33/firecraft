@@ -353,6 +353,8 @@ pub enum Glyph {
     /// A layer shared across frames (the right end of its row in the Layers panel): a film
     /// strip, a frame between two sprocket edges.
     Shared,
+    /// A layer shared with other pages.
+    SharedPages,
 }
 
 /// A layer's folder filling `r`.
@@ -522,6 +524,12 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
                 c,
                 Stroke::NONE,
             ));
+        }
+        Glyph::SharedPages => {
+            // A sheet behind another.
+            let sheet = |x: f32, y: f32| Rect::from_min_max(at(x, y), at(x + 0.55, y + 0.7));
+            p.rect_stroke(sheet(0.05, 0.05), 0.0, Stroke::new(1.0, c.gamma_multiply(0.55)), egui::StrokeKind::Inside);
+            p.rect_stroke(sheet(0.4, 0.25), 0.0, Stroke::new(1.0, c), egui::StrokeKind::Inside);
         }
         Glyph::Shared => {
             // Two sprocket edges with a frame between them.

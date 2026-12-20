@@ -743,6 +743,10 @@ impl DocState {
             // (All frames out first: the copy's objects and sublayers are its own.)
             let trees: Vec<Vec<Branch>> = (0..l.cells.len()).map(|k| l.take_tree(k)).collect();
             l.sublayers = None;
+            // Of one shared between pages: the page's own.
+            if let Some(n) = &mut l.raw {
+                n.children.retain(|c| !c.is("UID"));
+            }
             for (k, tree) in trees.into_iter().enumerate() {
                 l.put_tree(k, tree.into_iter().map(|b| copied(b, taken)).collect());
             }

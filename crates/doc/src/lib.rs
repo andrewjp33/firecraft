@@ -27,7 +27,7 @@ pub mod export;
 pub mod names;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
-pub use pages::{Page, PageContent, Pages};
+pub use pages::{Page, PageContent, Pages, SharedLayer};
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
@@ -251,6 +251,11 @@ pub struct Layer {
 }
 
 impl Layer {
+    /// The layer's id if it is shared between pages (kept in its node, `UIDs`).
+    pub fn page_share(&self) -> Option<&str> {
+        self.raw.as_ref()?.str_of("UID")
+    }
+
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),

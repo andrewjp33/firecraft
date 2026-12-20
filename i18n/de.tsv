@@ -629,7 +629,24 @@ anti-alias	Classic	Klassisch
 	Rename Page	Seite umbenennen
 	Delete Page	Seite löschen
 	Move Page	Seite verschieben
-	Master	Master
+	{name} [Master Page]	{name} [Masterseite]
+	Master Page	Masterseite
+	Link to Master Page	Mit Masterseite verknüpfen
+	Unlink From Master Page	Verknüpfung mit Masterseite aufheben
+	Set As Master Page	Als Masterseite festlegen
+	Set Master Page	Masterseite festlegen
+	Reset Master Page	Masterseite zurücksetzen
+	Export Pages...	Seiten exportieren...
+	Linked to the master page: it has its size, resolution and canvas	Mit der Masterseite verknüpft: gleiche Größe, Auflösung und Arbeitsfläche
+	Shared with other pages	Mit anderen Seiten geteilt
+	Add Master Page Layer	Ebene der Masterseite hinzufügen
+	Share Layer To Pages...	Ebene für Seiten freigeben...
+	Share Layer To Pages	Ebene für Seiten freigeben
+	Share Layer To All Pages	Ebene für alle Seiten freigeben
+	Exclude Shared Layer	Geteilte Ebene ausschließen
+	Detach Shared Layer	Geteilte Ebene loslösen
+	Pages that have this layer:	Seiten mit dieser Ebene:
+	The folder has files with the same names. Replace them?	Der Ordner enthält Dateien mit denselben Namen. Sollen sie ersetzt werden?
 	The master page: the other pages show its objects	Die Masterseite: Die anderen Seiten zeigen ihre Objekte
 	Page {n}	Seite {n}
 	Page {n} of {count}	Seite {n} von {count}

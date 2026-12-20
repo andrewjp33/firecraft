@@ -75,6 +75,7 @@ pub struct Dialogs {
     /// Share This Layer's question (the Layers panel's options menu).
     pub share_layer: Option<ShareLayer>,
     pub duplicate_layer: Option<DuplicateLayer>,
+    pub share_to_pages: Option<ShareToPages>,
     /// The Web Layer can't be renamed, unshared, duplicated or deleted (Fireworks MX's notice);
     /// the value is its Don't show again box.
     pub web_layer_notice: Option<bool>,
@@ -137,6 +138,7 @@ impl Dialogs {
             || self.paste_mask.is_some()
             || self.share_layer.is_some()
             || self.duplicate_layer.is_some()
+            || self.share_to_pages.is_some()
             || self.web_layer_notice.is_some()
     }
 }
@@ -149,6 +151,14 @@ pub struct ShareLayer {
     pub layer: usize,
     pub name: String,
     pub unshare: bool,
+}
+
+/// Share Layer To Pages, for layer `layer` of document `doc`: the pages that are to have it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShareToPages {
+    pub doc: u64,
+    pub layer: usize,
+    pub on: Vec<bool>,
 }
 
 /// Duplicate Layer, for the current layer or sublayer of document `doc`.
@@ -519,6 +529,7 @@ impl Default for Dialogs {
             paste_mask: None,
             share_layer: None,
             duplicate_layer: None,
+            share_to_pages: None,
             web_layer_notice: None,
         }
     }
@@ -619,6 +630,35 @@ fn share_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     } else if cancel {
         app.dialogs.share_layer = None;
+    }
+}
+
+/// Share Layer To Pages: a checkbox for each page (Fireworks CS6 has two lists).
+fn share_to_pages(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(mut p) = app.dialogs.share_to_pages.take() else { return };
+    let Some(d) = app.session.docs.iter_mut().find(|d| d.id == p.doc) else { return };
+    let (pages, current) = (d.page_list(), d.current_page());
+    let (mut ok, mut cancel) = (false, false);
+    dialog(tl!("Share Layer To Pages")).show(ctx, |ui| {
+        ui.label(tl!("Pages that have this layer:"));
+        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+            for (i, ((name, master), on)) in pages.iter().zip(&mut p.on).enumerate() {
+                // The page shown has it; the master page's objects show on every page anyway.
+                ui.add_enabled(i != current && !master, egui::Checkbox::new(on, name));
+            }
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ok = ui.button(tl!("OK")).clicked();
+            cancel = ui.button(tl!("Cancel")).clicked();
+        });
+    });
+    ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    if ok {
+        d.share_layer_to_pages(p.layer, p.on, false);
+    } else if !cancel {
+        app.dialogs.share_to_pages = Some(p);
     }
 }
 
@@ -1235,6 +1275,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     delete_mask(app, ctx);
     share_layer(app, ctx);
     duplicate_layer(app, ctx);
+    share_to_pages(app, ctx);
     web_layer_notice(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);

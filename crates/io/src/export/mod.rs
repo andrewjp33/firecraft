@@ -1433,11 +1433,102 @@ pub fn file_name(doc_title: &str, format: ExportFormat) -> String {
     }
 }
 
+/// A page's name as a file name, without the characters systems don't allow in one.
+fn page_file_name(name: &str) -> String {
+    let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim().trim_end_matches('.');
+    if clean.is_empty() { "_".to_owned() } else { clean.to_owned() }
+}
+
+/// Every page but the master page as a file named after it, each with its own export settings.
+pub fn export_pages(doc: &Document) -> Result<Vec<(String, Vec<u8>)>> {
+    let pages = doc.pages.as_deref().map(|p| p.list.as_slice()).unwrap_or_default();
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    for (i, page) in pages.iter().enumerate().filter(|(_, p)| !p.master) {
+        let Some(view) = crate::page_view(doc, i) else { continue };
+        let (stem, ext) = (page_file_name(&page.name), view.export.format.extension());
+        // (Two names may differ only in case, which some systems don't tell apart.)
+        let free = |n: &String| out.iter().all(|(o, _)| o.to_lowercase() != n.to_lowercase());
+        let names = std::iter::once(format!("{stem}.{ext}")).chain((2..).map(|k| format!("{stem} {k}.{ext}")));
+        let Some(name) = names.into_iter().find(free) else { continue };
+        let bytes = export_file(&view, &view.export)?;
+        out.push((name, bytes));
+    }
+    Ok(out)
+}
+
+/// `files` as a ZIP archive, stored as they are (pictures are compressed already).
+pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let (mut out, mut directory) = (Vec::new(), Vec::new());
+    for (name, bytes) in files {
+        let (at, size) = (out.len() as u32, bytes.len() as u32);
+        // Version 2.0, names in UTF-8, stored; 1980-01-01 00:00.
+        let mut common = Vec::new();
+        for v in [20u16, 0x0800, 0, 0, 0x0021] {
+            common.extend(v.to_le_bytes());
+        }
+        for v in [crc32(bytes), size, size] {
+            common.extend(v.to_le_bytes());
+        }
+        common.extend((name.len() as u16).to_le_bytes());
+        common.extend(0u16.to_le_bytes());
+        out.extend(b"PK\x03\x04");
+        out.extend(&common);
+        out.extend(name.as_bytes());
+        out.extend(bytes);
+        directory.extend(b"PK\x01\x02");
+        directory.extend(20u16.to_le_bytes());
+        directory.extend(&common);
+        directory.extend([0u8; 10]);
+        directory.extend(at.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let (at, size, count) = (out.len() as u32, directory.len() as u32, files.len() as u16);
+    out.extend(directory);
+    out.extend(b"PK\x05\x06");
+    out.extend([0u8; 4]);
+    out.extend([count.to_le_bytes(), count.to_le_bytes()].concat());
+    out.extend([size.to_le_bytes(), at.to_le_bytes()].concat());
+    out.extend([0u8; 2]);
+    out
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(!0u32, |crc, b| {
+        (0..8).fold(crc ^ u32::from(*b), |c, _| if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
 
     use super::*;
+
+    #[test]
+    fn pages_export_as_files_of_their_own() {
+        let mut d = Document::new(20, 10, 72.0, None);
+        let page = |name: &str| firecraft_doc::Page::new(name);
+        for (i, name) in ["a/b", "A_b", "Last."].into_iter().enumerate() {
+            crate::add_page(&mut d, i + 1, page(name));
+        }
+        crate::show_page(&mut d, 3);
+        d.width = 33;
+        d.export.format = ExportFormat::Png32;
+        let files = export_pages(&d).expect("exports");
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.rsplit_once('.').expect("an extension").0).collect();
+        assert_eq!(names, ["Page 1", "a_b", "A_b 2", "Last"]);
+        assert_eq!(crate::decode_png(&files[3].1).expect("a picture").width(), 33);
+        crate::set_master_page(&mut d, Some(0));
+        assert_eq!(export_pages(&d).expect("exports").len(), 3, "not the master page");
+        // The archive: as the format says, and the known check sum.
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        let z = zip(&files);
+        let end = &z[z.len() - 22..];
+        assert_eq!((&end[..4], end[10]), (&b"PK\x05\x06"[..], 4));
+        let at = u32::from_le_bytes(end[16..20].try_into().expect("four bytes")) as usize;
+        assert_eq!(&z[at..at + 4], b"PK\x01\x02");
+    }
 
     fn doc() -> Document {
         let mut d = Document::new(40, 30, 72.0, None);

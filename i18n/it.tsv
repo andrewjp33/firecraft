@@ -629,7 +629,24 @@ anti-alias	Classic	Classico
 	Rename Page	Rinomina pagina
 	Delete Page	Elimina pagina
 	Move Page	Sposta pagina
-	Master	Mastro
+	{name} [Master Page]	{name} [Pagina mastro]
+	Master Page	Pagina mastro
+	Link to Master Page	Collega alla pagina mastro
+	Unlink From Master Page	Scollega dalla pagina mastro
+	Set As Master Page	Imposta come pagina mastro
+	Set Master Page	Imposta pagina mastro
+	Reset Master Page	Reimposta pagina mastro
+	Export Pages...	Esporta pagine...
+	Linked to the master page: it has its size, resolution and canvas	Collegata alla pagina mastro: ne ha dimensioni, risoluzione e tela
+	Shared with other pages	Condiviso con altre pagine
+	Add Master Page Layer	Aggiungi livello della pagina mastro
+	Share Layer To Pages...	Condividi livello con le pagine...
+	Share Layer To Pages	Condividi livello con le pagine
+	Share Layer To All Pages	Condividi livello con tutte le pagine
+	Exclude Shared Layer	Escludi livello condiviso
+	Detach Shared Layer	Scollega livello condiviso
+	Pages that have this layer:	Pagine che hanno questo livello:
+	The folder has files with the same names. Replace them?	La cartella contiene file con gli stessi nomi. Sostituirli?
 	The master page: the other pages show its objects	La pagina mastro: le altre pagine mostrano i suoi oggetti
 	Page {n}	Pagina {n}
 	Page {n} of {count}	Pagina {n} di {count}

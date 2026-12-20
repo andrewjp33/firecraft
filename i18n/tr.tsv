@@ -629,7 +629,24 @@ anti-alias	Classic	Klasik
 	Rename Page	Sayfayı Yeniden Adlandır
 	Delete Page	Sayfayı Sil
 	Move Page	Sayfayı Taşı
-	Master	Ana
+	{name} [Master Page]	{name} [Ana Sayfa]
+	Master Page	Ana Sayfa
+	Link to Master Page	Ana Sayfaya Bağla
+	Unlink From Master Page	Ana Sayfa Bağlantısını Kaldır
+	Set As Master Page	Ana Sayfa Yap
+	Set Master Page	Ana Sayfayı Ayarla
+	Reset Master Page	Ana Sayfayı Sıfırla
+	Export Pages...	Sayfaları Dışa Aktar...
+	Linked to the master page: it has its size, resolution and canvas	Ana sayfaya bağlı: boyutu, çözünürlüğü ve tuvali aynıdır
+	Shared with other pages	Diğer sayfalarla paylaşılıyor
+	Add Master Page Layer	Ana Sayfa Katmanını Ekle
+	Share Layer To Pages...	Katmanı Sayfalarla Paylaş...
+	Share Layer To Pages	Katmanı Sayfalarla Paylaş
+	Share Layer To All Pages	Katmanı Tüm Sayfalarla Paylaş
+	Exclude Shared Layer	Paylaşılan Katmanı Hariç Tut
+	Detach Shared Layer	Paylaşılan Katmanı Ayır
+	Pages that have this layer:	Bu katmanı içeren sayfalar:
+	The folder has files with the same names. Replace them?	Klasörde aynı adlı dosyalar var. Değiştirilsin mi?
 	The master page: the other pages show its objects	Ana sayfa: diğer sayfalar onun nesnelerini gösterir
 	Page {n}	Sayfa {n}
 	Page {n} of {count}	Sayfa {n} / {count}
