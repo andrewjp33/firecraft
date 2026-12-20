@@ -614,6 +614,7 @@ impl DocState {
         f(self);
         if let Some(before) = self.history.newest() {
             firecraft_doc::settle_sublayers(&mut self.doc.layers, &before.layers);
+            firecraft_io::settle_shared(&mut self.doc, before);
         }
         if let Some(r) = self.make_current_after.take() {
             self.make_current(r);
@@ -2129,11 +2130,7 @@ impl DocState {
             return;
         }
         self.edit("Delete Layer", |s| {
-            let gone = s.doc.layers.remove(i);
-            // Shared with one other page: now that page's own.
-            if let Some(id) = gone.page_share() {
-                firecraft_io::end_lone_share(&mut s.doc, id);
-            }
+            s.doc.layers.remove(i);
             s.doc.current_layer = s.doc.current_layer.min(s.doc.layers.len().saturating_sub(1));
             s.selection.clear();
         });

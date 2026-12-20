@@ -43,6 +43,10 @@ pub struct Dialogs {
     /// Modify > Canvas > Canvas Size and Image Size.
     pub canvas_size: Option<crate::size_dialogs::CanvasSize>,
     pub image_size: Option<crate::size_dialogs::ImageSize>,
+    /// Current Page Only was turned off in Canvas Size and in Image Size (until FireCraft is
+    /// closed).
+    pub canvas_size_all: bool,
+    pub image_size_all: bool,
     pub canvas_color: bool,
     pub prefs: bool,
     /// Preferences > UI Scale while it's being set (applied on release, Enter or leaving the
@@ -514,6 +518,8 @@ impl Default for Dialogs {
             new_custom: [255, 255, 255],
             canvas_size: None,
             image_size: None,
+            canvas_size_all: false,
+            image_size_all: false,
             canvas_color: false,
             prefs: false,
             ui_scale_edit: None,

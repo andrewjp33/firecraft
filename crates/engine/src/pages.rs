@@ -23,7 +23,7 @@ impl DocState {
     }
 
     /// End what is being done on the page shown: nothing stays selected.
-    fn leave_page(&mut self) {
+    pub(crate) fn leave_page(&mut self) {
         self.commit_live_edit();
         self.selection.clear();
         self.pixels = None;
@@ -401,6 +401,198 @@ mod tests {
         d.share_layer_to_pages(1, vec![false; 4], false);
         assert!(d.doc.layers[1].page_share().is_none());
         assert_eq!(layers(&saved(&d))[2], "Layer 1 3");
+    }
+
+    /// Pages of 200x100, 300x150 and 120x240, with an object at 10, 50 and 70 across, 10 down
+    /// (as measured in Fireworks CS6), the first shown.
+    fn three_sizes() -> DocState {
+        let mut d = DocState::new(Document::new(200, 100, 72.0, Some(Rgba::WHITE)));
+        for (w, h, x) in [(200, 100, 10), (300, 150, 50), (120, 240, 70)] {
+            if x > 10 {
+                d.new_page();
+                d.canvas_size(w, h, crate::Anchor::TopLeft);
+            }
+            let image = RgbaImage::new(8, 20, Rgba::WHITE);
+            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x, y: 10, image })), "Add");
+        }
+        d.show_page(0);
+        d
+    }
+
+    /// Every page: its size, then each layer's objects.
+    fn places(d: &DocState) -> Vec<String> {
+        let of = |doc: &Document| {
+            let els = doc.layers.iter().filter(|l| !l.web).map(|l| {
+                let b = l.elements(0).iter().filter_map(Element::bounds);
+                b.map(|b| format!("{},{} {}x{}", b.0, b.1, b.2, b.3)).collect::<Vec<_>>().join(" ")
+            });
+            format!("{}x{}: {}", doc.width, doc.height, els.collect::<Vec<_>>().join(" | "))
+        };
+        (0..d.page_list().len()).map(|i| firecraft_io::page_view(&d.doc, i).map_or_else(|| of(&d.doc), |v| of(&v))).collect()
+    }
+
+    #[test]
+    fn canvas_size_of_all_pages() {
+        use crate::Anchor::Center;
+        let mut d = three_sizes();
+        let before = places(&d);
+        assert_eq!(before, ["200x100: 10,10 8x20", "300x150: 50,10 8x20", "120x240: 70,10 8x20"]);
+        assert_eq!(d.page_sizes(), [(200, 100), (300, 150), (120, 240)]);
+        assert!(d.canvas_size(260, 130, Center));
+        assert_eq!(places(&d), ["260x130: 40,25 8x20", before[1].as_str(), before[2].as_str()]);
+        d.undo();
+        // Each by its own size, in one step.
+        assert!(d.canvas_size_all(260, 130, Center));
+        let after = ["260x130: 40,25 8x20", "260x130: 30,0 8x20", "260x130: "];
+        assert_eq!(places(&d), after);
+        assert_eq!(places(&saved(&d)), after);
+        assert!(!d.canvas_size_all(260, 130, Center));
+        d.undo();
+        assert_eq!(places(&d), before);
+        // From a page read from a file, which comes back; a shared layer moves once.
+        d.new_layer();
+        add(&mut d, 20);
+        d.share_layer_to_pages(1, vec![true; 3], true);
+        let mut d = saved(&d);
+        d.show_page(1);
+        let mut d = saved(&d);
+        assert!(d.canvas_size_all(300, 260, crate::Anchor::BottomRight));
+        assert_eq!(d.current_page(), 0);
+        let after = [
+            "300x260: 110,170 8x20 | 120,160 4x4",
+            "300x260: 50,120 8x20 | 120,160 4x4",
+            "300x260: 250,30 8x20 | 120,160 4x4",
+        ];
+        assert_eq!((places(&d), places(&saved(&d))), (after.map(str::to_owned).to_vec(), after.map(str::to_owned).to_vec()));
+    }
+
+    #[test]
+    fn image_size_of_all_pages() {
+        use firecraft_raster::transform::Resample::Bicubic;
+        let mut d = three_sizes();
+        let before = places(&d);
+        // Without resampling the pixels stay.
+        assert!(d.image_size_all(None, 144.0, false, Bicubic));
+        assert_eq!(places(&d), before);
+        let res = |d: &DocState, i| firecraft_io::page_view(&d.doc, i).map(|v| v.resolution);
+        assert_eq!([0, 1, 2].map(|i| res(&d, i)), [Some(144.0); 3]);
+        d.undo();
+        assert_eq!([0, 1, 2].map(|i| res(&d, i)), [Some(72.0); 3]);
+        // Every page gets the size (Fireworks CS6), shared layers scale with the page shown.
+        d.new_layer();
+        add(&mut d, 20);
+        d.share_layer_to_pages(1, vec![true; 3], false);
+        assert!(d.image_size_all(Some((100, 50)), 72.0, false, Bicubic));
+        let after = [
+            "100x50: 5,5 4x10 | 10,0 2x2",
+            "100x50: 17,3 3x7 | 10,0 2x2",
+            "100x50: 58,2 7x5 | 10,0 2x2",
+        ];
+        assert_eq!(places(&d), after);
+        assert_eq!(places(&saved(&d)), after);
+    }
+
+    /// The Master Page Layer follows the master page alone, and links stay when all pages change.
+    #[test]
+    fn sizes_with_a_master_page() {
+        use crate::Anchor::Center;
+        use firecraft_raster::transform::Resample::Bicubic;
+        let mut d = three_sizes();
+        d.set_master_page(Some(0));
+        d.link_page(2, true);
+        d.show_page(1);
+        let start = places(&d);
+        assert_eq!(start, ["200x100: 10,10 8x20", "300x150: 10,10 8x20 | 50,10 8x20", "200x100: 10,10 8x20 | 70,10 8x20"]);
+        // The page shown only.
+        assert!(d.canvas_size(260, 130, Center));
+        assert_eq!(places(&d)[1], "260x130: 10,10 8x20 | 30,0 8x20");
+        assert_eq!(d.can_add_master_layer(), false);
+        d.undo();
+        assert!(d.image_size(150, 75, 72.0, false, Bicubic));
+        assert_eq!(places(&d)[1], "150x75: 10,10 8x20 | 25,5 4x10");
+        d.undo();
+        // All.
+        assert!(d.canvas_size_all(260, 130, Center));
+        let after = ["260x130: 40,25 8x20", "260x130: 40,25 8x20 | 30,0 8x20", "260x130: 40,25 8x20 | 100,25 8x20"];
+        assert_eq!(places(&d), after);
+        assert_eq!(places(&saved(&d)), after);
+        assert_eq!([1, 2].map(|i| firecraft_io::page_linked(&d.doc, i)), [false, true]);
+        assert_eq!(firecraft_io::page_linked(&saved(&d).doc, 2), true);
+        d.undo();
+        assert_eq!(places(&d), start);
+    }
+
+    /// Fireworks CS6 draws shared and master layers at the same place in the document's coordinates
+    /// and keeps every page's canvas at 0, 0 of them.
+    #[test]
+    fn shared_layers_on_pages_with_other_origins() {
+        let origins = |d: &DocState| {
+            let of = |i| firecraft_io::page_view(&d.doc, i).map_or_else(|| firecraft_io::canvas_origin(&d.doc), |v| firecraft_io::canvas_origin(&v));
+            (0..d.page_list().len()).map(of).collect::<Vec<_>>()
+        };
+        let mut d = three_sizes();
+        assert!(d.canvas_size_all(260, 130, crate::Anchor::Center));
+        assert_eq!(origins(&saved(&d)), [(0.0, 0.0); 3]);
+        assert!(d.canvas_size(100, 100, crate::Anchor::Center));
+        assert_eq!(origins(&saved(&d)), [(0.0, 0.0); 3]);
+        // A document without pages keeps its objects' coordinates (Fireworks MX); its new pages
+        // start at the same place.
+        let mut d = DocState::new(Document::new(200, 100, 72.0, Some(Rgba::WHITE)));
+        add(&mut d, 10);
+        d.canvas_size(260, 130, crate::Anchor::Center);
+        d.new_page();
+        assert_eq!(origins(&d), [(-30.0, -15.0); 2]);
+        d.show_page(0);
+        d.share_layer_to_pages(0, vec![true; 2], false);
+        let both = ["260x130: 40,15 4x4", "260x130:  | 40,15 4x4"];
+        assert_eq!((places(&d), places(&saved(&d))), (both.map(str::to_owned).to_vec(), both.map(str::to_owned).to_vec()));
+        // Pages with other origins, as in a file.
+        let mut d = three_sizes();
+        firecraft_io::shift_canvas_origin(&mut d.doc, 5.0, 3.0);
+        d.share_layer_to_pages(0, vec![true, true, false], false);
+        let there = ["200x100: 10,10 8x20", "300x150: 50,10 8x20 | 15,13 8x20", "120x240: 70,10 8x20"];
+        assert_eq!(places(&d), there);
+        let mut d = saved(&d);
+        assert_eq!(places(&d), there);
+        d.show_page(1);
+        d.show_page(0);
+        assert_eq!(places(&d), there);
+        let mut d = three_sizes();
+        firecraft_io::shift_canvas_origin(&mut d.doc, 5.0, 3.0);
+        d.set_master_page(Some(0));
+        let there = ["200x100: 10,10 8x20", "300x150: 15,13 8x20 | 50,10 8x20", "120x240: 15,13 8x20 | 70,10 8x20"];
+        assert_eq!(places(&d), there);
+        assert_eq!(places(&saved(&d)), there);
+        // Scaled, the origin does too: the layers stay where they are in the document.
+        d.image_size(400, 200, 72.0, false, firecraft_raster::transform::Resample::Bicubic);
+        let there = ["400x200: 20,20 16x40", "300x150: 30,26 16x40 | 50,10 8x20", "120x240: 30,26 16x40 | 70,10 8x20"];
+        assert_eq!(places(&d), there);
+        assert_eq!(places(&saved(&d)), there);
+    }
+
+    /// What was changed on a page before its shared layer went from there stays on the others.
+    #[test]
+    fn a_shared_layers_last_change_is_kept() {
+        let ways: [fn(&mut DocState); 3] = [
+            |d| d.delete_layer(1),
+            |d| d.share_layer_to_pages(1, vec![false, true, true], false),
+            |d| d.detach_layer(1),
+        ];
+        for (others, way) in [2, 3].into_iter().flat_map(|n| ways.map(|w| (n, w))) {
+            for from_file in [false, true] {
+                let mut d = three();
+                d.new_layer();
+                d.share_layer_to_pages(1, (0..3).map(|i| i < others).collect(), false);
+                if from_file {
+                    d = saved(&d);
+                }
+                d.set_current_layer(1);
+                add(&mut d, 5);
+                way(&mut d);
+                assert_eq!(layers(&d)[1], "Layer 1 2, Layer 2 1");
+                assert_eq!(layers(&saved(&d))[1], "Layer 1 2, Layer 2 1");
+            }
+        }
     }
 
     /// Fireworks CS6: the page shown can lose the layer like any other.

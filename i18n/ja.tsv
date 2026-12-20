@@ -452,6 +452,8 @@ paragraph	After:	後:
 	Cone - Inverted	円錐 - 反転
 	Confetti	紙吹雪
 	Constrain Proportions	縦横比を固定
+	Current Page Only	現在のページのみ
+	Pages of another shape will be stretched to this size.	縦横比の異なるページは、このサイズに合わせて変形されます。
 	Scale Attributes	属性も拡大・縮小
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	線、塗り、効果もオブジェクトに合わせて拡大・縮小します。オフ: そのままの大きさを保ちます。
 	Scale strokes and effects	線と効果も拡大・縮小

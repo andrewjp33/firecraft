@@ -11,7 +11,7 @@
 //!   vector objects, text and symbol instances that cross its edge are kept whole.
 //! * Crop Image trims one bitmap to the rectangle; it never grows the bitmap.
 
-use firecraft_doc::{Element, ElementKind};
+use firecraft_doc::{Document, Element, ElementKind};
 use firecraft_raster::{Rgba, RgbaImage};
 
 use crate::{DocState, ElementRef};
@@ -67,6 +67,25 @@ fn crop_element(el: &mut Element, r: CropRect) -> bool {
     }
 }
 
+/// Make `r` the canvas of `doc`: objects wholly outside go.
+pub(crate) fn crop_document(doc: &mut Document, r: CropRect) {
+    if r == (0, 0, i64::from(doc.width), i64::from(doc.height)) {
+        return;
+    }
+    for cell in doc.layers.iter_mut().flat_map(|l| &mut l.cells) {
+        cell.retain_mut(|el| crop_element(el, r));
+        for el in cell.iter_mut() {
+            el.translate(-r.0 as f64, -r.1 as f64);
+        }
+    }
+    (doc.width, doc.height) = ((r.2 - r.0) as u32, (r.3 - r.1) as u32);
+    // In a document with pages the canvas stays at the document's 0, 0 and the objects move, as in
+    // Fireworks CS6: pages sharing a layer show it at the same document coordinates.
+    if doc.pages.is_none() {
+        firecraft_io::shift_canvas_origin(doc, r.0 as f64, r.1 as f64);
+    }
+}
+
 impl DocState {
     /// Crop the document to `r` (Fireworks MX's undo step "Crop Document"). Nothing happens for
     /// an empty or oversized rectangle, the whole canvas, or in the Symbol Editor.
@@ -83,17 +102,7 @@ impl DocState {
             return false;
         }
         self.edit("Crop Document", |s| {
-            for layer in &mut s.doc.layers {
-                for cell in &mut layer.cells {
-                    cell.retain_mut(|el| crop_element(el, r));
-                    for el in cell.iter_mut() {
-                        el.translate(-r.0 as f64, -r.1 as f64);
-                    }
-                }
-            }
-            s.doc.width = w as u32;
-            s.doc.height = h as u32;
-            firecraft_io::shift_canvas_origin(&mut s.doc, r.0 as f64, r.1 as f64);
+            firecraft_io::change_pages(&mut s.doc, false, |doc| crop_document(doc, r));
             // Objects went and indices moved; the pixel selection was anchored to the old canvas.
             s.selection.clear();
             s.pixels = None;

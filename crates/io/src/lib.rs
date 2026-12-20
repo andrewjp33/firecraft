@@ -24,7 +24,7 @@ pub use clip::{
 pub use dib::{decode_bmp, decode_dib, encode_dib};
 pub use flat::{Resolution, convert_resolution_unit, decode_png, encode_png, encode_png_at, jfif_dpi, png_ppm, resolution_from_ppm};
 pub use pages::{
-    add_master_layer, add_page, detach_layer, end_lone_share, has_master_layer, layer_on_new_pages, layer_pages, link_page, page_linked, page_view, remove_page, set_master_page,
+    add_master_layer, add_page, change_pages, detach_layer, has_master_layer, layer_on_new_pages, layer_pages, link_page, page_linked, page_size, page_view, remove_page, set_master_page, settle_shared,
     share_layer_to_pages, show_page,
 };
 pub use read::document_from_fireworks;

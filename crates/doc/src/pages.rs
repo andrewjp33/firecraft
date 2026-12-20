@@ -61,6 +61,7 @@ pub struct Pages {
 pub struct SharedLayer {
     /// Its id in the file (`UIDs`).
     pub id: String,
+    /// Its objects in document coordinates: the pages' canvases can start at different ones.
     pub layer: Layer,
     /// Pages made from now on get it too (it was shared with all pages).
     pub on_new_pages: bool,

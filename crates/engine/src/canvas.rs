@@ -1,7 +1,7 @@
 //! Modify > Canvas > Canvas Size and Image Size, as Fireworks MX does them (measured
 //! 2026-11-16, docs/behavior/canvas-size.md).
 
-use firecraft_doc::{Element, ElementKind};
+use firecraft_doc::{Document, Element, ElementKind};
 use firecraft_raster::transform::{Affine, Resample, resize_image};
 
 use crate::DocState;
@@ -103,14 +103,29 @@ impl Fit {
     }
 }
 
+/// The rectangle of a `now` large canvas that a `w` x `h` one takes, `anchor` staying in place.
+fn anchored(now: (u32, u32), w: u32, h: u32, anchor: Anchor) -> crate::CropRect {
+    let (sx, sy) = anchor.sides();
+    let dw = i64::from(w) - i64::from(now.0);
+    let dh = i64::from(h) - i64::from(now.1);
+    let (l, t) = (-before(dw, sx), -before(dh, sy));
+    (l, t, l + i64::from(w), t + i64::from(h))
+}
+
+/// A size in pixels a canvas can have.
+fn possible(w: u32, h: u32) -> bool {
+    w > 0 && h > 0 && i64::from(w) <= MAX_SIDE && i64::from(h) <= MAX_SIDE
+}
+
 impl DocState {
     /// The canvas rectangle Canvas Size makes (in current canvas pixels).
     pub fn canvas_size_rect(&self, w: u32, h: u32, anchor: Anchor) -> crate::CropRect {
-        let (sx, sy) = anchor.sides();
-        let dw = i64::from(w) - i64::from(self.doc.width);
-        let dh = i64::from(h) - i64::from(self.doc.height);
-        let (l, t) = (-before(dw, sx), -before(dh, sy));
-        (l, t, l + i64::from(w), t + i64::from(h))
+        anchored((self.doc.width, self.doc.height), w, h, anchor)
+    }
+
+    /// The size of every page, in pixels.
+    pub fn page_sizes(&self) -> Vec<(u32, u32)> {
+        (0..self.page_list().len()).filter_map(|i| firecraft_io::page_size(&self.doc, i)).collect()
     }
 
     /// Modify > Canvas > Canvas Size: a crop to the anchored rectangle (Fireworks MX deletes
@@ -120,52 +135,88 @@ impl DocState {
         self.crop_to(r)
     }
 
+    /// Canvas Size without Current Page Only: every page, each anchored by its own size
+    /// (Fireworks CS6 moves the objects of all pages as far as the shown one's, and a shared
+    /// layer once for each page).
+    pub fn canvas_size_all(&mut self, w: u32, h: u32, anchor: Anchor) -> bool {
+        if !possible(w, h) || self.page_sizes().iter().all(|s| *s == (w, h)) {
+            return false;
+        }
+        self.leave_page();
+        self.edit("Crop Document", |s| {
+            firecraft_io::change_pages(&mut s.doc, true, |doc| {
+                crate::crop::crop_document(doc, anchored((doc.width, doc.height), w, h, anchor));
+            });
+        });
+        true
+    }
+
     /// Modify > Canvas > Image Size: the document becomes `w` x `h` pixels (everything scaled
     /// with it, bitmaps resampled with `method`) at `resolution` (pixels per inch, or per cm
     /// with `cm`). Fireworks MX scales about its document origin, so the saved canvas origin
     /// scales too (rounded): -1 at 150% became -2. Undo step "Image Size".
     pub fn image_size(&mut self, w: u32, h: u32, resolution: f64, cm: bool, method: Resample) -> bool {
-        let (ow, oh) = (self.doc.width, self.doc.height);
-        let resized = (w, h) != (ow, oh);
+        self.image_size_of(false, Some((w, h)), resolution, cm, method)
+    }
+
+    /// Image Size without Current Page Only: every page gets this size, those of other
+    /// proportions stretched, as in Fireworks CS6. `size` is `None` without Resample Image: only
+    /// the resolution changes (Fireworks CS6 makes the other pages as large as this one then).
+    pub fn image_size_all(&mut self, size: Option<(u32, u32)>, resolution: f64, cm: bool, method: Resample) -> bool {
+        self.image_size_of(true, size, resolution, cm, method)
+    }
+
+    fn image_size_of(&mut self, all: bool, size: Option<(u32, u32)>, resolution: f64, cm: bool, method: Resample) -> bool {
         let same_res = resolution == self.doc.resolution && cm == self.doc.resolution_cm;
-        let bad = w == 0 || h == 0 || i64::from(w) > MAX_SIDE || i64::from(h) > MAX_SIDE;
-        if bad || ow == 0 || oh == 0 || !resolution.is_finite() || resolution <= 0.0 || (!resized && same_res) {
+        let same_size = |now: (u32, u32)| size.is_none_or(|s| s == now);
+        let nothing = if all { self.page_sizes().into_iter().all(same_size) } else { same_size((self.doc.width, self.doc.height)) };
+        // (Another page's resolution may differ.)
+        let nothing = nothing && same_res && (!all || self.page_list().len() < 2);
+        if nothing || size.is_some_and(|(w, h)| !possible(w, h)) || !resolution.is_finite() || resolution <= 0.0 {
             return false;
         }
+        if all {
+            self.leave_page();
+        }
+        let textures = self.scale_textures;
         self.edit("Image Size", |s| {
-            s.doc.resolution = resolution;
-            s.doc.resolution_cm = cm;
-            if !resized {
-                return;
-            }
-            let (sx, sy) = (f64::from(w) / f64::from(ow), f64::from(h) / f64::from(oh));
-            let o = firecraft_io::canvas_origin(&s.doc);
-            let n = ((o.0 * sx).round(), (o.1 * sy).round());
-            // Canvas coordinates -> document, scale, -> the new canvas.
-            let scale = Affine {
-                a: sx,
-                d: sy,
-                ..Affine::IDENTITY
-            };
-            let m = Affine::translate(-n.0, -n.1).then(&scale.then(&Affine::translate(o.0, o.1)));
-            let attrs = firecraft_doc::Attributes::SCALE.with_textures(s.scale_textures);
-            let fit = Fit { m, scale: (sx, sy), from: o, to: n, method, attrs };
-            for layer in &mut s.doc.layers {
-                for cell in &mut layer.cells {
-                    for el in cell.iter_mut() {
-                        fit.apply(el);
-                    }
+            let before = (s.doc.width, s.doc.height);
+            firecraft_io::change_pages(&mut s.doc, all, |doc| {
+                doc.resolution = resolution;
+                doc.resolution_cm = cm;
+                if let Some((w, h)) = size {
+                    scale_document(doc, w, h, method, textures);
                 }
+            });
+            if (s.doc.width, s.doc.height) != before {
+                s.selection.clear();
+                s.pixels = None;
+                s.bitmap_edit = None;
             }
-            s.doc.width = w;
-            s.doc.height = h;
-            firecraft_io::shift_canvas_origin(&mut s.doc, n.0 - o.0, n.1 - o.1);
-            s.selection.clear();
-            s.pixels = None;
-            s.bitmap_edit = None;
         });
         true
     }
+}
+
+/// Scale `doc` to `w` x `h` pixels with all it has.
+fn scale_document(doc: &mut Document, w: u32, h: u32, method: Resample, textures: bool) {
+    let (ow, oh) = (doc.width, doc.height);
+    if (w, h) == (ow, oh) || ow == 0 || oh == 0 {
+        return;
+    }
+    let (sx, sy) = (f64::from(w) / f64::from(ow), f64::from(h) / f64::from(oh));
+    let o = firecraft_io::canvas_origin(doc);
+    let n = ((o.0 * sx).round(), (o.1 * sy).round());
+    // Canvas coordinates -> document, scale, -> the new canvas.
+    let scale = Affine { a: sx, d: sy, ..Affine::IDENTITY };
+    let m = Affine::translate(-n.0, -n.1).then(&scale.then(&Affine::translate(o.0, o.1)));
+    let attrs = firecraft_doc::Attributes::SCALE.with_textures(textures);
+    let fit = Fit { m, scale: (sx, sy), from: o, to: n, method, attrs };
+    for el in doc.layers.iter_mut().flat_map(|l| &mut l.cells).flat_map(|c| c.iter_mut()) {
+        fit.apply(el);
+    }
+    (doc.width, doc.height) = (w, h);
+    firecraft_io::shift_canvas_origin(doc, n.0 - o.0, n.1 - o.1);
 }
 
 #[cfg(test)]

@@ -454,6 +454,8 @@ paragraph	After:	Après :
 	Cone - Inverted	Cône - Inversé
 	Confetti	Confettis
 	Constrain Proportions	Conserver les proportions
+	Current Page Only	Page active uniquement
+	Pages of another shape will be stretched to this size.	Les pages aux proportions différentes seront déformées à cette taille.
 	Scale Attributes	Mettre à l'échelle les attributs
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Les contours, remplissages et effets suivent la mise à l'échelle des objets. Désactivé : ils restent tels quels.
 	Scale strokes and effects	Mettre à l'échelle les contours et les effets

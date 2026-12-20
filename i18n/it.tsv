@@ -453,6 +453,8 @@ paragraph	After:	Dopo:
 	Cone - Inverted	Cono - Invertito
 	Confetti	Coriandoli
 	Constrain Proportions	Vincola proporzioni
+	Current Page Only	Solo pagina corrente
+	Pages of another shape will be stretched to this size.	Le pagine con proporzioni diverse verranno deformate a queste dimensioni.
 	Scale Attributes	Ridimensiona attributi
 	Strokes, fills and effects scale with the objects. Off: they stay as they were.	Tratti, riempimenti ed effetti vengono ridimensionati con gli oggetti. Disattivato: restano come erano.
 	Scale strokes and effects	Ridimensiona tratti ed effetti

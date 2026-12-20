@@ -57,6 +57,33 @@ Image Size 108 ppi on the probe, Fireworks MX opened FireCraft's file with the s
 size, origin and object positions as its own (vectors equal to float precision, bitmaps
 exactly).
 
+## All pages (Fireworks CS6)
+
+Measured on 2026-12-20 with pages of 200x100, 300x150 and 120x240. Both dialogs have a **Current page
+only** checkbox, on at first; each remembers its own.
+
+| What | Fireworks CS6 | FireCraft |
+|---|---|---|
+| Image Size, all pages | Every page gets the size in pixels, also one typed in percent; pages of other proportions are stretched | The same; the dialog says so when a page will be stretched |
+| Image Size without Resample Image, all pages | The other pages are still scaled to the size of the page shown | Only the resolution changes |
+| Canvas Size, all pages | Every page gets the size, but all objects move as far as the page shown's: 260x130, centered, moved a 300x150 page's by +30, +15 instead of -20, -10. Objects left outside are deleted | Each page is anchored by its own size |
+| A layer shared between pages | Image Size scales it once, as the page shown; Canvas Size moves it once for each page (three times with three pages) | Once, as the page shown |
+| The Master Page Layer | Changes with the master page only: never by Current page only on another page | The same, also for Crop Document |
+| A shared layer, current page only | Changes, for all its pages | The same |
+| Undo | One step for all pages | The same |
+
+With equal pages the two give the same result. FireCraft shows the checkbox (Current Page Only) in
+documents with several pages, and starts with it on each time it is opened. Pages linked to the
+master page stay linked when all pages change.
+
+In the file, Fireworks CS6's Canvas Size moves the objects and leaves each page's canvas origin (`XLCf`,
+`YLCf`) at 0 (Fireworks MX moves the origin). It matters for layers several pages have, shared or the
+master page's: CS6 draws them at the same **document** coordinates on every page, so on pages with
+different origins they are at different places of the canvas. FireCraft does the same in documents with
+pages, and a new page takes the origin of the one shown.
+
+FireCraft: `DocState::canvas_size_all`, `image_size_all`, `firecraft_io::change_pages`.
+
 ## Not matched yet
 
 * Resampling: FireCraft's Bicubic is Catmull-Rom (a = -0.5) on premultiplied colour, Soft a

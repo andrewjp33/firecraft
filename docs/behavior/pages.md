@@ -33,7 +33,8 @@ Measured on 2026-12-19 by script and in the Pages panel (`tools/fwcs6-oracle`):
   it that page's own.
 * The **picture in the file** (and `MKBv`, all that Fireworks MX sees) is the first page that isn't
   the master page, whichever was shown when saving.
-* Canvas Size has a "current page only" option.
+* Canvas Size and Image Size have a **Current page only** checkbox: see
+  [canvas-size.md](canvas-size.md#all-pages-fireworks-cs6).
 * The panel lists "01 Page 1" with a thumbnail, and has New and Delete buttons.
 
 ## FireCraft
@@ -49,7 +50,8 @@ parameters, like other copies.
 
 * **Undo** covers the whole document: undoing an edit made on another page shows that page. Adding,
   copying, deleting, renaming and moving pages are steps; showing one isn't, as picking a layer isn't.
-* Other commands work on the page shown: Export, Canvas Size, Image Size, Crop, Select All, the Parameters
+* **Canvas Size and Image Size** change all pages when Current Page Only is off.
+* Other commands work on the page shown: Export, Crop, Select All, the Parameters
   panel. **Save** writes every page.
 * The **Master Page Layer** is locked, and follows the master page, where its objects are edited.
   Unlocked and changed on a page, it becomes that page's own layer.
@@ -67,5 +69,5 @@ parameters, like other copies.
   keeps its instances, and the file the symbol.
 * A page is read when it is first shown or changed. Until then it is saved exactly as Fireworks wrote it.
 
-Not built: Canvas Size and Image Size for all pages at once, selecting several pages, and turning the
+Not built: selecting several pages, and turning the
 numbers off.

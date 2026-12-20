@@ -267,8 +267,19 @@ fn arrow(p: &egui::Painter, c: Pos2, dir: egui::Vec2, color: Color32) {
     p.line_segment([b, b - d * 3.0 - side], s);
 }
 
+/// Fireworks CS6's Current Page Only, in a document with several pages.
+fn current_page_only(ui: &mut Ui, pages: usize, all: &mut bool) {
+    if pages > 1 {
+        let mut only = !*all;
+        ui.checkbox(&mut only, tl!("Current Page Only"));
+        *all = !only;
+    }
+}
+
 pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.canvas_size.take() else { return };
+    let pages = app.session.docs.iter().find(|d| d.id == st.doc).map_or(0, |d| d.page_list().len());
+    let all = &mut app.dialogs.canvas_size_all;
     let mut ok = false;
     let mut cancel = false;
     let (enter, escape) = dialog_keys(ctx);
@@ -304,6 +315,7 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                 ui.label(tl!("Anchor:"));
                 anchor_grid(ui, &mut st.anchor);
             });
+            current_page_only(ui, pages, all);
         });
         ui.add_space(6.0);
         group(ui, tl!("Current Size:"), |ui| {
@@ -325,7 +337,11 @@ pub fn canvas_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     if ok {
         let (w, h) = st.pixels();
         if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == st.doc) {
-            d.canvas_size(w, h, st.anchor);
+            if pages > 1 && app.dialogs.canvas_size_all {
+                d.canvas_size_all(w, h, st.anchor);
+            } else {
+                d.canvas_size(w, h, st.anchor);
+            }
         }
     } else if !cancel {
         app.dialogs.canvas_size = Some(st);
@@ -343,6 +359,8 @@ pub struct ImageSize {
     /// The document's size and pixels per inch when the dialog opened.
     orig: [f64; 2],
     orig_ppi: f64,
+    /// The size of every page.
+    pages: Vec<(u32, u32)>,
     /// New size in pixels.
     size: [f64; 2],
     /// Resolution in its unit.
@@ -358,6 +376,7 @@ impl ImageSize {
             doc: d.id,
             orig: [f64::from(d.doc.width), f64::from(d.doc.height)],
             orig_ppi: 72.0,
+            pages: d.page_sizes(),
             size: [f64::from(d.doc.width), f64::from(d.doc.height)],
             res: if d.doc.resolution > 0.0 { d.doc.resolution } else { 72.0 },
             res_cm: d.doc.resolution_cm,
@@ -377,6 +396,14 @@ impl ImageSize {
     pub fn pixels(&self) -> (u32, u32) {
         let px = |v: f64| ((v + 0.5).floor() as i64).clamp(1, 32_000) as u32;
         (px(self.size[0]), px(self.size[1]))
+    }
+
+    /// Whether a page gets other proportions with this size (by more than rounding).
+    fn stretches(&self) -> bool {
+        self.pages.iter().any(|p| {
+            let (w, h) = (f64::from(p.0), f64::from(p.1));
+            (self.size[0] * h / w - self.size[1]).abs() > 1.0
+        })
     }
 
     /// Set axis `i` to `v` pixels; with `constrain` the other follows.
@@ -437,6 +464,7 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
     let mut cancel = false;
     let (enter, escape) = dialog_keys(ctx);
     let prefs = &mut app.prefs;
+    let all = &mut app.dialogs.image_size_all;
     super::dialogs::dialog(tl!("Image Size")).show(ctx, |ui| {
         let resample = prefs.image_size_resample;
         // Without resampling the pixels can't change and the proportions are kept.
@@ -535,6 +563,10 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
                     }
                 });
         });
+        current_page_only(ui, st.pages.len(), all);
+        if st.pages.len() > 1 && *all && resample && constrain && st.stretches() {
+            ui.label(egui::RichText::new(tl!("Pages of another shape will be stretched to this size.")).weak());
+        }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ok = ui.button(tl!("OK")).clicked();
@@ -547,7 +579,13 @@ pub fn image_size(app: &mut FireCraftApp, ctx: &egui::Context) {
         let (w, h) = st.pixels();
         let method = app.prefs.image_size_method;
         if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == st.doc) {
-            d.image_size(w, h, st.res, st.res_cm, method);
+            if st.pages.len() > 1 && app.dialogs.image_size_all {
+                // Without resampling the pages keep their pixels.
+                let keep = !app.prefs.image_size_resample && (w, h) == (d.doc.width, d.doc.height);
+                d.image_size_all((!keep).then_some((w, h)), st.res, st.res_cm, method);
+            } else {
+                d.image_size(w, h, st.res, st.res_cm, method);
+            }
         }
     } else if !cancel {
         app.dialogs.image_size = Some(st);
