@@ -362,6 +362,20 @@ measured against Fireworks MX), so a right edge at 50.1 draws no partial pixel y
 25%, 50.5 50%, 50.9 a full one) even though W shows 51. Whether Fireworks MX draws exact
 coverage there is still to be measured.
 
+## Scale, Skew and Distort tools: straight lines
+
+A perfectly horizontal or vertical line has a box without height or width. Measured in Fireworks CS6 on
+2026-12-20 with a line from 100,100 to 200,100 and a 4-pixel stroke:
+
+* **Rotate** works, from anywhere off the handles (there is no inside to move it by).
+* **Scale**: dragging an end changes the length only (by 50, 30: to 250,100), and the stroke by the square
+  root of it (4 to 5). The handles in the middle are under the pivot, which can be moved.
+* **Skew**: an end goes to the line's side (by 0, 30: to 200,130). **Distort**: anywhere.
+* Property inspector W scales the length. (CS6 makes the stroke thicker for a height typed there;
+  FireCraft leaves the line as it is.)
+
+FireCraft does the same (`transform_tool::Line`); a moved pivot snaps to the line's ends and middle.
+
 ## Scale, Skew and Distort tools: whole pixels
 
 As in Fireworks MX, a Scale tool resize goes by whole pixels: the box sides a handle drags move

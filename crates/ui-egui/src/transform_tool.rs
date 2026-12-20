@@ -26,6 +26,81 @@ use crate::{FireCraftApp, Prefs, Viewport, theme};
 
 type Pt = (f64, f64);
 
+/// The way a box without height or width runs: a perfectly straight line's, which no transform
+/// takes to a box with both. As in Fireworks CS6 (2026-12-20) it turns, Scale changes its length
+/// only, and Skew and Distort move its ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Line {
+    Across,
+    Down,
+}
+
+impl Line {
+    fn of(rect: (f64, f64, f64, f64)) -> Option<Self> {
+        // (A file's straight line can be 7e-15 wide.)
+        let flat = |v: f64| v.abs() < 1e-6;
+        match (flat(rect.2), flat(rect.3)) {
+            (false, true) => Some(Self::Across),
+            (true, false) => Some(Self::Down),
+            _ => None,
+        }
+    }
+
+    /// Its ends: the left and right one, or the top and bottom one, as box `q` has them.
+    fn ends(self, q: &[Pt; 4]) -> (Pt, Pt) {
+        match self {
+            Self::Across => (mid(q[0], q[3]), mid(q[1], q[2])),
+            Self::Down => (mid(q[0], q[1]), mid(q[3], q[2])),
+        }
+    }
+
+    /// The box `width` wide around a line from `a` to `b`.
+    fn around(self, (a, b): (Pt, Pt), width: f64) -> [Pt; 4] {
+        let d = sub(b, a);
+        let k = width / 2.0 / dot(d, d).sqrt().max(1e-9);
+        match self {
+            Self::Across => {
+                let n = scale((-d.1, d.0), k);
+                [sub(a, n), sub(b, n), add(b, n), add(a, n)]
+            }
+            Self::Down => {
+                let n = scale((d.1, -d.0), k);
+                [sub(a, n), add(a, n), add(b, n), sub(b, n)]
+            }
+        }
+    }
+
+    /// The end handle `h` holds: the first or the second, none in the middle.
+    fn end(self, h: Handle) -> Option<bool> {
+        match (self, h) {
+            (Self::Across, Handle::Corner(0 | 3) | Handle::Edge(3)) => Some(false),
+            (Self::Across, Handle::Corner(1 | 2) | Handle::Edge(1)) => Some(true),
+            (Self::Down, Handle::Corner(0 | 1) | Handle::Edge(0)) => Some(false),
+            (Self::Down, Handle::Corner(2 | 3) | Handle::Edge(2)) => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The box after dragging handle `h` by `delta`.
+    fn pull(self, tool: Tool, h: Handle, q: &[Pt; 4], delta: Pt, alt: bool) -> [Pt; 4] {
+        let Some(second) = self.end(h) else { return *q };
+        let (mut a, mut b) = self.ends(q);
+        let d = sub(b, a);
+        let along = scale(d, dot(delta, d) / dot(d, d).max(1e-9));
+        let by = match tool {
+            Tool::Scale => along,
+            Tool::Skew => sub(delta, along),
+            _ => delta,
+        };
+        let (held, other) = if second { (&mut b, &mut a) } else { (&mut a, &mut b) };
+        *held = add(*held, by);
+        if alt && tool == Tool::Scale {
+            *other = sub(*other, by);
+        }
+        self.around((a, b), 0.0)
+    }
+}
+
 /// The selection being transformed.
 #[derive(Clone, Debug)]
 pub struct TransformEdit {
@@ -36,6 +111,8 @@ pub struct TransformEdit {
     originals: Vec<(ElementRef, Element)>,
     /// The originals' bounds.
     rect: (f64, f64, f64, f64),
+    /// They are a straight line's.
+    line: Option<Line>,
     /// Where the box was on the canvas when the edit began, for an object that is already turned
     /// there (a text, whose box turns with it): transforms are from this to the box now.
     from: Option<[Pt; 4]>,
@@ -71,6 +148,7 @@ pub(crate) type Baked = (ElementRef, Element, firecraft_raster::RgbaImage, i64, 
 #[derive(Clone, Copy, Debug)]
 struct Drag {
     handle: Handle,
+    line: Option<Line>,
     start_quad: [Pt; 4],
     /// The pivot when the drag began (document coordinates).
     pivot: Pt,
@@ -114,6 +192,8 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             }),
             _ => None,
         };
+        // (A symbol that is a straight line: as it is on the canvas.)
+        let single = single.filter(|(_, (_, _, w, h), _)| w.abs() >= 1e-6 && h.abs() >= 1e-6);
         let is_instance = d.selection.iter().any(|r| d.instance_quad(*r).is_some());
         // A single text: the box turns and slants with it too (Fireworks MX), also once the file
         // has been saved and opened again. The text itself stays as it is, so its effects and
@@ -134,6 +214,7 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             revision: d.revision,
             originals,
             rect,
+            line: Line::of(rect).filter(|_| from.is_none()),
             from,
             quad,
             pivot_uv: (0.5, 0.5),
@@ -147,6 +228,12 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
 
 /// What takes the originals to where the box is at `quad`.
 fn transform_to(edit: &TransformEdit, quad: [Pt; 4]) -> Option<Affine> {
+    if let Some(line) = edit.line {
+        // A pixel wide before and after: only its length and direction change.
+        let (x, y, w, h) = edit.rect;
+        let rect = if line == Line::Across { (x, y - 0.5, w, 1.0) } else { (x - 0.5, y, 1.0, h) };
+        return Affine::rect_to_quad(rect, line.around(line.ends(&quad), 1.0));
+    }
     let to = Affine::rect_to_quad(edit.rect, quad)?;
     let Some(from) = edit.from else { return Some(to) };
     // Only moved: exactly that, so the text is moved rather than transformed.
@@ -219,6 +306,9 @@ fn edge(e: usize) -> (usize, usize) {
 fn dragged(tool: Tool, drag: &Drag, p: Pt, shift: bool, alt: bool) -> [Pt; 4] {
     let q = drag.start_quad;
     let delta = sub(p, drag.start);
+    if let (Some(line), Handle::Corner(_) | Handle::Edge(_)) = (drag.line, drag.handle) {
+        return line.pull(tool, drag.handle, &q, delta, alt);
+    }
     match drag.handle {
         // Shift: one of eight directions, as with the Pointer (a FireCraft extension: Fireworks
         // MX's transform tools move freely with Shift, measured 2026-12-11).
@@ -369,13 +459,19 @@ fn scale_box(q: &[Pt; 4], handle: Handle, k: usize, p: Pt, shift: bool, alt: boo
     [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]
 }
 
-/// Box coordinates (0..1) <-> document coordinates through the box's current shape.
-fn box_map(q: &[Pt; 4]) -> Option<Affine> {
-    Affine::rect_to_quad((0.0, 0.0, 1.0, 1.0), *q)
+/// Box coordinates (0..1) <-> document coordinates through the box's current shape (a straight
+/// line's: as wide as it is long, the line in the middle).
+fn box_map(edit: &TransformEdit) -> Option<Affine> {
+    let q = edit.line.map_or(edit.quad, |l| {
+        let (a, b) = l.ends(&edit.quad);
+        let d = sub(b, a);
+        l.around((a, b), dot(d, d).sqrt())
+    });
+    Affine::rect_to_quad((0.0, 0.0, 1.0, 1.0), q)
 }
 
 fn pivot_of(edit: &TransformEdit) -> Pt {
-    box_map(&edit.quad).map_or_else(
+    box_map(edit).map_or_else(
         || centre(&edit.quad),
         |m| m.apply(edit.pivot_uv.0, edit.pivot_uv.1),
     )
@@ -428,7 +524,7 @@ const SNAPS: [Pt; 9] = [
 /// The pivot at document point `p` in box coordinates, snapped to the nearest snap point
 /// within 8 screen pixels unless `free` (Ctrl).
 fn pivot_at(edit: &TransformEdit, p: Pt, vp: Viewport, free: bool) -> Option<Pt> {
-    let m = box_map(&edit.quad)?;
+    let m = box_map(edit)?;
     let uv = m.invert()?.apply(p.0, p.1);
     if free {
         return Some(uv);
@@ -436,6 +532,12 @@ fn pivot_at(edit: &TransformEdit, p: Pt, vp: Viewport, free: bool) -> Option<Pt>
     let here = vp.to_screen(p);
     let best = SNAPS
         .iter()
+        // A straight line has its ends and its middle.
+        .filter(|s| match edit.line {
+            Some(Line::Across) => s.1 == 0.5,
+            Some(Line::Down) => s.0 == 0.5,
+            None => true,
+        })
         .map(|&s| (s, vp.to_screen(m.apply(s.0, s.1)).distance(here)))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     Some(match best {
@@ -464,6 +566,11 @@ fn cursor_for(tool: Tool, h: Handle, edit: &TransformEdit, vp: Viewport) -> Cur 
         Handle::Rotate => Cur::Rotate,
         Handle::Pivot => Cur::Crosshair,
         Handle::Corner(_) | Handle::Edge(_) if tool == Tool::Distort => Cur::Crosshair,
+        Handle::Corner(_) | Handle::Edge(_) if tool == Tool::Skew && edit.line.is_some() => {
+            // A line's end goes to its sides.
+            let d = vp.to_screen(q[2]) - vp.to_screen(q[0]);
+            resize_cursor(vec2(-d.y, d.x))
+        }
         Handle::Edge(e) if tool == Tool::Skew => {
             // Sliding along the edge.
             let (a, b) = edge(e);
@@ -536,6 +643,7 @@ pub fn canvas(
         let handle = pick(edit, q, vp, mods.shift);
         edit.drag = Some(Drag {
             handle,
+            line: edit.line,
             start_quad: edit.quad,
             pivot: pivot_of(edit),
             start: vp.to_doc(q),
@@ -704,7 +812,7 @@ fn instance_rect_now(edit: &TransformEdit, d: &DocState, r: ElementRef) -> Optio
     if edit.drag.is_none() {
         return d.instance_rect(r);
     }
-    let m = Affine::rect_to_quad(edit.rect, edit.quad)?;
+    let m = transform_to(edit, edit.quad)?;
     let (_, orig) = edit.originals.iter().find(|(o, _)| *o == r)?;
     let firecraft_doc::ElementKind::Instance { symbol, matrix, .. } = &orig.kind else {
         return None;
@@ -832,10 +940,85 @@ mod tests {
     fn drag(handle: Handle, q: [Pt; 4], start: Pt) -> Drag {
         Drag {
             handle,
+            line: None,
             start_quad: q,
             pivot: centre(&q),
             start,
         }
+    }
+
+    /// A document with a straight line 4 pixels thick, after one drag of its box.
+    fn line_after(from: Pt, to: Pt, pulls: &[(Tool, Handle, Pt, Pt, bool)]) -> (Vec<Pt>, f64) {
+        let mut d = DocState::new(firecraft_doc::Document::new(300, 300, 72.0, None));
+        let o = firecraft_engine::ToolOptions {
+            stroke: Some(firecraft_raster::Rgba::new(0, 0, 0, 255)),
+            stroke_size: 4,
+            ..Default::default()
+        };
+        d.add_line(from, to, &o);
+        d.selection = vec![ElementRef::new(0, 0)];
+        let mut slot = None;
+        for &(tool, handle, start, p, alt) in pulls {
+            let edit = sync(&mut slot, &d).expect("an edit");
+            let drag = Drag { handle, line: edit.line, start_quad: edit.quad, pivot: pivot_of(edit), start };
+            let q = dragged(tool, &drag, p, false, alt);
+            edit.quad = snap_to_pixels(tool, handle, &drag.start_quad, q);
+            finish_drag(edit, &mut d, tool, drag);
+        }
+        assert_eq!(d.history.labels().count(), 1 + pulls.len(), "each drag is a step");
+        let Some(firecraft_doc::ElementKind::Path(path)) = d.element(ElementRef::new(0, 0)).map(|e| &e.kind) else {
+            panic!("a path");
+        };
+        let round = |v: f64| (v * 1e3).round() / 1e3;
+        let pts = path.contours[0].points.iter().map(|p| (round(p.x), round(p.y))).collect();
+        (pts, path.stroke.as_ref().map_or(0.0, |s| round(s.diameter)))
+    }
+
+    /// Fireworks CS6, 2026-12-20: a line from 100,100 to 200,100 with each tool. Its box has no
+    /// height, and the tools did nothing to it.
+    #[test]
+    fn straight_lines_transform() {
+        let (a, b) = ((100.0, 100.0), (200.0, 100.0));
+        // A quarter turn about the middle, from beside the line.
+        let turn = (Tool::Scale, Handle::Rotate, (250.0, 100.0), (150.0, 200.0), false);
+        assert_eq!(line_after(a, b, &[turn]), (vec![(150.0, 50.0), (150.0, 150.0)], 4.0));
+        // Scale: the length only; the stroke by the square root of it (Fireworks: 4 to 5).
+        let end = |tool, to| (tool, Handle::Corner(1), b, to, false);
+        assert_eq!(line_after(a, b, &[end(Tool::Scale, (250.0, 130.0))]), (vec![a, (250.0, 100.0)], 4.899));
+        let alt = (Tool::Scale, Handle::Edge(1), b, (220.0, 100.0), true);
+        assert_eq!(line_after(a, b, &[alt]).0, [(80.0, 100.0), (220.0, 100.0)]);
+        let left = (Tool::Scale, Handle::Corner(3), a, (50.0, 90.0), false);
+        assert_eq!(line_after(a, b, &[left]).0, [(50.0, 100.0), b]);
+        // Skew moves the end to the side, Distort anywhere.
+        let (pts, width) = line_after(a, b, &[end(Tool::Skew, (200.0, 130.0))]);
+        assert!(pts == [a, (200.0, 130.0)] && (width - 4.0).abs() < 0.1, "{pts:?} {width}");
+        assert_eq!(line_after(a, b, &[end(Tool::Distort, (220.0, 130.0))]).0, [a, (220.0, 130.0)]);
+        // Turned, then longer along itself, as one edit.
+        let longer = (Tool::Scale, Handle::Corner(1), (150.0, 150.0), (170.0, 190.0), false);
+        assert_eq!(line_after(a, b, &[turn, longer]).0, [(150.0, 50.0), (150.0, 190.0)]);
+        // Upright ones.
+        let (a, b) = ((100.0, 100.0), (100.0, 200.0));
+        let turn = (Tool::Scale, Handle::Rotate, (100.0, 250.0), (0.0, 150.0), false);
+        assert_eq!(line_after(a, b, &[turn]), (vec![(150.0, 150.0), (50.0, 150.0)], 4.0));
+        let down = (Tool::Scale, Handle::Corner(2), b, (130.0, 240.0), false);
+        assert_eq!(line_after(a, b, &[down]), (vec![a, (100.0, 240.0)], 4.733));
+        // As a file had them (newLayerSketch_fc.png).
+        assert_eq!(Line::of((26.0, 16.3, 7.1e-15, 10.5)), Some(Line::Down));
+        assert_eq!(Line::of((20.8, 21.6, 10.1, 3.6e-15)), Some(Line::Across));
+        assert_eq!((Line::of((0.0, 0.0, 5.0, 1.0)), Line::of((0.0, 0.0, 0.0, 0.0))), (None, None));
+    }
+
+    /// A straight line turns about the pivot where it was put: its end here.
+    #[test]
+    fn a_straight_lines_pivot_moves() {
+        let mut d = DocState::new(firecraft_doc::Document::new(300, 300, 72.0, None));
+        d.add_line((100.0, 100.0), (200.0, 100.0), &Default::default());
+        d.selection = vec![ElementRef::new(0, 0)];
+        let mut slot = None;
+        let edit = sync(&mut slot, &d).expect("an edit");
+        assert_eq!(pivot_of(edit), (150.0, 100.0));
+        edit.pivot_uv = (0.0, 0.5);
+        assert_eq!(pivot_of(edit), (100.0, 100.0));
     }
 
     #[test]
@@ -998,6 +1181,7 @@ mod tests {
             revision: 0,
             originals: Vec::new(),
             rect,
+            line: None,
             from: None,
             quad: corners(rect),
             pivot_uv: (0.5, 0.5),

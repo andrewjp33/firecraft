@@ -3260,6 +3260,27 @@ mod tests {
         assert_eq!(d.selection_bounds(), Some((10.0, 10.0, 170.0, 60.0)));
     }
 
+    /// Fireworks CS6: a straight line takes a new length; it has no height to change.
+    #[test]
+    fn a_straight_line_takes_a_new_width() {
+        let mut d = DocState::new(Document::new(300, 200, 72.0, None));
+        d.add_line((100.0, 100.0), (200.0, 100.0), &ToolOptions::default());
+        d.selection = vec![ElementRef::new(0, 0)];
+        let (start, from) = (d.selected_elements(), d.selection_bounds().unwrap());
+        // (Its height is 6e-14: not quite nothing, like a file's.)
+        let near = |d: &DocState, to: (f64, f64, f64, f64)| {
+            let b = d.selection_bounds().unwrap();
+            [b.0 - to.0, b.1 - to.1, b.2 - to.2, b.3 - to.3].iter().all(|v| v.abs() < 1e-9)
+        };
+        assert!(near(&d, (100.0, 100.0, 100.0, 0.0)));
+        d.resize_from(&start, from, (150.0, 0.0), false);
+        assert!(near(&d, (100.0, 100.0, 150.0, 0.0)));
+        let (start, from) = (d.selected_elements(), d.selection_bounds().unwrap());
+        let steps = d.history.labels().count();
+        d.resize_from(&start, from, (150.0, 20.0), false);
+        assert_eq!((d.selection_bounds(), d.history.labels().count()), (Some(from), steps));
+    }
+
     #[test]
     fn dragging_the_marquee_moves_it_not_the_pixels() {
         // Fireworks MX: pressed inside the marquee with a marquee tool or the Magic Wand and

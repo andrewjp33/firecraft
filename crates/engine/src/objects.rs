@@ -903,10 +903,17 @@ impl DocState {
         (w, h): (f64, f64),
         live: bool,
     ) {
-        let (x, y, _, _) = from;
-        if !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
+        let (x, y, w0, h0) = from;
+        // A straight line has no height (or width) to scale: only its length changes, and its stroke
+        // by the square root of that (Fireworks CS6).
+        let flat = |v: f64| v.abs() < 1e-6;
+        let side = |was: f64, now: f64| if flat(was) { (1.0, 1.0) } else { (was, now) };
+        let ((w0, w), (h0, h)) = (side(w0, w), side(h0, h));
+        let same = flat(from.2) || flat(from.3);
+        if same && (w, h) == (w0, h0) || !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
             return;
         }
+        let from = (x, y, w0, h0);
         let quad = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
         let Some(m) = Affine::rect_to_quad(from, quad) else {
             return;
