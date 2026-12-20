@@ -382,6 +382,29 @@ impl FontDb {
         v
     }
 
+    /// Family names in one language, by their usual (English) family: `primary` is a
+    /// Windows primary language ID (Japanese 0x11, German 0x07, …). Only families whose
+    /// name there differs are in the map. For showing and searching; documents keep
+    /// storing the usual family.
+    pub fn localized_families(&self, primary: u16) -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        for f in &self.faces {
+            if f.names.family.is_empty() || out.contains_key(&f.names.family) {
+                continue;
+            }
+            if let Some((_, name)) = f
+                .names
+                .localized_families
+                .iter()
+                .find(|(lid, _)| lid & 0x3ff == primary)
+                && name != &f.names.family
+            {
+                out.insert(f.names.family.clone(), name.clone());
+            }
+        }
+        out
+    }
+
     /// Lädt Eintrag `id` (zwischengespeichert; defekte Dateien → `None`).
     pub fn load(&self, id: usize) -> Option<Arc<Font>> {
         if let Some(f) = self.memory.get(&id) {
@@ -622,6 +645,7 @@ mod tests {
                 full_name: format!("{family} {sub}").replace(" Regular", ""),
                 legacy_family: legacy.0.into(),
                 legacy_subfamily: legacy.1.into(),
+                ..Default::default()
             },
             weight,
             bold,
@@ -715,6 +739,7 @@ mod tests {
             full_name: "Noto Sans JP Thin".into(),
             legacy_family: "Noto Sans JP Thin".into(),
             legacy_subfamily: "Regular".into(),
+            ..Default::default()
         });
         assert_eq!((named.subfamily.as_str(), named.ps_name.as_str()), ("Regular", "NotoSansJP-Regular"));
         assert_eq!((named.legacy_family.as_str(), named.full_name.as_str()), ("Noto Sans JP", "Noto Sans JP"));

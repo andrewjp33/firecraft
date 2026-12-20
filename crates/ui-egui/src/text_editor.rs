@@ -135,6 +135,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     };
     let fonts = app.font_names();
+    let display = app.font_display_names();
     let options = app.session.options.clone();
     let (mut ok, mut cancel, mut apply_now) = (false, false, false);
     let mut get_fonts = false;
@@ -160,7 +161,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             let mut paragraph: Option<RunChange> = None;
             ui.horizontal(|ui| {
                 let access = app.platform.font_access();
-                match crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts, access) {
+                match crate::font_picker::font_combo(ui, "editor_font", 170.0, 400.0, &style.font, &fonts, &display, access) {
                     Some(Pick::Font(name)) => {
                         app.platform.load_installed_font(&name);
                         change = Some(Box::new(move |r| engine::set_family(r, &name)));

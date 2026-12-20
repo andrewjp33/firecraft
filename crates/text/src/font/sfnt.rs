@@ -48,6 +48,10 @@ pub struct FontNames {
     pub legacy_family: String,
     /// Stil nach Name-ID 2 (Regular, Bold, Italic oder Bold Italic in der Windows-Familie).
     pub legacy_subfamily: String,
+    /// Die Familie in anderen Sprachen: (Windows-Sprach-ID, Name-ID 16 sonst 1), z. B.
+    /// (0x411, „游ゴシック“) neben `family` „Yu Gothic“. Zum Anzeigen und Suchen in der
+    /// Oberflächensprache; gespeichert wird weiter `family`.
+    pub localized_families: Vec<(u16, String)>,
 }
 
 /// Liest die `name`-Tabelle.
@@ -55,6 +59,8 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
     let b = Bytes(name);
     let mut names: HashMap<u16, String> = HashMap::new();
     let mut unicode: HashMap<u16, String> = HashMap::new();
+    // Family (ID 16, else 1) per Windows language, for localized display.
+    let mut localized: HashMap<u16, (u16, String)> = HashMap::new();
     let (Some(count), Some(soff)) = (b.u16(2), b.u16(4)) else {
         return FontNames::default();
     };
@@ -81,6 +87,12 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
                 .map(|c| u16::from_be_bytes(*c))
                 .collect();
             let s = String::from_utf16_lossy(&units);
+            if pid == 3 && (nid == 16 || nid == 1) && !s.is_empty() {
+                let slot = localized.entry(lid).or_insert((nid, s.clone()));
+                if nid == 16 && slot.0 != 16 {
+                    *slot = (nid, s.clone());
+                }
+            }
             if pid == 0 {
                 unicode.entry(nid).or_insert(s);
             } else if lid == 0x409 || !names.contains_key(&nid) {
@@ -108,6 +120,12 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
         full_name: names.get(&4).cloned().unwrap_or_default(),
         legacy_family: names.get(&1).cloned().unwrap_or_default(),
         legacy_subfamily: names.get(&2).cloned().unwrap_or_default(),
+        localized_families: {
+            let mut v: Vec<(u16, String)> =
+                localized.into_iter().map(|(lid, (_, s))| (lid, s)).collect();
+            v.sort();
+            v
+        },
     }
 }
 
