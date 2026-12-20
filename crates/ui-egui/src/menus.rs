@@ -309,6 +309,15 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, tl!("Manage Saved Commands..."), "");
             todo(ui, tl!("Run Script..."), "");
             ui.separator();
+            ui.menu_button(tl!("Creative"), |ui| {
+                // Fireworks CS6's Auto Vector Mask: the same eight masks (docs/behavior/masks.md).
+                let can = app.session.active_doc().is_some_and(|d| d.fade_target().is_some());
+                if item(ui, tl!("Fade Image..."), "", can) {
+                    let options = app.session.options.clone();
+                    app.dialogs.fade =
+                        app.session.active_doc().and_then(|d| crate::fade_dialog::FadeDialog::open(d, options));
+                }
+            });
             ui.menu_button(tl!("Text"), |ui| crate::text_menu::case_commands(app, ui));
             ui.weak(tl!("JavaScript commands (Fireworks API) are on the roadmap."));
         });

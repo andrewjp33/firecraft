@@ -25,6 +25,7 @@ mod crop_tool;
 mod size_dialogs;
 pub mod cursors;
 mod dialogs;
+mod fade_dialog;
 mod motion_path;
 pub mod effects_ui;
 mod fill_ui;

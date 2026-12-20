@@ -1295,3 +1295,15 @@ anti-alias	Classic	クラシック
 	Downloading...	ダウンロードしています...
 	Download ({size} MB)	ダウンロード（{size} MB）
 	Free fonts (SIL Open Font License). This browser keeps them for later visits.	無料のフォントです（SIL Open Font License）。次回以降のために、このブラウザーに保存されます。
+	Creative	クリエイティブ
+	Fade Image...	画像をフェード...
+	Fade Image	画像をフェード
+	The left side fades out	左側がフェードアウト
+	The right side fades out	右側がフェードアウト
+	The top fades out	上側がフェードアウト
+	The bottom fades out	下側がフェードアウト
+	Fades out from the center in a circle	中央から円形にフェードアウト
+	Fades out from the center in an ellipse	中央から楕円形にフェードアウト
+	Fades out from the center in a rectangle	中央から長方形にフェードアウト
+	Fades out in waves	波状にフェードアウト
+	Replaces the object's mask.	オブジェクトのマスクを置き換えます。

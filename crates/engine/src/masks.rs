@@ -471,7 +471,7 @@ impl DocState {
 /// `content` masked by `mask`, as one object getting a mask: its effects, opacity and blending
 /// move to the masked object (where Fireworks keeps them: they apply to the masked look, and a
 /// blend mode left inside would only blend within it).
-fn masked_one(mut content: Element, mask: Element, mode: MaskMode) -> Element {
+pub(crate) fn masked_one(mut content: Element, mask: Element, mode: MaskMode) -> Element {
     let mut el = Element::new(ElementKind::Group(Vec::new()));
     el.effects = std::mem::take(&mut content.effects);
     el.opacity = std::mem::replace(&mut content.opacity, 100.0);

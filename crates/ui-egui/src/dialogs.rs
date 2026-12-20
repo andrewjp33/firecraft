@@ -58,6 +58,8 @@ pub struct Dialogs {
     pub path_marquee: Option<firecraft_raster::Edge>,
     /// Select > Convert Marquee to Path: the fit being chosen, previewed on the canvas.
     pub marquee_path: Option<Box<MarqueePath>>,
+    /// Commands > Creative > Fade Image, previewed on the canvas.
+    pub fade: Option<Box<crate::fade_dialog::FadeDialog>>,
     /// Modify > Transform > Numeric Transform.
     pub numeric: Option<Numeric>,
     /// The mode Numeric Transform last closed with OK in (it opens in it again, as in Fireworks
@@ -133,6 +135,7 @@ impl Dialogs {
             || self.feather.is_some()
             || self.path_marquee.is_some()
             || self.marquee_path.is_some()
+            || self.fade.is_some()
             || self.numeric.is_some()
             || self.convert_symbol.is_some()
             || self.animate.is_some()
@@ -527,6 +530,7 @@ impl Default for Dialogs {
             feather: None,
             path_marquee: None,
             marquee_path: None,
+            fade: None,
             numeric: None,
             numeric_mode: NumericMode::Scale,
             convert_symbol: None,
@@ -1289,6 +1293,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     path_to_marquee(app, ctx);
     marquee_to_path(app, ctx);
+    crate::fade_dialog::show(app, ctx);
     if app.dialogs.prefs {
         preferences(app, ctx);
     }

@@ -257,6 +257,8 @@ pub struct ToolOptions {
     pub path_marquee_edge: Edge,
     /// Select > Convert Marquee to Path's fit (FireCraft's options; its dialog).
     pub trace: firecraft_raster::trace::TraceOptions,
+    /// Commands > Creative > Fade Image's last choice.
+    pub fade: crate::Fade,
     /// Stroke colour (`None` = no stroke), as the Tools panel's colour boxes.
     pub stroke: Option<Rgba>,
     pub fill: Option<Rgba>,
@@ -335,6 +337,7 @@ impl Default for ToolOptions {
             lasso_live: true,
             path_marquee_edge: Edge::AntiAlias,
             trace: firecraft_raster::trace::TraceOptions::default(),
+            fade: crate::Fade::default(),
             stroke: Some(Rgba::BLACK),
             fill: Some(Rgba::new(0x99, 0x99, 0x99, 255)),
             stroke_size: 1,

@@ -168,6 +168,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("trace_corner_angle", o.trace.corner_angle.to_string()),
         ("trace_smoothing", o.trace.smoothing.to_string()),
         ("trace_min_area", o.trace.min_area.to_string()),
+        ("fade", o.fade.key().to_owned()),
         ("paint_opacity", p.opacity.to_string()),
         ("paint_blend", p.blend.fw_code().to_string()),
         ("paint_preserve_transparency", p.preserve_transparency.to_string()),
@@ -299,6 +300,7 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "trace_corner_angle" => set(&mut o.trace.corner_angle, v),
             "trace_smoothing" => set(&mut o.trace.smoothing, v),
             "trace_min_area" => set(&mut o.trace.min_area, v),
+            "fade" => o.fade = firecraft_engine::Fade::from_key(v).unwrap_or(o.fade),
             "marquee_style" => {
                 if let Some(st) = v.parse().ok().and_then(MarqueeStyle::from_code) {
                     o.marquee_style = st;
@@ -540,6 +542,7 @@ mod tests {
                 min_area: 9.0,
                 smoothing: 5,
             },
+            fade: firecraft_engine::Fade::Waves,
             wand_live: false,
             text_anti_alias: 2,
             text_auto_kern: false,

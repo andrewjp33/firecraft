@@ -352,3 +352,42 @@ again to invert back. Nothing extra is saved:
 Fireworks MX renders FireCraft's inverted file identically (`~/Documents/work/probes/`
 `mask_probe_inverted_fw.png`, all four kinds of mask, 100%; `crates/engine/examples/`
 `invert_mask_file.rs`).
+
+## Fade Image (Auto Vector Mask)
+
+Commands > Creative > **Fade Image** in Fireworks MX and **Auto Vector Mask** in CS6 are one
+command under two names. Measured 2026-12-20 by using both dialogs on a red 240 x 120 rectangle at
+60, 80 and reading the result back by script (files in `~/Documents/work/probes/fade_image/`): both put a rectangle over the object, filled with
+one of eight gradients, and mask the object with it ("mask to image": grayscale, linked, enabled,
+fill and stroke hidden). The mask ends up selected, its gradient's handles ready to drag. The two
+programs' renders differ by at most 1 level, and FireCraft's from them too (on the left-side fade MX
+cuts 255 x / 240 down to a whole level where FireCraft rounds it; MX redraws FireCraft's eight files,
+`crates/engine/examples/fade_image_file.rs`, exactly as its own).
+
+| Fade (MX's order) | CS6's button | Fill | Stops | Start | End |
+|---|---|---|---|---|---|
+| Left side | Linear 2 | `fc_Linear` | black, white | left middle | right middle |
+| Right side | Linear 4 | `fc_Linear` | white, black | left middle | right middle |
+| Top | Linear 1 | `fc_Linear` | black, white | top middle | bottom middle |
+| Bottom | Linear 3 | `fc_Linear` | white, black | top middle | bottom middle |
+| Circle | Shapes 1 | `fc_Circular` | white, black | center | right middle |
+| Ellipse | Shapes 2 | `fc_Elliptical` | white, black | center | right middle |
+| Rectangle | Shapes 3 | `fc_Rectangular` | white, black | center | right middle |
+| Waves | Shapes 4 | `fc_Waves` | white, black | center | halfway to the bottom right |
+
+Where they differ:
+
+| | Fireworks MX | Fireworks CS6 |
+|---|---|---|
+| Dialog | eight pictures, OK | the same eight as Linear and Shapes, with **Preview** on the canvas; opens with the last choice |
+| Object with a stroke | the mask takes the stroke too, so the stroke's area shows evenly instead of fading | no stroke on the mask, but it is shifted up and left by half the stroke and cuts the far sides off |
+| Object at a fraction of a pixel | position and size cut down to whole pixels | position cut down, size kept |
+| Object already masked | its mask is replaced | the same, but the new mask can be out of place (40 pixels right in the probe, where the old mask began) |
+| Several objects | refused: "Please group your selection or select just one object" | refused: "The selection was incorrect for this operation" |
+
+**FireCraft** (`crates/engine/src/fade.rs`, `crates/ui-egui/src/fade_dialog.rs`) has MX's name and
+order with CS6's Preview and last choice. Its mask has no stroke and covers every whole pixel the
+object draws on, strokes included (not its effects, which apply to the faded look), so neither
+program's stroke fault happens; on an object without a stroke, at whole pixels, the mask is
+Fireworks'. The command is off unless one object is selected, or its mask: fading again replaces
+the mask. One undo step, "Fade Image".

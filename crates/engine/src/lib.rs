@@ -20,6 +20,8 @@ mod live_marquee;
 pub use live_marquee::LiveTool;
 pub use marquee_path::marquee_contours;
 mod marquee_path;
+mod fade;
+pub use fade::Fade;
 mod masks;
 pub use masks::{MaskPaste, MaskRemoval};
 mod objects;

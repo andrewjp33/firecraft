@@ -22,6 +22,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   dialog with a live preview) and
   Modify > Convert Path to Marquee (Fireworks CS6's pixels for Hard and Anti-alias, on a new
   empty bitmap), two Fireworks CS commands ([behavior/marquee-path.md](behavior/marquee-path.md))
+- Commands > Creative > Fade Image (Fireworks CS's Auto Vector Mask), with a live preview
+  ([behavior/masks.md](behavior/masks.md#fade-image-auto-vector-mask))
 - Crop tool, Edit > Crop Document and Crop Selected Bitmap, saved as Fireworks MX saves a crop
   (moved canvas origin) ([behavior/crop.md](behavior/crop.md))
 - Masks, editing (v0.3.0, [behavior/masks.md](behavior/masks.md)): the Layers panel's mask rows
@@ -345,6 +347,16 @@ Other items keep their numbers.
     out of what is offered (`font_names` in `crates/ui-egui/src/lib.rs`: the font list and Missing
     Fonts), also when they come from a Fonts folder in the browser. Text that names one still
     uses it, and so does borrowing characters. Keep them in the `FIRECRAFT_REPORT` log.
+27. **Documents with 500 layers or more** (GitHub issue 3). Measured 2026-12-20 with 500 layers of one
+    object each (`crates/engine/examples/many_layers_timing.rs`, release): opening 46 ms, moving an
+    object and redrawing 6 ms, an undo step's copy 4 ms. In the app (debug build,
+    FIRECRAFT_PROFILE=1) the panel dock takes 17 ms of every update, also when only the mouse moves
+    (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
+    rows in view; then measure again with a real document (effects, large bitmaps, symbols).
+28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Today their group and
+    stored rendering are kept, not editable. A file carries each shape's own JavaScript and control
+    points (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)), so editing any shape needs
+    item 13's JavaScript API; without it, only known shapes could be rebuilt natively.
 
 ## When needed
 
