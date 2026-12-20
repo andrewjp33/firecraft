@@ -87,7 +87,7 @@ Other items keep their numbers.
 
 1. **Paths, stage 2**: Modify > Combine Path (Join, Split, Union, Intersect, Punch, Crop), Alter
    Path (Simplify, Expand Stroke, Inset Path), Freeform and Reshape Area, Knife, Redraw Path,
-   Polygon/Star tool
+   Polygon/Star tool, and the Auto Shape tools that share the shapes' flyout in Fireworks CS (item 28)
 2. **Group members, the rest**: Group, Ungroup, Break Apart and Convert to Symbol work for members
    that share one group or mask (and the Layers panel lists, selects and drags them); members from
    different groups or masks still do nothing
@@ -354,9 +354,23 @@ Other items keep their numbers.
     (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
     rows in view; then measure again with a real document (effects, large bitmaps, symbols).
 28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Today their group and
-    stored rendering are kept, not editable. A file carries each shape's own JavaScript and control
-    points (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)), so editing any shape needs
-    item 13's JavaScript API; without it, only known shapes could be rebuilt natively.
+    stored rendering are kept, not editable. First the 13 in the tools' flyout: Arrow, Arrow Line,
+    Beveled, Chamfer and Rounded Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie,
+    Smart Polygon, Spiral, Star. A file carries each shape's own JavaScript, control points and values
+    (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)).
+    - Starting point: FirePixel's shapes (v0.2.24, `crates/fp-script/src/autoshape`, Apache-2.0; its
+      own scripts in a JavaScript engine, boa, with a small shape runtime, not item 13's whole API).
+      Compared with CS6 2026-12-20 by one script run in both (`~/Documents/work/probes/auto_shapes/`),
+      each shape inserted at its default size and each control point dragged by 17, 11:
+      - Inserted: 12 of 13 outlines the same (Spiral up to 0.6 px off), every control point in place.
+      - Dragged: 26 of the 40 drags CS6's script call could run are the same. Off: Arrow's, L-Shape's,
+        Pie's, Rounded Rectangle's corners (0.9 px), Smart Polygon's and Spiral's. CS6's call fails
+        for Connector Line, Doughnut, Measure Tool and most of Pie: measure those with the mouse.
+      - CS6 opens its shapes as Auto Shapes but can't edit them (all 13 fail): the script in the file
+        calls helpers (`SS`) that aren't in it.
+      - Shapes made by CS6, edited by FirePixel with Adobe's script from the file: 11 of 40 the same.
+    - Not settled: shapes drawn by FireCraft's own code (no JavaScript engine; only the known ones
+      editable) or an engine running each file's script (any shape, a larger web build).
 
 ## When needed
 
