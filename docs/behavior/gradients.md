@@ -139,6 +139,11 @@ box show the same one): choosing the tool makes a fill that isn't a gradient one
 tool last used, from the stroke color to the fill color, as picking that gradient in the Fill list
 does. Until 2026-12-21 it kept a gradient of its own (black to white).
 
+On pixels it fills as the Paint Bucket does, with the bucket's Tolerance, Edge and Fill Selection
+and the fill's texture: a click puts the gradient across the box of the pixels filled, a drag runs
+it from where the drag began to where it ended. A click by a selected gradient-filled object, with
+no pixels under the pointer, moves that gradient's round handle there.
+
 ## Pattern and Web Dither fills
 
 Measured in Fireworks MX by reading fills back through its scripting API; FireCraft renders Fireworks

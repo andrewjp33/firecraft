@@ -531,7 +531,7 @@ paragraph	After:	後:
 	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	ドラッグで囲む: その範囲に合わせてズーム    Ctrl+ホイール: ポインター位置でズーム
 	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	ハンドルをドラッグしてサイズ変更（Shift: 縦横比を固定、Alt: 中心から、Ctrl: サブピクセル単位）。
 	Drag a side handle to slant; a corner handle to taper (perspective).	辺のハンドルをドラッグすると傾斜、角のハンドルをドラッグすると先細り（遠近）になります。
-	Drag across an object to set the gradient's start and direction.	オブジェクト上をドラッグして、グラデーションの開始位置と方向を設定します。
+	Click to fill as the Paint Bucket does; drag to set the gradient's start and direction.	クリックするとペイントバケツと同じように塗りつぶします。ドラッグするとグラデーションの開始位置と方向を設定します。
 	Drag any corner or side handle freely.	角や辺のハンドルを自由にドラッグできます。
 	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	角や辺のハンドルを自由にドラッグできます。\nボックス内: 移動（Ctrl: サブピクセル単位）。ボックス外: 回転（Shift: 15度刻み）。
 	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	ボックス内をドラッグすると整数ピクセル単位で移動（Ctrl: サブピクセル単位）、ボックス外をドラッグするとピボットを中心に回転（Shift: 15度刻み）します。ピボットをドラッグすると移動でき、ボックスの角・辺・中心にスナップします（Ctrl: スナップなし、Shift: ピボットの下にあるハンドルをつかむ）。

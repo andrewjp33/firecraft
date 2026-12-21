@@ -747,16 +747,17 @@ impl DocState {
     /// gradient or pattern is placed on what it fills, as on a new object: the path, or the
     /// filled pixels' box.
     pub fn paint_bucket(&mut self, x: f64, y: f64, opts: &ToolOptions) {
-        self.bucket(x, y, None, opts);
+        self.bucket("Fill", x, y, None, opts);
     }
 
     /// Paint Bucket dragged from `a` to `b`: with a gradient fill, the gradient runs from `a`
     /// to `b`, as the Gradient tool's (Fireworks MX); otherwise a click at `a`.
     pub fn paint_bucket_drag(&mut self, a: (f64, f64), b: (f64, f64), opts: &ToolOptions) {
-        self.bucket(a.0, a.1, Some((a, b)), opts);
+        self.bucket("Fill", a.0, a.1, Some((a, b)), opts);
     }
 
-    fn bucket(&mut self, x: f64, y: f64, line: Option<((f64, f64), (f64, f64))>, opts: &ToolOptions) {
+    /// The Paint Bucket's fill (`label`: the undo step's name), or the Gradient tool's.
+    fn bucket(&mut self, label: &str, x: f64, y: f64, line: Option<((f64, f64), (f64, f64))>, opts: &ToolOptions) {
         if opts.fill.is_none() {
             return;
         }
@@ -779,8 +780,8 @@ impl DocState {
             self.selection = vec![r];
             let bounds = self.element(r).and_then(Element::bounds).unwrap_or((x, y, 1.0, 1.0));
             let fill = new_fill(bounds);
-            // Fireworks MX's undo step name for the Paint Bucket.
-            self.edit("Fill", |s| {
+            // Fireworks MX's undo step name for the Paint Bucket ("Fill").
+            self.edit(label, |s| {
                 if let Some(ElementKind::Path(p)) = s.element_mut(r).map(|e| &mut e.kind) {
                     p.fill = fill;
                 }
@@ -808,23 +809,28 @@ impl DocState {
         }
         firecraft_doc::element::apply_fill_texture(&mut shaded, &fill, (bx as f64, by as f64), (bx, by));
         let shade = |x: f64, y: f64| shaded.get(x as i64 - bx, y as i64 - by).unwrap_or(fill.color);
-        self.fill_area("Fill", area, &mask, opts, &shade);
+        self.fill_area(label, area, &mask, opts, &shade);
     }
 
     /// Gradient tool on a bitmap, dragged from `a` to `b`: fills as the Paint Bucket does, with
     /// the tool's gradient.
+    /// The Paint Bucket's tolerance, edge and Fill Selection, and the fill's texture too.
     pub fn gradient_bitmap(&mut self, a: (f64, f64), b: (f64, f64), opts: &ToolOptions) {
-        let Some((area, mask)) = self.bucket_mask(a.0, a.1, opts) else {
+        self.bucket("Gradient", a.0, a.1, Some((a, b)), &opts.with_tool_gradient());
+    }
+
+    /// Gradient tool click: on pixels (a bitmap there, or a pixel selection), fills as the
+    /// Paint Bucket does, with the gradient across the filled box (Fireworks MX); on a path, the
+    /// path. With a selected gradient-filled object and no pixels under the pointer, it moves
+    /// the gradient's round handle there instead.
+    pub fn gradient_click(&mut self, x: f64, y: f64, opts: &ToolOptions) {
+        let on_pixels = self.pixels.is_some()
+            || self.hit_test(x, y).is_some_and(|r| matches!(self.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
+        if !on_pixels && let Some((sx, sy)) = self.selected_gradient().map(|(_, g)| g.start) {
+            self.edit_gradient("Move Fill Handle", false, |g| g.translate(x - sx, y - sy));
             return;
-        };
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let gradient = firecraft_raster::gradient::Gradient {
-            start: a,
-            end: b,
-            side: (a.0 - dy, a.1 + dx),
-            ..opts.tool_gradient()
-        };
-        self.fill_area("Gradient", area, &mask, opts, &|x, y| gradient.color_at(x, y));
+        }
+        self.bucket("Gradient", x, y, None, &opts.with_tool_gradient());
     }
 
     /// What a fill pressed at this point works on, and the pixels of it the fill can reach
@@ -1603,6 +1609,24 @@ mod tests {
         let mut solid = options();
         solid.fill_for_gradient_tool();
         assert!(solid.fill_gradient.is_some(), "choosing the tool makes the fill a gradient");
+    }
+
+    /// A Gradient tool click fills as the bucket does (the similar pixels, or the pixel
+    /// selection), with the gradient across what it fills and the fill's texture.
+    #[test]
+    fn gradient_clicks_fill_like_the_bucket() {
+        let mut d = doc();
+        let mut o = options();
+        o.set_fill_category("fc_Linear");
+        let r = add_bitmap(&mut d, 0, 0, 40, 10, Rgba::new(10, 10, 10, 255));
+        d.marquee((10.0, 0.0, 30.0, 10.0), false, &o, Combine::Replace);
+        o.paint.bucket_fill_selection = true;
+        d.gradient_click(15.5, 5.5, &o);
+        let b = bitmap(&d, r);
+        let g = o.fill_gradient.clone().unwrap();
+        assert_eq!(b.image.get(10, 5), Some(g.colors[0].1), "the gradient starts at the selection's left");
+        assert_eq!(b.image.get(5, 5), Some(Rgba::new(10, 10, 10, 255)), "outside the selection");
+        assert_ne!(b.image.get(10, 5), b.image.get(29, 5));
     }
 
     #[test]

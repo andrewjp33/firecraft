@@ -1937,12 +1937,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::MagicWand if combine == Combine::Replace && d.pixels_contain(x, y) => d.deselect_pixels(),
             Tool::MagicWand => d.magic_wand(x, y, &options, combine),
             Tool::PaintBucket => d.paint_bucket(x, y, &options),
-            // A click moves the selected gradient's round handle there.
-            Tool::Gradient => {
-                if let Some((sx, sy)) = d.selected_gradient().map(|(_, g)| g.start) {
-                    d.edit_gradient(tm!("Move Fill Handle"), false, |g| g.translate(x - sx, y - sy));
-                }
-            }
+            // A click fills as the Paint Bucket does, with the gradient across what it fills; by a
+            // selected gradient-filled object, it moves the gradient's round handle there.
+            Tool::Gradient => d.gradient_click(x, y, &options),
             // Fixed Size: a click puts the box there, its top-left pixel under the pointer
             // (Fireworks MX). Otherwise a click ends the selection.
             Tool::Marquee | Tool::OvalMarquee if options.marquee_style == firecraft_engine::MarqueeStyle::FixedSize => {

@@ -363,6 +363,14 @@ impl ToolOptions {
         self.fill_gradient.clone().unwrap_or_else(|| self.gradient_tool.clone())
     }
 
+    /// These options with the Gradient tool's gradient as their fill (for its fills, whatever
+    /// the fill has become since the tool was chosen).
+    pub fn with_tool_gradient(&self) -> ToolOptions {
+        let mut o = self.clone();
+        o.fill_for_gradient_tool();
+        o
+    }
+
     /// The Gradient tool chosen: it works with the tools' fill, so a fill that isn't a gradient
     /// becomes one, of the kind the tool last used.
     pub fn fill_for_gradient_tool(&mut self) {
