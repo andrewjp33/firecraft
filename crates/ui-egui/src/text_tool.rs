@@ -1,6 +1,7 @@
 //! The Text tool: making text objects and editing them in place on the canvas, and the Property
 //! inspector's text controls (docs/behavior/text.md).
 
+use egui::output::{ImeChangeCause, IMESurroundingText};
 use egui::{Color32, DragValue, Event, EventFilter, ImeEvent, Key, Pos2, Rect, Stroke, vec2};
 use firecraft_doc::TextRun;
 use firecraft_engine::text::{self as engine, char_count};
@@ -22,11 +23,37 @@ pub struct Editing {
     selecting: bool,
     /// Formatting chosen with nothing selected: what typing uses next.
     typing: Option<TextRun>,
-    /// The IME composition in progress, as a character range in the text: shown in place,
-    /// replaced by each new preedit, and settled by the commit.
-    preedit: Option<std::ops::Range<usize>>,
+    /// The IME composition in progress: its character range in the text and what it shows.
+    /// Shown in place, replaced by each new preedit, and settled by the commit.
+    preedit: Option<(std::ops::Range<usize>, String)>,
+    /// The part of the composition the input method is converting, in the text.
+    preedit_active: Option<std::ops::Range<usize>>,
     /// This edit's IME context generation (egui's IMEOutput).
     ime_gen: u64,
+    /// The committed text last told to the input method, and why it last changed.
+    ime_sent: Option<(IMESurroundingText, ImeChangeCause)>,
+    /// What changed the text in this frame's events: the input method, anything else.
+    changed_by: ChangedBy,
+}
+
+/// What changed the text being edited in one frame.
+#[derive(Clone, Copy, Default)]
+struct ChangedBy {
+    input_method: bool,
+    other: bool,
+}
+
+/// End the composition in progress, keeping what it shows as typed text: the caret moved, the
+/// text changed under it, or editing ends. Whether there was one; the input method must then be
+/// told to drop its own (`TextTool::ime_reset`), or it would go on composing it.
+fn settle(e: &mut Editing) -> bool {
+    e.preedit_active = None;
+    e.preedit.take().is_some()
+}
+
+/// Have the input method drop the composition it has (see [`settle`]).
+fn reset_ime(ctx: &egui::Context) {
+    let _ = ctx.request_ime_reset(ctx.viewport_id());
 }
 
 /// A fresh IME context generation for a new edit.
@@ -85,6 +112,8 @@ pub struct TextTool {
     /// The text block's resize handles have the pointer this frame (crate::text_handles): a
     /// press is theirs, not a caret placement.
     pub(crate) handles_busy: bool,
+    /// Editing ended during an IME composition: the input method is to drop it.
+    ime_reset: bool,
 }
 
 impl TextTool {
@@ -101,8 +130,16 @@ impl TextTool {
 
     /// End editing, keeping the result.
     pub fn finish(&mut self, d: &mut DocState) {
-        if let Some(e) = self.editing.take() {
+        if let Some(mut e) = self.editing.take() {
+            self.ime_reset |= settle(&mut e);
             d.finish_text(e.r, e.is_new, e.changed);
+        }
+    }
+
+    /// Ask for the IME reset that ending an edit needs (see [`settle`]).
+    fn flush_ime_reset(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.ime_reset) {
+            reset_ime(ctx);
         }
     }
 
@@ -119,7 +156,10 @@ impl TextTool {
             selecting: false,
             typing: None,
             preedit: None,
+            preedit_active: None,
             ime_gen: next_ime_gen(),
+            ime_sent: None,
+            changed_by: ChangedBy::default(),
         });
     }
 
@@ -164,17 +204,95 @@ fn type_text(d: &mut DocState, e: &mut Editing, s: &str) {
     e.changed = true;
 }
 
-/// Show an IME composition in place of the last one (or of the selection): `commit` settles
-/// it as ordinary text, an empty preedit takes it away again.
-fn compose(d: &mut DocState, e: &mut Editing, s: &str, commit: bool) {
-    if let Some(range) = e.preedit.take() {
-        e.anchor = range.start;
-        e.caret = range.end;
+/// Show an IME composition in place of the last one (or of the selection), `active` the part
+/// being converted (characters of `s`): `commit` settles it as ordinary text. An empty one with
+/// no composition under way changes nothing: input methods send that as they start and stop.
+fn compose(d: &mut DocState, e: &mut Editing, s: &str, active: Option<std::ops::Range<usize>>, commit: bool) {
+    match e.preedit.take() {
+        Some((range, _)) => {
+            e.anchor = range.start;
+            e.caret = range.end;
+        }
+        None if s.is_empty() => return,
+        None => {}
     }
+    e.preedit_active = None;
     type_text(d, e, s);
-    if !commit && !s.is_empty() {
-        e.preedit = Some(e.caret - s.chars().count()..e.caret);
+    if commit || s.is_empty() {
+        return;
     }
+    let n = s.chars().count();
+    let start = e.caret.saturating_sub(n);
+    e.preedit = Some((start..e.caret, s.to_owned()));
+    if let Some(a) = active {
+        let (a0, a1) = (a.start.min(n), a.end.min(n));
+        let (a0, a1) = (a0.min(a1), a0.max(a1));
+        // The caret sits where the input method has it (Korean, Chinese, moving in a Japanese
+        // composition); a segment being converted is underlined more strongly instead.
+        e.caret = start + a0;
+        e.anchor = e.caret;
+        if a0 < a1 {
+            e.preedit_active = Some(start + a0..start + a1);
+        }
+    }
+}
+
+/// Where the composition (or else the selection) starts and ends.
+fn composing_span(e: &Editing) -> (usize, usize) {
+    match &e.preedit {
+        Some((r, _)) => (r.start, r.end),
+        None => (e.range().start, e.range().end),
+    }
+}
+
+/// Delete `before` characters before the composition (or selection) and `after` after it, as an
+/// input method does with its commit: an accent picked from macOS's press-and-hold menu replaces
+/// the letter typed, a Vietnamese tone mark rewrites the syllable. The composition stays.
+fn delete_surrounding(d: &mut DocState, e: &mut Editing, before: usize, after: usize) {
+    let len = d.text_at(e.r).map_or(0, char_count);
+    let (start, end) = composing_span(e);
+    let end = end.min(len);
+    let start = start.min(end);
+    let after = end..(end + after).min(len);
+    let before = start.saturating_sub(before)..start;
+    if before.is_empty() && after.is_empty() {
+        return;
+    }
+    let shift = before.len();
+    d.change_text(e.r, |t| {
+        engine::delete(t, after.clone());
+        engine::delete(t, before.clone());
+    });
+    let back = |i: usize| i.saturating_sub(shift);
+    e.caret = back(e.caret.min(end));
+    e.anchor = back(e.anchor.min(end));
+    if let Some((r, _)) = &mut e.preedit {
+        *r = back(r.start)..back(r.end);
+    }
+    if let Some(a) = &mut e.preedit_active {
+        *a = back(a.start)..back(a.end);
+    }
+    e.changed = true;
+}
+
+/// `before` and `after` UTF-8 bytes around the composition (or selection) `span`, as macOS and
+/// Wayland input methods count them, in characters of `text`. A count ending inside a character
+/// takes all of it.
+fn surrounding_chars(text: &str, span: (usize, usize), before: usize, after: usize) -> (usize, usize) {
+    let count = |chars: &mut dyn Iterator<Item = char>, bytes: usize| {
+        let mut seen = 0;
+        chars
+            .take_while(|c| {
+                let more = seen < bytes;
+                seen += c.len_utf8();
+                more
+            })
+            .count()
+    };
+    let head: Vec<char> = text.chars().take(span.0).collect();
+    let before = count(&mut head.into_iter().rev(), before);
+    let after = count(&mut text.chars().skip(span.1), after);
+    (before, after)
 }
 
 fn delete_range(d: &mut DocState, e: &mut Editing, range: std::ops::Range<usize>) {
@@ -214,23 +332,36 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
     let events = ctx.input(|i| i.events.clone());
     let mut done = false;
     for ev in events {
+        // Typing, pasting or a key of its own ends a composition, keeping what it shows.
+        if matches!(ev, Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Key { pressed: true, .. }) {
+            if settle(e) {
+                reset_ime(ctx);
+            }
+            e.changed_by.other = true;
+        }
+        if matches!(ev, Event::Ime(_)) {
+            e.changed_by.input_method = true;
+        }
         let len = d.text_at(e.r).map_or(0, char_count);
         match ev {
             Event::Text(s) if !s.chars().any(char::is_control) => type_text(d, e, &s),
-            Event::Ime(ImeEvent::Preedit { text, .. }) => compose(d, e, &text, false),
-            Event::Ime(ImeEvent::Commit(text)) => compose(d, e, &text, true),
+            Event::Ime(ImeEvent::Preedit {
+                text,
+                active_range_chars,
+            }) => compose(d, e, &text, active_range_chars, false),
+            Event::Ime(ImeEvent::Commit(text)) => compose(d, e, &text, None, true),
             Event::Ime(ImeEvent::DeleteSurrounding {
                 before_chars,
                 after_chars,
+            }) => delete_surrounding(d, e, before_chars, after_chars),
+            // What macOS and Wayland input methods send (in UTF-8 bytes).
+            Event::Ime(ImeEvent::DeleteSurroundingBytes {
+                before_bytes,
+                after_bytes,
             }) => {
-                let at = e.preedit.as_ref().map_or(e.caret, |r| r.start);
-                let end = e.preedit.as_ref().map_or(e.caret, |r| r.end);
-                e.preedit = None;
-                delete_range(
-                    d,
-                    e,
-                    at.saturating_sub(before_chars)..(end + after_chars).min(len),
-                );
+                let text = d.text_at(e.r).map_or_else(String::new, |t| t.text.clone());
+                let (before, after) = surrounding_chars(&text, composing_span(e), before_bytes, after_bytes);
+                delete_surrounding(d, e, before, after);
             }
             Event::Ime(_) => {}
             Event::Paste(s) => {
@@ -326,8 +457,10 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
     done
 }
 
-/// End editing in a document that is no longer the active one, or has closed.
-pub fn tidy(app: &mut FireCraftApp) {
+/// End editing in a document that is no longer the active one, or has closed. Each frame.
+pub fn tidy(app: &mut FireCraftApp, ctx: &egui::Context) {
+    // An edit that ended during an IME composition (by any route) has the input method drop it.
+    app.text_tool.flush_ime_reset(ctx);
     let Some(id) = app.text_tool.editing.as_ref().map(|e| e.doc) else {
         return;
     };
@@ -340,7 +473,11 @@ pub fn tidy(app: &mut FireCraftApp) {
     } = app;
     match session.docs.iter_mut().find(|d| d.id == id) {
         Some(d) => text_tool.finish(d),
-        None => text_tool.editing = None,
+        None => {
+            if let Some(mut e) = text_tool.editing.take() {
+                text_tool.ime_reset |= settle(&mut e);
+            }
+        }
     }
 }
 
@@ -386,6 +523,10 @@ pub fn canvas(
         && resp.hovered()
         && let Some(p) = press_at.or(pointer)
     {
+        // A click ends a composition, keeping its text (the caret moves, or editing ends).
+        if let Some(e) = &mut state.editing {
+            state.ime_reset |= settle(e);
+        }
         press(state, d, vp.to_doc(p), &ctx);
     }
     if let Some(e) = &mut state.editing
@@ -417,6 +558,7 @@ pub fn canvas(
         }
     }
     typing(state, d, resp, &ctx, vp);
+    state.flush_ime_reset(&ctx);
     paint_editing(state, d, painter, &ctx, vp);
     // A selected text block not being edited shows its handles too (Fireworks MX).
     if state.editing.is_none() {
@@ -427,9 +569,17 @@ pub fn canvas(
     true
 }
 
-/// Undo can take the object away, or end the edit under way.
+/// Undo can take the object away, or end the edit under way. A composition whose text changed
+/// under it (undo, a panel's edit) ends: its range would point at other characters.
 fn follow_undo(state: &mut TextTool, d: &mut DocState) {
     if let Some(e) = &mut state.editing {
+        let composed = e.preedit.as_ref().map(|(r, s)| {
+            let now: Option<String> = d.text_at(e.r).map(|t| t.text.chars().skip(r.start).take(r.len()).collect());
+            now.as_ref() == Some(s)
+        });
+        if composed == Some(false) || d.editable_text_at(e.r).is_none() {
+            state.ime_reset |= settle(e);
+        }
         match d.editable_text_at(e.r).map(char_count) {
             Some(n) => {
                 e.caret = e.caret.min(n);
@@ -512,7 +662,10 @@ fn start_block(
         selecting: false,
         typing: None,
         preedit: None,
+        preedit_active: None,
         ime_gen: next_ime_gen(),
+        ime_sent: None,
+        changed_by: ChangedBy::default(),
     });
 }
 
@@ -524,9 +677,9 @@ fn ime_spots(
     view: View,
     vp: Viewport,
     fallback: Rect,
-) -> (Rect, Rect, egui::output::IMESurroundingText) {
+) -> (Rect, Rect, IMESurroundingText) {
     let Some(t) = d.text_at(e.r) else {
-        return (fallback, fallback, egui::output::IMESurroundingText::Unavailable);
+        return (fallback, fallback, IMESurroundingText::Unavailable);
     };
     let at = |x: f64, y: f64| {
         let (x, y) = engine::from_block(t, x, y);
@@ -535,22 +688,26 @@ fn ime_spots(
     let (l, top, r, b) = t.rect;
     let rect = Rect::from_two_pos(at(l, top), at(r, b));
     let layout = layout(t, view);
-    let cursor_rect = match layout.caret(e.caret) {
+    // The candidate window goes under the segment being converted, else at the caret.
+    let spot = e.preedit_active.as_ref().map_or(e.caret, |a| a.start);
+    let cursor_rect = match layout.caret(spot) {
         Some(c) => Rect::from_two_pos(at(c.top[0], c.top[1]), at(c.bottom[0], c.bottom[1])),
         None => Rect::from_two_pos(at(l, top), at(l, top + t.size)),
     };
     // The text with the composition taken out, and the caret and anchor as byte offsets in it.
-    let chars: Vec<char> = t.text.chars().collect();
-    let pre = e.preedit.clone().unwrap_or(e.caret..e.caret);
-    let committed: String = chars[..pre.start]
-        .iter()
-        .chain(&chars[pre.end.min(chars.len())..])
+    let pre = e.preedit.as_ref().map_or(e.caret..e.caret, |(r, _)| r.clone());
+    let committed: String = t
+        .text
+        .chars()
+        .enumerate()
+        .filter(|(i, _)| !pre.contains(i))
+        .map(|(_, c)| c)
         .collect();
     let byte_at = |char_at: usize| -> usize {
         let kept = if char_at <= pre.start {
             char_at
         } else if char_at >= pre.end {
-            char_at - (pre.end - pre.start)
+            char_at - pre.len()
         } else {
             pre.start
         };
@@ -559,9 +716,19 @@ fn ime_spots(
             .nth(kept)
             .map_or(committed.len(), |(byte, _)| byte)
     };
-    let surrounding =
-        egui::output::IMESurroundingText::from_text(&committed, byte_at(e.caret), byte_at(e.anchor), None);
+    let surrounding = IMESurroundingText::from_text(&committed, byte_at(e.caret), byte_at(e.anchor), None);
     (rect, cursor_rect, surrounding)
+}
+
+/// Why the committed text the input method is told about changed: the input method's own
+/// commit or deletion only when nothing else touched the text in this frame. Unchanged text
+/// keeps the cause it was last sent with; the first is always `Other`.
+fn change_cause(e: &Editing, now: &IMESurroundingText) -> ImeChangeCause {
+    match &e.ime_sent {
+        Some((sent, cause)) if sent == now => *cause,
+        Some(_) if e.changed_by.input_method && !e.changed_by.other => ImeChangeCause::InputMethod,
+        _ => ImeChangeCause::Other,
+    }
 }
 
 /// Typing, while no other control has the keyboard.
@@ -589,10 +756,16 @@ fn typing(
                     },
                 );
             });
+            if focused != Some(resp.id) {
+                // The keyboard (back) here: a new IME context, as egui asks of each focus.
+                e.ime_gen = next_ime_gen();
+                e.ime_sent = None;
+            }
+            e.changed_by = ChangedBy::default();
             done = focused == Some(resp.id) && keyboard(d, e, ctx, state.view);
             if !done {
                 // Own the IME while editing, so an input method composes here (Japanese,
-                // Korean, Chinese) instead of its keystrokes landing as plain letters.
+                // Korean, Chinese, accents) instead of its keystrokes landing as plain letters.
                 let (rect, cursor_rect, surrounding) = ime_spots(d, e, state.view, vp, resp.rect);
                 let mut ime = egui::output::IMEOutput::new(
                     resp.id,
@@ -601,9 +774,14 @@ fn typing(
                     rect,
                     cursor_rect,
                 );
+                ime.change_cause = change_cause(e, &surrounding);
+                e.ime_sent = Some((surrounding.clone(), ime.change_cause));
                 ime.surrounding_text = surrounding;
                 ctx.output_mut(|o| o.ime = Some(ime));
             }
+        } else {
+            // Another control has the keyboard: egui ends the composition, its text stays.
+            settle(e);
         }
     }
     if done {
@@ -673,17 +851,21 @@ fn paint_editing(
                 ));
             }
         }
-        // The IME composition in progress is underlined, as in other editors.
-        if let Some(pre) = &e.preedit {
-            for s in layout.selection_rects(pre.start, pre.end) {
-                painter.line_segment(
-                    [at(f64::from(s.left), f64::from(s.bottom)), at(f64::from(s.right), f64::from(s.bottom))],
-                    Stroke::new(1.0, Color32::BLACK),
-                );
+        // The IME composition in progress is underlined as in other editors, the segment being
+        // converted more strongly; in the editing blue, which shows on any text colour.
+        if let Some((pre, _)) = &e.preedit {
+            let segments = std::iter::once((pre, 1.0)).chain(e.preedit_active.as_ref().map(|a| (a, 2.0)));
+            for (span, width) in segments {
+                for s in layout.selection_rects(span.start, span.end) {
+                    painter.line_segment(
+                        [at(f64::from(s.left), f64::from(s.bottom)), at(f64::from(s.right), f64::from(s.bottom))],
+                        Stroke::new(width, outline.color),
+                    );
+                }
             }
         }
         let blink_on = (ctx.input(|i| i.time) * 1.6).fract() < 0.6;
-        if blink_on && range.is_empty() {
+        if blink_on && range.is_empty() && e.preedit_active.is_none() {
             let (a, b) = match layout.caret(e.caret) {
                 Some(c) => (at(c.top[0], c.top[1]), at(c.bottom[0], c.bottom[1])),
                 // Empty text has no lines yet.
@@ -972,8 +1154,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mix = mixed(app);
     let (family, face_style) = engine::font_label(&style);
     app.platform.load_installed_font(&family);
-    let fonts = app.font_names();
-    let display = app.font_display_names();
+    let fonts = app.font_list();
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             match crate::font_picker::font_combo(
@@ -983,7 +1164,6 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 400.0,
                 if mix.font { "" } else { &family },
                 &fonts,
-                &display,
                 app.platform.font_access(),
             ) {
                 Some(Pick::Font(name)) => {
@@ -1226,4 +1406,173 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod ime_tests {
+    use super::*;
+    use firecraft_doc::Document;
+
+    /// A new text block being edited, empty.
+    fn editing() -> (TextTool, DocState) {
+        let mut d = DocState::new(Document::new(200, 100, 72.0, None));
+        let mut state = TextTool::default();
+        start_block(&mut state, &mut d, &ToolOptions::default(), (10.0, 40.0), (10.0, 40.0));
+        (state, d)
+    }
+
+    fn text(d: &DocState, state: &TextTool) -> String {
+        state.editing.as_ref().and_then(|e| d.text_at(e.r)).map_or_else(String::new, |t| t.text.clone())
+    }
+
+    /// Feed `events` (Preedit with no active range) through the composition handling.
+    fn feed(d: &mut DocState, e: &mut Editing, events: &[ImeEvent]) {
+        for ev in events {
+            match ev.clone() {
+                ImeEvent::Preedit { text, active_range_chars } => compose(d, e, &text, active_range_chars, false),
+                ImeEvent::Commit(text) => compose(d, e, &text, None, true),
+                ImeEvent::DeleteSurrounding { before_chars, after_chars } => {
+                    delete_surrounding(d, e, before_chars, after_chars);
+                }
+                ImeEvent::DeleteSurroundingBytes { before_bytes, after_bytes } => {
+                    let all = d.text_at(e.r).map_or_else(String::new, |t| t.text.clone());
+                    let (b, a) = surrounding_chars(&all, composing_span(e), before_bytes, after_bytes);
+                    delete_surrounding(d, e, b, a);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn pre(s: &str) -> ImeEvent {
+        ImeEvent::Preedit { text: s.to_owned(), active_range_chars: None }
+    }
+
+    fn commit(s: &str) -> ImeEvent {
+        ImeEvent::Commit(s.to_owned())
+    }
+
+    #[test]
+    fn japanese_composes_in_place_and_commits() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[pre("か"), pre("かん"), pre("かんじ")]);
+        assert_eq!(e.preedit.as_ref().map(|p| p.0.clone()), Some(0..3));
+        // Converting: the segment being converted is marked, no caret blinks in it.
+        compose(&mut d, e, "漢字", Some(0..2), false);
+        assert_eq!(e.preedit_active, Some(0..2));
+        feed(&mut d, e, &[commit("漢字")]);
+        assert_eq!((e.preedit.is_none(), e.preedit_active.is_none(), e.caret), (true, true, 2));
+        assert_eq!(text(&d, &state), "漢字");
+    }
+
+    #[test]
+    fn korean_commits_each_syllable_and_goes_on_composing() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[pre("ㅎ"), pre("하"), pre("한"), commit("한"), pre("ㄱ"), pre("그"), pre("글"), commit("글")]);
+        assert_eq!(text(&d, &state), "한글");
+    }
+
+    #[test]
+    fn the_caret_follows_the_input_method_inside_a_composition() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        type_text(&mut d, e, "ab");
+        compose(&mut d, e, "xyz", Some(1..1), false);
+        assert_eq!((e.caret, e.anchor, e.preedit_active.clone()), (3, 3, None));
+        assert_eq!(text(&d, &state), "abxyz");
+    }
+
+    #[test]
+    fn nothing_composed_leaves_the_selection_alone() {
+        // Input methods send an empty composition as they start: it mustn't delete a selection.
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        type_text(&mut d, e, "abc");
+        e.anchor = 0;
+        feed(&mut d, e, &[pre(""), commit("")]);
+        assert_eq!((e.anchor, e.caret), (0, 3));
+        assert_eq!(text(&d, &state), "abc");
+    }
+
+    #[test]
+    fn an_accent_picked_replaces_the_letter_typed() {
+        // macOS press-and-hold: "e" typed, then "é" committed with 1 byte before it deleted.
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        type_text(&mut d, e, "ne");
+        feed(&mut d, e, &[ImeEvent::DeleteSurroundingBytes { before_bytes: 1, after_bytes: 0 }, commit("é")]);
+        assert_eq!(text(&d, &state), "né");
+        // Bytes of a character of two count as one character.
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[ImeEvent::DeleteSurroundingBytes { before_bytes: 2, after_bytes: 0 }, commit("e")]);
+        assert_eq!(text(&d, &state), "ne");
+        // Characters, as the browser counts them.
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[ImeEvent::DeleteSurrounding { before_chars: 2, after_chars: 0 }, commit("ủ")]);
+        assert_eq!(text(&d, &state), "ủ");
+    }
+
+    #[test]
+    fn deleting_around_a_composition_keeps_it() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        type_text(&mut d, e, "abc");
+        e.caret = 2;
+        e.anchor = 2;
+        feed(&mut d, e, &[pre("x"), ImeEvent::DeleteSurrounding { before_chars: 1, after_chars: 1 }]);
+        assert_eq!(e.preedit.as_ref().map(|p| p.0.clone()), Some(1..2));
+        assert_eq!(text(&d, &state), "ax");
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[commit("y")]);
+        assert_eq!(text(&d, &state), "ay");
+    }
+
+    #[test]
+    fn surrounding_bytes_are_counted_in_characters() {
+        assert_eq!(surrounding_chars("aé漢b", (3, 3), 5, 0), (2, 0));
+        assert_eq!(surrounding_chars("aé漢b", (1, 1), 0, 3), (0, 2), "half of é takes all of it");
+        assert_eq!(surrounding_chars("ab", (1, 1), 9, 9), (1, 1), "no further than the text");
+        assert_eq!(surrounding_chars("ab", (5, 5), 1, 1), (1, 0), "a span past the end");
+    }
+
+    #[test]
+    fn a_composition_whose_text_changed_ends_keeping_the_text() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[pre("かな")]);
+        let r = e.r;
+        d.change_text(r, |t| engine::delete(t, 0..1));
+        follow_undo(&mut state, &mut d);
+        assert!(state.editing.as_ref().is_some_and(|e| e.preedit.is_none()));
+        assert!(state.ime_reset, "the input method is told to drop its composition");
+        assert_eq!(text(&d, &state), "な");
+    }
+
+    #[test]
+    fn finishing_during_a_composition_keeps_its_text() {
+        let (mut state, mut d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        feed(&mut d, e, &[pre("か")]);
+        let r = e.r;
+        state.finish(&mut d);
+        assert!(state.ime_reset);
+        assert_eq!(d.text_at(r).map(|t| t.text.clone()).as_deref(), Some("か"));
+    }
+
+    #[test]
+    fn only_the_input_methods_own_changes_are_its() {
+        let (mut state, _d) = editing();
+        let e = state.editing.as_mut().expect("editing");
+        let snap = |s: &str| IMESurroundingText::from_text(s, s.len(), s.len(), None);
+        assert_eq!(change_cause(e, &snap("a")), ImeChangeCause::Other, "the first is Other");
+        e.ime_sent = Some((snap("a"), ImeChangeCause::Other));
+        e.changed_by = ChangedBy { input_method: true, other: false };
+        assert_eq!(change_cause(e, &snap("ab")), ImeChangeCause::InputMethod);
+        e.changed_by.other = true;
+        assert_eq!(change_cause(e, &snap("ab")), ImeChangeCause::Other, "typed in the same frame");
+        e.ime_sent = Some((snap("ab"), ImeChangeCause::InputMethod));
+        assert_eq!(change_cause(e, &snap("ab")), ImeChangeCause::InputMethod, "unchanged keeps its cause");
+    }
 }

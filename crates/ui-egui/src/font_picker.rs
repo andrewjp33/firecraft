@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::sync::Arc;
 
 use egui::{Align, Event, EventFilter, Id, Key, Rect, Sense, Ui, Vec2};
 
@@ -9,6 +10,35 @@ use egui::{Align, Event, EventFilter, Id, Key, Rect, Sense, Ui, Vec2};
 const TYPING_GAP: f64 = 1.0;
 /// How many rows Page Up and Page Down move.
 const PAGE: usize = 12;
+
+/// The installed fonts as the font drop-downs and the Text menu list them.
+#[derive(Clone, Default)]
+pub(crate) struct FontList {
+    /// The families as documents store them, in the order listed: by the name shown.
+    pub names: Arc<Vec<String>>,
+    /// Their names in the interface language where those differ (游ゴシック for Yu Gothic).
+    pub shown: Arc<HashMap<String, String>>,
+}
+
+impl FontList {
+    /// `names` (sorted by name) listed by `shown`, their names in the interface language.
+    pub(crate) fn new(names: Arc<Vec<String>>, shown: HashMap<String, String>) -> Self {
+        if shown.is_empty() {
+            return FontList { names, shown: Arc::default() };
+        }
+        let mut sorted = names.to_vec();
+        sorted.sort_by_cached_key(|n| shown.get(n).unwrap_or(n).to_lowercase());
+        FontList {
+            names: Arc::new(sorted),
+            shown: Arc::new(shown),
+        }
+    }
+
+    /// The name a family is shown by.
+    pub(crate) fn shown<'a>(&'a self, name: &'a str) -> &'a str {
+        self.shown.get(name).map_or(name, String::as_str)
+    }
+}
 
 /// The open list's state.
 #[derive(Clone, Default)]
@@ -20,13 +50,8 @@ struct Find {
 }
 
 /// The row to go to for what's been `typed`, searching round the list from `row`. A font
-/// matches by its usual name or by its name in the interface language (`display`).
-fn find(
-    fonts: &[String],
-    display: &HashMap<String, String>,
-    typed: &str,
-    row: usize,
-) -> Option<usize> {
+/// matches by its usual name or by its name in the interface language (`shown`).
+fn find(fonts: &[String], shown: &HashMap<String, String>, typed: &str, row: usize) -> Option<usize> {
     let typed = typed.to_lowercase();
     let first = typed.chars().next()?;
     let search = |from: usize, prefix: &str| {
@@ -35,7 +60,7 @@ fn find(
             .find(|&i| {
                 fonts.get(i).is_some_and(|f| {
                     f.to_lowercase().starts_with(prefix)
-                        || display
+                        || shown
                             .get(f)
                             .is_some_and(|d| d.to_lowercase().starts_with(prefix))
                 })
@@ -80,16 +105,16 @@ pub fn font_combo(
     width: f32,
     height: f32,
     current: &str,
-    fonts: &[String],
-    display: &HashMap<String, String>,
+    list: &FontList,
     access: crate::FontAccess,
 ) -> Option<Pick> {
+    let fonts = list.names.as_slice();
     let state = Id::unique(("font_find", salt));
     let mut picked = None;
     let shown = crate::theme::combo(salt)
         .width(width)
         .height(height)
-        .selected_text(display.get(current).map_or(current, String::as_str))
+        .selected_text(list.shown(current))
         .show_ui(ui, |ui| {
             let mut f: Find = ui.data(|d| d.get_temp(state)).unwrap_or_else(|| Find {
                 row: fonts.iter().position(|n| n == current).unwrap_or(0),
@@ -128,7 +153,7 @@ pub fn font_combo(
                         }
                         f.typed.push_str(&s);
                         f.typed_at = now;
-                        match find(fonts, display, &f.typed, f.row) {
+                        match find(fonts, &list.shown, &f.typed, f.row) {
                             Some(row) => f.row = row,
                             None => continue,
                         }
@@ -166,7 +191,7 @@ pub fn font_combo(
                 ui.separator();
             }
             for (i, name) in fonts.iter().enumerate() {
-                let row = ui.selectable_label(i == f.row, display.get(name).unwrap_or(name));
+                let row = ui.selectable_label(i == f.row, list.shown(name));
                 if row.clicked() {
                     picked = Some(Pick::Font(name.clone()));
                 }
@@ -193,7 +218,7 @@ pub fn font_combo(
 mod tests {
     use std::collections::HashMap;
 
-    use super::find;
+    use super::{FontList, find};
 
     fn fonts() -> Vec<String> {
         [
@@ -244,5 +269,20 @@ mod tests {
         assert_eq!(find(&fonts, &display, "游", 0), Some(1));
         assert_eq!(find(&fonts, &display, "メイ", 1), Some(0));
         assert_eq!(find(&fonts, &display, "yu", 0), Some(1), "usual name still");
+    }
+
+    #[test]
+    fn fonts_are_listed_by_the_name_shown() {
+        let names = ["Arial", "Meiryo", "MS Gothic", "Yu Gothic"].map(String::from).to_vec();
+        let shown = HashMap::from([
+            ("Meiryo".to_owned(), "メイリオ".to_owned()),
+            ("MS Gothic".to_owned(), "ＭＳ ゴシック".to_owned()),
+            ("Yu Gothic".to_owned(), "游ゴシック".to_owned()),
+        ]);
+        let list = FontList::new(std::sync::Arc::new(names.clone()), shown);
+        let order: Vec<&str> = list.names.iter().map(|n| list.shown(n)).collect();
+        assert_eq!(order, ["Arial", "メイリオ", "游ゴシック", "ＭＳ ゴシック"], "by code point, as shown");
+        let english = FontList::new(std::sync::Arc::new(names.clone()), HashMap::new());
+        assert_eq!(*english.names, names, "unchanged without shown names");
     }
 }

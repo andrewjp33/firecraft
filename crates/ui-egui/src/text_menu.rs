@@ -72,10 +72,10 @@ pub fn menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     style.underline &= !mix.underline;
     let mut font = None;
     ui.menu_button(tl!("Font"), |ui| {
-        let fonts = app.font_names();
+        let fonts = app.font_list();
         ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
-            for name in fonts.iter() {
-                if check(ui, *name == style.font, name, "") {
+            for name in fonts.names.iter() {
+                if check(ui, *name == style.font, fonts.shown(name), "") {
                     font = Some(name.clone());
                 }
             }
