@@ -1276,7 +1276,7 @@ anti-alias	Classic	クラシック
 	Click the address bar at the top, paste **{path}**, and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。
 	Click **Choose Folder...** below.	下の **フォルダーを選択...** をクリックします。
-	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてエンターキーを押します。
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてReturnキーを押します。
 	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts**フォルダーを選択してください。ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
 	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けて、右下のボタンをクリックします。\n※Enterキーを押した場合キャンセルされます。
 	If the browser asks about uploading, allow it: nothing is sent.	ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
