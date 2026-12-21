@@ -1354,6 +1354,10 @@ anti-alias	Classic	Classique
 	Tip	Pointe
 	Length: {n} px	Longueur : {n} px
 	Drag to move it across	Faites glisser pour la déplacer sur le côté
+	Corners (Alt: one corner)	Coins (Alt : un coin)
+	Size and rotation (Alt: rotation only)	Taille et rotation (Alt : rotation seulement)
+	Sides: {n} (Alt: split)	Côtés : {n} (Alt : diviser)
+	Cut (drag around the edge; Alt: add a cut)	Coupe (faire glisser le long du bord ; Alt : ajouter une coupe)
 	Edit Auto Shape	Modifier la forme automatique
 	{name} Auto Shape	Forme automatique {name}
 	Outer radius	Rayon extérieur

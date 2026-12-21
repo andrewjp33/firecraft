@@ -51,18 +51,30 @@ impl LShape {
 }
 
 impl Shape for LShape {
-    /// Measured: the roundness is the control point's distance from the left, up to the thickness;
+    /// Measured: the roundness is the control point's distance from the left, up to the thickness
+    /// (from there, a second drag goes on to the shorter side, the inner corner rounding too);
     /// the arm's end takes the arm (width, and the top with it); the leg's end the leg (the left
     /// side, and the height). Neither gets shorter than the thickness.
     fn drag(&mut self, i: usize, p: Pt, _keys: Keys) -> bool {
         let (right, bottom, t) = (self.x + self.width, self.y + self.height, self.thickness);
         match i {
-            0 => self.roundness = (p.0 - self.x).clamp(0.0, t.min(self.width).min(self.height)),
-            // Not measured (Fireworks CS6's script call refuses it): from the left, no thinner than
-            // the roundness, no thicker than the shorter side.
+            // Up to the thickness; from there on (a second drag), up to the shorter side.
+            0 => {
+                let most = if self.roundness >= t { self.width.min(self.height) } else { t.min(self.width).min(self.height) };
+                self.roundness = (p.0 - self.x).clamp(0.0, most);
+            }
+            // Measured with the mouse: the L grows out to the top and left by the drag (its right
+            // and bottom stay), twice as thick, no thicker than it is wide or high.
             1 => {
-                let most = self.width.min(self.height);
-                self.thickness = (p.0 - self.x).clamp(self.roundness.max(1.0).min(most), most);
+                let d = (p.0 - (self.x + t)).min(self.width - t).min(self.height - t).max((1.0 - t) / 2.0);
+                self.x -= d;
+                self.y -= d;
+                self.width += d;
+                self.height += d;
+                self.thickness += 2.0 * d;
+                if self.roundness <= t {
+                    self.roundness = self.roundness.min(self.thickness);
+                }
             }
             2 => {
                 self.width = (p.0 - self.x).max(t);
@@ -84,12 +96,15 @@ impl Shape for LShape {
         let (x, y, t, r) = (self.x, self.y, self.thickness, self.roundness);
         let (x1, y1) = (x + self.width, y + self.height);
         let corner = |p: Pt| node(p, p, p);
+        // Rounded further than it is thick, the inner corner rounds too, by the rest (as the
+        // Arrow's, measured).
+        let ri = (r - t).max(0.0);
         let points = vec![
             node((x + r, y), (x + r - KAPPA * r, y), (x + r, y)),
             corner((x1, y)),
             corner((x1, y + t)),
-            corner((x + t, y + t)),
-            corner((x + t, y + t)),
+            node((x + t + ri, y + t), (x + t + ri, y + t), (x + t + ri - KAPPA * ri, y + t)),
+            node((x + t, y + t + ri), (x + t, y + t + ri - KAPPA * ri), (x + t, y + t + ri)),
             corner((x + t, y1)),
             corner((x, y1)),
             node((x, y + r), (x, y + r), (x, y + r - KAPPA * r)),

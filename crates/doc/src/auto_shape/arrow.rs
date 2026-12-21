@@ -86,7 +86,12 @@ impl Shape for Arrow {
         let (dx, dy) = (p.0 - from.0, p.1 - from.1);
         let (right, bottom, t) = (self.x + self.width, self.top + self.height, self.thickness);
         match i {
-            0 => self.roundness = (p.0 - self.x).clamp(0.0, t.min(self.height)),
+            // Up to the thickness; from there on (a second drag), up to the length and the tail's
+            // height, the inner corner rounding too (as the L-Shape's, measured).
+            0 => {
+                let most = if self.roundness >= t { self.width.min(self.height) } else { t.min(self.height) };
+                self.roundness = (p.0 - self.x).clamp(0.0, most);
+            }
             1 => {
                 let d = dx.min(self.height - t).max((1.0 - t) / 2.0);
                 self.x -= d;
@@ -94,6 +99,11 @@ impl Shape for Arrow {
                 self.width += d;
                 self.height += d;
                 self.thickness += 2.0 * d;
+                // A roundness up to the thickness stays within it (measured: 100 of 100, made 60
+                // thick, is 60).
+                if self.roundness <= t {
+                    self.roundness = self.roundness.min(self.thickness);
+                }
             }
             2 => {
                 self.width = (self.width + dx).max(t);
@@ -123,6 +133,9 @@ impl Shape for Arrow {
         let (end, mid) = self.end();
         let (back, half) = (end - self.back, self.head / 2.0);
         let corner = |p: Pt| node(p, p, p);
+        // Rounded further than the shaft is thick, the inner corner rounds too, by the rest
+        // (Fireworks CS6's own arrow: roundness 129, thickness 26).
+        let ri = (r - t).max(0.0);
         let points = vec![
             node((x + r, top), (x + r - KAPPA * r, top), (x + r, top)),
             corner((end, top)),
@@ -130,8 +143,8 @@ impl Shape for Arrow {
             corner((end + self.tip, mid)),
             corner((back, mid + half)),
             corner((end, top + t)),
-            corner((x + t, top + t)),
-            corner((x + t, top + t)),
+            node((x + t + ri, top + t), (x + t + ri, top + t), (x + t + ri - KAPPA * ri, top + t)),
+            node((x + t, top + t + ri), (x + t, top + t + ri - KAPPA * ri), (x + t, top + t + ri)),
             corner((x + t, top + self.height)),
             corner((x, top + self.height)),
             node((x, top + r), (x, top + r), (x, top + r - KAPPA * r)),

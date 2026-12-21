@@ -32,15 +32,17 @@
     var at = [[x + s[0], y], [x1 - s[1], y], [x1 - s[2], y1], [x + s[3], y1], [x1 + 10, y1 + 10]];
     for (i = 0; i < 5; i++) { handles[i].x = at[i][0]; handles[i].y = at[i][1]; }
   }
+  // Alt: this corner only (the corners stay locked).
   function corners(i, set) {
-    if (smartShape.altOptKeyDown) { locked = false; data["locked"] = "false"; }
-    for (var j = 0; j < 4; j++) if (locked || j == i) set(j);
+    var alone = smartShape.altOptKeyDown || !locked;
+    for (var j = 0; j < 4; j++) if (!alone || j == i) set(j);
   }
   function drag(i, p) {
     if (i < 4) {
-      var along = i == 0 || i == 3 ? p.x - x : x + w - p.x;
-      var size = Math.max(0, Math.min(Math.max(0, Math.min(w, h)) / 2, along));
-      corners(i, function (j) { data["corner" + j] = size; });
+      var along = i == 0 || i == 3 ? p.x - x : x + w - p.x, most = Math.max(0, Math.min(w, h)) / 2;
+      var by = along - value("corner" + i);
+      // Every corner by as much (unequal corners stay unequal); alone, this one to the pointer.
+      corners(i, function (j) { data["corner" + j] = Math.max(0, Math.min(most, value("corner" + j) + by)); });
     }
     if (i == 4) {
       data["width"] = Math.max(1, p.x - x - 10);
@@ -62,7 +64,8 @@
       draw();
       break;
     case "EndDragControlPoint":
-      if (p.x == down.x && p.y == down.y) click(i); else drag(i, p);
+      // A corner not moved along its side is clicked.
+      if (p.x == down.x && (i < 4 || p.y == down.y)) click(i); else drag(i, p);
       draw();
       break;
     case "RedrawSmartShape":

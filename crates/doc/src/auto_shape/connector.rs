@@ -16,8 +16,8 @@ pub(super) struct Connector {
     mode: u8,
     /// Where the middle line is: an x (even modes) or a y (odd).
     middle: f64,
-    /// The corners' radius.
-    corner: f64,
+    /// The corners' radii, at the start's leg and at the end's.
+    corner: [f64; 2],
 }
 
 /// JavaScript's `Math.round`: halves up.
@@ -37,7 +37,7 @@ impl Connector {
     /// click), its middle line halfway.
     pub(super) fn new(from: Pt, to: Pt, _keys: Keys) -> (Self, Template) {
         let to = if (to.0 - from.0).hypot(to.1 - from.1) < 1.0 { (from.0 + Self::SIZE, from.1 + Self::SIZE) } else { to };
-        let c = Self { start: from, end: to, mode: 0, middle: (from.0 + to.0) / 2.0, corner: 0.0 };
+        let c = Self { start: from, end: to, mode: 0, middle: (from.0 + to.0) / 2.0, corner: [0.0; 2] };
         let corner = "Corners (Alt: one corner)";
         let points = vec![("Click to turn", false, true), ("Start", false, true), ("End", false, true), (corner, false, true), (corner, false, true)];
         let fixed = vec![("shapeName", "connector".to_owned())];
@@ -52,7 +52,7 @@ impl Connector {
             end: stored.get(2)?.at,
             mode,
             middle: if mode.is_multiple_of(2) { mid.0 } else { mid.1 },
-            corner: value(el, "corner2")?.abs(),
+            corner: [value(el, "corner1")?.abs(), value(el, "corner2")?.abs()],
         })
     }
 
@@ -85,14 +85,16 @@ impl Connector {
     /// The corners' signed offsets from the middle line, toward the start and the end.
     fn corners(&self) -> (f64, f64) {
         let (s, e) = (self.split(self.start), self.split(self.end));
-        (sign(s.0 - self.middle) * self.corner, sign(e.0 - self.middle) * self.corner)
+        let [r1, r2] = self.corner;
+        (sign(s.0 - self.middle) * r1, sign(e.0 - self.middle) * r2)
     }
 }
 
 impl Shape for Connector {
     /// The middle's control point moves the middle line, between the ends; an end's moves that end;
-    /// a corner's sizes both corners, along its leg from the middle line.
-    fn drag(&mut self, i: usize, p: Pt, _keys: Keys) -> bool {
+    /// a corner's sizes it, along its leg from the middle line, and the other by as much (Alt: its
+    /// own only).
+    fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool {
         let (s, e) = (self.split(self.start), self.split(self.end));
         let along = self.split(p).0;
         match i {
@@ -100,8 +102,16 @@ impl Shape for Connector {
             1 => self.start = p,
             2 => self.end = p,
             3 | 4 => {
-                let leg = if i == 3 { s.0 } else { e.0 };
-                self.corner = ((along - self.middle) * sign(leg - self.middle)).clamp(0.0, self.most().max(0.0));
+                let (k, leg) = if i == 3 { (0, s.0) } else { (1, e.0) };
+                let to = (along - self.middle) * sign(leg - self.middle);
+                let most = self.most().max(0.0);
+                // Alt: this corner only; else both by as much (measured).
+                let by = to - self.corner.get(k).copied().unwrap_or(0.0);
+                for (j, r) in self.corner.iter_mut().enumerate() {
+                    if !keys.alt || j == k {
+                        *r = (*r + by).clamp(0.0, most);
+                    }
+                }
             }
             _ => return false,
         }
@@ -126,26 +136,26 @@ impl Shape for Connector {
     fn paths(&self) -> Vec<Vec<Contour>> {
         let (s, e) = (self.split(self.start), self.split(self.end));
         let (c1, c2) = self.corners();
-        let (m, r) = (self.middle, self.corner);
-        let h = js_round(KAPPA * r);
+        let (m, [r1, r2]) = (self.middle, self.corner);
         let way = sign(e.1 - s.1);
         let at = |a: f64, b: f64| self.at(a, b);
-        let toward = |p: Pt, q: Pt| {
-            let far = (q.0 - p.0).hypot(q.1 - p.1);
+        // Handles of Fireworks' circle's length, rounded to whole pixels.
+        let toward = |p: Pt, q: Pt, r: f64| {
+            let (far, h) = ((q.0 - p.0).hypot(q.1 - p.1), js_round(KAPPA * r));
             if far < 1e-9 { p } else { (p.0 + (q.0 - p.0) / far * h, p.1 + (q.1 - p.1) / far * h) }
         };
         let (k1, k2) = (at(m, s.1), at(m, e.1));
         let a = at(m + c1, s.1);
-        let b = at(m, s.1 + way * r);
-        let c = at(m, e.1 - way * r);
+        let b = at(m, s.1 + way * r1);
+        let c = at(m, e.1 - way * r2);
         let d = at(m + c2, e.1);
         let corner = |p: Pt| node(p, p, p);
         let points: Vec<BezierPoint> = vec![
             corner(self.start),
-            node(a, a, toward(a, k1)),
-            node(b, toward(b, k1), b),
-            node(c, c, toward(c, k2)),
-            node(d, toward(d, k2), d),
+            node(a, a, toward(a, k1, r1)),
+            node(b, toward(b, k1, r1), b),
+            node(c, c, toward(c, k2, r2)),
+            node(d, toward(d, k2, r2), d),
             corner(self.end),
         ];
         vec![vec![Contour { points, closed: false }]]
@@ -192,7 +202,7 @@ impl Shape for Connector {
             0 => "Click to turn (drag: the middle)",
             1 => "Start",
             2 => "End",
-            _ => "Corners",
+            _ => "Corners (Alt: one corner)",
         })
     }
 }

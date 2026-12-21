@@ -1355,6 +1355,10 @@ anti-alias	Classic	クラシック
 	Tip	先端
 	Length: {n} px	長さ: {n} px
 	Drag to move it across	ドラッグして横に移動
+	Corners (Alt: one corner)	角（Alt: 1つの角）
+	Size and rotation (Alt: rotation only)	サイズと回転（Alt: 回転のみ）
+	Sides: {n} (Alt: split)	辺の数: {n}（Alt: 分割）
+	Cut (drag around the edge; Alt: add a cut)	切れ目（縁に沿ってドラッグ、Alt: 切れ目を追加）
 	Edit Auto Shape	オートシェイプを編集
 	{name} Auto Shape	{name} オートシェイプ
 	Outer radius	外側の半径

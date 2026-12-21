@@ -52,6 +52,9 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
 * The Layers panel and the Property inspector call a shape "Star Auto Shape" (Fireworks CS's names).
   Fill and stroke changes on a selected shape go to all its paths but those it keeps unpainted (an
   Arrow Line's end without a head), as in CS6; the Property inspector shows its first path's.
+* The Smart Polygon's script is wrapped in a `try`: with the mouse (not with the script call) CS6
+  dropped every drag of it, something throwing after the script had done its work; the cause wasn't
+  found.
 * Where a shape's control point does nothing when dragged (the Spiral's center), letting go counts as
   a click, as in CS6.
 * Arrow Line, Connector Line, Doughnut and Pie were measured with the mouse in CS6 (its script call
@@ -100,7 +103,7 @@ without size has its two on top of each other.
 
 | Control point | At | Dragged | Clicked |
 |---|---|---|---|
-| 0 to 3 | on the top or bottom side, the corner's size from its corner | every corner's size (with `locked`): its distance along the side, 0 to half the shorter side | every corner's type, to the next: beveled, rounded, chamfered |
+| 0 to 3 | on the top or bottom side, the corner's size from its corner | its size, its distance along the side, and every other corner's by as much (with `locked`; unequal corners stay unequal), each 0 to half the shorter side; Alt: its own only, `locked` staying true. A drag that doesn't move it along the side is a click | every corner's type to the one after its own: beveled, rounded, chamfered; Alt: its own only |
 | 4 | 10 right of and below the bottom right corner | width and height; the top left stays | |
 
 A click inserts 200 by 150 with its top left at the click and corners of 37.5 (a quarter of the
@@ -116,8 +119,9 @@ other 6 are CS6's own rectangle, whose script has the quirk below.
 * CS6 moves a rounded corner's handles by 0.55 of a drag where a quarter circle needs 0.45, so once
   a corner was dragged its corners are no longer round (7.3 pixels long instead of 4.1 at a size
   of 7.5). FireCraft keeps them quarter circles.
-* Alt (one corner only, which unlocks the corners) is FirePixel's reading of CS6's tip "Alt/Opt for
-  individual corners"; CS6's script call ignores keys, so it isn't measured with the mouse yet.
+
+Alt, clicks and drags were measured with the mouse in CS6 (2026-12-21; its script call ignores
+keys): until then FireCraft unlocked the corners with Alt and set all four to the same size.
 
 ## L-Shape
 
@@ -127,8 +131,8 @@ rounding, clockwise, the inner corner twice.
 
 | Control point | At | Dragged |
 |---|---|---|
-| 0 | on the top, the roundness from the left | the roundness, its distance from the left, 0 to the thickness |
-| 1 | the leg's inner bottom corner | the thickness (not measured: CS6 refuses to drag it, its own L-Shape too) |
+| 0 | on the top, the roundness from the left | the roundness, its distance from the left: up to the thickness; a drag starting there goes on up to the shorter side, the inner corner rounding by the rest (measured with the mouse) |
+| 1 | the leg's inner bottom corner | the thickness: the L grows out to the top and left by the drag across (its right and bottom staying), twice as thick, no thicker than it is wide or high; a roundness up to the thickness stays within it (measured with the mouse: CS6's script call refuses this one) |
 | 2 | the middle of the arm's end | the arm's end: the width, and the top (the height with it); never shorter than the thickness |
 | 3 | the middle of the leg's end | the leg's end: the left side (the width with it), and the height |
 
@@ -147,14 +151,16 @@ sections' corners and back through the hole's corners (or the center).
 |---|---|---|
 | 0 | the center | a hole, its distance from the center plus 1 (up to the radius); a click fills it in again (FireCraft's choice: CS6's script call can't click) |
 | 1 | the hole's first corner (the center without one) | the hole's radius; nothing without a hole |
-| 2 | the first corner | radius and rotation; the hole keeps its share of the radius |
-| 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; the sections are counted again where their control point is (CS6's one measured case is the same either way; FirePixel drew them all) |
+| 2 | the first corner | radius and rotation; the hole keeps its share of the radius. Alt: rotation only (CS6 adds up the mouse's steps, 0.1 to 0.2 degrees off the pointer's angle) |
+| 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; the sections are counted again where their control point is (CS6's one measured case is the same either way; FirePixel drew them all). Alt splits it: a closed path per drawn section, two corners and the center twice, `split` true and the control point named `split`; without Alt it's whole again |
 | 4 | on the right, likewise | the sections: 1 at the bottom to all at the top, rounded |
 
 Control points 3 and 4 stay where they are let go (within the height); a drag of 2 puts them where
 their numbers fall. A click inserts 7 sides, radius 100, its box starting at the click. FireCraft
 matches 54 of the 56 CS6 cases measured (`smart_polygon_cs6.txt`); in the other 2 CS6's path
-disagrees with its own values. A polygon split with Alt (not measured) is left alone.
+disagrees with its own values; and the 4 Alt-drags of the sides measured with the mouse. A click on the
+center fills the hole in again, as CS6 does with Alt (without, CS6 makes a hole of 1 it doesn't
+draw).
 
 ## Spiral
 
@@ -216,7 +222,7 @@ Rounded corners have handles of 0.5523 of the radius, rounded to whole pixels.
 |---|---|---|
 | 0, on the middle line halfway (rounded) | the middle line, between the ends | the whole connector a quarter turn clockwise about it |
 | 1, 2 | that end, anywhere | |
-| 3, 4 | the corners' radius, along that leg from the middle line, 0 to the shortest leg | |
+| 3, 4 | that corner's radius, along its leg from the middle line, 0 to the shortest leg, and the other's by as much; Alt: its own only (each corner has its own: `corner1`, `corner2`) | |
 
 A click with the tool draws 200 by 200; it takes the tool's stroke as the Arrow Line. FireCraft
 matches the 51 mouse cases measured
@@ -238,7 +244,10 @@ as it takes quarter turns (handles 0.5523 of the radius for a quarter, in propor
   go past its neighbors (CS6 ignores such a drag). Clicking or dragging the center resets it to one
   whole disk: a path and a control point fewer. Its hole's control point does nothing.
 
-CS6's Alt-drag ("to segment") isn't measured: shapes with more cuts are left alone. FireCraft
+**Alt on a cut** adds a cut where the pointer is, kept in order round from the first cut (the one
+dragged stays), and a slice with it (measured with the mouse). A click on a doughnut's center also
+takes it back to its first two cuts. CS6's pie draws only two slices after an Alt-drag, losing the
+last one; FireCraft draws them all (and so does its script in CS6). FireCraft
 matches the 66 cases measured (`doughnut_cs6.txt`, `pie_cs6.txt`).
 
 CS6 drags and clicks FireCraft's saved Arrow Lines, Connector Lines, Doughnuts and Pies (new, turned
@@ -255,8 +264,8 @@ bottom, the tail's inner corner (twice) and bottom, the tail's left.
 
 | Control point | At | Dragged |
 |---|---|---|
-| 0 | the top, the roundness from the left | the roundness, 0 to the thickness |
-| 1 | the tail's inner bottom corner | the thickness, from the head's middle both ways; the tail's left and top go out by the same, no thicker than the tail is high (measured with the mouse) |
+| 0 | the top, the roundness from the left | the roundness: up to the thickness; a drag starting there goes on up to the length and the tail's height, the inner corner rounding by the rest (as in the user's CS6 file: 129 on a thickness of 26) |
+| 1 | the tail's inner bottom corner | the thickness, from the head's middle both ways; the tail's left and top go out by the same, no thicker than the tail is high; a roundness up to the thickness stays within it (measured with the mouse) |
 | 2 | the shaft's end | the length across; the shaft and the head up or down, the tail's bottom staying, no lower than leaves the tail as high as the shaft |
 | 3 | the tail's bottom, under its middle | the tail's left side and its bottom, never shorter than the thickness |
 | 4 | the head's back, at its top | the head's height (both ways) and its back, only back over the shaft |

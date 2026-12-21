@@ -1354,6 +1354,10 @@ anti-alias	Classic	Clásico
 	Tip	Punta
 	Length: {n} px	Longitud: {n} px
 	Drag to move it across	Arrastre para desplazarla de lado
+	Corners (Alt: one corner)	Esquinas (Alt: una esquina)
+	Size and rotation (Alt: rotation only)	Tamaño y rotación (Alt: solo rotación)
+	Sides: {n} (Alt: split)	Lados: {n} (Alt: dividir)
+	Cut (drag around the edge; Alt: add a cut)	Corte (arrastrar por el borde; Alt: añadir un corte)
 	Edit Auto Shape	Editar autoforma
 	{name} Auto Shape	Autoforma {name}
 	Outer radius	Radio exterior

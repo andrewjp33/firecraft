@@ -119,21 +119,26 @@ impl Rectangle {
 
 #[allow(clippy::indexing_slicing)]
 impl Shape for Rectangle {
-    /// A corner's control point sizes all four corners (Alt: its own only), its distance along the
-    /// top or bottom side from the corner; the last one resizes, keeping the top left (measured:
-    /// only the pointer's position counts).
+    /// A corner's control point sizes it, its distance along the top or bottom side from the
+    /// corner, and the other corners by as much (Alt: its own only; `locked` stays); the last one
+    /// resizes, keeping the top left (measured with the mouse: only where it is let go counts).
     fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool {
         match i {
             0..=3 => {
                 let along = if i == 0 || i == 3 { p.0 - self.x } else { self.x + self.width - p.0 };
-                let size = along.clamp(0.0, self.most());
-                if keys.alt {
-                    self.locked = false;
+                // Not moved along the side: a click, when let go there (CS6, with the mouse too).
+                if along == self.corner[i] {
+                    return false;
                 }
-                if self.locked {
-                    self.corner = [size; 4];
+                let most = self.most();
+                if keys.alt || !self.locked {
+                    self.corner[i] = along.clamp(0.0, most);
                 } else {
-                    self.corner[i] = size;
+                    // Every corner by as much (measured: unequal corners stay unequal).
+                    let by = along - self.corner[i];
+                    for c in &mut self.corner {
+                        *c = (*c + by).clamp(0.0, most);
+                    }
                 }
             }
             4 => {
@@ -145,16 +150,14 @@ impl Shape for Rectangle {
         true
     }
 
-    /// A corner's control point switches the corners' type (Alt: its own only).
+    /// A corner's control point switches the corners' type to the one after its own (Alt: its own
+    /// only, measured).
     fn click(&mut self, i: usize, keys: Keys) -> bool {
         if i > 3 {
             return false;
         }
         let next = self.cut[i].next();
-        if keys.alt {
-            self.locked = false;
-        }
-        if self.locked {
+        if self.locked && !keys.alt {
             self.cut = [next; 4];
         } else {
             self.cut[i] = next;

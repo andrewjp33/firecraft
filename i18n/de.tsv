@@ -1355,6 +1355,10 @@ anti-alias	Classic	Klassisch
 	Tip	Spitze
 	Length: {n} px	Länge: {n} px
 	Drag to move it across	Ziehen, um sie quer zu verschieben
+	Corners (Alt: one corner)	Ecken (Alt: eine Ecke)
+	Size and rotation (Alt: rotation only)	Größe und Drehung (Alt: nur Drehung)
+	Sides: {n} (Alt: split)	Seiten: {n} (Alt: zerlegen)
+	Cut (drag around the edge; Alt: add a cut)	Schnitt (am Rand entlang ziehen; Alt: Schnitt hinzufügen)
 	Edit Auto Shape	Autoform bearbeiten
 	{name} Auto Shape	Autoform {name}
 	Outer radius	Äußerer Radius

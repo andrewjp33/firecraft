@@ -1352,6 +1352,10 @@ anti-alias	Classic	Klasik
 	Tip	Uç
 	Length: {n} px	Uzunluk: {n} px
 	Drag to move it across	Yana kaydırmak için sürükleyin
+	Corners (Alt: one corner)	Köşeler (Alt: tek köşe)
+	Size and rotation (Alt: rotation only)	Boyut ve döndürme (Alt: yalnızca döndürme)
+	Sides: {n} (Alt: split)	Kenarlar: {n} (Alt: böl)
+	Cut (drag around the edge; Alt: add a cut)	Kesim (kenar boyunca sürükleyin; Alt: kesim ekleyin)
 	Edit Auto Shape	Otomatik Şekli Düzenle
 	{name} Auto Shape	{name} Otomatik Şekli
 	Outer radius	Dış yarıçap

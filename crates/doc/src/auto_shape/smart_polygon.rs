@@ -20,6 +20,9 @@ pub(super) struct SmartPolygon {
     /// Where the sides' and the sections' control points are, up and down the polygon's height.
     sides_at: f64,
     sections_at: f64,
+    /// Cut into a piece per side, each from two corners to the center (Alt with the sides'
+    /// control point).
+    split: bool,
 }
 
 /// JavaScript's `Math.round`: halves up.
@@ -47,11 +50,12 @@ impl SmartPolygon {
             // Fireworks CS6 starts the sides' control point at 0.6 of the radius below the center.
             sides_at: cy + 0.6 * r,
             sections_at: cy - r,
+            split: false,
         };
         let points = vec![
             ("Inner polygon", false, true),
             ("Inner polygon", true, true),
-            ("Size and rotation", true, true),
+            ("Size and rotation (Alt: rotation only)", true, true),
             ("Sides: 7", true, true),
             ("Sections: 7", true, true),
         ];
@@ -59,16 +63,11 @@ impl SmartPolygon {
             ("shapeName", "polygon".to_owned()),
             ("maxNodes", Self::MAX.to_string()),
             ("minNodes", Self::MIN.to_string()),
-            ("split", "false".to_owned()),
         ];
         (p, Template { points, fixed, constants: Vec::new(), paths: vec![Style::Filled], scale: None })
     }
 
-    /// A polygon split by Alt (not measured) is left alone.
     pub(super) fn read(el: &Element, stored: &[Stored]) -> Option<Self> {
-        if text(el, "split").is_some_and(|s| s != "false") {
-            return None;
-        }
         // Fireworks CS6 may write the number of sides followed by a tip ("6; Alt/Opt-drag...").
         let leading = |k: &str| -> Option<f64> {
             let t = text(el, k)?;
@@ -85,6 +84,7 @@ impl SmartPolygon {
             rotation: value(el, "rotation")?,
             sides_at: stored.get(3)?.at.1,
             sections_at: stored.get(4)?.at.1,
+            split: text(el, "split").is_some_and(|s| s == "true"),
         })
     }
 
@@ -136,6 +136,9 @@ impl Shape for SmartPolygon {
                 self.sections_at = self.on_height(bottom - js_round(2.0 * r * f64::from(self.sections - 1) / all));
             }
             3 => {
+                // Alt splits it into pieces; without, it's whole again (measured with Alt; FirePixel's
+                // reading without).
+                self.split = keys.alt;
                 self.sides_at = self.on_height(p.1);
                 let steps = f64::from(Self::MAX - Self::MIN);
                 let n = js_round(f64::from(Self::MIN) + steps * (bottom - self.sides_at) / (2.0 * self.radius));
@@ -152,8 +155,8 @@ impl Shape for SmartPolygon {
         true
     }
 
-    /// The center's control point, clicked, fills the hole in again (FireCraft's choice: in CS6's
-    /// script call a drag that goes nowhere makes a hole of 1 instead).
+    /// The center's control point, clicked, fills the hole in again (CS6 does so with Alt; without,
+    /// it makes a hole of 1 it doesn't draw).
     fn click(&mut self, i: usize, _keys: Keys) -> bool {
         if i != 0 || self.inner <= 0.0 {
             return false;
@@ -167,6 +170,21 @@ impl Shape for SmartPolygon {
     fn paths(&self) -> Vec<Vec<Contour>> {
         let at = |p: Pt| node(p, p, p);
         let (n, s) = (self.sides, self.sections);
+        if self.split {
+            // A path per drawn section: two corners and the center twice (measured), or the hole's
+            // two corners (not measured).
+            return (0..s.min(n))
+                .map(|i| {
+                    let (a, b) = (self.corner(self.radius, i), self.corner(self.radius, i + 1));
+                    let (c, d) = if self.inner > 0.0 {
+                        (self.corner(self.inner, i + 1), self.corner(self.inner, i))
+                    } else {
+                        (self.center, self.center)
+                    };
+                    vec![Contour { points: vec![at(a), at(b), at(c), at(d)], closed: true }]
+                })
+                .collect();
+        }
         if s >= n {
             let mut contours = vec![Contour { points: (0..n).map(|i| at(self.corner(self.radius, i))).collect(), closed: true }];
             if self.inner > 0.0 {
@@ -192,7 +210,7 @@ impl Shape for SmartPolygon {
             Point::at(c.0, c.1),
             Point::at(hole.0, hole.1),
             Point::at(first.0, first.1),
-            Point { tip_count: Some(i64::from(self.sides)), ..Point::named(c.0 - r, self.sides_at, "single") },
+            Point { tip_count: Some(i64::from(self.sides)), ..Point::named(c.0 - r, self.sides_at, if self.split { "split" } else { "single" }) },
             Point { tip_count: Some(i64::from(self.sections)), ..Point::named(c.0 + r, self.sections_at, format!("{},{}", self.sides, self.sections)) },
         ]
     }
@@ -204,6 +222,7 @@ impl Shape for SmartPolygon {
             ("nodes", self.sides.to_string()),
             ("sides", self.sections.to_string()),
             ("rotation", num(self.rotation)),
+            ("split", self.split.to_string()),
         ]
     }
 
@@ -211,8 +230,8 @@ impl Shape for SmartPolygon {
         match i {
             0 => Tip::of("Inner polygon (drag from the center)"),
             1 => Tip::of("Inner polygon"),
-            2 => Tip::of("Size and rotation"),
-            3 => Tip { text: "Sides: {n}", n: Some(i64::from(self.sides)) },
+            2 => Tip::of("Size and rotation (Alt: rotation only)"),
+            3 => Tip { text: "Sides: {n} (Alt: split)", n: Some(i64::from(self.sides)) },
             _ => Tip { text: "Sections: {n}", n: Some(i64::from(self.sections)) },
         }
     }

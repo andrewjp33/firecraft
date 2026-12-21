@@ -14,8 +14,10 @@
     corner(nodes[0], [x + r, y]); nodes[0].predX = x + r - k * r;
     corner(nodes[1], [x1, y]);
     corner(nodes[2], [x1, y + t]);
-    corner(nodes[3], [x + t, y + t]);
-    corner(nodes[4], [x + t, y + t]);
+    // Rounded further than it is thick, the inner corner rounds too, by the rest.
+    var ri = Math.max(0, r - t);
+    corner(nodes[3], [x + t + ri, y + t]); nodes[3].succX = x + t + ri - k * ri;
+    corner(nodes[4], [x + t, y + t + ri]); nodes[4].predY = y + t + ri - k * ri;
     corner(nodes[5], [x + t, y1]);
     corner(nodes[6], [x, y1]);
     corner(nodes[7], [x, y + r]); nodes[7].succY = y + r - k * r;
@@ -25,10 +27,13 @@
   function drag(i, p) {
     var w = value("width"), h = value("height"), t = value("thickness"), r = value("roundness");
     var right = x + w, bottom = y + h;
-    if (i == 0) data["roundness"] = Math.max(0, Math.min(Math.min(t, Math.min(w, h)), p.x - x));
+    // Up to the thickness; from there on (a second drag), up to the shorter side.
+    if (i == 0) data["roundness"] = Math.max(0, Math.min(r >= t ? Math.min(w, h) : Math.min(t, Math.min(w, h)), p.x - x));
     if (i == 1) {
-      var most = Math.min(w, h);
-      data["thickness"] = Math.max(Math.min(Math.max(r, 1), most), Math.min(most, p.x - x));
+      // The L grows out to the top and left (its right and bottom stay), twice as thick.
+      var d = Math.max((1 - t) / 2, Math.min(p.x - (x + t), Math.min(w - t, h - t)));
+      x -= d; y -= d; data["width"] = w + d; data["height"] = h + d; data["thickness"] = t + 2 * d;
+      if (r <= t) data["roundness"] = Math.min(r, t + 2 * d);
     }
     if (i == 2) {
       data["width"] = Math.max(t, p.x - x);

@@ -44,9 +44,9 @@
   }
   function draw() {
     var shapes;
-    if (pie) shapes = cuts.length == 3 ? [[sector(cuts[0], cuts[1])], [sector(cuts[1], cuts[2])]] : [[sector(cuts[0], cuts[1])]];
-    else if ((((cuts[1] - cuts[0]) % 360) + 360) % 360 < 1e-9) shapes = [hole > 0 ? [circle(r), circle(hole)] : [circle(r)]];
-    else shapes = [[sector(cuts[0], cuts[1])]];
+    // A slice from each cut to the next; a doughnut with its two cuts together is the whole ring.
+    if (!pie && cuts.length == 2 && (((cuts[1] - cuts[0]) % 360) + 360) % 360 < 1e-9) shapes = [hole > 0 ? [circle(r), circle(hole)] : [circle(r)]];
+    else { shapes = []; for (var q = 0; q + 1 < cuts.length; q++) shapes.push([sector(cuts[q], cuts[q + 1])]); }
     elem.elements.length = shapes.length;
     for (var e = 0; e < shapes.length; e++) {
       var contours = elem.elements[e].contours;
@@ -58,11 +58,18 @@
     h[1].x = c[0] + hole; h[1].y = c[1];
     for (var j = 0; j < cuts.length; j++) { var p = on(r, cuts[j]); h[j + 2].x = p[0]; h[j + 2].y = p[1]; }
   }
-  function reset() { if (pie) cuts = [0, 0]; else hole = 0; }
+  function reset() { if (pie) cuts = [0, 0]; else { hole = 0; cuts.length = 2; } }
   function drag(i, p) {
     var right = p.x - c[0];
     if (i == 0) { if (pie) reset(); else hole = right > 0 ? Math.min(right + 1, r) : 0; }
     if (i == 1 && !pie) hole = Math.max(0, Math.min(r, right));
+    if (i >= 2 && smartShape.altOptKeyDown) {
+      // Alt adds a cut where the pointer is, in order round from the first; the one dragged stays.
+      var add = angle([p.x, p.y]), past = function (d) { return ((d - cuts[0]) % 360 + 360) % 360; }, at = cuts.length;
+      for (var u = 1; u < cuts.length; u++) if (past(cuts[u]) > past(add) || past(cuts[u]) < 1e-9) { at = u; break; }
+      cuts.splice(at, 0, add);
+      return;
+    }
     if (i >= 2) {
       // A pie's cut doesn't go past the cuts on either side of it.
       var n = cuts.length, j = i - 2, to = angle([p.x, p.y]), prev = cuts[(j + n - 1) % n], next = cuts[(j + 1) % n];

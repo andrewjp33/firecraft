@@ -71,11 +71,17 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
             // Mouse measurements: drags and clicks one after another.
             "do" => {
                 for step in part[0].trim_start_matches("do ").split("; ") {
-                    let (i, what) = step.split_once(' ').unwrap();
-                    let i = i.parse().unwrap();
-                    let done = if what == "click" { click(&mut el, i, Keys::default()) } else {
+                    // Point, what (a drag dx,dy or a click), keys held.
+                    let words: Vec<&str> = step.split(' ').collect();
+                    let (i, what) = (words[0].parse().unwrap(), words[1]);
+                    let keys = Keys { alt: words.contains(&"alt"), shift: words.contains(&"shift"), ctrl: false };
+                    let done = if what == "click" {
+                        click(&mut el, i, keys)
+                    } else {
                         let by = numbers(what);
-                        drag_by(&mut el, i, (by[0], by[1]))
+                        let p = points(&el);
+                        // A drag the shape doesn't take counts as a click, as in the canvas.
+                        drag(&mut el, i, (p[2 * i] + by[0], p[2 * i + 1] + by[1]), keys) || click(&mut el, i, keys)
                     };
                     assert!(done || what == "click", "{line}");
                 }
@@ -92,7 +98,7 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
         // A value may have spaces in it ("6; Alt/Opt-drag to split"): only its leading number counts.
         // Fireworks' own lists of tips and names (`[object FwDict]`) aren't FireCraft's, nor the
         // Arrow's limits kept while dragging (`awMin`, `atMin`).
-        let ours_only = |kv: &&str| !kv.contains("=[object") && !kv.starts_with("awMin=") && !kv.starts_with("atMin=");
+        let ours_only = |kv: &&str| !kv.contains("=[object") && !kv.contains("={") && !kv.starts_with("awMin=") && !kv.starts_with("atMin=");
         let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=') && ours_only(kv)).collect();
         for kv in pairs {
             let (k, v) = kv.split_once('=').unwrap();
@@ -136,17 +142,17 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
 #[test]
 fn rectangles_are_fireworks_cs6s() {
     let all = |_: &str| true;
-    assert_eq!(same_as_fireworks(ShapeKind::BeveledRectangle, include_str!("beveled_rectangle_cs6.txt"), all), 56);
+    assert_eq!(same_as_fireworks(ShapeKind::BeveledRectangle, include_str!("beveled_rectangle_cs6.txt"), all), 57);
     assert_eq!(same_as_fireworks(ShapeKind::ChamferRectangle, include_str!("chamfer_rectangle_cs6.txt"), all), 56);
     let sized = |case: &str| case == "ins" || case.starts_with("4 ") || case == "seq 4 4";
-    assert_eq!(same_as_fireworks(ShapeKind::RoundedRectangle, include_str!("rounded_rectangle_cs6.txt"), sized), 56);
+    assert_eq!(same_as_fireworks(ShapeKind::RoundedRectangle, include_str!("rounded_rectangle_cs6.txt"), sized), 64);
 }
 
 /// The arm's and the leg's ends, and the roundness, as CS6; thickness isn't measured (CS6's script
 /// call refuses it).
 #[test]
 fn l_shape_is_fireworks_cs6s() {
-    assert_eq!(same_as_fireworks(ShapeKind::LShape, include_str!("l_shape_cs6.txt"), |_| true), 28);
+    assert_eq!(same_as_fireworks(ShapeKind::LShape, include_str!("l_shape_cs6.txt"), |_| true), 37);
 }
 
 /// Sides, sections, hole, size and turn as CS6 (but split, with Alt, which its script call can't
@@ -156,7 +162,7 @@ fn l_shape_is_fireworks_cs6s() {
 #[test]
 fn smart_polygon_is_fireworks_cs6s() {
     let all_but = |case: &str| case != "0 0,0" && case != "seq 4 1";
-    assert_eq!(same_as_fireworks(ShapeKind::SmartPolygon, include_str!("smart_polygon_cs6.txt"), all_but), 54);
+    assert_eq!(same_as_fireworks(ShapeKind::SmartPolygon, include_str!("smart_polygon_cs6.txt"), all_but), 58);
 }
 
 /// A click on the polygon's center fills its hole in again.
@@ -241,7 +247,7 @@ fn spirals_fill_the_drag() {
 /// The ends as CS6 (its script call can't click, so the heads are checked on their own).
 #[test]
 fn arrow_line_is_fireworks_cs6s() {
-    assert_eq!(same_as_fireworks(ShapeKind::ArrowLine, include_str!("arrow_line_cs6.txt"), |_| true), 17);
+    assert_eq!(same_as_fireworks(ShapeKind::ArrowLine, include_str!("arrow_line_cs6.txt"), |_| true), 20);
 }
 
 /// Each head as CS6 draws it (measured by setting `t1`, `t2` and redrawing): a click goes to the
@@ -277,7 +283,7 @@ fn arrow_line_heads() {
 /// Middle line, ends, corners and quarter turns as CS6, measured with the mouse.
 #[test]
 fn connector_line_is_fireworks_cs6s() {
-    assert_eq!(same_as_fireworks(ShapeKind::ConnectorLine, include_str!("connector_line_cs6.txt"), |_| true), 51);
+    assert_eq!(same_as_fireworks(ShapeKind::ConnectorLine, include_str!("connector_line_cs6.txt"), |_| true), 56);
 }
 
 /// Hole, cuts and reset as CS6, measured with the mouse and by moving the cuts and redrawing.
@@ -316,7 +322,7 @@ fn arrow_lines_snap() {
 #[test]
 fn arrow_is_fireworks_cs6s() {
     let all_but = |case: &str| case != "4 150,5";
-    assert_eq!(same_as_fireworks(ShapeKind::Arrow, include_str!("arrow_cs6.txt"), all_but), 60);
+    assert_eq!(same_as_fireworks(ShapeKind::Arrow, include_str!("arrow_cs6.txt"), all_but), 65);
 }
 
 /// A drag counts from where it began, whatever it did on the way: the shaft's end, dragged far
@@ -350,7 +356,8 @@ fn measure_labels() {
 }
 
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
-/// only that one, and from then on the corners are sized one by one.
+/// only that one. Dragging a corner sizes all four by as much, with Alt only that one; the corners
+/// stay locked (measured with the mouse).
 #[test]
 fn corners_switch_with_a_click() {
     let mut el = insert(ShapeKind::RoundedRectangle, 0.0, 0.0);
@@ -359,10 +366,40 @@ fn corners_switch_with_a_click() {
     let alt = Keys { alt: true, ..Keys::default() };
     assert!(click(&mut el, 1, alt));
     assert_eq!(names(&el), ["2", "0", "2", "2", ""]);
-    assert!(drag_by(&mut el, 0, (10.0, 0.0)));
-    assert_eq!(["corner0", "corner1"].map(|k| value(&el, k)), [Some(47.5), Some(37.5)]);
-    assert_eq!(text(&el, "locked").as_deref(), Some("false"));
+    let p = points(&el);
+    assert!(drag(&mut el, 0, (p[0] + 10.0, p[1]), alt));
+    assert!(drag_by(&mut el, 1, (-5.0, 0.0)));
+    assert_eq!(["corner0", "corner1", "corner2"].map(|k| value(&el, k)), [Some(52.5), Some(42.5), Some(42.5)]);
+    assert_eq!(text(&el, "locked").as_deref(), Some("true"));
+    assert!(!drag_by(&mut el, 2, (0.0, 30.0)), "not along the side: a click, when let go");
     assert!(!click(&mut el, 4, Keys::default()), "the size's control point has no click");
+}
+
+/// Alt-dragging a cut adds one there: a doughnut gets a slice more, a pie too (CS6's pie loses its
+/// last slice instead); a click on the center takes a doughnut back to its first two cuts.
+#[test]
+fn alt_drags_add_cuts() {
+    let alt = Keys { alt: true, ..Keys::default() };
+    let mut el = insert(ShapeKind::Doughnut, 200.0, 200.0);
+    assert!(drag(&mut el, 2, (317.0, 211.0), alt));
+    assert_eq!((all_points(&el).len(), outline(&el).len()), (5, 2));
+    let mut pie = insert(ShapeKind::Pie, 200.0, 200.0);
+    assert!(drag(&mut pie, 3, (370.0, 360.0), alt));
+    assert_eq!((all_points(&pie).len(), outline(&pie).len()), (6, 3));
+    assert!(click(&mut el, 0, Keys::default()));
+    assert_eq!((all_points(&el).len(), outline(&el).len(), value(&el, "radius1")), (4, 1, Some(0.0)));
+}
+
+/// Alt with the sides' control point splits a polygon into a piece per side; without, it's whole.
+#[test]
+fn polygons_split() {
+    let alt = Keys { alt: true, ..Keys::default() };
+    let mut el = insert(ShapeKind::SmartPolygon, 200.0, 200.0);
+    assert!(drag_by(&mut el, 3, (17.0, 11.0)));
+    assert!(drag(&mut el, 3, (200.0, 372.0), alt));
+    assert_eq!((text(&el, "split").as_deref(), outline(&el).len(), names(&el)[3].as_str()), (Some("true"), 6, "split"));
+    assert!(drag(&mut el, 3, (200.0, 372.0), Keys::default()));
+    assert_eq!((text(&el, "split").as_deref(), outline(&el).len()), (Some("false"), 1));
 }
 
 /// A drag draws the box; Shift a square, Alt around the start.
@@ -454,8 +491,9 @@ fn transforms_take_the_control_points_along() {
     let mut el = insert(ShapeKind::ChamferRectangle, 100.0, 100.0);
     el.transform(&turn);
     let before = outline(&el);
+    // (A corner not moved along its side is a click, so the rectangle takes no drag at all.)
     for h in handles(&el) {
-        assert!(drag(&mut el, h.index, (h.x, h.y), Keys::default()));
+        drag(&mut el, h.index, (h.x, h.y), Keys::default());
     }
     let same = outline(&el).iter().zip(&before).all(|(a, b)| a.1.iter().zip(&b.1).all(|(a, b)| (a - b).abs() < 1e-2));
     assert!(same, "{:?} {:?}", outline(&el), before);

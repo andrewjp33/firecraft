@@ -1352,6 +1352,10 @@ anti-alias	Classic	Классическое
 	Tip	Острие
 	Length: {n} px	Длина: {n} пикс.
 	Drag to move it across	Перетащите, чтобы сдвинуть поперек
+	Corners (Alt: one corner)	Углы (Alt: один угол)
+	Size and rotation (Alt: rotation only)	Размер и поворот (Alt: только поворот)
+	Sides: {n} (Alt: split)	Стороны: {n} (Alt: разделить)
+	Cut (drag around the edge; Alt: add a cut)	Разрез (перетаскивайте по краю; Alt: добавить разрез)
 	Edit Auto Shape	Изменить автофигуру
 	{name} Auto Shape	Автофигура «{name}»
 	Outer radius	Внешний радиус

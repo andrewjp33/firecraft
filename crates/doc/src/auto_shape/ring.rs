@@ -39,7 +39,7 @@ impl Ring {
             hole: if pie { 0.0 } else { 0.4 * r },
             cuts: if pie { vec![0.0, 90.0, 0.0] } else { vec![0.0, 0.0] },
         };
-        let cut = ("Cut (drag around the edge)", false, true);
+        let cut = ("Cut (drag around the edge; Alt: add a cut)", false, true);
         let mut points = vec![("Click to reset", false, true), ("Inner radius", false, true), cut, cut];
         if pie {
             points.push(cut);
@@ -53,10 +53,8 @@ impl Ring {
         let pie = kind == ShapeKind::Pie;
         let center = stored.first()?.at;
         let cuts: Vec<f64> = stored.iter().skip(2).map(|s| angle(center, s.at)).collect();
-        // A doughnut has two cuts; a pie three, or two once reset (CS6's Alt-drag, adding more, isn't
-        // measured).
-        let known = if pie { matches!(cuts.len(), 2 | 3) } else { cuts.len() == 2 };
-        known.then_some(())?;
+        // Two at least: Alt-drags add more.
+        (cuts.len() >= 2).then_some(())?;
         Some(Self {
             pie,
             center,
@@ -135,8 +133,18 @@ impl Shape for Ring {
     /// Measured: a doughnut's center makes a hole of the drag to the right plus 1 (none to the
     /// left); the hole's control point sets it, its distance to the right; a cut follows the
     /// pointer around the edge. A pie's center resets it, its hole's control point does nothing.
-    fn drag(&mut self, i: usize, p: Pt, _keys: Keys) -> bool {
+    fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool {
         let right = p.0 - self.center.0;
+        // Alt on a cut adds one where the pointer is, in order round from the first (measured);
+        // the cut dragged stays.
+        if keys.alt && i >= 2 && i - 2 < self.cuts.len() {
+            let to = angle(self.center, p);
+            let first = self.cut(0);
+            let past = |d: f64| (d - first).rem_euclid(360.0);
+            let at = self.cuts.iter().skip(1).position(|c| past(*c) > past(to) || past(*c) < 1e-9).map_or(self.cuts.len(), |k| k + 1);
+            self.cuts.insert(at, to);
+            return true;
+        }
         match i {
             0 if self.pie => {
                 self.cuts = vec![0.0, 0.0];
@@ -157,7 +165,8 @@ impl Shape for Ring {
         true
     }
 
-    /// The center resets: a doughnut loses its hole, a pie becomes one whole disk.
+    /// The center resets: a doughnut loses its hole and the cuts past its first two, a pie
+    /// becomes one whole disk.
     fn click(&mut self, i: usize, _keys: Keys) -> bool {
         if i != 0 {
             return false;
@@ -166,17 +175,18 @@ impl Shape for Ring {
             self.cuts = vec![0.0, 0.0];
         } else {
             self.hole = 0.0;
+            self.cuts.truncate(2);
         }
         true
     }
 
+    /// A slice from each cut to the next. A doughnut with its two cuts together is the whole ring.
+    /// (CS6's pie draws only two slices after an Alt-drag, losing the last; FireCraft draws them
+    /// all.)
     fn paths(&self) -> Vec<Vec<Contour>> {
         let (a, b) = (self.cut(0), self.cut(1));
-        if self.pie {
-            if self.cuts.len() == 3 {
-                return vec![vec![self.sector(a, b)], vec![self.sector(b, self.cut(2))]];
-            }
-            return vec![vec![self.sector(a, b)]];
+        if self.pie || self.cuts.len() > 2 {
+            return self.cuts.windows(2).filter_map(|w| if let [x, y] = w { Some(vec![self.sector(*x, *y)]) } else { None }).collect();
         }
         if (b - a).rem_euclid(360.0) < 1e-9 {
             let mut whole = vec![self.circle(self.radius)];
@@ -207,7 +217,7 @@ impl Shape for Ring {
             0 => "Click to reset",
             1 if self.pie => "Center",
             1 => "Inner radius",
-            _ => "Cut (drag around the edge)",
+            _ => "Cut (drag around the edge; Alt: add a cut)",
         })
     }
 

@@ -1353,6 +1353,10 @@ anti-alias	Classic	Classico
 	Tip	Punta
 	Length: {n} px	Lunghezza: {n} px
 	Drag to move it across	Trascina per spostarla di lato
+	Corners (Alt: one corner)	Angoli (Alt: un angolo)
+	Size and rotation (Alt: rotation only)	Dimensione e rotazione (Alt: solo rotazione)
+	Sides: {n} (Alt: split)	Lati: {n} (Alt: dividi)
+	Cut (drag around the edge; Alt: add a cut)	Taglio (trascina lungo il bordo; Alt: aggiungi un taglio)
 	Edit Auto Shape	Modifica forma automatica
 	{name} Auto Shape	Forma automatica {name}
 	Outer radius	Raggio esterno
