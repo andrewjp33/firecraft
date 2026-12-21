@@ -1585,7 +1585,7 @@ impl FireCraftApp {
                 | Tool::Pen
                 | Tool::Rectangle
                 | Tool::Ellipse
-                | Tool::Star
+                | Tool::Shape(_)
                 | Tool::Text
                 | Tool::Freeform
                 | Tool::Hotspot
@@ -1614,7 +1614,7 @@ impl FireCraftApp {
                 | firecraft_engine::Tool::Line
                 | firecraft_engine::Tool::Rectangle
                 | firecraft_engine::Tool::Ellipse
-                | firecraft_engine::Tool::Star
+                | firecraft_engine::Tool::Shape(_)
                 | firecraft_engine::Tool::Freeform
                 | firecraft_engine::Tool::Knife
         ) {

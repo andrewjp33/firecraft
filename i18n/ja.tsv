@@ -1309,6 +1309,13 @@ anti-alias	Classic	クラシック
 	Replaces the object's mask.	オブジェクトのマスクを置き換えます。
 	Star tool	スターツール
 	Star	スター
+	Beveled Rectangle tool	面取り長方形ツール
+	Chamfer Rectangle tool	凹角長方形ツール
+	Rounded Rectangle tool	角丸長方形ツール
+	Beveled Rectangle	面取り長方形
+	Chamfer Rectangle	凹角長方形
+	Rounded Rectangle	角丸長方形
+	Corner size (click: next corner type; Alt: this corner only)	角のサイズ（クリック: 次の角の種類、Alt: この角のみ）
 	Edit Auto Shape	オートシェイプを編集
 	Outer radius	外側の半径
 	Inner radius	内側の半径

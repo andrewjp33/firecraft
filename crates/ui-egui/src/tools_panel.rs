@@ -1,6 +1,7 @@
 //! The Tools panel: Select / Bitmap / Vector / Web / Colors / View sections, two columns.
 
 use egui::{Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+use firecraft_doc::auto_shape::ShapeKind;
 use firecraft_engine::Tool;
 use firecraft_raster::Rgba;
 
@@ -50,6 +51,19 @@ pub(crate) fn all_tools() -> Vec<Tool> {
     out
 }
 
+/// The Rectangle's flyout: the Ellipse, then the Auto Shapes by name (Fireworks CS6).
+// Evaluated at compile time: an index out of range fails the build.
+#[allow(clippy::indexing_slicing)]
+const RECTANGLE_FLYOUT: [Tool; 1 + ShapeKind::ALL.len()] = {
+    let mut tools = [Tool::Ellipse; 1 + ShapeKind::ALL.len()];
+    let mut i = 0;
+    while i < ShapeKind::ALL.len() {
+        tools[i + 1] = Tool::Shape(ShapeKind::ALL[i]);
+        i += 1;
+    }
+    tools
+};
+
 /// Tools that share a slot with a flyout alternative (shown when the slot's tool is active).
 fn slot_alternatives(t: Tool) -> &'static [Tool] {
     match t {
@@ -57,7 +71,7 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
         Tool::Marquee => &[Tool::OvalMarquee],
         Tool::Lasso => &[Tool::PolygonLasso],
         Tool::Scale => &[Tool::Skew, Tool::Distort, Tool::NineSlice],
-        Tool::Rectangle => &[Tool::Ellipse, Tool::Star],
+        Tool::Rectangle => &RECTANGLE_FLYOUT,
         Tool::PaintBucket => &[Tool::Gradient],
         _ => &[],
     }

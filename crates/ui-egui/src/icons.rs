@@ -1,6 +1,7 @@
 //! Tool icons drawn with the painter (FireCraft's own artwork; no third-party assets).
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
+use firecraft_doc::auto_shape::ShapeKind;
 use firecraft_engine::Tool;
 
 fn dashed_rect(p: &Painter, r: Rect, c: Color32) {
@@ -233,9 +234,10 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             let pts = vec![at(0.5, 0.05), at(0.75, 0.55), at(0.5, 0.95), at(0.25, 0.55)];
             p.add(Shape::convex_polygon(pts, c, Stroke::NONE));
         }
+        // Kept clear of the slot's flyout marker in the bottom right corner.
         Tool::Rectangle => {
             p.rect_stroke(
-                Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.8)),
+                Rect::from_min_max(at(0.12, 0.22), at(0.8, 0.72)),
                 0.0,
                 s,
                 egui::StrokeKind::Inside,
@@ -248,14 +250,7 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
                 s,
             ));
         }
-        Tool::Star => {
-            let point = |i: u32| {
-                let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };
-                let a = std::f32::consts::PI * (i as f32) / 5.0;
-                at(0.5 + far * a.sin(), 0.54 - far * a.cos())
-            };
-            p.add(Shape::closed_line((0..10).map(point).collect(), s));
-        }
+        Tool::Shape(kind) => auto_shape_icon(p, kind, at, s),
         Tool::Text => {
             p.text(
                 r.center(),
@@ -366,6 +361,54 @@ pub enum Glyph {
 }
 
 /// A layer's folder filling `r`.
+/// An Auto Shape tool's icon: the shape's outline, kept clear of the flyout marker in the bottom
+/// right corner. `at` places a point given as fractions of the icon's box.
+fn auto_shape_icon(p: &Painter, kind: ShapeKind, at: impl Fn(f32, f32) -> Pos2, s: Stroke) {
+    // A rectangle 0.12..0.8 by 0.22..0.72 with corners cut by `c`: each corner's two ends, and
+    // where its curve's handles point (none: straight).
+    let cut = |toward: fn(Pos2, Pos2, Pos2) -> Option<Pos2>| {
+        let (x0, y0, x1, y1, c) = (0.12, 0.22, 0.8, 0.72, 0.16);
+        let corners = [
+            ((x0, y0), (x0, y0 + c), (x0 + c, y0)),
+            ((x1, y0), (x1 - c, y0), (x1, y0 + c)),
+            ((x1, y1), (x1, y1 - c), (x1 - c, y1)),
+            ((x0, y1), (x0 + c, y1), (x0, y1 - c)),
+        ];
+        let mut ends: Vec<(Pos2, Pos2, Option<Pos2>)> = Vec::new();
+        for (k, a, b) in corners {
+            let (k, a, b) = (at(k.0, k.1), at(a.0, a.1), at(b.0, b.1));
+            ends.push((a, b, toward(k, a, b)));
+        }
+        for (i, (a, b, t)) in ends.iter().enumerate() {
+            match t {
+                Some(t) => {
+                    let pull = |q: Pos2| q + (*t - q) * 0.55;
+                    p.add(egui::epaint::CubicBezierShape::from_points_stroke([*a, pull(*a), pull(*b), *b], false, Color32::TRANSPARENT, s));
+                }
+                None => {
+                    p.line_segment([*a, *b], s);
+                }
+            }
+            if let Some(next) = ends.get((i + 1) % 4) {
+                p.line_segment([*b, next.0], s);
+            }
+        }
+    };
+    match kind {
+        ShapeKind::RoundedRectangle => cut(|k, _, _| Some(k)),
+        ShapeKind::BeveledRectangle => cut(|_, _, _| None),
+        ShapeKind::ChamferRectangle => cut(|k, a, b| Some(a + (b - k))),
+        ShapeKind::Star => {
+            let point = |i: u32| {
+                let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };
+                let a = std::f32::consts::PI * (i as f32) / 5.0;
+                at(0.5 + far * a.sin(), 0.54 - far * a.cos())
+            };
+            p.add(Shape::closed_line((0..10).map(point).collect(), s));
+        }
+    }
+}
+
 fn folder(p: &Painter, r: Rect) {
     let (w, h) = (r.width(), r.height());
     let body = Rect::from_min_max(pos2(r.left(), r.top() + h * 0.15), r.max);

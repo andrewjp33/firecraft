@@ -848,7 +848,7 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
         | Tool::Line
         | Tool::Rectangle
         | Tool::Ellipse
-        | Tool::Star
+        | Tool::Shape(_)
         | Tool::Text
         | Tool::Freeform
         | Tool::Hotspot
@@ -1312,7 +1312,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::MagicWand
             | Tool::Rectangle
             | Tool::Ellipse
-            | Tool::Star
+            | Tool::Shape(_)
             | Tool::Line
             | Tool::Pen
             | Tool::Eyedropper
@@ -1375,7 +1375,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Hand => Some(crate::cursors::Cur::Hand),
             Tool::Zoom => Some(crate::cursors::Cur::Zoom(ctx.input(|i| i.modifiers.alt))),
             // The vector shape tools: the marquee's thin cross, plain.
-            Tool::Line | Tool::Rectangle | Tool::Ellipse | Tool::Star => {
+            Tool::Line | Tool::Rectangle | Tool::Ellipse | Tool::Shape(_) => {
                 Some(crate::cursors::Cur::Marquee(crate::cursors::Badge::None))
             }
             Tool::MagicWand if !over_marquee => {
@@ -1801,12 +1801,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     };
                     d.add_shape(rect, tool == Tool::Ellipse, &options)
                 }
-                // A star from where the drag began, or around it with Alt; corners on the pixel
-                // grid as the Rectangle's.
-                Tool::Star => {
+                // An Auto Shape from where the drag began, or around it with Alt; corners on the
+                // pixel grid as the Rectangle's.
+                Tool::Shape(kind) => {
                     let free = mods.ctrl || mods.command;
                     let on = |v: f64| if free { v } else { v.round() };
-                    d.add_star((on(ax), on(ay)), (on(bx), on(by)), mods.alt, &options);
+                    let keys = firecraft_doc::auto_shape::Keys { shift: mods.shift, alt: mods.alt, ctrl: free };
+                    d.add_auto_shape(kind, (on(ax), on(ay)), (on(bx), on(by)), keys, &options);
                 }
                 Tool::Line => {
                     let (a, b) = shape_points(tool, (ax, ay), (bx, by), mods);
@@ -1921,7 +1922,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             },
             Tool::SelectBehind => d.select_behind(x, y),
             // A click puts one of the default size there (Fireworks CS6).
-            Tool::Star => d.add_star((x.round(), y.round()), (x.round(), y.round()), false, &options),
+            Tool::Shape(kind) => {
+                let at = (x.round(), y.round());
+                d.add_auto_shape(kind, at, at, firecraft_doc::auto_shape::Keys::default(), &options)
+            }
             // A click inside the pixel selection ends it (Fireworks MX, recorded as "Select
             // Pixels"); elsewhere the wand selects.
             Tool::MagicWand if combine == Combine::Replace && d.pixels_contain(x, y) => d.deselect_pixels(),
@@ -2160,17 +2164,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         Stroke::new(1.0, theme::HANDLE_BLUE),
                     ));
                 }
-                Tool::Star => {
+                Tool::Shape(kind) => {
                     let free = mods.ctrl || mods.command;
                     let on = |v: (f64, f64)| if free { v } else { (v.0.round(), v.1.round()) };
-                    let star = firecraft_doc::auto_shape::star(on(vp.to_doc(a)), on(vp.to_doc(b)), mods.alt, |_| None, None);
-                    if let firecraft_doc::ElementKind::Group(parts) = &star.kind
-                        && let Some(firecraft_doc::ElementKind::Path(path)) = parts.first().map(|e| &e.kind)
-                        && let Some(c) = path.contours.first()
-                    {
-                        let pts = c.points.iter().map(|q| vp.to_screen((q.x, q.y))).collect();
-                        p.add(Shape::closed_line(pts, Stroke::new(1.0, theme::HANDLE_BLUE)));
-                    }
+                    let keys = firecraft_doc::auto_shape::Keys { shift: mods.shift, alt: mods.alt, ctrl: free };
+                    let shape = firecraft_doc::auto_shape::create(kind, on(vp.to_doc(a)), on(vp.to_doc(b)), keys, |_| None, None);
+                    crate::shape_handles::outline(&p, &shape, vp, Stroke::new(1.0, theme::HANDLE_BLUE));
                 }
                 Tool::Rectangle => {
                     let r = if mods.ctrl || mods.command { exact() } else { grid() };

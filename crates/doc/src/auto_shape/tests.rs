@@ -1,0 +1,264 @@
+use super::*;
+
+fn numbers(s: &str) -> Vec<f64> {
+    s.split([' ', ',']).filter(|v| !v.is_empty()).map(|v| v.parse().unwrap()).collect()
+}
+
+/// Every path's contours: whether closed, and each node with its handles, on the canvas.
+fn outline(el: &Element) -> Vec<(bool, Vec<f64>)> {
+    let ElementKind::Group(c) = &el.kind else { panic!() };
+    let paths = c.iter().filter_map(|c| if let ElementKind::Path(p) = &c.kind { Some(p) } else { None });
+    let nodes = |c: &Contour| -> Vec<f64> {
+        c.points.iter().flat_map(|n| [n.x, n.y, n.x + n.pred.0, n.y + n.pred.1, n.x + n.succ.0, n.y + n.succ.1]).collect()
+    };
+    paths.flat_map(|p| p.contours.iter().map(|c| (c.closed, nodes(c)))).collect()
+}
+
+fn star_outline(el: &Element) -> Vec<f64> {
+    outline(el).remove(0).1
+}
+
+fn points(el: &Element) -> Vec<f64> {
+    let cps = shape_node(&el.raw).unwrap().child("CPS").unwrap();
+    cps.children.iter().flat_map(|p| [p.float_of("XLC").unwrap(), p.float_of("YLC").unwrap()]).collect()
+}
+
+fn names(el: &Element) -> Vec<String> {
+    let cps = shape_node(&el.raw).unwrap().child("CPS").unwrap();
+    cps.children.iter().map(|p| p.str_of("OBN").unwrap_or_default().to_owned()).collect()
+}
+
+/// A click with the tool at `x`, `y`: the shape Fireworks' script call inserts there.
+fn insert(kind: ShapeKind, x: f64, y: f64) -> Element {
+    create(kind, (x, y), (x, y), Keys::default(), |_| None, None)
+}
+
+fn star_at(x: f64, y: f64) -> Element {
+    insert(ShapeKind::Star, x, y)
+}
+
+fn drag_by(el: &mut Element, i: usize, by: (f64, f64)) -> bool {
+    let p = points(el);
+    drag(el, i, (p[2 * i] + by.0, p[2 * i + 1] + by.1), Keys::default())
+}
+
+/// A shape's drags measured in Fireworks CS6 (`<name>_cs6.txt`): inserted at 200, 200, then
+/// control points dragged by script. The same values, control point names and places, and nodes;
+/// their handles too where `handles(case)`.
+fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> bool) -> usize {
+    let close = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+    let is_rectangle = matches!(kind, ShapeKind::RoundedRectangle | ShapeKind::BeveledRectangle | ShapeKind::ChamferRectangle);
+    let mut count = 0;
+    for line in cases.lines().filter(|l| !l.starts_with('#')) {
+        let part: Vec<&str> = line.split(" | ").collect();
+        let mut el = insert(kind, 200.0, 200.0);
+        let case: Vec<&str> = part[0].split(' ').collect();
+        match case[0] {
+            "ins" => {}
+            "seq" => {
+                assert!(drag_by(&mut el, case[1].parse().unwrap(), (-30.0, 20.0)), "{line}");
+                assert!(drag_by(&mut el, case[2].parse().unwrap(), (17.0, 11.0)), "{line}");
+            }
+            i => {
+                let (i, by) = (i.parse().unwrap(), numbers(case[1]));
+                // CS6 takes a drag that doesn't move a rectangle's corner sideways as a click.
+                if is_rectangle && i < 4 && by[0] == 0.0 {
+                    assert!(click(&mut el, i, Keys::default()), "{line}");
+                } else {
+                    assert!(drag_by(&mut el, i, (by[0], by[1])), "{line}");
+                }
+            }
+        }
+        for kv in part[1].split(' ') {
+            let (k, v) = kv.split_once('=').unwrap();
+            let ours = text(&el, k).unwrap_or_else(|| panic!("{}: no {k}", part[0]));
+            let same = match (ours.parse::<f64>(), v.parse::<f64>()) {
+                (Ok(a), Ok(b)) => (a - b).abs() < 0.01,
+                _ => ours == v,
+            };
+            assert!(same, "{}: {k} {ours}, Fireworks {v}", part[0]);
+        }
+        let want: Vec<&str> = part[2].split(' ').map(|n| n.trim_matches(['[', ']']).split('|').next().unwrap()).collect();
+        let want: Vec<String> = want.iter().map(|n| if *n == "null" { String::new() } else { n.to_string() }).collect();
+        assert_eq!(names(&el), want, "{}", part[0]);
+        assert!(close(&points(&el), &numbers(part[3])), "{}: {:?} for {}", part[0], points(&el), part[3]);
+        let ours = outline(&el);
+        let theirs: Vec<(bool, Vec<f64>)> = part[4]
+            .split(" / ")
+            .flat_map(|p| p.split(" ; "))
+            .map(|c| {
+                let (shut, nodes) = c.split_once(' ').unwrap();
+                (shut == "closed", numbers(nodes))
+            })
+            .collect();
+        assert_eq!(ours.len(), theirs.len(), "{}: contours", part[0]);
+        for (a, b) in ours.iter().zip(&theirs) {
+            let nodes = |v: &[f64]| -> Vec<f64> { v.chunks(6).flat_map(|n| [n[0], n[1]]).collect() };
+            let same = if handles(part[0]) { close(&a.1, &b.1) } else { close(&nodes(&a.1), &nodes(&b.1)) };
+            assert!(a.0 == b.0 && same, "{}: {:?} for {:?}", part[0], a, b);
+        }
+        count += 1;
+    }
+    count
+}
+
+/// Every case the same, but for the handles of rounded corners once a corner was dragged: CS6
+/// moves them by 0.55 of the drag where a quarter circle needs 0.45, and FireCraft keeps them
+/// quarter circles.
+#[test]
+fn rectangles_are_fireworks_cs6s() {
+    let all = |_: &str| true;
+    assert_eq!(same_as_fireworks(ShapeKind::BeveledRectangle, include_str!("beveled_rectangle_cs6.txt"), all), 56);
+    assert_eq!(same_as_fireworks(ShapeKind::ChamferRectangle, include_str!("chamfer_rectangle_cs6.txt"), all), 56);
+    let sized = |case: &str| case == "ins" || case.starts_with("4 ") || case == "seq 4 4";
+    assert_eq!(same_as_fireworks(ShapeKind::RoundedRectangle, include_str!("rounded_rectangle_cs6.txt"), sized), 56);
+}
+
+/// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
+/// only that one, and from then on the corners are sized one by one.
+#[test]
+fn corners_switch_with_a_click() {
+    let mut el = insert(ShapeKind::RoundedRectangle, 0.0, 0.0);
+    assert!(click(&mut el, 1, Keys::default()));
+    assert_eq!(names(&el), ["2", "2", "2", "2", ""]);
+    let alt = Keys { alt: true, ..Keys::default() };
+    assert!(click(&mut el, 1, alt));
+    assert_eq!(names(&el), ["2", "0", "2", "2", ""]);
+    assert!(drag_by(&mut el, 0, (10.0, 0.0)));
+    assert_eq!(["corner0", "corner1"].map(|k| value(&el, k)), [Some(47.5), Some(37.5)]);
+    assert_eq!(text(&el, "locked").as_deref(), Some("false"));
+    assert!(!click(&mut el, 4, Keys::default()), "the size's control point has no click");
+}
+
+/// A drag draws the box; Shift a square, Alt around the start.
+#[test]
+fn rectangles_take_the_drag() {
+    let el = create(ShapeKind::BeveledRectangle, (10.0, 20.0), (110.0, 60.0), Keys::default(), |_| None, None);
+    assert_eq!(["width", "height", "corner0"].map(|k| value(&el, k)), [Some(100.0), Some(40.0), Some(10.0)]);
+    let keys = Keys { shift: true, alt: true, ctrl: false };
+    let el = create(ShapeKind::BeveledRectangle, (10.0, 20.0), (40.0, 30.0), keys, |_| None, None);
+    assert_eq!(["width", "height"].map(|k| value(&el, k)), [Some(60.0), Some(60.0)]);
+    assert_eq!(handles(&el)[4], Handle { index: 4, x: 50.0, y: 60.0 });
+}
+
+/// Every drag measured in Fireworks CS6: the same values, control points and nodes.
+#[test]
+fn star_is_fireworks_cs6s() {
+    let mut cases = 0;
+    for line in include_str!("star_cs6.txt").lines().filter(|l| !l.starts_with('#')) {
+        let part: Vec<&str> = line.split(" | ").collect();
+        let mut el = star_at(200.0, 200.0);
+        if part[0] != "-" {
+            for step in part[0].split("; ") {
+                let (i, by) = step.split_once(' ').unwrap();
+                let (i, by) = (i.parse::<usize>().unwrap(), numbers(by));
+                // The points' control point starts lower in a star nobody has dragged yet.
+                let at = if points(&el)[9] > 391.4 && i == 4 && !part[0].contains(';') { (200.0, 388.0) } else { (points(&el)[2 * i], points(&el)[2 * i + 1]) };
+                assert!(drag(&mut el, i, (at.0 + by[0], at.1 + by[1]), Keys::default()), "{line}");
+            }
+        }
+        let got = ["radius0", "radius1", "round0", "round1", "nodes"].map(|k| value(&el, k).unwrap());
+        let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(close(&got, &numbers(part[1])), "{}: {got:?} for {}", part[0], part[1]);
+        let (cps, want) = (points(&el), numbers(part[2]));
+        if part[0] != "-" {
+            assert!(cps.len() == want.len() && close(&cps, &want), "{}: {cps:?} for {want:?}", part[0]);
+        }
+        assert!(close(&star_outline(&el), &numbers(part[3])), "{}: {:?} for {}", part[0], star_outline(&el), part[3]);
+        cases += 1;
+    }
+    assert_eq!(cases, 36);
+}
+
+/// Three points with flat inner corners, rounded: no spikes (Fireworks CS6 draws them).
+#[test]
+fn flat_corners_stay_sharp() {
+    let mut el = star_at(200.0, 200.0);
+    for (i, to) in [(4, (200.0, 399.0)), (3, (300.0, 335.0))] {
+        assert!(drag(&mut el, i, to, Keys::default()));
+    }
+    assert_eq!((value(&el, "nodes"), value(&el, "round1")), (Some(3.0), Some(35.0)));
+    assert!(star_outline(&el).iter().all(|v| (190.0..410.0).contains(v)), "{:?}", star_outline(&el));
+}
+
+/// The drag that draws one: a square from where it began toward the pointer, or around it.
+#[test]
+fn placed_by_the_drag() {
+    let at = |a, b, c| star::Star::placed(a, b, c);
+    assert_eq!(at((100.0, 100.0), (220.0, 200.0), false), (160.0, 160.0, 60.0));
+    assert_eq!(at((100.0, 100.0), (60.0, 180.0), false), (60.0, 140.0, 40.0));
+    assert_eq!(at((100.0, 100.0), (100.0, 40.0), false), (70.0, 70.0, 30.0));
+    assert_eq!(at((100.0, 100.0), (130.0, 110.0), true), (100.0, 100.0, 30.0));
+    assert_eq!(at((10.0, 20.0), (10.0, 20.0), false), (110.0, 120.0, 100.0));
+}
+
+/// Moved, turned and stretched, a shape's control points stay on it, and dragging one reshapes
+/// it in place.
+#[test]
+fn transforms_take_the_control_points_along() {
+    let mut el = star_at(100.0, 100.0);
+    el.translate(30.0, -20.0);
+    assert_eq!((points(&el)[0], points(&el)[1]), (330.0 - 100.0, 80.0));
+    let turn = Affine { a: 0.0, b: 1.0, c: -1.0, d: 0.0, e: 400.0, f: 0.0, ..Affine::IDENTITY };
+    let stretch = Affine { a: 2.0, ..Affine::IDENTITY };
+    for m in [turn, stretch] {
+        el.transform(&m);
+    }
+    let h = handles(&el);
+    assert_eq!(h.len(), 5, "the center is hidden");
+    let tip = star_outline(&el);
+    assert!((tip[0] - h[0].x).abs() < 1e-3 && (tip[1] - h[0].y).abs() < 1e-3, "{tip:?} {h:?}");
+    let before = outline(&el);
+    for (i, h) in handles(&el).iter().enumerate().take(4) {
+        assert!(drag(&mut el, i, (h.x, h.y), Keys::default()));
+    }
+    assert_eq!(outline(&el).len(), before.len());
+    let same = outline(&el).iter().zip(&before).all(|(a, b)| a.1.iter().zip(&b.1).all(|(a, b)| (a - b).abs() < 1e-2));
+    assert!(same, "a drag that goes nowhere changes nothing");
+    // A rectangle likewise.
+    let mut el = insert(ShapeKind::ChamferRectangle, 100.0, 100.0);
+    el.transform(&turn);
+    let before = outline(&el);
+    for h in handles(&el) {
+        assert!(drag(&mut el, h.index, (h.x, h.y), Keys::default()));
+    }
+    let same = outline(&el).iter().zip(&before).all(|(a, b)| a.1.iter().zip(&b.1).all(|(a, b)| (a - b).abs() < 1e-2));
+    assert!(same, "{:?} {:?}", outline(&el), before);
+}
+
+/// What Fireworks CS6 needs to let a new star's control points be dragged: its limits among its
+/// values, and a script complete in itself.
+#[test]
+fn new_shapes_are_editable_in_fireworks() {
+    let el = star_at(0.0, 0.0);
+    let raw = el.raw.as_ref().unwrap();
+    let limits = raw.child("DTA").unwrap().children.iter().find(|e| e.str_of("DCK") == Some("constants")).unwrap();
+    let limits: Vec<_> = limits.child("GDT").unwrap().children.iter().map(|e| (e.str_of("DCK"), e.str_of("DCV"))).collect();
+    assert_eq!(limits, [(Some("maxNodes"), Some("50")), (Some("minNodes"), Some("3"))]);
+    for kind in ShapeKind::ALL {
+        let el = insert(kind, 0.0, 0.0);
+        let raw = el.raw.as_ref().unwrap();
+        let script = raw.child("ISS").unwrap().child("JSV").unwrap().str_of("JSS").unwrap();
+        assert!(script.len() < 32767 && script.contains("(function () {") && script.contains("\"EndDragControlPoint\""));
+        assert_eq!((name(&el), self::kind(&el)), (Some(kind.name()), Some(kind)));
+    }
+}
+
+/// Other groups, unknown shapes and broken ones are left alone.
+#[test]
+fn only_known_whole_shapes() {
+    assert!(kind(&Element::new(ElementKind::Group(vec![]))).is_none());
+    let mut cog = star_at(0.0, 0.0);
+    let rename = |el: &mut Element, n: &str| put(el.raw.as_mut().unwrap().child_mut("ISS").unwrap(), Node::string("FIL", n));
+    rename(&mut cog, "Cog");
+    assert_eq!((name(&cog), kind(&cog), handles(&cog).len()), (Some("Cog"), None, 0));
+    assert!(!drag(&mut cog, 0, (5.0, 5.0), Keys::default()));
+    let mut broken = star_at(0.0, 0.0);
+    broken.raw.as_mut().unwrap().children.retain(|c| !c.is("DTA"));
+    assert_eq!(kind(&broken), None);
+    assert!(!drag(&mut star_at(0.0, 0.0), 5, (5.0, 5.0), Keys::default()), "the center can't be dragged");
+    let mut one_less = insert(ShapeKind::RoundedRectangle, 0.0, 0.0);
+    let ElementKind::Group(children) = &mut one_less.kind else { panic!() };
+    children.push(children[0].clone());
+    assert_eq!(kind(&one_less), None, "a path too many");
+}

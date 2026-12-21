@@ -5,7 +5,8 @@ points: thirteen share the Rectangle tool's flyout (Arrow, Arrow Line, Beveled, 
 Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie, Smart Polygon, Spiral, Star), more
 are in the Auto Shapes panel. Fireworks MX opens them as groups.
 
-**FireCraft has Star**; the others are kept as they are, shown and saved, not editable. The code is
+**FireCraft has Star and the three Rectangles**; the others are kept as they are, shown and saved,
+not editable. The code is
 `crates/doc/src/auto_shape.rs` (the shapes and their data), `crates/engine/src/shapes.rs` and
 `crates/ui-egui/src/shape_handles.rs`. FirePixel's scripts (v0.2.24, Apache-2.0) were the starting
 point for the geometry, checked against Fireworks CS6 (measurements in
@@ -29,8 +30,8 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
   it was next dragged in Fireworks.
 * FireCraft draws known shapes with its own code and never runs a file's script. It changes values,
   control points and matrix, and keeps everything else, so Adobe's script goes on working.
-* A **new** shape gets a script of FireCraft's own (`crates/doc/src/auto_shape/star.js`), which
-  Fireworks CS runs when a control point is dragged. It must be complete in itself (FirePixel's
+* A **new** shape gets a script of FireCraft's own (`crates/doc/src/auto_shape/*.js`), which
+  Fireworks CS runs when a control point is dragged or clicked. It must be complete in itself (FirePixel's
   scripts call helpers that aren't in the file, and CS6 can't edit its shapes), and wrapped in a
   function: scripts share their global names with every other script that runs. A script gets the
   control points, nodes and pointer in the shape's own coordinates, and Fireworks applies the matrix
@@ -59,8 +60,38 @@ FirePixel measured). FireCraft's stars match CS6's values, control points and no
 in the 35 drags and pairs of drags measured (`star_cs6.txt`). The other way round, CS6 drags the
 control points of FireCraft's saved stars (a new one, one turned and stretched, and CS6's own
 reshaped in FireCraft) exactly as FireCraft does, 30 drags within 0.005 pixels
-(`crates/engine/examples/star_file.rs`).
+(`crates/engine/examples/auto_shape_file.rs`).
 
 **FireCraft differs** in one case: 3 points with an inner radius exactly half the outer have flat
 inner corners; rounding them divides by zero, and CS6 draws spikes 3000 pixels long. FireCraft keeps
 such a corner sharp.
+
+## Rounded, Beveled and Chamfer Rectangle
+
+One shape (`shapeName` `rectangle`) under three names; the name only decides the corners it starts
+with. Values: `width`, `height`, `corner0` to `corner3` (each corner's size, clockwise from the top
+left) and `locked` (the corners change together). A corner's type is its control point's name:
+`0` beveled (cut straight), `1` rounded (a quarter circle), `2` chamfered (a quarter circle bent
+inward). The shape has 8 nodes, two per corner, from the top left's lower one clockwise; a corner
+without size has its two on top of each other.
+
+| Control point | At | Dragged | Clicked |
+|---|---|---|---|
+| 0 to 3 | on the top or bottom side, the corner's size from its corner | every corner's size (with `locked`): its distance along the side, 0 to half the shorter side | every corner's type, to the next: beveled, rounded, chamfered |
+| 4 | 10 right of and below the bottom right corner | width and height; the top left stays | |
+
+A click inserts 200 by 150 with its top left at the click and corners of 37.5 (a quarter of the
+shorter side); a drag draws the box, Shift a square, Alt around the start. In Fireworks CS6 a drag
+by script that doesn't move a corner's control point sideways counts as a click.
+
+FireCraft's rectangles match CS6's in the 56 cases measured for each name
+(`*_rectangle_cs6.txt`), and CS6 drags and clicks FireCraft's saved rectangles (new, turned and
+stretched, CS6's own reshaped in FireCraft) as FireCraft does: 120 of 126 within 0.02 pixels; the
+other 6 are CS6's own rectangle, whose script has the quirk below.
+
+**FireCraft differs:**
+* CS6 moves a rounded corner's handles by 0.55 of a drag where a quarter circle needs 0.45, so once
+  a corner was dragged its corners are no longer round (7.3 pixels long instead of 4.1 at a size
+  of 7.5). FireCraft keeps them quarter circles.
+* Alt (one corner only, which unlocks the corners) is FirePixel's reading of CS6's tip "Alt/Opt for
+  individual corners"; CS6's script call ignores keys, so it isn't measured with the mouse yet.

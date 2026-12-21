@@ -1308,6 +1308,13 @@ anti-alias	Classic	Clásico
 	Replaces the object's mask.	Sustituye la máscara del objeto.
 	Star tool	Herramienta Estrella
 	Star	Estrella
+	Beveled Rectangle tool	Herramienta Rectángulo biselado
+	Chamfer Rectangle tool	Herramienta Rectángulo con chaflán cóncavo
+	Rounded Rectangle tool	Herramienta Rectángulo redondeado
+	Beveled Rectangle	Rectángulo biselado
+	Chamfer Rectangle	Rectángulo con chaflán cóncavo
+	Rounded Rectangle	Rectángulo redondeado
+	Corner size (click: next corner type; Alt: this corner only)	Tamaño de esquina (clic: siguiente tipo de esquina; Alt: solo esta esquina)
 	Edit Auto Shape	Editar autoforma
 	Outer radius	Radio exterior
 	Inner radius	Radio interior

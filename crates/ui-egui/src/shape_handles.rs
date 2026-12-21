@@ -1,8 +1,10 @@
 //! An Auto Shape's control points on the canvas (docs/behavior/auto-shapes.md): yellow diamonds
-//! the Pointer and the Subselection tool drag, reshaping the shape live; one undo step each.
+//! the Pointer and the Subselection tool drag, reshaping the shape live, or click; one undo step
+//! each.
 
 use egui::{Color32, Pos2, Shape, Stroke, vec2};
-use firecraft_doc::auto_shape::{Handle, value};
+use firecraft_doc::auto_shape::{Handle, Keys};
+use firecraft_doc::{Element, ElementKind};
 use firecraft_engine::{DocState, ElementRef, Tool};
 
 use crate::Viewport;
@@ -41,16 +43,39 @@ pub fn hovering(drag: &Option<ShapeDrag>, d: &DocState, pos: Option<Pos2>, vp: V
     drag.as_ref().is_some_and(|a| a.doc == d.id) || pos.is_some_and(|p| at(d, p, vp).is_some())
 }
 
-/// What control point `index` of the star `r` changes.
+/// What control point `index` of the shape `r` does, translated.
 fn tip(d: &DocState, r: ElementRef, index: usize) -> String {
-    match index {
-        0 => tl!("Outer radius").to_owned(),
-        1 => tl!("Inner radius").to_owned(),
-        2 => tl!("Outer roundness").to_owned(),
-        3 => tl!("Inner roundness").to_owned(),
-        _ => {
-            let n = d.element(r).and_then(|e| value(e, "nodes")).unwrap_or_default();
-            crate::i18n::trf("Points: {n}", &[("n", &n.to_string())])
+    let Some(tip) = d.shape_tip(r, index) else { return String::new() };
+    match tip.n {
+        Some(n) => crate::i18n::trf(tip.text, &[("n", &n.to_string())]),
+        None => crate::i18n::tr_any(tip.text).to_owned(),
+    }
+}
+
+/// The keys held, as an Auto Shape takes them (Command for Ctrl on a Mac).
+pub fn keys(m: egui::Modifiers) -> Keys {
+    Keys { shift: m.shift, alt: m.alt, ctrl: m.ctrl || m.command }
+}
+
+/// The outline of `shape`'s paths, curves and all.
+pub fn outline(p: &egui::Painter, shape: &Element, vp: Viewport, stroke: Stroke) {
+    let ElementKind::Group(parts) = &shape.kind else { return };
+    for part in parts {
+        let ElementKind::Path(path) = &part.kind else { continue };
+        for c in &path.contours {
+            let n = c.points.len();
+            let segments = if c.closed { n } else { n.saturating_sub(1) };
+            for i in 0..segments {
+                let (Some(a), Some(b)) = (c.points.get(i), c.points.get((i + 1) % n)) else { continue };
+                let at = |x: f64, y: f64| vp.to_screen((x, y));
+                let points = [
+                    at(a.x, a.y),
+                    at(a.x + a.succ.0, a.y + a.succ.1),
+                    at(b.x + b.pred.0, b.y + b.pred.1),
+                    at(b.x, b.y),
+                ];
+                p.add(egui::epaint::CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, stroke));
+            }
         }
     }
 }
@@ -67,8 +92,8 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
     if shown.is_empty() {
         return false;
     }
-    let (pressed, down, origin, now) = ctx.input(|i| {
-        (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.press_origin(), i.pointer.interact_pos())
+    let (pressed, down, origin, now, mods) = ctx.input(|i| {
+        (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.press_origin(), i.pointer.interact_pos(), i.modifiers)
     });
     if drag.is_none() {
         let over = origin.filter(|_| pressed).or(resp.hover_pos()).and_then(|p| Some((p, at(d, p, vp)?)));
@@ -93,7 +118,7 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
         let p = vp.to_doc(p);
         if active.moved || p != active.press {
             active.moved = true;
-            d.drag_shape_handle(active.r, active.index, (p.0 + active.grab.0, p.1 + active.grab.1));
+            d.drag_shape_handle(active.r, active.index, (p.0 + active.grab.0, p.1 + active.grab.1), keys(mods));
             ctx.request_repaint();
         }
         // What it is now (the number of points), beside the pointer.
@@ -101,7 +126,8 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
         egui::Tooltip::for_enabled(resp).at_pointer().show(|ui| ui.label(text));
     }
     if !down {
-        if active.moved {
+        // A click: what the control point does when clicked (a rectangle's corners switch type).
+        if active.moved || d.click_shape_handle(active.r, active.index, keys(mods)) {
             d.commit_live_edit();
         } else {
             d.discard_live_edit();
@@ -132,7 +158,8 @@ mod tests {
     fn drags_are_one_step() {
         for by in [vec2(0.0, -30.0), vec2(0.0, 0.0)] {
             let mut d = DocState::new(Document::new(400, 400, 72.0, None));
-            d.add_star((100.0, 100.0), (300.0, 300.0), false, &ToolOptions::default());
+            let star = firecraft_doc::auto_shape::ShapeKind::Star;
+            d.add_auto_shape(star, (100.0, 100.0), (300.0, 300.0), Keys::default(), &ToolOptions::default());
             let r = d.selection[0];
             let from = egui::pos2(202.0, 101.0);
             let button = |pos, pressed| egui::Event::PointerButton {
@@ -165,7 +192,7 @@ mod tests {
             }
             assert!(drag.is_none() && !d.in_live_edit());
             assert_eq!(busy, [false, false, true, true, true]);
-            let radius = d.element(r).and_then(|e| value(e, "radius0"));
+            let radius = d.element(r).and_then(|e| firecraft_doc::auto_shape::value(e, "radius0"));
             if by.y == 0.0 {
                 assert_eq!((radius, d.history.next_undo()), (Some(100.0), Some("Star")));
             } else {

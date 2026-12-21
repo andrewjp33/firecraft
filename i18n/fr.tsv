@@ -1308,6 +1308,13 @@ anti-alias	Classic	Classique
 	Replaces the object's mask.	Remplace le masque de l'objet.
 	Star tool	Outil Étoile
 	Star	Étoile
+	Beveled Rectangle tool	Outil Rectangle biseauté
+	Chamfer Rectangle tool	Outil Rectangle à coins concaves
+	Rounded Rectangle tool	Outil Rectangle arrondi
+	Beveled Rectangle	Rectangle biseauté
+	Chamfer Rectangle	Rectangle à coins concaves
+	Rounded Rectangle	Rectangle arrondi
+	Corner size (click: next corner type; Alt: this corner only)	Taille des coins (clic : type de coin suivant ; Alt : ce coin seulement)
 	Edit Auto Shape	Modifier la forme automatique
 	Outer radius	Rayon extérieur
 	Inner radius	Rayon intérieur

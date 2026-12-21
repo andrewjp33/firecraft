@@ -1306,6 +1306,13 @@ anti-alias	Classic	Классическое
 	Replaces the object's mask.	Заменяет маску объекта.
 	Star tool	Инструмент «Звезда»
 	Star	Звезда
+	Beveled Rectangle tool	Инструмент «Скошенный прямоугольник»
+	Chamfer Rectangle tool	Инструмент «Прямоугольник с вогнутыми углами»
+	Rounded Rectangle tool	Инструмент «Скругленный прямоугольник»
+	Beveled Rectangle	Скошенный прямоугольник
+	Chamfer Rectangle	Прямоугольник с вогнутыми углами
+	Rounded Rectangle	Скругленный прямоугольник
+	Corner size (click: next corner type; Alt: this corner only)	Размер угла (щелчок: следующий тип угла; Alt: только этот угол)
 	Edit Auto Shape	Изменить автофигуру
 	Outer radius	Внешний радиус
 	Inner radius	Внутренний радиус

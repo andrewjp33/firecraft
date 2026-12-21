@@ -1306,6 +1306,13 @@ anti-alias	Classic	Klasik
 	Replaces the object's mask.	Nesnenin maskesinin yerine geçer.
 	Star tool	Yıldız aracı
 	Star	Yıldız
+	Beveled Rectangle tool	Eğimli Dikdörtgen aracı
+	Chamfer Rectangle tool	İçbükey Köşeli Dikdörtgen aracı
+	Rounded Rectangle tool	Yuvarlatılmış Dikdörtgen aracı
+	Beveled Rectangle	Eğimli Dikdörtgen
+	Chamfer Rectangle	İçbükey Köşeli Dikdörtgen
+	Rounded Rectangle	Yuvarlatılmış Dikdörtgen
+	Corner size (click: next corner type; Alt: this corner only)	Köşe boyutu (tıklama: sonraki köşe türü; Alt: yalnızca bu köşe)
 	Edit Auto Shape	Otomatik Şekli Düzenle
 	Outer radius	Dış yarıçap
 	Inner radius	İç yarıçap

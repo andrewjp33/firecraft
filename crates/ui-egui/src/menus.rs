@@ -5,6 +5,7 @@
 //! intentionally out of scope (see docs/roadmap.md).
 
 use egui::{Button, Key, KeyboardShortcut, Modifiers};
+use firecraft_doc::auto_shape::ShapeKind;
 use firecraft_engine::{Align, Arrange, DocState, Tool, Turn};
 
 use crate::FireCraftApp;
@@ -1387,6 +1388,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
     // Single-letter tool shortcuts (pressing again cycles a shared slot, as in Fireworks; keys from
     // Fireworks MX's shortcut file).
+    let rectangles: Vec<Tool> = [Tool::Rectangle, Tool::Ellipse].into_iter().chain(ShapeKind::ALL.map(Tool::Shape)).collect();
     let letters: [(Key, &[Tool]); 18] = [
         (Key::V, &[Tool::Pointer, Tool::SelectBehind]),
         (Key::A, &[Tool::Subselect]),
@@ -1396,7 +1398,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::W, &[Tool::MagicWand]),
         (Key::I, &[Tool::Eyedropper]),
         (Key::N, &[Tool::Line]),
-        (Key::U, &[Tool::Rectangle, Tool::Ellipse, Tool::Star]),
+        (Key::U, &rectangles),
         (Key::H, &[Tool::Hand]),
         (Key::Z, &[Tool::Zoom]),
         (Key::L, &[Tool::Lasso, Tool::PolygonLasso]),

@@ -1309,6 +1309,13 @@ anti-alias	Classic	Klassisch
 	Replaces the object's mask.	Ersetzt die Maske des Objekts.
 	Star tool	Sternwerkzeug
 	Star	Stern
+	Beveled Rectangle tool	Abgeschrägtes-Rechteck-Werkzeug
+	Chamfer Rectangle tool	Ausgekehltes-Rechteck-Werkzeug
+	Rounded Rectangle tool	Abgerundetes-Rechteck-Werkzeug
+	Beveled Rectangle	Abgeschrägtes Rechteck
+	Chamfer Rectangle	Ausgekehltes Rechteck
+	Rounded Rectangle	Abgerundetes Rechteck
+	Corner size (click: next corner type; Alt: this corner only)	Eckengröße (Klick: nächste Eckenart; Alt: nur diese Ecke)
 	Edit Auto Shape	Autoform bearbeiten
 	Outer radius	Äußerer Radius
 	Inner radius	Innerer Radius

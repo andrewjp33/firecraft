@@ -1,17 +1,17 @@
 //! Fireworks CS's Auto Shapes: drawing them and dragging their control points
 //! ([`firecraft_doc::auto_shape`] knows the shapes; docs/behavior/auto-shapes.md).
 
-use firecraft_doc::auto_shape::{self, Handle};
+use firecraft_doc::auto_shape::{self, Handle, Keys, ShapeKind, Tip};
 
 use crate::{DocState, ElementRef, ToolOptions};
 
 impl DocState {
-    /// The Star tool's drag from `from` to `to` (`centered`: Alt, from the center), or its click:
-    /// a star with the tool settings' fill and stroke. One undo step, "Star".
-    pub fn add_star(&mut self, from: (f64, f64), to: (f64, f64), centered: bool, opts: &ToolOptions) {
+    /// An Auto Shape tool's drag from `from` to `to` (Alt: around the start; Shift: square), or its
+    /// click: the shape with the tool settings' fill and stroke. One undo step, the shape's name.
+    pub fn add_auto_shape(&mut self, kind: ShapeKind, from: (f64, f64), to: (f64, f64), keys: Keys, opts: &ToolOptions) {
         let stroke = opts.stroke.map(|color| opts.new_stroke(color));
-        let star = auto_shape::star(from, to, centered, |bounds| opts.new_fill(bounds), stroke);
-        self.add_element(star, "Star");
+        let shape = auto_shape::create(kind, from, to, keys, |bounds| opts.new_fill(bounds), stroke);
+        self.add_element(shape, kind.name());
     }
 
     /// The selected Auto Shapes whose control points show: those FireCraft can edit.
@@ -28,11 +28,26 @@ impl DocState {
         self.element(r).map(auto_shape::handles).unwrap_or_default()
     }
 
+    /// What control point `index` of the Auto Shape `r` does.
+    pub fn shape_tip(&self, r: ElementRef, index: usize) -> Option<Tip> {
+        self.element(r).and_then(|e| auto_shape::tip(e, index))
+    }
+
     /// Control point `index` of the Auto Shape `r` dragged to `to`, within a live edit.
-    pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64)) {
-        if self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to)) {
+    pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64), keys: Keys) {
+        if self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys)) {
             self.mark_changed();
         }
+    }
+
+    /// Control point `index` of the Auto Shape `r` clicked, within a live edit; whether that did
+    /// anything.
+    pub fn click_shape_handle(&mut self, r: ElementRef, index: usize, keys: Keys) -> bool {
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::click(e, index, keys));
+        if done {
+            self.mark_changed();
+        }
+        done
     }
 }
 
@@ -48,7 +63,7 @@ mod tests {
     fn star_survives_the_file_and_undo() {
         let opts = ToolOptions { fill: Some(Rgba::new(255, 0, 0, 255)), stroke: None, ..Default::default() };
         let mut d = DocState::new(Document::new(400, 400, 72.0, Some(Rgba::WHITE)));
-        d.add_star((100.0, 100.0), (300.0, 300.0), false, &opts);
+        d.add_auto_shape(ShapeKind::Star, (100.0, 100.0), (300.0, 300.0), Keys::default(), &opts);
         let r = d.selection[0];
         assert_eq!(d.editable_shapes(), vec![r]);
         assert_eq!(d.doc.render(0).get(200, 200), Some(Rgba::new(255, 0, 0, 255)));
@@ -60,7 +75,7 @@ mod tests {
         assert!(a.iter().zip(&b).all(|(a, b)| (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3), "{a:?} {b:?}");
         back.begin_live_edit("Edit Auto Shape");
         for y in [80.0, 60.0, 50.0] {
-            back.drag_shape_handle(r, 0, (200.0, y));
+            back.drag_shape_handle(r, 0, (200.0, y), Keys::default());
         }
         back.commit_live_edit();
         assert_eq!(back.element(r).and_then(|e| auto_shape::value(e, "radius0")), Some(150.0));

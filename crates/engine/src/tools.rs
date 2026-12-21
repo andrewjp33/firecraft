@@ -1,5 +1,6 @@
 //! Tools and their options (what the Property inspector edits when a tool is active).
 
+use firecraft_doc::auto_shape::ShapeKind;
 use firecraft_raster::blend::BlendMode;
 use firecraft_raster::{AntiAliasStyle, Edge, Rgba, WandOptions};
 
@@ -40,8 +41,8 @@ pub enum Tool {
     Pen,
     Rectangle,
     Ellipse,
-    /// Fireworks CS's Star, an Auto Shape (the Rectangle's flyout).
-    Star,
+    /// One of Fireworks CS's Auto Shapes (the Rectangle's flyout).
+    Shape(ShapeKind),
     Text,
     Freeform,
     Knife,
@@ -82,7 +83,12 @@ impl Tool {
             Tool::Pen => "Pen tool",
             Tool::Rectangle => "Rectangle tool",
             Tool::Ellipse => "Ellipse tool",
-            Tool::Star => "Star tool",
+            Tool::Shape(k) => match k {
+                ShapeKind::BeveledRectangle => "Beveled Rectangle tool",
+                ShapeKind::ChamferRectangle => "Chamfer Rectangle tool",
+                ShapeKind::RoundedRectangle => "Rounded Rectangle tool",
+                ShapeKind::Star => "Star tool",
+            },
             Tool::Text => "Text tool",
             Tool::Freeform => "Freeform tool",
             Tool::Knife => "Knife tool",
@@ -112,7 +118,7 @@ impl Tool {
             Tool::PaintBucket | Tool::Gradient => 'G',
             Tool::Line => 'N',
             Tool::Pen => 'P',
-            Tool::Rectangle | Tool::Ellipse | Tool::Star => 'U',
+            Tool::Rectangle | Tool::Ellipse | Tool::Shape(_) => 'U',
             Tool::Text => 'T',
             Tool::Freeform => 'O',
             Tool::Knife => 'K',
@@ -150,7 +156,7 @@ impl Tool {
                 | Tool::Line
                 | Tool::Rectangle
                 | Tool::Ellipse
-                | Tool::Star
+                | Tool::Shape(_)
                 | Tool::Hand
                 | Tool::Zoom
                 | Tool::Eyedropper

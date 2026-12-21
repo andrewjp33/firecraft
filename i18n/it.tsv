@@ -1307,6 +1307,13 @@ anti-alias	Classic	Classico
 	Replaces the object's mask.	Sostituisce la maschera dell'oggetto.
 	Star tool	Strumento Stella
 	Star	Stella
+	Beveled Rectangle tool	Strumento Rettangolo smussato
+	Chamfer Rectangle tool	Strumento Rettangolo con angoli concavi
+	Rounded Rectangle tool	Strumento Rettangolo arrotondato
+	Beveled Rectangle	Rettangolo smussato
+	Chamfer Rectangle	Rettangolo con angoli concavi
+	Rounded Rectangle	Rettangolo arrotondato
+	Corner size (click: next corner type; Alt: this corner only)	Dimensione angolo (clic: tipo di angolo successivo; Alt: solo questo angolo)
 	Edit Auto Shape	Modifica forma automatica
 	Outer radius	Raggio esterno
 	Inner radius	Raggio interno
