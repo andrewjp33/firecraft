@@ -1640,6 +1640,9 @@ fn put_fill_handles(n: &mut Node, (s, e, f): Handles, w: &Writer) {
     }
     // Fireworks MX ignores the handles without this flag.
     put(n, Node::bool("PCF", true));
+    if n.is("TXT") {
+        place_text_handles(n);
+    }
     // A rectangle repeats them in its primitive record, which is the one MX uses.
     if let Some(pri) = n.child_mut("PRI") {
         for (tag, v) in handles {
@@ -1647,6 +1650,27 @@ fn put_fill_handles(n: &mut Node, (s, e, f): Handles, w: &Writer) {
         }
         put(pri, Node::bool("PCF", true));
     }
+}
+
+/// A text's fill handles where Fireworks MX writes them and only reads them, in its header:
+/// `... TOXf TOYf OPAi ORIi PCFb PSXf..PFYf MTXv XFMi ...` (gym2.png, saved by MX). Appended at the
+/// end of the record, as FireCraft put them on new text until 0.5.3, MX ignores them and its
+/// gradient has no length (emoji_fc.png, the user, 2026-12-21).
+fn place_text_handles(n: &mut Node) {
+    const HANDLES: [&str; 7] = ["PCF", "PSX", "PSY", "PEX", "PEY", "PFX", "PFY"];
+    let moved: Vec<Node> = HANDLES
+        .iter()
+        .filter_map(|t| {
+            let i = n.children.iter().position(|c| c.is(t))?;
+            Some(n.children.remove(i))
+        })
+        .collect();
+    let at = n
+        .children
+        .iter()
+        .rposition(|c| ["TOX", "TOY", "BLD", "OPA", "ORI"].iter().any(|t| c.is(t)))
+        .map_or(n.children.len(), |i| i + 1);
+    n.children.splice(at..at, moved);
 }
 
 fn write_path(p: &Path, raw: Option<&Node>, w: &mut Writer) -> Node {
@@ -2681,6 +2705,29 @@ mod primitive_tests {
             (gradient.start, gradient.end, gradient.side)
         );
         assert_eq!(g.colors, gradient.colors);
+        // Where Fireworks MX reads the handles: after ORIi, PCFb first, before the matrix and the
+        // text settings (it ignores them at the end of the record). Text from a file and new text.
+        let mut fresh = doc.clone();
+        if let Some(e) = fresh.layers[0].elements_mut(0).and_then(|c| c.first_mut()) {
+            e.raw = None;
+        }
+        for d in [&doc, &fresh] {
+            let (tree, _) = crate::fireworks_tree(d);
+            fn find(n: &Node) -> Option<Node> {
+                if n.is("TXT") {
+                    return Some(n.clone());
+                }
+                n.children.iter().find_map(find)
+            }
+            let txt = find(&tree).expect("a TXTv");
+            let at = |tag: &str| txt.children.iter().position(|c| c.is(tag));
+            let pcf = at("PCF").expect("PCFb");
+            assert_eq!(at("PSX"), Some(pcf + 1));
+            assert_eq!(at("PFY"), Some(pcf + 6));
+            assert!(at("ORI").is_none_or(|o| o < pcf));
+            assert!(at("XFM").is_none_or(|x| x > pcf + 6));
+            assert!(at("FON").is_none_or(|x| x > pcf + 6));
+        }
     }
 
     #[test]
