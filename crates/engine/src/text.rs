@@ -322,7 +322,8 @@ fn in_perspective(t: &Text) -> Option<Bitmap> {
     ];
     let [(l, top), (r, b)] = sides;
     let shown = |(x, y): (f64, f64)| x >= l && x <= r && y >= top && y <= b;
-    let mut paths = to_paths(&flat);
+    // Letters as outlines; emoji drawn flat and warped (below), so their colors follow.
+    let mut paths = letter_paths(&flat);
     for path in &mut paths {
         for c in &mut path.contours {
             let whole = c.points.iter().all(|p| {
@@ -348,7 +349,80 @@ fn in_perspective(t: &Text) -> Option<Bitmap> {
         path.contours.retain(|c| c.points.len() > 2);
     }
     paths.retain(|p| !p.contours.is_empty());
-    draw_characters(t, character_paths(t, paths), Some(window))
+    let letters = draw_characters(t, character_paths(t, paths), Some(window));
+    over(letters, emoji_in_perspective(&flat, &m, &depth, NEAREST, window))
+}
+
+/// Text `flat`'s emoji in perspective `m`: drawn flat in their own colors (enlarged up to 4 times
+/// where the perspective enlarges them, so they stay sharp), then the picture warped through `m`
+/// within `window`. Nothing beyond `nearest` of the way to the horizon (`depth`), as for the
+/// letters.
+fn emoji_in_perspective(
+    flat: &Text,
+    m: &Affine,
+    depth: &dyn Fn((f64, f64)) -> f64,
+    nearest: f64,
+    window: (i64, i64, i64, i64),
+) -> Option<Bitmap> {
+    let mut layout = layout_of(flat);
+    layout.glyphs.retain(|g| g.visible && !g.is_tab && g.is_color());
+    if layout.glyphs.is_empty() {
+        return None;
+    }
+    layout.decorations.clear();
+    // How much the perspective enlarges the text, at its most (where it's nearer than the horizon).
+    let (l, top, r, b) = flat.rect;
+    let mut k: f64 = 1.0;
+    for p in [(l, top), (r, top), (l, b), (r, b), ((l + r) / 2.0, (top + b) / 2.0)] {
+        if depth(p) < nearest {
+            continue;
+        }
+        let at = m.apply(p.0, p.1);
+        let (dx, dy) = (m.apply(p.0 + 1.0, p.1), m.apply(p.0, p.1 + 1.0));
+        let grow = ((dx.0 - at.0).hypot(dx.1 - at.1)).max((dy.0 - at.0).hypot(dy.1 - at.1));
+        if grow.is_finite() {
+            k = k.max(grow);
+        }
+    }
+    let k = k.ceil().clamp(1.0, 4.0);
+    let enlarge = firecraft_text::raster::Affine {
+        a: k,
+        b: 0.0,
+        c: 0.0,
+        d: k,
+        e: 0.0,
+        f: 0.0,
+    };
+    for g in &mut layout.glyphs {
+        g.transform = g.transform.then(&enlarge);
+    }
+    let bounds = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
+    let drawn = to_bitmap(&firecraft_text::render::color_layer(&layout, bounds)?)?;
+    let shrink = Affine {
+        a: 1.0 / k,
+        d: 1.0 / k,
+        ..Affine::IDENTITY
+    };
+    let through = m.then(&shrink);
+    let (mut image, x, y) = firecraft_raster::transform::transform_image_in(
+        &drawn.image,
+        drawn.x,
+        drawn.y,
+        &through,
+        firecraft_raster::transform::Resample::Bilinear,
+        Some(window),
+    )?;
+    // Past the horizon the perspective maps back onto the text: leave that out.
+    if let Some(inv) = m.invert() {
+        let w = i64::from(image.width());
+        for (i, p) in image.pixels_mut().iter_mut().enumerate() {
+            let (px, py) = ((x + i as i64 % w) as f64 + 0.5, (y + i as i64 / w) as f64 + 0.5);
+            if p.a != 0 && depth(inv.apply(px, py)) < nearest {
+                *p = Rgba::TRANSPARENT;
+            }
+        }
+    }
+    Some(Bitmap { x, y, image })
 }
 
 /// An outline through a perspective matrix, cut where its `depth` falls to `nearest` and at the

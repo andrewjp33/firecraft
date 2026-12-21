@@ -43,7 +43,14 @@ A text object can have any fill a path has (Property inspector: the fill kind be
 or dither shows as a swatch that opens its editor, and its handles show on the canvas). Gradient, pattern and web
 dither fills shade the glyphs, sampled at each pixel's canvas coordinate as for paths; a texture applies over them.
 Plain colour stays per character. While a font is missing and the text hasn't been edited, a fill change re-shades the
-stored glyphs. Checked on `gym2` (a linear gradient over mixed fonts, sizes, widths and spacing): MX redraws
+stored glyphs. **The Gradient tool's drag** (and the Paint Bucket's, with a gradient fill) puts its gradient on the
+selected text wherever it starts, off the text too, as on a selected path (Fireworks MX; FireCraft only took paths until
+2026-12-21). A Paint Bucket click on text gives its characters the colour, or the text the gradient, pattern or dither.
+
+**Fill handles in the file**: Fireworks MX reads a text's gradient handles (`PCFb PSXf..PFYf`) only in its header, after
+`ORIi` and before `MTXv XFMi` (gym2.png, saved by MX). FireCraft appended them to the end of new text's record until
+2026-12-21, so MX read them as 0, 0 and drew the gradient's first colour only (the user's emoji_fc.png; checked with MX
+under Wine: its handles read 0, 0, and after the fix the saved positions, its redraw showing the gradient). Checked on `gym2` (a linear gradient over mixed fonts, sizes, widths and spacing): MX redraws
 FireCraft's saved file the same way (with the fonts installed; the reference image itself was drawn with a
 replacement for Prototype).
 
@@ -498,8 +505,11 @@ after it. Decided with the user the same day: full color, emoji keep their own c
   emoji drawn over it. Picture emoji have no outline and no stroke.
 * **Convert to Paths**: a color emoji's layers become paths, bottom first, each clipped shape filled with its color, a
   linear gradient (`fc_Linear`) or a one-centred radial one (`fc_Elliptical`); sweeps, two-centred and repeating
-  gradients become their average color. Picture emoji become one bitmap over the paths. Text in perspective draws
-  color emoji from the same paths; picture emoji are left out there.
+  gradients become their average color. Picture emoji become one bitmap over the paths.
+* **Text in perspective**: emoji, both kinds, are drawn flat in their own colors (up to 4 times larger where the
+  perspective enlarges them) and that picture warped through the perspective, so their colors follow it. Until
+  2026-12-21 color emoji went through as paths, whose gradient handles stayed flat (the woman's eyebrows and face
+  shading didn't follow, the user), and picture emoji were left out.
 * **Editing** (`text_tool.rs`): a click, the arrow keys, Backspace and Delete never stop inside a cluster.
 * **The browser** asks for an emoji font (the families above first) when no loaded emoji font has an emoji, even if a
   black and white font has its characters.
