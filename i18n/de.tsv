@@ -1346,6 +1346,15 @@ anti-alias	Classic	Klassisch
 	Corners	Ecken
 	Click to reset	Klicken zum Zurücksetzen
 	Cut (drag around the edge)	Schnitt (am Rand entlang ziehen)
+	Arrow tool	Pfeil-Werkzeug
+	Measure Tool	Messwerkzeug
+	Arrow	Pfeil
+	Length (up or down: the shaft)	Länge (auf oder ab: der Schaft)
+	Tail	Ende
+	Head size	Spitzengröße
+	Tip	Spitze
+	Length: {n} px	Länge: {n} px
+	Drag to move it across	Ziehen, um sie quer zu verschieben
 	Edit Auto Shape	Autoform bearbeiten
 	{name} Auto Shape	Autoform {name}
 	Outer radius	Äußerer Radius

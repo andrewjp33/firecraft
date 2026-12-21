@@ -6,9 +6,11 @@
 //! script. New shapes carry a script of FireCraft's own, for Fireworks CS to run. Measured in
 //! Fireworks CS6; see docs/behavior/auto-shapes.md.
 
+mod arrow;
 mod arrow_line;
 mod connector;
 mod l_shape;
+mod measure;
 mod rectangle;
 mod ring;
 mod smart_polygon;
@@ -36,17 +38,21 @@ pub enum ShapeKind {
     ConnectorLine,
     Doughnut,
     Pie,
+    Arrow,
+    MeasureTool,
 }
 
 impl ShapeKind {
     /// In the Rectangle tool's flyout's order (Fireworks CS6's: by name).
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
+        Self::Arrow,
         Self::ArrowLine,
         Self::BeveledRectangle,
         Self::ChamferRectangle,
         Self::ConnectorLine,
         Self::Doughnut,
         Self::LShape,
+        Self::MeasureTool,
         Self::Pie,
         Self::RoundedRectangle,
         Self::SmartPolygon,
@@ -68,6 +74,8 @@ impl ShapeKind {
             Self::ConnectorLine => "Connector Line",
             Self::Doughnut => "Doughnut",
             Self::Pie => "Pie",
+            Self::Arrow => "Arrow",
+            Self::MeasureTool => "Measure Tool",
         }
     }
 
@@ -83,6 +91,8 @@ impl ShapeKind {
             Self::ArrowLine => include_str!("auto_shape/arrow_line.js"),
             Self::ConnectorLine => include_str!("auto_shape/connector.js"),
             Self::Doughnut | Self::Pie => include_str!("auto_shape/ring.js"),
+            Self::Arrow => include_str!("auto_shape/arrow.js"),
+            Self::MeasureTool => include_str!("auto_shape/measure.js"),
         }
     }
 }
@@ -149,6 +159,14 @@ impl Point {
     }
 }
 
+/// A shape's text (the Measure Tool's length): its words and its block (left, top, right, bottom),
+/// in the shape's own coordinates.
+#[derive(Clone, Debug, PartialEq)]
+struct Label {
+    text: String,
+    rect: (f64, f64, f64, f64),
+}
+
 /// How a new shape's path is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Style {
@@ -197,6 +215,11 @@ struct Template {
 trait Shape {
     /// Control point `i` dragged to `p`; `false` if it can't be.
     fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool;
+    /// Control point `i` dragged from `from` (where it was when the drag began) to `p`, for shapes
+    /// that go by the whole drag (an Arrow's shaft end follows its longer way).
+    fn drag_from(&mut self, i: usize, _from: Pt, p: Pt, keys: Keys) -> bool {
+        self.drag(i, p, keys)
+    }
     /// Control point `i` clicked; `false` if that does nothing.
     fn click(&mut self, _i: usize, _keys: Keys) -> bool {
         false
@@ -208,6 +231,10 @@ trait Shape {
     /// Its values (`DTAv`), as Fireworks writes them.
     fn values(&self) -> Vec<(&'static str, String)>;
     fn tip(&self, i: usize) -> Tip;
+    /// Its texts, after its paths in the group.
+    fn labels(&self) -> Vec<Label> {
+        Vec::new()
+    }
     /// How path `path` is painted now.
     fn paint(&self, _path: usize) -> Paint {
         Paint::Keep
@@ -268,11 +295,19 @@ fn read(el: &Element) -> Option<Box<dyn Shape>> {
         ShapeKind::ArrowLine => Box::new(arrow_line::ArrowLine::read(el, &stored)?),
         ShapeKind::ConnectorLine => Box::new(connector::Connector::read(el, &stored)?),
         ShapeKind::Doughnut | ShapeKind::Pie => Box::new(ring::Ring::read(kind, el, &stored)?),
+        ShapeKind::Arrow => Box::new(arrow::Arrow::read(el, &stored)?),
+        ShapeKind::MeasureTool => Box::new(measure::Measure::read(el, &stored)?),
     };
-    // Its paths, one child each, and a control point for each of its own.
+    // Its paths, one child each, then its labels' texts (in the file's order, the other way round
+    // from FireCraft's), and a control point for each of its own.
     let ElementKind::Group(children) = &el.kind else { return None };
-    let paths = children.iter().all(|c| matches!(c.kind, ElementKind::Path(_)));
-    (paths && children.len() == s.paths().len() && stored.len() == s.points().len()).then_some(s)
+    let (paths, labels) = (s.paths().len(), s.labels().len());
+    let kinds = children.iter().rev().enumerate().all(|(k, c)| match c.kind {
+        ElementKind::Path(_) => k < paths,
+        ElementKind::Text(_) => k >= paths,
+        _ => false,
+    });
+    (kinds && children.len() == paths + labels && stored.len() == s.points().len()).then_some(s)
 }
 
 /// The shape `el` is, if FireCraft can edit it: a known one with all its values and points.
@@ -303,8 +338,10 @@ pub fn painted_paths(el: &Element) -> Option<Vec<usize>> {
     name(el)?;
     let ElementKind::Group(children) = &el.kind else { return None };
     let shape = read(el);
-    let paths = children.iter().enumerate().filter(|(_, c)| matches!(c.kind, ElementKind::Path(_)));
-    Some(paths.map(|(k, _)| k).filter(|k| shape.as_ref().is_none_or(|s| s.paint(*k) != Paint::Hidden)).collect())
+    // The shape numbers its paths in the file's order; FireCraft's children go the other way.
+    let last = children.len().saturating_sub(1);
+    let paths = children.iter().rev().enumerate().filter(|(_, c)| matches!(c.kind, ElementKind::Path(_)));
+    Some(paths.map(|(k, _)| k).filter(|k| shape.as_ref().is_none_or(|s| s.paint(*k) != Paint::Hidden)).map(|k| last - k).collect())
 }
 
 /// What control point `index` of `el` does.
@@ -399,12 +436,19 @@ pub(crate) fn transform(raw: &mut Option<Node>, m: &Affine) {
 
 /// Drag control point `index` of a shape to canvas point `to`; `false` if it can't be.
 pub fn drag(el: &mut Element, index: usize, to: Pt, keys: Keys) -> bool {
-    if !to.0.is_finite() || !to.1.is_finite() {
+    let Some(from) = all_points(el).get(index).copied() else { return false };
+    drag_from(el, index, from, to, keys)
+}
+
+/// Drag control point `index` of a shape from canvas point `from` (where it was when the drag
+/// began: `el` is the shape as it was then) to `to`; `false` if it can't be.
+pub fn drag_from(el: &mut Element, index: usize, from: Pt, to: Pt, keys: Keys) -> bool {
+    if !to.0.is_finite() || !to.1.is_finite() || !from.0.is_finite() || !from.1.is_finite() {
         return false;
     }
     let Some(mut s) = read(el) else { return false };
     let Some(back) = shape_node(&el.raw).and_then(|s| matrix(s).invert()) else { return false };
-    if !s.drag(index, back.apply(to.0, to.1), keys) {
+    if !s.drag_from(index, back.apply(from.0, from.1), back.apply(to.0, to.1), keys) {
         return false;
     }
     write(s.as_ref(), el);
@@ -434,6 +478,78 @@ fn mapped(c: &Contour, out: &Affine) -> Contour {
         })
         .collect();
     Contour { points, closed: c.closed }
+}
+
+/// A label's words and block into a text: its first run's formatting, the block's corners through
+/// `out`. Its picture is drawn again by whoever draws text (the engine).
+fn relabel(t: &mut crate::Text, label: &Label, out: &Affine) {
+    let mut run = t.runs.first().cloned().unwrap_or_else(|| default_run(firecraft_raster::Rgba::new(0, 0, 0, 255)));
+    run.text.clone_from(&label.text);
+    t.runs = vec![run];
+    t.text.clone_from(&label.text);
+    let (l, top, r, b) = label.rect;
+    let corners = [out.apply(l, top), out.apply(r, top), out.apply(r, b), out.apply(l, b)];
+    let (x0, y0) = corners.iter().fold((f64::MAX, f64::MAX), |m, p| (m.0.min(p.0), m.1.min(p.1)));
+    let (x1, y1) = corners.iter().fold((f64::MIN, f64::MIN), |m, p| (m.0.max(p.0), m.1.max(p.1)));
+    t.rect = (x0, y0, x1, y1);
+    t.anchor = None;
+    t.edited = true;
+    t.cached = None;
+}
+
+/// Arial 12, centered, in `color`: a new label's formatting (Fireworks CS6's Measure Tool's).
+fn default_run(color: firecraft_raster::Rgba) -> crate::TextRun {
+    crate::TextRun {
+        text: String::new(),
+        font: "Arial".into(),
+        size: 12.0,
+        color,
+        bold: false,
+        italic: false,
+        faux_bold: false,
+        faux_italic: false,
+        underline: false,
+        h_scale: 1.0,
+        tracking: 0.0,
+        baseline_shift: 0.0,
+        leading: 1.0,
+        leading_px: false,
+        align: 1,
+        indent: 0.0,
+        space_before: 0.0,
+        space_after: 0.0,
+    }
+}
+
+/// A new label's text: empty, Arial 12 centered in `color`, its block set when it is written.
+fn new_label(color: firecraft_raster::Rgba) -> crate::Text {
+    let run = default_run(color);
+    crate::Text {
+        runs: vec![run.clone()],
+        rect: (0.0, 0.0, 58.0, 13.0),
+        auto_kern: true,
+        anti_alias: 0,
+        cs_layout: false,
+        matrix: Affine::IDENTITY,
+        fill: None,
+        stroke: None,
+        orientation: 0,
+        fill_over_stroke: false,
+        auto_width: false,
+        anchor: None,
+        on_path: false,
+        path: None,
+        edited: true,
+        baked_effects: false,
+        text: String::new(),
+        font: run.font,
+        size: run.size,
+        color: run.color,
+        bold: false,
+        italic: false,
+        underline: false,
+        cached: None,
+    }
 }
 
 /// Stroke and fill as `paint` wants them, keeping what the path has where it can; a path that
@@ -469,14 +585,25 @@ fn repaint(p: &mut Path, paint: Paint, stroke: Option<&Stroke>) {
 /// The shape's outline, values and control points into `el`.
 fn write(s: &dyn Shape, el: &mut Element) {
     let Some(out) = shape_node(&el.raw).map(matrix) else { return };
-    let ElementKind::Group(children) = &mut el.kind else { return };
+    let ElementKind::Group(group) = &mut el.kind else { return };
+    // In the file's order (FireCraft keeps a group's members the other way round), as Fireworks'
+    // scripts number them: the paths, then the texts.
+    let mut children: Vec<Element> = group.drain(..).rev().collect();
     // A shape whose paths come and go (a pie reset to one disk): the last path stands in for new
     // ones.
     let paths = s.paths();
+    let texts: Vec<Element> = children.iter().filter(|c| matches!(c.kind, ElementKind::Text(_))).cloned().collect();
+    children.retain(|c| matches!(c.kind, ElementKind::Path(_)));
     children.truncate(paths.len().max(1));
     while children.len() < paths.len() {
         let Some(last) = children.last().cloned() else { break };
         children.push(last);
+    }
+    for (mut t, label) in texts.into_iter().zip(s.labels()) {
+        if let ElementKind::Text(text) = &mut t.kind {
+            relabel(text, &label, &out);
+        }
+        children.push(t);
     }
     // The shape's stroke: its first path's that has one (an Arrow Line's line).
     let stroke = children.iter().find_map(|c| if let ElementKind::Path(p) = &c.kind { p.stroke.clone() } else { None });
@@ -488,6 +615,7 @@ fn write(s: &dyn Shape, el: &mut Element) {
             repaint(p, s.paint(k), stroke.as_ref());
         }
     }
+    *group = children.into_iter().rev().collect();
     let Some(raw) = el.raw.as_mut() else { return };
     s.values().iter().for_each(|(k, v)| set_value(raw, k, v));
     let Some(points) = raw.child_mut("ISS").and_then(|s| s.child_mut("CPS")) else { return };
@@ -558,6 +686,14 @@ fn placed(kind: ShapeKind, from: Pt, to: Pt, keys: Keys) -> (Box<dyn Shape>, Tem
             let (s, t) = ring::Ring::new(kind, from, to, keys);
             (Box::new(s), t)
         }
+        ShapeKind::Arrow => {
+            let (s, t) = arrow::Arrow::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::MeasureTool => {
+            let (s, t) = measure::Measure::new(from, to, keys);
+            (Box::new(s), t)
+        }
     }
 }
 
@@ -593,7 +729,13 @@ pub fn create(
             let path = Path { contours: Vec::new(), fill, stroke, rect: None, pcl: None, texture_origin: None };
             Element::new(ElementKind::Path(path))
         })
-        .collect();
+        .collect::<Vec<_>>();
+    // Labels take the tool's fill color, as Fireworks CS6's Measure Tool (black without one).
+    let ink = fill(bounds).map_or(firecraft_raster::Rgba::new(0, 0, 0, 255), |f| f.color);
+    let mut children = children;
+    children.extend(s.labels().iter().map(|_| Element::new(ElementKind::Text(new_label(ink)))));
+    // FireCraft keeps a group's members the other way round from the file.
+    children.reverse();
     let mut el = Element::new(ElementKind::Group(children));
     let points = template.points.iter().map(|(tip, follows, shown)| {
         Node::vector(

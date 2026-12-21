@@ -1345,6 +1345,15 @@ anti-alias	Classic	Classique
 	Corners	Coins
 	Click to reset	Cliquez pour réinitialiser
 	Cut (drag around the edge)	Coupe (faire glisser le long du bord)
+	Arrow tool	Outil Flèche
+	Measure Tool	Outil Mesure
+	Arrow	Flèche
+	Length (up or down: the shaft)	Longueur (vers le haut ou le bas : le corps)
+	Tail	Queue
+	Head size	Taille de la pointe
+	Tip	Pointe
+	Length: {n} px	Longueur : {n} px
+	Drag to move it across	Faites glisser pour la déplacer sur le côté
 	Edit Auto Shape	Modifier la forme automatique
 	{name} Auto Shape	Forme automatique {name}
 	Outer radius	Rayon extérieur

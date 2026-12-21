@@ -5,12 +5,25 @@ use firecraft_doc::auto_shape::{self, Handle, Keys, ShapeKind, Tip};
 
 use crate::{DocState, ElementRef, ToolOptions};
 
+/// An Auto Shape's texts (the Measure Tool's length) laid out and drawn again; always `true`.
+fn redraw_labels(e: &mut firecraft_doc::Element) -> bool {
+    if let firecraft_doc::ElementKind::Group(children) = &mut e.kind {
+        for c in children {
+            if let firecraft_doc::ElementKind::Text(t) = &mut c.kind {
+                crate::text::refresh(t);
+            }
+        }
+    }
+    true
+}
+
 impl DocState {
     /// An Auto Shape tool's drag from `from` to `to` (Alt: around the start; Shift: square), or its
     /// click: the shape with the tool settings' fill and stroke. One undo step, the shape's name.
     pub fn add_auto_shape(&mut self, kind: ShapeKind, from: (f64, f64), to: (f64, f64), keys: Keys, opts: &ToolOptions) {
         let stroke = opts.stroke.map(|color| opts.new_stroke(color));
-        let shape = auto_shape::create(kind, from, to, keys, |bounds| opts.new_fill(bounds), stroke);
+        let mut shape = auto_shape::create(kind, from, to, keys, |bounds| opts.new_fill(bounds), stroke);
+        redraw_labels(&mut shape);
         self.add_element(shape, kind.name());
     }
 
@@ -36,17 +49,41 @@ impl DocState {
     /// Control point `index` of the Auto Shape `r` dragged to `to`, within a live edit; whether
     /// the shape takes such a drag.
     pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64), keys: Keys) -> bool {
-        let done = self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys));
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys) && redraw_labels(e));
         if done {
             self.mark_changed();
         }
         done
     }
 
+    /// Control point `index` of the Auto Shape `r` dragged from `from` to `to`, `original` being the
+    /// shape when the drag began: it starts again from there, so only where the drag is now counts
+    /// (an Arrow's shaft end goes the drag's longer way). Within a live edit; whether the shape
+    /// takes such a drag.
+    pub fn drag_shape_handle_from(
+        &mut self,
+        r: ElementRef,
+        original: &firecraft_doc::Element,
+        index: usize,
+        from: (f64, f64),
+        to: (f64, f64),
+        keys: Keys,
+    ) -> bool {
+        let Some(e) = self.element_mut(r) else { return false };
+        let mut moved = original.clone();
+        if !auto_shape::drag_from(&mut moved, index, from, to, keys) {
+            return false;
+        }
+        redraw_labels(&mut moved);
+        *e = moved;
+        self.mark_changed();
+        true
+    }
+
     /// Control point `index` of the Auto Shape `r` clicked, within a live edit; whether that did
     /// anything.
     pub fn click_shape_handle(&mut self, r: ElementRef, index: usize, keys: Keys) -> bool {
-        let done = self.element_mut(r).is_some_and(|e| auto_shape::click(e, index, keys));
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::click(e, index, keys) && redraw_labels(e));
         if done {
             self.mark_changed();
         }
@@ -74,7 +111,7 @@ mod tests {
         d.add_auto_shape(ShapeKind::ArrowLine, (100.0, 200.0), (300.0, 200.0), Keys::default(), &opts);
         let r = d.selection[0];
         let ElementKind::Group(parts) = &d.element(r).unwrap().kind else { panic!() };
-        let ElementKind::Path(line) = &parts[0].kind else { panic!() };
+        let Some(ElementKind::Path(line)) = parts.last().map(|p| &p.kind) else { panic!() };
         let s = line.stroke.as_ref().unwrap();
         assert_eq!((s.color, s.diameter), (red, 2.0));
     }
@@ -86,8 +123,9 @@ mod tests {
         let mut d = DocState::new(Document::new(400, 400, 72.0, None));
         d.add_auto_shape(ShapeKind::ArrowLine, (100.0, 100.0), (300.0, 100.0), Keys::default(), &ToolOptions::default());
         let r = d.selection[0];
-        assert_eq!(d.paint_refs(), [r.child(0).unwrap(), r.child(2).unwrap()]);
-        assert_eq!(d.paint_shown(r), r.child(0).unwrap());
+        // The line is the bottom member (the file's first), the start's head above it.
+        assert_eq!(d.paint_refs(), [r.child(2).unwrap(), r.child(0).unwrap()]);
+        assert_eq!(d.paint_shown(r), r.child(2).unwrap());
         d.set_stroke_color(Some(Rgba::new(0, 0, 255, 255)));
         let ElementKind::Group(parts) = &d.element(r).unwrap().kind else { panic!() };
         let colors: Vec<_> = parts.iter().map(|p| if let ElementKind::Path(p) = &p.kind { p.stroke.as_ref().map(|s| s.color) } else { None }).collect();

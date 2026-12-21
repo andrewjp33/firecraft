@@ -1346,6 +1346,15 @@ anti-alias	Classic	クラシック
 	Corners	角
 	Click to reset	クリックしてリセット
 	Cut (drag around the edge)	切れ目（縁に沿ってドラッグ）
+	Arrow tool	矢印ツール
+	Measure Tool	計測ツール
+	Arrow	矢印
+	Length (up or down: the shaft)	長さ（上下: 軸）
+	Tail	尾部
+	Head size	先端のサイズ
+	Tip	先端
+	Length: {n} px	長さ: {n} px
+	Drag to move it across	ドラッグして横に移動
 	Edit Auto Shape	オートシェイプを編集
 	{name} Auto Shape	{name} オートシェイプ
 	Outer radius	外側の半径

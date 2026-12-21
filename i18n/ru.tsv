@@ -1343,6 +1343,15 @@ anti-alias	Classic	Классическое
 	Corners	Углы
 	Click to reset	Щелкните, чтобы сбросить
 	Cut (drag around the edge)	Разрез (перетаскивайте по краю)
+	Arrow tool	Инструмент «Стрелка»
+	Measure Tool	Инструмент «Измерение»
+	Arrow	Стрелка
+	Length (up or down: the shaft)	Длина (вверх или вниз: стержень)
+	Tail	Хвост
+	Head size	Размер наконечника
+	Tip	Острие
+	Length: {n} px	Длина: {n} пикс.
+	Drag to move it across	Перетащите, чтобы сдвинуть поперек
 	Edit Auto Shape	Изменить автофигуру
 	{name} Auto Shape	Автофигура «{name}»
 	Outer radius	Внешний радиус

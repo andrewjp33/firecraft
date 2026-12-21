@@ -1343,6 +1343,15 @@ anti-alias	Classic	Klasik
 	Corners	Köşeler
 	Click to reset	Sıfırlamak için tıklayın
 	Cut (drag around the edge)	Kesim (kenar boyunca sürükleyin)
+	Arrow tool	Ok aracı
+	Measure Tool	Ölçü aracı
+	Arrow	Ok
+	Length (up or down: the shaft)	Uzunluk (yukarı veya aşağı: gövde)
+	Tail	Kuyruk
+	Head size	Uç boyutu
+	Tip	Uç
+	Length: {n} px	Uzunluk: {n} px
+	Drag to move it across	Yana kaydırmak için sürükleyin
 	Edit Auto Shape	Otomatik Şekli Düzenle
 	{name} Auto Shape	{name} Otomatik Şekli
 	Outer radius	Dış yarıçap

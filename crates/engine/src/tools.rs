@@ -93,6 +93,8 @@ impl Tool {
                 ShapeKind::ConnectorLine => "Connector Line tool",
                 ShapeKind::Doughnut => "Doughnut tool",
                 ShapeKind::Pie => "Pie tool",
+                ShapeKind::Arrow => "Arrow tool",
+                ShapeKind::MeasureTool => "Measure Tool",
                 ShapeKind::RoundedRectangle => "Rounded Rectangle tool",
                 ShapeKind::Star => "Star tool",
             },

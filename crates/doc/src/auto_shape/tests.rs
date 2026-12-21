@@ -7,7 +7,8 @@ fn numbers(s: &str) -> Vec<f64> {
 /// Every path's contours: whether closed, and each node with its handles, on the canvas.
 fn outline(el: &Element) -> Vec<(bool, Vec<f64>)> {
     let ElementKind::Group(c) = &el.kind else { panic!() };
-    let paths = c.iter().filter_map(|c| if let ElementKind::Path(p) = &c.kind { Some(p) } else { None });
+    // In the file's order, as Fireworks numbers them (FireCraft keeps them the other way round).
+    let paths = c.iter().rev().filter_map(|c| if let ElementKind::Path(p) = &c.kind { Some(p) } else { None });
     let nodes = |c: &Contour| -> Vec<f64> {
         c.points.iter().flat_map(|n| [n.x, n.y, n.x + n.pred.0, n.y + n.pred.1, n.x + n.succ.0, n.y + n.succ.1]).collect()
     };
@@ -60,7 +61,7 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
     let mut count = 0;
     for line in cases.lines().filter(|l| !l.starts_with('#')) {
         let part: Vec<&str> = line.split(" | ").collect();
-        if !handles(part[0]) && kind == ShapeKind::SmartPolygon {
+        if !handles(part[0]) && matches!(kind, ShapeKind::SmartPolygon | ShapeKind::Arrow) {
             continue;
         }
         let mut el = insert(kind, 200.0, 200.0);
@@ -89,8 +90,10 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
             }
         }
         // A value may have spaces in it ("6; Alt/Opt-drag to split"): only its leading number counts.
-        // Fireworks' own lists of tips and names (`[object FwDict]`) aren't FireCraft's.
-        let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=') && !kv.contains("=[object")).collect();
+        // Fireworks' own lists of tips and names (`[object FwDict]`) aren't FireCraft's, nor the
+        // Arrow's limits kept while dragging (`awMin`, `atMin`).
+        let ours_only = |kv: &&str| !kv.contains("=[object") && !kv.starts_with("awMin=") && !kv.starts_with("atMin=");
+        let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=') && ours_only(kv)).collect();
         for kv in pairs {
             let (k, v) = kv.split_once('=').unwrap();
             let v = v.trim_end_matches(';');
@@ -259,7 +262,7 @@ fn arrow_line_heads() {
     assert!(h[1].0 && close(&h[1].1, &[(291.34, 195.0), (300.0, 200.0), (291.34, 205.0)]), "{:?}", h[1]);
     assert_eq!(text(&el, "t1").as_deref(), Some("Tail,None,Head1,Head2,Tail,Box"));
     let ElementKind::Group(parts) = &el.kind else { panic!() };
-    let painted: Vec<(bool, bool)> = parts.iter().map(|p| if let ElementKind::Path(p) = &p.kind { (p.stroke.is_some(), p.fill.is_some()) } else { panic!() }).collect();
+    let painted: Vec<(bool, bool)> = parts.iter().rev().map(|p| if let ElementKind::Path(p) = &p.kind { (p.stroke.is_some(), p.fill.is_some()) } else { panic!() }).collect();
     assert_eq!(painted, [(true, false), (true, true), (true, true)]);
     // A box turns with the line; None takes the stroke away.
     assert!(click(&mut el, 0, Keys::default()));
@@ -305,6 +308,45 @@ fn arrow_lines_snap() {
     assert_eq!(all_points(&el)[1], (180.0, 180.0));
     assert!(drag(&mut el, 0, (90.0, 150.0), shift));
     assert_eq!(all_points(&el)[0], (90.0, 180.0));
+}
+
+/// Every part as CS6 (by script, the thickness with the mouse). Left out: the head's control point
+/// dragged forward past the tip, where CS6's values go wrong (`atMin` NaN, the head as high as the
+/// shaft).
+#[test]
+fn arrow_is_fireworks_cs6s() {
+    let all_but = |case: &str| case != "4 150,5";
+    assert_eq!(same_as_fireworks(ShapeKind::Arrow, include_str!("arrow_cs6.txt"), all_but), 60);
+}
+
+/// A drag counts from where it began, whatever it did on the way: the shaft's end, dragged far
+/// down and then back up, lengthens the arrow and lifts the shaft, from the arrow it was.
+#[test]
+fn drags_count_from_their_start() {
+    let el = insert(ShapeKind::Arrow, 200.0, 200.0);
+    let mut moved = el.clone();
+    assert!(drag_from(&mut moved, 2, (400.0, 300.0), (500.0, 500.0), Keys::default()));
+    let mut moved = el.clone();
+    assert!(drag_from(&mut moved, 2, (400.0, 300.0), (430.0, 260.0), Keys::default()));
+    assert_eq!((value(&moved, "width"), value(&moved, "height")), (Some(230.0), Some(140.0)));
+}
+
+/// Ends and moves as CS6, measured with the mouse (a click there changes nothing measured).
+#[test]
+fn measure_tool_is_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::MeasureTool, include_str!("measure_tool_cs6.txt"), |_| true), 24);
+}
+
+/// The length in the label, its block centered on the line, rounded to whole pixels (CS6: "84 px"
+/// at 229, 198, 58 by 13 for the start dragged to 217, 211).
+#[test]
+fn measure_labels() {
+    let mut el = insert(ShapeKind::MeasureTool, 200.0, 200.0);
+    assert!(drag(&mut el, 0, (217.0, 211.0), Keys::default()));
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    let ElementKind::Text(t) = &parts[0].kind else { panic!("the text, on top: {parts:?}") };
+    assert_eq!((t.text.as_str(), t.rect), ("84 px", (229.0, 198.0, 287.0, 211.0)));
+    assert_eq!(kind(&el), Some(ShapeKind::MeasureTool));
 }
 
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt

@@ -25,6 +25,9 @@ pub struct ShapeDrag {
     moved: bool,
     /// The shape took the drag (a spiral's center doesn't: it is clicked, however it is let go).
     dragged: bool,
+    /// The shape and the control point when the drag began: each move starts again from them.
+    original: Option<firecraft_doc::Element>,
+    start: (f64, f64),
 }
 
 pub fn takes(tool: Tool) -> bool {
@@ -114,6 +117,8 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
             press,
             moved: false,
             dragged: false,
+            original: d.element(r).cloned(),
+            start: (h.x, h.y),
         });
     }
     let Some(active) = drag.as_mut() else { return false };
@@ -122,7 +127,10 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
         if active.moved || p != active.press {
             active.moved = true;
             let to = (p.0 + active.grab.0, p.1 + active.grab.1);
-            active.dragged |= d.drag_shape_handle(active.r, active.index, to, keys(mods));
+            active.dragged |= match &active.original {
+                Some(o) => d.drag_shape_handle_from(active.r, o, active.index, active.start, to, keys(mods)),
+                None => d.drag_shape_handle(active.r, active.index, to, keys(mods)),
+            };
             ctx.request_repaint();
         }
         // What it is now (the number of points), beside the pointer.

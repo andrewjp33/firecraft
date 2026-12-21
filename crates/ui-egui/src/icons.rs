@@ -443,6 +443,16 @@ fn auto_shape_icon(p: &Painter, kind: ShapeKind, at: impl Fn(f32, f32) -> Pos2, 
             p.add(Shape::closed_line(pts, s));
             p.line_segment([c, c + vec2(0.0, -r)], s);
         }
+        ShapeKind::Arrow => {
+            let pts = [(0.1, 0.38), (0.5, 0.38), (0.5, 0.2), (0.86, 0.5), (0.5, 0.8), (0.5, 0.62), (0.1, 0.62)];
+            p.add(Shape::closed_line(pts.iter().map(|q| at(q.0, q.1)).collect(), s));
+        }
+        ShapeKind::MeasureTool => {
+            p.line_segment([at(0.1, 0.55), at(0.84, 0.55)], s);
+            p.line_segment([at(0.1, 0.35), at(0.1, 0.75)], s);
+            p.line_segment([at(0.84, 0.35), at(0.84, 0.75)], s);
+            p.line_segment([at(0.22, 0.25), at(0.72, 0.25)], Stroke::new(1.0, s.color));
+        }
         ShapeKind::Star => {
             let point = |i: u32| {
                 let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };

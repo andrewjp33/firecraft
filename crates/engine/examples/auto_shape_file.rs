@@ -26,7 +26,8 @@ fn report(name: &str, d: &DocState, r: ElementRef) {
             let points: Vec<String> = auto_shape::all_points(el).iter().map(|p| format!("{:.2},{:.2}", p.0, p.1)).collect();
             println!("CP {} | {}", points.join(" "), names.join(" "));
             let ElementKind::Group(parts) = &el.kind else { continue };
-            for part in parts {
+            // In the file's order, as Fireworks numbers them (FireCraft keeps them the other way).
+            for part in parts.iter().rev() {
                 let ElementKind::Path(p) = &part.kind else { continue };
                 for c in &p.contours {
                     let nodes: Vec<String> = c

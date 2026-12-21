@@ -354,8 +354,9 @@ Other items keep their numbers.
     (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
     rows in view; then measure again with a real document (effects, large bitmaps, symbols).
 28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Today their group and
-    stored rendering are kept, not editable. **11 of the 13 in the tools' flyout are done**
-    ([behavior/auto-shapes.md](behavior/auto-shapes.md)); next Arrow and Measure Tool (its text child). A file carries each shape's own JavaScript, control points and values
+    stored rendering are kept, not editable. **All 13 in the tools' flyout are done**
+    ([behavior/auto-shapes.md](behavior/auto-shapes.md)); open: CS6's Alt-drags (one corner, a split
+    polygon, a segmented doughnut or pie: not measured). A file carries each shape's own JavaScript, control points and values
     (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)).
     - Starting point: FirePixel's shapes (v0.2.24, `crates/fp-script/src/autoshape`, Apache-2.0; its
       own scripts in a JavaScript engine, boa, with a small shape runtime, not item 13's whole API).

@@ -1345,6 +1345,15 @@ anti-alias	Classic	Clásico
 	Corners	Esquinas
 	Click to reset	Haga clic para restablecer
 	Cut (drag around the edge)	Corte (arrastrar por el borde)
+	Arrow tool	Herramienta Flecha
+	Measure Tool	Herramienta Medir
+	Arrow	Flecha
+	Length (up or down: the shaft)	Longitud (arriba o abajo: el cuerpo)
+	Tail	Cola
+	Head size	Tamaño de la punta
+	Tip	Punta
+	Length: {n} px	Longitud: {n} px
+	Drag to move it across	Arrastre para desplazarla de lado
 	Edit Auto Shape	Editar autoforma
 	{name} Auto Shape	Autoforma {name}
 	Outer radius	Radio exterior

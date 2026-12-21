@@ -1344,6 +1344,15 @@ anti-alias	Classic	Classico
 	Corners	Angoli
 	Click to reset	Fai clic per ripristinare
 	Cut (drag around the edge)	Taglio (trascina lungo il bordo)
+	Arrow tool	Strumento Freccia
+	Measure Tool	Strumento Misura
+	Arrow	Freccia
+	Length (up or down: the shaft)	Lunghezza (su o giù: il fusto)
+	Tail	Coda
+	Head size	Dimensione della punta
+	Tip	Punta
+	Length: {n} px	Lunghezza: {n} px
+	Drag to move it across	Trascina per spostarla di lato
 	Edit Auto Shape	Modifica forma automatica
 	{name} Auto Shape	Forma automatica {name}
 	Outer radius	Raggio esterno

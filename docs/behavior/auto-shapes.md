@@ -5,8 +5,8 @@ points: thirteen share the Rectangle tool's flyout (Arrow, Arrow Line, Beveled, 
 Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie, Smart Polygon, Spiral, Star), more
 are in the Auto Shapes panel. Fireworks MX opens them as groups.
 
-**FireCraft has all but the Arrow and the Measure Tool**; those two are kept as they are, shown and
-saved, not editable. The code is
+**FireCraft has all 13 of the Rectangle tool's flyout**; other Auto Shapes (the Auto Shapes panel's)
+are kept as they are, shown and saved, not editable. The code is
 `crates/doc/src/auto_shape.rs` (the shapes and their data), `crates/engine/src/shapes.rs` and
 `crates/ui-egui/src/shape_handles.rs`. FirePixel's scripts (v0.2.24, Apache-2.0) were the starting
 point for the geometry, checked against Fireworks CS6 (measurements in
@@ -45,6 +45,10 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
   CS6 failed all their drags in a shape that isn't turned otherwise.
 * A script must give CS6 whole brushes and fills (`pathAttributes.brush` from another path, a fill
   with all its fields): a partial one throws.
+* A shape numbers its paths, then its texts, in the file's order, as Fireworks' scripts do; FireCraft
+  keeps a group's members the other way round (until 2026-12-21 the shapes with more than one path
+  took them in FireCraft's order: CS6's Arrow Lines got their heads swapped in FireCraft, and its
+  scripts painted FireCraft's the wrong way round).
 * The Layers panel and the Property inspector call a shape "Star Auto Shape" (Fireworks CS's names).
   Fill and stroke changes on a selected shape go to all its paths but those it keeps unpainted (an
   Arrow Line's end without a head), as in CS6; the Property inspector shows its first path's.
@@ -239,3 +243,45 @@ matches the 66 cases measured (`doughnut_cs6.txt`, `pie_cs6.txt`).
 
 CS6 drags and clicks FireCraft's saved Arrow Lines, Connector Lines, Doughnuts and Pies (new, turned
 and stretched) as FireCraft does: 74 of 74, exactly.
+
+## Arrow
+
+Values: `width` (from the tail's left to the shaft's end), `height` (the tail's), `thickness` (the
+shaft's, and the tail's width), `roundness` (the top left corner's), `arrowWidth` (the head's
+height), `arrowTip` (the tip from the shaft's end), `arrowLength` (the head's back pulled back over
+the shaft); `awMin`, `atMin` are kept while dragging (FireCraft leaves them). One path of 11 nodes:
+the top left (after its rounding), the shaft's top, the head's back, tip and back, the shaft's
+bottom, the tail's inner corner (twice) and bottom, the tail's left.
+
+| Control point | At | Dragged |
+|---|---|---|
+| 0 | the top, the roundness from the left | the roundness, 0 to the thickness |
+| 1 | the tail's inner bottom corner | the thickness, from the head's middle both ways; the tail's left and top go out by the same, no thicker than the tail is high (measured with the mouse) |
+| 2 | the shaft's end | the length across; the shaft and the head up or down, the tail's bottom staying, no lower than leaves the tail as high as the shaft |
+| 3 | the tail's bottom, under its middle | the tail's left side and its bottom, never shorter than the thickness |
+| 4 | the head's back, at its top | the head's height (both ways) and its back, only back over the shaft |
+| 5 | the tip | its length |
+
+A click inserts a 300 by 200 box: the head a third of the length and the box's height, the shaft
+half as high. FireCraft matches 60 of the 61 CS6 cases measured (`arrow_cs6.txt`); in the other one
+CS6's values go wrong (the head dragged forward past the tip: `atMin` NaN).
+
+## Measure Tool
+
+Values: `x1`, `y1`, `x2`, `y2`, its ends. One path of 6 open contours (the line's two parts from
+each end, an arrowhead at each end, a tick across each end) and a text, its length rounded, "84 px":
+Arial 12, centered in a 58 by 13 block at the middle of the line, rounded to whole pixels, in the
+tool's fill color. The line has a gap of 60 for the text; with less room than an arrowhead (6.93)
+on each side, its parts and the arrowheads go outside the ends, 15 out, pointing in. The ticks reach
+15 past the line and 15 past the points it measures: moving the line across itself leaves those
+behind, which Fireworks keeps only in the ticks (FireCraft reads it back from them).
+
+| Control point | Dragged |
+|---|---|
+| 0, 1, the ends | that end |
+| 2, 3, where the line's parts end | the whole line, across itself only |
+
+FireCraft matches the 24 mouse cases measured (`measure_tool_cs6.txt`), and CS6 drags FireCraft's
+saved Arrows and Measure Tools (new, turned and stretched, CS6's own Arrow reshaped in FireCraft) as
+FireCraft does: 90 of 92, the other 2 the Arrow's thickness in CS6's own Arrow, which its script
+refuses.
