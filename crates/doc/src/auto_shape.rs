@@ -176,6 +176,8 @@ enum Style {
     /// Arrow Line and Connector Line, inserted by script, are always the black one; drawn with
     /// the tool they take the tool's stroke here, as the user expects of later ones).
     Line,
+    /// A line as `Line` that keeps the tool's fill for the shape's filled parts (an Arrow Line's).
+    LineFill,
 }
 
 /// How a shape wants one of its paths painted now.
@@ -189,6 +191,9 @@ enum Paint {
     Filled,
     /// Neither.
     Hidden,
+    /// A stroke, and the fill it has (an open line, which draws none: it keeps the shape's fill
+    /// for the parts that are filled).
+    KeepFill,
 }
 
 /// A black, hard line of a pixel.
@@ -552,17 +557,58 @@ fn new_label(color: firecraft_raster::Rgba) -> crate::Text {
     }
 }
 
+/// A shape's members (in the file's order) painted as the shape wants them: each path's stroke
+/// and fill (the shape's stroke and fill are its first path's that has one: an Arrow Line's line
+/// keeps both), and its labels in the shape's fill color (the Measure Tool's length).
+fn paint_members(s: &dyn Shape, children: &mut [Element]) {
+    let path = |c: &Element| if let ElementKind::Path(p) = &c.kind { Some(p.clone()) } else { None };
+    let stroke = children.iter().filter_map(path).find_map(|p| p.stroke);
+    let fill = children.iter().filter_map(path).find_map(|p| p.fill);
+    for (k, child) in children.iter_mut().enumerate() {
+        match &mut child.kind {
+            ElementKind::Path(p) => repaint(p, s.paint(k), stroke.as_ref(), fill.as_ref()),
+            ElementKind::Text(t) => {
+                if let Some(f) = &fill {
+                    for run in &mut t.runs {
+                        run.color = f.color;
+                    }
+                    t.color = f.color;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Paint `el`'s members as its shape wants them, after a fill or stroke change, and nothing else
+/// (its geometry stays as it is, Fireworks' own too). `false` if it isn't a shape FireCraft
+/// knows.
+pub fn repaint_members(el: &mut Element) -> bool {
+    let Some(s) = read(el) else { return false };
+    let ElementKind::Group(group) = &mut el.kind else { return false };
+    let mut children: Vec<Element> = group.drain(..).rev().collect();
+    paint_members(s.as_ref(), &mut children);
+    *group = children.into_iter().rev().collect();
+    true
+}
+
 /// Stroke and fill as `paint` wants them, keeping what the path has where it can; a path that
-/// gets its stroke back takes `stroke` (the shape's), or a black line of a pixel.
-fn repaint(p: &mut Path, paint: Paint, stroke: Option<&Stroke>) {
+/// gets its stroke back takes `stroke` (the shape's), or a black line of a pixel; one that gets
+/// its fill back, `fill` (the shape's), or its stroke's color.
+fn repaint(p: &mut Path, paint: Paint, stroke: Option<&Stroke>, fill: Option<&Fill>) {
     match paint {
         Paint::Keep => {}
         Paint::Hidden => (p.stroke, p.fill) = (None, None),
+        Paint::KeepFill => {
+            p.stroke.get_or_insert_with(|| stroke.cloned().unwrap_or_else(black_line));
+        }
         Paint::Line | Paint::Filled => {
             let stroke = p.stroke.get_or_insert_with(|| stroke.cloned().unwrap_or_else(black_line));
             let color = stroke.color;
             if paint == Paint::Line {
                 p.fill = None;
+            } else if p.fill.is_none() && let Some(f) = fill {
+                p.fill = Some(f.clone());
             } else if p.fill.is_none() {
                 p.fill = Some(Fill {
                     color,
@@ -605,16 +651,14 @@ fn write(s: &dyn Shape, el: &mut Element) {
         }
         children.push(t);
     }
-    // The shape's stroke: its first path's that has one (an Arrow Line's line).
-    let stroke = children.iter().find_map(|c| if let ElementKind::Path(p) = &c.kind { p.stroke.clone() } else { None });
-    for (k, (child, contours)) in children.iter_mut().zip(paths).enumerate() {
+    for (child, contours) in children.iter_mut().zip(paths) {
         if let ElementKind::Path(p) = &mut child.kind {
             p.contours = contours.iter().map(|c| mapped(c, &out)).collect();
             p.rect = None;
             p.pcl = None;
-            repaint(p, s.paint(k), stroke.as_ref());
         }
     }
+    paint_members(s, &mut children);
     *group = children.into_iter().rev().collect();
     let Some(raw) = el.raw.as_mut() else { return };
     s.values().iter().for_each(|(k, v)| set_value(raw, k, v));
@@ -725,6 +769,7 @@ pub fn create(
             let (fill, stroke) = match style {
                 Style::Filled => (fill(bounds), stroke.clone()),
                 Style::Line => (None, Some(stroke.clone().unwrap_or_else(black_line))),
+                Style::LineFill => (fill(bounds), Some(stroke.clone().unwrap_or_else(black_line))),
             };
             let path = Path { contours: Vec::new(), fill, stroke, rect: None, pcl: None, texture_origin: None };
             Element::new(ElementKind::Path(path))
@@ -778,6 +823,20 @@ pub fn create(
     el.raw = Some(raw);
     write(s.as_ref(), &mut el);
     el
+}
+
+/// `p` from `from` in steps of 45 degrees, keeping the larger of its distances across and down:
+/// Fireworks MX's Line tool with Shift (measured: 80, 20 gave a level line 80 long; 80, 60 gave
+/// 80, 80).
+fn snap(from: Pt, p: Pt) -> Pt {
+    let (dx, dy) = (p.0 - from.0, p.1 - from.1);
+    let far = dx.abs().max(dy.abs());
+    if far == 0.0 {
+        return from;
+    }
+    let step = (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
+    let unit = |v: f64| if v > 0.5 { 1.0 } else if v < -0.5 { -1.0 } else { 0.0 };
+    (from.0 + unit(step.cos()) * far, from.1 + unit(step.sin()) * far)
 }
 
 /// The drag that draws a shape with a box: from where it began to the pointer, around the start

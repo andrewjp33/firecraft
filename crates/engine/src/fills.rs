@@ -418,6 +418,7 @@ impl DocState {
                     crate::text::restyle(t);
                 }
             }
+            s.repaint_shapes();
         });
     }
 
@@ -523,6 +524,7 @@ impl DocState {
                     crate::text::restyle(t);
                 }
             }
+            s.repaint_shapes();
         });
     }
 

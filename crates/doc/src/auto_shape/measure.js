@@ -49,8 +49,16 @@
     }
   }
   function drag(i, p, down) {
-    if (i == 0) a = [p.x, p.y];
-    if (i == 1) b = [p.x, p.y];
+    // Shift: in steps of 45 degrees from the other end, the larger distance kept.
+    function snap(o, q) {
+      if (!smartShape.shiftKeyDown) return q;
+      var dx = q[0] - o[0], dy = q[1] - o[1], far = Math.max(Math.abs(dx), Math.abs(dy));
+      var step = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4;
+      var unit = function (v) { return v > 0.5 ? 1 : v < -0.5 ? -1 : 0; };
+      return [o[0] + unit(Math.cos(step)) * far, o[1] + unit(Math.sin(step)) * far];
+    }
+    if (i == 0) a = snap(b, [p.x, p.y]);
+    if (i == 1) b = snap(a, [p.x, p.y]);
     if (i == 2 || i == 3) {
       // Across the line only.
       var n = normal(), d = (p.x - down.x) * n[0] + (p.y - down.y) * n[1];

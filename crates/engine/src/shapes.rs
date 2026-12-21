@@ -18,6 +18,29 @@ fn redraw_labels(e: &mut firecraft_doc::Element) -> bool {
 }
 
 impl DocState {
+    /// The selected Auto Shapes (or those the selected objects are in) painted again as they want
+    /// after a fill or stroke change: an Arrow Line's filled heads take its fill, a Measure
+    /// Tool's length its fill color, an end without a head stays bare.
+    pub(crate) fn repaint_shapes(&mut self) {
+        let mut refs: Vec<ElementRef> = Vec::new();
+        for r in &self.selection {
+            let mut cur = Some(*r);
+            while let Some(x) = cur {
+                refs.push(x);
+                cur = x.parent();
+            }
+        }
+        refs.sort();
+        refs.dedup();
+        for r in refs {
+            if let Some(e) = self.element_mut(r)
+                && auto_shape::repaint_members(e)
+            {
+                redraw_labels(e);
+            }
+        }
+    }
+
     /// An Auto Shape tool's drag from `from` to `to` (Alt: around the start; Shift: square), or its
     /// click: the shape with the tool settings' fill and stroke. One undo step, the shape's name.
     pub fn add_auto_shape(&mut self, kind: ShapeKind, from: (f64, f64), to: (f64, f64), keys: Keys, opts: &ToolOptions) {
@@ -94,6 +117,19 @@ impl DocState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fill color chosen for a selected Measure Tool colors its length; the line stays unfilled.
+    #[test]
+    fn measures_take_the_fill_color() {
+        let mut d = DocState::new(Document::new(400, 400, 72.0, None));
+        d.add_auto_shape(ShapeKind::MeasureTool, (100.0, 100.0), (300.0, 100.0), Keys::default(), &ToolOptions::default());
+        let r = d.selection[0];
+        let blue = Rgba::new(0, 0, 255, 255);
+        d.set_fill_color(Some(blue));
+        let ElementKind::Group(parts) = &d.element(r).unwrap().kind else { panic!() };
+        let (ElementKind::Text(t), ElementKind::Path(p)) = (&parts[0].kind, &parts[1].kind) else { panic!() };
+        assert_eq!((t.runs[0].color, p.fill.is_none()), (blue, true));
+    }
 
     /// Restyling a selected arrow line restyles the tools (as the app does when something is
     /// selected), and the next arrow line takes that style.

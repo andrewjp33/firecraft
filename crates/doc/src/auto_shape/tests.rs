@@ -355,6 +355,53 @@ fn measure_labels() {
     assert_eq!(kind(&el), Some(ShapeKind::MeasureTool));
 }
 
+/// Shift keeps a measure in steps of 45 degrees, drawn or dragged, as the Line tool; a fill colors
+/// its length, and an arrow line's filled heads.
+#[test]
+fn measures_snap_and_take_the_fill() {
+    let shift = Keys { shift: true, ..Keys::default() };
+    let mut el = create(ShapeKind::MeasureTool, (100.0, 100.0), (180.0, 120.0), shift, |_| None, None);
+    assert_eq!(all_points(&el)[..2], [(100.0, 100.0), (180.0, 100.0)]);
+    assert!(drag(&mut el, 1, (160.0, 170.0), shift));
+    assert_eq!(all_points(&el)[1], (170.0, 170.0));
+    let red = firecraft_raster::Rgba::new(255, 0, 0, 255);
+    let solid = |c| Fill {
+        color: c,
+        category: "fc_Solid".into(),
+        anti_alias: true,
+        feather: 0,
+        gradient: None,
+        pattern: None,
+        dither: None,
+        dither_transparent: false,
+        texture: None,
+        texture_amount: 0,
+        texture_transparent: false,
+    };
+    // As a fill change does: on every painted path, then the shape painted again.
+    let paint = |el: &mut Element| {
+        let ElementKind::Group(parts) = &mut el.kind else { panic!() };
+        for p in parts.iter_mut() {
+            if let ElementKind::Path(p) = &mut p.kind {
+                p.fill = Some(solid(red));
+            }
+        }
+        assert!(repaint_members(el));
+    };
+    paint(&mut el);
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    let (ElementKind::Text(t), ElementKind::Path(p)) = (&parts[0].kind, &parts[1].kind) else { panic!() };
+    assert_eq!((t.runs[0].color, p.fill.is_none()), (red, true), "the length red, the line unfilled");
+    let mut line = create(ShapeKind::ArrowLine, (0.0, 0.0), (100.0, 0.0), Keys::default(), |_| None, None);
+    paint(&mut line);
+    for _ in 0..2 {
+        assert!(click(&mut line, 1, Keys::default()));
+    }
+    let ElementKind::Group(parts) = &line.kind else { panic!() };
+    let fills: Vec<_> = parts.iter().rev().map(|p| if let ElementKind::Path(p) = &p.kind { p.fill.as_ref().map(|f| f.color) } else { None }).collect();
+    assert_eq!(fills, [Some(red), None, Some(red)], "the line keeps the fill, the end's Tail takes it");
+}
+
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
 /// only that one. Dragging a corner sizes all four by as much, with Alt only that one; the corners
 /// stay locked (measured with the mouse).

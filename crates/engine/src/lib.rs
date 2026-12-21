@@ -2370,6 +2370,7 @@ impl DocState {
                 }
             }
         }
+        s.repaint_shapes();
     }
 
     fn apply_stroke_color(s: &mut DocState, refs: &[ElementRef], color: Option<Rgba>) {
@@ -2391,6 +2392,7 @@ impl DocState {
                 crate::text::restyle(t);
             }
         }
+        s.repaint_shapes();
     }
 
     /// The selected paths' stroke and fill colours, in one History step.
@@ -2440,6 +2442,7 @@ impl DocState {
                     crate::text::restyle(t);
                 }
             }
+            s.repaint_shapes();
         };
         if live {
             apply(self);
@@ -2463,6 +2466,7 @@ impl DocState {
                     crate::text::restyle(t);
                 }
             }
+            s.repaint_shapes();
         };
         if live {
             apply(self);
@@ -2544,6 +2548,7 @@ impl DocState {
                     crate::text::restyle(t);
                 }
             }
+            s.repaint_shapes();
         });
     }
 

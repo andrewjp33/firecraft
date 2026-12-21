@@ -55,6 +55,10 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
 * The Smart Polygon's script is wrapped in a `try`: with the mouse (not with the script call) CS6
   dropped every drag of it, something throwing after the script had done its work; the cause wasn't
   found.
+* After a fill or stroke change a shape's members are painted again as it wants (nothing else
+  changes): its fill colors its secondary parts. An Arrow Line's line keeps the fill (an open line
+  draws none) and its filled heads (Head2, Tail, Box) take it; a Measure Tool's length takes its
+  fill color, the line staying unfilled.
 * Where a shape's control point does nothing when dragged (the Spiral's center), letting go counts as
   a click, as in CS6.
 * Arrow Line, Connector Line, Doughnut and Pie were measured with the mouse in CS6 (its script call
@@ -205,8 +209,8 @@ the end and `n` across it:
 | Box | a square of 7.07 around the end, turned with the line from the start to the end | closed, filled |
 
 Dragging an end moves it; clicking it gives the next head. A click with the tool draws 100 to the
-right, an open head at the end. CS6 fills heads with the path's fill color; FireCraft with the
-stroke's (black) unless the file has a fill. Measured: CS6's script drags (17 cases) and each head
+right, an open head at the end. Filled heads take the shape's fill (the tool's when drawn; the line keeps it),
+as CS6's take the path's fill color; without one, the stroke's color. Measured: CS6's script drags (17 cases) and each head
 redrawn.
 
 ## Connector Line
@@ -287,7 +291,7 @@ behind, which Fireworks keeps only in the ticks (FireCraft reads it back from th
 
 | Control point | Dragged |
 |---|---|
-| 0, 1, the ends | that end |
+| 0, 1, the ends | that end; Shift: in steps of 45 degrees from the other, as the Line tool (and when drawing it; CS6's not measured) |
 | 2, 3, where the line's parts end | the whole line, across itself only |
 
 FireCraft matches the 24 mouse cases measured (`measure_tool_cs6.txt`), and CS6 drags FireCraft's

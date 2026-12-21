@@ -2,7 +2,7 @@
 //! length in a label in a gap in the middle (inside the ends when there's room, else outside).
 //! Measured in Fireworks CS6 with the mouse (its script call fails for this shape).
 
-use super::{Keys, Label, Point, Pt, Shape, Stored, Style, Template, Tip, matrix, node, num, shape_node};
+use super::{Keys, Label, Paint, Point, Pt, Shape, Stored, Style, Template, Tip, matrix, node, num, shape_node, snap};
 use crate::{Contour, Element, ElementKind};
 
 /// A measure, in its own coordinates.
@@ -25,9 +25,16 @@ const TICK: f64 = 15.0;
 // `ends` is indexed 0 and 1 only.
 #[allow(clippy::indexing_slicing)]
 impl Measure {
-    /// A new one from where the drag began to where it ended, or 100 to the right from a click.
-    pub(super) fn new(from: Pt, to: Pt, _keys: Keys) -> (Self, Template) {
-        let to = if (to.0 - from.0).hypot(to.1 - from.1) < 1.0 { (from.0 + 100.0, from.1) } else { to };
+    /// A new one from where the drag began to where it ended (Shift: in steps of 45 degrees, as the
+    /// Line tool), or 100 to the right from a click.
+    pub(super) fn new(from: Pt, to: Pt, keys: Keys) -> (Self, Template) {
+        let to = if (to.0 - from.0).hypot(to.1 - from.1) < 1.0 {
+            (from.0 + 100.0, from.1)
+        } else if keys.shift {
+            snap(from, to)
+        } else {
+            to
+        };
         let m = Self { ends: [from, to], offset: 0.0 };
         let ends = ("Length: 100 px", true, true);
         let points = vec![ends, ends, ("Drag to move it across", true, true), ("Drag to move it across", true, true)];
@@ -88,11 +95,12 @@ impl Shape for Measure {
         self.drag_from(i, from, p, keys)
     }
 
-    /// An end's control point moves that end; the others move the whole line across itself
+    /// An end's control point moves that end (Shift: in steps of 45 degrees from the other, as the
+    /// Line tool; FireCraft's, CS6's not measured); the others move the whole line across itself
     /// (measured: a level line dragged by 17, 11 goes 11 down).
-    fn drag_from(&mut self, i: usize, from: Pt, p: Pt, _keys: Keys) -> bool {
+    fn drag_from(&mut self, i: usize, from: Pt, p: Pt, keys: Keys) -> bool {
         match i {
-            0 | 1 => self.ends[i] = p,
+            0 | 1 => self.ends[i] = if keys.shift { snap(self.ends[1 - i], p) } else { p },
             2 | 3 => {
                 let (_, n) = self.axes();
                 let across = (p.0 - from.0) * n.0 + (p.1 - from.1) * n.1;
@@ -125,6 +133,11 @@ impl Shape for Measure {
             open(vec![at(a, 0.0, TICK.max(TICK - self.offset)), at(a, 0.0, (-TICK).min(-TICK - self.offset))]),
             open(vec![at(b, 0.0, TICK.max(TICK - self.offset)), at(b, 0.0, (-TICK).min(-TICK - self.offset))]),
         ]]
+    }
+
+    /// A line, no fill: a fill given to the shape colors its length instead.
+    fn paint(&self, _path: usize) -> Paint {
+        Paint::Line
     }
 
     fn labels(&self) -> Vec<Label> {

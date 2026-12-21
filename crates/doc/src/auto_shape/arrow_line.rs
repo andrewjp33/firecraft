@@ -2,7 +2,7 @@
 //! an open or a filled arrowhead, a tail or a box. Clicking an end's control point switches its
 //! head to the next. All its paths take the tool's stroke (a black 1-pixel line without one).
 
-use super::{Keys, Paint, Point, Pt, Shape, Stored, Style, Template, Tip, node, num, text};
+use super::{Keys, Paint, Point, Pt, Shape, Stored, Style, Template, Tip, node, num, snap, text};
 use crate::{Contour, Element};
 
 /// An end's head, in the order a click goes through them (Fireworks CS6's names in the file).
@@ -48,20 +48,6 @@ impl Head {
     }
 }
 
-/// `p` from `from` in steps of 45 degrees, keeping the larger of its distances across and down:
-/// Fireworks MX's Line tool with Shift (measured: 80, 20 gave a level line 80 long; 80, 60 gave
-/// 80, 80).
-fn snap(from: Pt, p: Pt) -> Pt {
-    let (dx, dy) = (p.0 - from.0, p.1 - from.1);
-    let far = dx.abs().max(dy.abs());
-    if far == 0.0 {
-        return from;
-    }
-    let step = (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
-    let unit = |v: f64| if v > 0.5 { 1.0 } else if v < -0.5 { -1.0 } else { 0.0 };
-    (from.0 + unit(step.cos()) * far, from.1 + unit(step.sin()) * far)
-}
-
 /// An arrow line, in its own coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ArrowLine {
@@ -89,7 +75,7 @@ impl ArrowLine {
         let line = Self { ends: [from, to], heads: [Head::None, Head::Head1] };
         let points = vec![("Head: 1 of 5", true, true), ("Head: 2 of 5", true, true)];
         let fixed = vec![("shapeName", "arrowtool".to_owned())];
-        let template = Template { points, fixed, constants: Vec::new(), paths: vec![Style::Line; 3], scale: None };
+        let template = Template { points, fixed, constants: Vec::new(), paths: vec![Style::LineFill, Style::Line, Style::Line], scale: None };
         (line, template)
     }
 
@@ -158,7 +144,8 @@ impl Shape for ArrowLine {
 
     fn paint(&self, path: usize) -> Paint {
         match path.checked_sub(1).and_then(|i| self.heads.get(i)) {
-            None => Paint::Line,
+            // The line keeps the fill, for the filled heads.
+            None => Paint::KeepFill,
             Some(Head::None) => Paint::Hidden,
             Some(Head::Head1) => Paint::Line,
             Some(_) => Paint::Filled,
