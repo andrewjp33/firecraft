@@ -410,12 +410,13 @@ fn auto_shape_icon(p: &Painter, kind: ShapeKind, at: impl Fn(f32, f32) -> Pos2, 
             p.add(Shape::closed_line((0..7).map(corner).collect(), s));
         }
         ShapeKind::Spiral => {
+            // Two turns, from 0.03 of the box out to 0.42.
             let point = |i: u32| {
-                let t = i as f32 * 0.25;
-                let far = 0.03 * (t * 0.33).exp();
+                let t = i as f32 * 0.2;
+                let far = 0.03 * (t * 0.21).exp();
                 at(0.47 + far * t.cos(), 0.5 + far * t.sin())
             };
-            p.add(Shape::line((0..=70).map(point).collect(), s));
+            p.add(Shape::line((0..=63).map(point).collect(), s));
         }
         ShapeKind::Star => {
             let point = |i: u32| {

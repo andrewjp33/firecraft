@@ -169,6 +169,19 @@ fn spirals_scale() {
     assert!(p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.diameter == 1.0), "a line, black without the tool's stroke");
 }
 
+/// A spiral drawn by a drag lies in the drag's square, its center in the middle.
+#[test]
+fn spirals_fill_the_drag() {
+    let el = create(ShapeKind::Spiral, (190.0, 312.0), (290.0, 412.0), Keys::default(), |_| None, None);
+    let nodes: Vec<f64> = outline(&el).into_iter().flat_map(|c| c.1).collect();
+    let xs: Vec<f64> = nodes.chunks(6).map(|n| n[0]).collect();
+    let ys: Vec<f64> = nodes.chunks(6).map(|n| n[1]).collect();
+    let (x0, x1) = (xs.iter().cloned().fold(f64::MAX, f64::min), xs.iter().cloned().fold(f64::MIN, f64::max));
+    let (y0, y1) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
+    assert!(x0 >= 189.9 && x1 <= 290.1 && y0 >= 311.9 && y1 <= 412.1, "{x0} {x1} {y0} {y1}");
+    assert_eq!(all_points(&el)[0], (240.0, 362.0));
+}
+
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
 /// only that one, and from then on the corners are sized one by one.
 #[test]
