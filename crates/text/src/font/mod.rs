@@ -110,6 +110,9 @@ pub struct FontDb {
     memory: HashMap<usize, Arc<Font>>,
     by_ps: HashMap<String, usize>,
     by_family: HashMap<String, Vec<usize>>,
+    /// Family names in other languages (ＭＳ Ｐゴシック for MS PGothic), as Fireworks on such
+    /// a system saves them: looked at only when no family has the name in `by_family`.
+    by_other_family: HashMap<String, Vec<usize>>,
     /// Full names (`name` ID 4, "Arial Bold"), which Windows finds fonts by too.
     by_full: HashMap<String, usize>,
     loaded: Mutex<HashMap<usize, Option<Arc<Font>>>>,
@@ -350,6 +353,12 @@ impl FontDb {
                 }
             }
         }
+        for fam in &info.names.other_families {
+            let v = self.by_other_family.entry(key(fam)).or_default();
+            if !v.contains(&id) {
+                v.push(id);
+            }
+        }
         self.faces.push(info);
         id
     }
@@ -428,7 +437,8 @@ impl FontDb {
     /// Sucht in einer Familie den Stil mit (fett, kursiv); `exact = false`, wenn nur ein anderer Stil
     /// der Familie existiert (dann der regulärste).
     pub fn find_family(&self, family: &str, bold: bool, italic: bool) -> Option<(usize, bool)> {
-        let ids = self.by_family.get(&key(family))?;
+        let k = key(family);
+        let ids = self.by_family.get(&k).or_else(|| self.by_other_family.get(&k))?;
         let score = |i: usize| {
             let Some(f) = self.faces.get(i) else {
                 return (i32::MAX, i32::MAX);
@@ -543,9 +553,17 @@ impl FontDb {
         // Windows family "Akrobat Bold") isn't asked for again.
         let (sb, si) = style_flags(&n.subfamily);
         let (face_bold, face_italic) = (fb || sb || f.bold || f.weight >= 600, fi || si || f.italic);
-        let family = if n.legacy_family.is_empty() { &n.family } else { &n.legacy_family };
+        let family = if self.only_other_family(name) {
+            // Found by its name in another language: saved as the document named it, which is
+            // how Windows in that language names it to Fireworks.
+            name
+        } else if n.legacy_family.is_empty() {
+            &n.family
+        } else {
+            &n.legacy_family
+        };
         (!family.is_empty()).then(|| WindowsName {
-            family: family.clone(),
+            family: family.to_owned(),
             bold: fb || (bold && !face_bold),
             italic: fi || (italic && !face_italic),
             ps_name: n.ps_name.clone(),
@@ -581,7 +599,22 @@ impl FontDb {
         let (ps, b, i) = self.postscript_name(name, bold, italic)?;
         let regular = !f.names.family.is_empty()
             && self.find_family(&f.names.family, false, false).is_some_and(|(r, _)| r == id);
-        Some(if regular { (f.names.family.clone(), b, i) } else { (ps, b, i) })
+        Some(match regular {
+            // Found by its name in another language: kept as the document named it.
+            true if self.only_other_family(name) => (name.to_owned(), b, i),
+            true => (f.names.family.clone(), b, i),
+            false => (ps, b, i),
+        })
+    }
+
+    /// Whether `name` finds a font only as a family name in another language (ＭＳ Ｐゴシック),
+    /// not by any of the names fonts are otherwise found by.
+    fn only_other_family(&self, name: &str) -> bool {
+        let k = key(name);
+        self.by_other_family.contains_key(&k)
+            && !self.by_family.contains_key(&k)
+            && !self.by_full.contains_key(&k)
+            && self.find_ps(name).is_none()
     }
 
     /// The family (`name` ID 16, else 1) and style a run's font shows as: ("Akrobat", "Black").
@@ -714,6 +747,44 @@ mod tests {
         assert_eq!(saved("Akrobat", false, false), Some(("Akrobat".into(), false, false)));
         assert_eq!(saved("Akrobat Thin", true, false), Some(("Akrobat-Thin".into(), true, false)));
         assert_eq!(saved("Arial Black", false, false), Some(("Arial-Black".into(), false, false)));
+    }
+
+    #[test]
+    fn fonts_are_found_by_their_names_in_other_languages_too() {
+        let mut db = fonts();
+        let gothic = |db: &mut FontDb, other: &[&str]| {
+            db.push(FaceInfo {
+                path: PathBuf::new(),
+                index: 0,
+                names: FontNames {
+                    family: "MS PGothic".into(),
+                    subfamily: "Regular".into(),
+                    ps_name: "MS-PGothic".into(),
+                    full_name: "MS PGothic".into(),
+                    legacy_family: "MS PGothic".into(),
+                    legacy_subfamily: "Regular".into(),
+                    other_families: other.iter().map(|s| (*s).to_owned()).collect(),
+                    ..Default::default()
+                },
+                weight: 400,
+                bold: false,
+                italic: false,
+            })
+        };
+        let id = gothic(&mut db, &["ＭＳ Ｐゴシック"]);
+        assert_eq!(db.find("ＭＳ Ｐゴシック", false, false), Some(id));
+        assert_eq!(db.find("MS PGothic", false, false), Some(id), "the usual name as before");
+        // Saved as the document named it, as Windows in Japanese names it to Fireworks.
+        let w = db.windows_name("ＭＳ Ｐゴシック", false, false).map(|w| w.family);
+        assert_eq!(w.as_deref(), Some("ＭＳ Ｐゴシック"));
+        let w = db.windows_name("MS PGothic", false, false).map(|w| w.family);
+        assert_eq!(w.as_deref(), Some("MS PGothic"));
+        let saved = db.fireworks_name("ＭＳ Ｐゴシック", false, false).map(|s| s.0);
+        assert_eq!(saved.as_deref(), Some("ＭＳ Ｐゴシック"));
+        // A family's own name always wins over another font's name in some language.
+        gothic(&mut db, &["Arial"]);
+        let arial = db.find("Arial", false, false).and_then(|i| db.face(i)).map(|f| f.names.family.clone());
+        assert_eq!(arial.as_deref(), Some("Arial"));
     }
 
     #[test]

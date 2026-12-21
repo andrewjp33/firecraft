@@ -52,6 +52,10 @@ pub struct FontNames {
     /// (0x411, „游ゴシック“) neben `family` „Yu Gothic“. Zum Anzeigen und Suchen in der
     /// Oberflächensprache; gespeichert wird weiter `family`.
     pub localized_families: Vec<(u16, String)>,
+    /// Every family name (ID 16 and 1) in a language other than English that differs from
+    /// `family` and `legacy_family`: how Fireworks on a Japanese system names the font
+    /// (ＭＳ Ｐゴシック for MS PGothic), for finding it by that name.
+    pub other_families: Vec<String>,
 }
 
 /// Liest die `name`-Tabelle.
@@ -61,6 +65,8 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
     let mut unicode: HashMap<u16, String> = HashMap::new();
     // Family (ID 16, else 1) per Windows language, for localized display.
     let mut localized: HashMap<u16, (u16, String)> = HashMap::new();
+    // Every family name outside English, for finding a font by any of them.
+    let mut other: Vec<String> = Vec::new();
     let (Some(count), Some(soff)) = (b.u16(2), b.u16(4)) else {
         return FontNames::default();
     };
@@ -92,6 +98,9 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
                 if nid == 16 && slot.0 != 16 {
                     *slot = (nid, s.clone());
                 }
+                if lid != 0x409 && !other.contains(&s) {
+                    other.push(s.clone());
+                }
             }
             if pid == 0 {
                 unicode.entry(nid).or_insert(s);
@@ -106,6 +115,11 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
     for (k, v) in unicode {
         names.entry(k).or_insert(v);
     }
+    let (family, legacy_family) = (
+        names.get(&16).or_else(|| names.get(&1)).cloned().unwrap_or_default(),
+        names.get(&1).cloned().unwrap_or_default(),
+    );
+    other.retain(|o| *o != family && *o != legacy_family);
     let get = |a: u16, b: u16| {
         names
             .get(&a)
@@ -114,11 +128,11 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
             .unwrap_or_default()
     };
     FontNames {
-        family: get(16, 1),
+        family,
         subfamily: get(17, 2),
         ps_name: names.get(&6).cloned().unwrap_or_default(),
         full_name: names.get(&4).cloned().unwrap_or_default(),
-        legacy_family: names.get(&1).cloned().unwrap_or_default(),
+        legacy_family,
         legacy_subfamily: names.get(&2).cloned().unwrap_or_default(),
         localized_families: {
             let mut v: Vec<(u16, String)> =
@@ -126,6 +140,7 @@ pub(crate) fn parse_names(name: &[u8]) -> FontNames {
             v.sort();
             v
         },
+        other_families: other,
     }
 }
 
@@ -606,5 +621,42 @@ mod tests {
         let k = KernTables::parse(None, Some(&t));
         assert_eq!(k.get(3, 4), -50);
         assert_eq!(k.get(4, 3), 0);
+    }
+
+    /// A `name` table with these Windows (platform 3) records: (language, name ID, text).
+    fn name_table(records: &[(u16, u16, &str)]) -> Vec<u8> {
+        let strings: Vec<Vec<u8>> = records
+            .iter()
+            .map(|(_, _, s)| s.encode_utf16().flat_map(u16::to_be_bytes).collect())
+            .collect();
+        let count = records.len() as u16;
+        let mut t = Vec::new();
+        for v in [0, count, 6 + 12 * count] {
+            t.extend_from_slice(&v.to_be_bytes());
+        }
+        let mut off = 0u16;
+        for ((lid, nid, _), s) in records.iter().zip(&strings) {
+            for v in [3, 1, *lid, *nid, s.len() as u16, off] {
+                t.extend_from_slice(&v.to_be_bytes());
+            }
+            off += s.len() as u16;
+        }
+        strings.iter().for_each(|s| t.extend_from_slice(s));
+        t
+    }
+
+    #[test]
+    fn family_names_in_other_languages_are_kept() {
+        // Yu Gothic Light: a typographic family (16) and a Windows family (1) in each language.
+        let n = parse_names(&name_table(&[
+            (0x409, 1, "Yu Gothic Light"),
+            (0x409, 16, "Yu Gothic"),
+            (0x411, 1, "游ゴシック Light"),
+            (0x411, 16, "游ゴシック"),
+            (0x804, 1, "Yu Gothic Light"),
+        ]));
+        assert_eq!((n.family.as_str(), n.legacy_family.as_str()), ("Yu Gothic", "Yu Gothic Light"));
+        assert!(n.localized_families.contains(&(0x411, "游ゴシック".to_owned())), "ID 16 shown");
+        assert_eq!(n.other_families, ["游ゴシック Light", "游ゴシック"], "both found, English left out");
     }
 }
