@@ -513,7 +513,7 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         });
         tool_texture_row(app, ui);
-        ui.weak(tl!("Click to fill as the Paint Bucket does; drag to set the gradient's start and direction."));
+        ui.weak(tl!("Click to fill, drag to set the gradient's start and direction."));
     });
     ui.separator();
     fill_area_fields(ui, "gradient", &mut app.session.options.paint);
