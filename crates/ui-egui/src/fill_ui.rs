@@ -199,18 +199,29 @@ pub(crate) fn tools_fill_box(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     match cp::popup(ui, &resp, &|_| None, color.map(cp::to_argb), footer) {
         Some(ColorChoice::Color(c)) => set_color(app, target, Some(cp::to_rgba(c))),
         Some(ColorChoice::None) => set_color(app, target, None),
-        Some(ColorChoice::Solid) => choose(app, target, FillPick::Category("fc_Solid")),
-        Some(ColorChoice::Gradient) => {
+        Some(kind) => footer_kind(app, target, kind, r),
+        None => {}
+    }
+}
+
+/// A kind of fill picked in the color picker's footer (Solid, Gradient, Pattern, Web Dither),
+/// for the fill box at `r`: the fill becomes that kind, and a gradient's or pattern's settings
+/// open beside the box, as when picked from the Fill Options list.
+pub(crate) fn footer_kind(app: &mut FireCraftApp, target: Target, kind: ColorChoice, r: Rect) {
+    let at = r.left_top() - vec2(0.0, 2.0);
+    match kind {
+        ColorChoice::Solid => choose(app, target, FillPick::Category("fc_Solid")),
+        ColorChoice::Gradient => {
             choose(app, target, FillPick::Category("fc_Linear"));
-            gradient_ui::open(app, target, &resp);
+            gradient_ui::open_at(app, target, at);
         }
-        Some(ColorChoice::Pattern) => {
+        ColorChoice::Pattern => {
             choose(app, target, FillPick::Category(PATTERN));
-            open_window(app, target, r.left_top() - vec2(0.0, 2.0));
+            open_window(app, target, at);
         }
-        Some(ColorChoice::WebDither) => {
+        ColorChoice::WebDither => {
             choose(app, target, FillPick::Category(WEB_DITHER));
-            open_window(app, target, r.left_top() - vec2(0.0, 2.0));
+            open_window(app, target, at);
         }
         _ => {}
     }

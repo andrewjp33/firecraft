@@ -112,7 +112,7 @@ pub enum Footer {
     /// Original (die Leinwand ist deckend oder transparent, PAR 16/02).
     Canvas,
     /// Werkzeugleiste Füllung: Ohne, Einfarbig, Verlauf, Muster + Farbkreis. `kinds`: Verlauf und
-    /// Muster bedienbar (es gibt eine Auswahl).
+    /// Muster bedienbar (false only where only a color can be used: the Paint Bucket).
     Fill { kinds: bool },
     /// Kontur (Werkzeugleiste, Inspektor): Ohne, Strich innen/mittig/außen + Farbkreis.
     /// `placement`: gedrückte Lage (0 innen, 1 mittig, 2 außen), `enabled`: Lage-Knöpfe bedienbar.
@@ -1574,11 +1574,22 @@ pub fn color_box(
     color: Option<firecraft_raster::Rgba>,
     footer: Footer,
 ) -> Option<ColorChoice> {
+    color_box_at(ui, id, size, color, footer).0
+}
+
+/// [`color_box`], and where the box is.
+pub fn color_box_at(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    size: egui::Vec2,
+    color: Option<firecraft_raster::Rgba>,
+    footer: Footer,
+) -> (Option<ColorChoice>, egui::Rect) {
     let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     let resp = ui.interact(r, Id::unique(id), Sense::click());
     crate::tools_panel::paint_swatch(ui.painter(), r, color);
     let argb = color.map(to_argb);
-    popup(ui, &resp, &|_| None, argb, footer)
+    (popup(ui, &resp, &|_| None, argb, footer), r)
 }
 
 pub fn to_argb(c: firecraft_raster::Rgba) -> Argb {

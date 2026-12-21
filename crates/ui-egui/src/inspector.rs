@@ -442,19 +442,17 @@ fn tool_fill_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
             None => {
                 let o = &mut app.session.options;
-                match cp::color_box(
+                match cp::color_box_at(
                     ui,
                     "tool_fill",
                     vec2(22.0, 14.0),
                     o.fill,
-                    Footer::Fill { kinds: false },
+                    Footer::Fill { kinds: true },
                 ) {
-                    Some(ColorChoice::Color(c)) => o.fill = Some(cp::to_rgba(c)),
-                    Some(ColorChoice::None) => o.fill = None,
-                    Some(ColorChoice::Solid) => {
-                        fill_ui::choose(app, Target::ToolFill, fill_ui::FillPick::Category("fc_Solid"));
-                    }
-                    _ => {}
+                    (Some(ColorChoice::Color(c)), _) => o.fill = Some(cp::to_rgba(c)),
+                    (Some(ColorChoice::None), _) => o.fill = None,
+                    (Some(kind), r) => fill_ui::footer_kind(app, Target::ToolFill, kind, r),
+                    (None, _) => {}
                 }
             }
         }
@@ -848,24 +846,18 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         }
                     }
                     None => {
-                        let fill = cp::color_box(
+                        let fill = cp::color_box_at(
                             ui,
                             "sel_fill",
                             vec2(22.0, 14.0),
                             p.fill.as_ref().map(|f| f.color),
-                            Footer::Fill { kinds: false },
+                            Footer::Fill { kinds: true },
                         );
                         match fill {
-                            Some(ColorChoice::Color(c)) => fill_choice = Some(Some(cp::to_rgba(c))),
-                            Some(ColorChoice::None) => fill_choice = Some(None),
-                            Some(ColorChoice::Solid) => {
-                                fill_ui::choose(
-                                    app,
-                                    Target::Selection,
-                                    fill_ui::FillPick::Category("fc_Solid"),
-                                );
-                            }
-                            _ => {}
+                            (Some(ColorChoice::Color(c)), _) => fill_choice = Some(Some(cp::to_rgba(c))),
+                            (Some(ColorChoice::None), _) => fill_choice = Some(None),
+                            (Some(kind), r) => fill_ui::footer_kind(app, Target::Selection, kind, r),
+                            (None, _) => {}
                         }
                     }
                 }
