@@ -605,57 +605,53 @@ impl DocState {
         });
     }
 
-    /// Gradient tool, dragged from `a` to `b` on a path: that path gets the tool's gradient from
-    /// `a` towards `b`. Whether a path took it.
+    /// Gradient tool, dragged from `a` to `b`: the selected path or text object gets the tool's
+    /// gradient from `a` towards `b`, wherever the drag starts (Fireworks MX); with none
+    /// selected, the path or text the drag starts on. Whether one took it.
     pub fn gradient_drag(&mut self, a: (f64, f64), b: (f64, f64), opts: &ToolOptions) -> bool {
-        let hit = self
-            .hit_test(a.0, a.1)
-            .filter(|r| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Path(_))));
-        let selected = self
-            .selection
-            .iter()
-            .copied()
-            .find(|r| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Path(_))));
+        let hit = self.hit_test(a.0, a.1).filter(|r| self.takes_fill(*r));
+        let selected = self.paint_refs().into_iter().find(|r| self.takes_fill(*r));
         let Some(target) = selected.or(hit) else {
             return false;
         };
         let mut gradient = opts.tool_gradient();
         place_gradient(&mut gradient, a, b);
-        let color = opts.fill.unwrap_or(Rgba::WHITE);
         let category = if opts.fill_gradient.is_some() {
             opts.fill_category.clone()
         } else {
             opts.gradient_category.clone()
         };
-        self.selection = vec![target];
+        if selected.is_none() {
+            self.selection = vec![target];
+        }
         self.pixels = None;
+        let color = match self.text_at(target) {
+            // Text starts from its own colour.
+            Some(t) => t.runs.first().map_or(t.color, |r| r.color),
+            None => opts.fill.unwrap_or(Rgba::WHITE),
+        };
         self.edit("Gradient", |s| {
-            if let Some(Element {
-                kind: ElementKind::Path(p),
-                ..
-            }) = s.element_mut(target)
-            {
-                let f = p.fill.get_or_insert_with(|| Fill {
-                    color,
-                    category: category.clone(),
-                    anti_alias: true,
-                    feather: 0,
-                    pattern: None,
-                    dither: None,
-                    dither_transparent: false,
-                    gradient: None,
-                    texture: None,
-                    texture_amount: 0,
-                    texture_transparent: false,
-                });
-                f.category = category;
-                f.gradient = Some(gradient);
+            let set = |f: &mut Option<Fill>| {
+                let f = f.get_or_insert_with(|| solid_fill(color));
+                f.category = category.clone();
+                f.gradient = Some(gradient.clone());
                 f.pattern = None;
                 f.dither = None;
                 f.dither_transparent = false;
+            };
+            if s.editable_text_at(target).is_some() {
+                s.change_text(target, |t| set(&mut t.fill));
+            } else if let Some(ElementKind::Path(p)) = s.element_mut(target).map(|e| &mut e.kind) {
+                set(&mut p.fill);
             }
+            s.repaint_shapes();
         });
         true
+    }
+
+    /// Whether `r` is an object the fill tools fill: a path, or text (not on a path).
+    pub(crate) fn takes_fill(&self, r: ElementRef) -> bool {
+        matches!(self.element(r).map(|e| &e.kind), Some(ElementKind::Path(_))) || self.editable_text_at(r).is_some()
     }
 }
 

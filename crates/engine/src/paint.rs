@@ -12,7 +12,7 @@ use firecraft_doc::element::PolyPoint;
 use firecraft_doc::element::{PolyLine, StoredPolyline};
 #[cfg(test)]
 use firecraft_doc::{BezierPoint, Contour, Path};
-use firecraft_doc::{Bitmap, Element, ElementKind, Stroke, stroke_fw};
+use firecraft_doc::{Bitmap, Element, ElementKind, Fill, Stroke, stroke_fw};
 use firecraft_raster::blend::BlendMode;
 use firecraft_raster::mask::Combine;
 use firecraft_raster::wand::magic_wand;
@@ -772,17 +772,27 @@ impl DocState {
             Some(f)
         };
         let hit = self.hit_test(x, y);
-        let path_hit =
-            hit.filter(|r| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Path(_))));
+        let object_hit = hit.filter(|r| self.takes_fill(*r));
+        // A drag places the fill on the selected path or text wherever it starts (Fireworks MX);
+        // a click fills the path or text under it.
+        let selected = line
+            .filter(|(a, b)| a != b)
+            .and_then(|_| self.paint_refs().into_iter().find(|r| self.takes_fill(*r)));
         if self.pixels.is_none()
-            && let Some(r) = path_hit
+            && let Some(r) = selected.or(object_hit)
         {
-            self.selection = vec![r];
+            if selected.is_none() {
+                self.selection = vec![r];
+            }
             let bounds = self.element(r).and_then(Element::bounds).unwrap_or((x, y, 1.0, 1.0));
             let fill = new_fill(bounds);
             // Fireworks MX's undo step name for the Paint Bucket ("Fill").
             self.edit(label, |s| {
-                if let Some(ElementKind::Path(p)) = s.element_mut(r).map(|e| &mut e.kind) {
+                if s.editable_text_at(r).is_some() {
+                    if let Some(f) = fill {
+                        s.change_text(r, |t| fill_text(t, f));
+                    }
+                } else if let Some(ElementKind::Path(p)) = s.element_mut(r).map(|e| &mut e.kind) {
                     p.fill = fill;
                 }
                 s.repaint_shapes();
@@ -812,6 +822,23 @@ impl DocState {
         self.fill_area(label, area, &mask, opts, &shade);
     }
 
+}
+
+/// Fill `f` on text, as the Paint Bucket puts it: a gradient, pattern, dither or texture becomes the
+/// text's fill; a plain colour is its characters' colour (text keeps colours per character).
+fn fill_text(t: &mut firecraft_doc::Text, f: Fill) {
+    let plain = f.gradient.is_none() && f.pattern.is_none() && f.dither.is_none() && f.texture_amount == 0;
+    if plain {
+        let (c, n) = (f.color, crate::text::char_count(t));
+        crate::text::format(t, 0..n, &|run| run.color = c);
+        t.runs.iter_mut().for_each(|run| run.color = c);
+        t.fill = None;
+    } else {
+        t.fill = Some(f);
+    }
+}
+
+impl DocState {
     /// Gradient tool on a bitmap, dragged from `a` to `b`: fills as the Paint Bucket does, with
     /// the tool's gradient.
     /// The Paint Bucket's tolerance, edge and Fill Selection, and the fill's texture too.
@@ -1591,6 +1618,43 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Selected text takes the Gradient tool's and the Paint Bucket's drag wherever it starts,
+    /// off the text too (Fireworks MX); the Paint Bucket's click on text colours it.
+    #[test]
+    fn selected_text_takes_a_dragged_gradient_from_anywhere() {
+        let mut d = doc();
+        let o = options();
+        let t = crate::text::new_text((20.0, 20.0, 21.0, 50.0), true, &o);
+        let r = d.start_new_text(t);
+        d.change_text(r, |t| crate::text::insert(t, 0, "Text", None));
+        d.finish_text(r, true, true);
+        d.selection = vec![r];
+        let gradient_of = |d: &DocState| {
+            d.text_at(r)
+                .and_then(|t| t.fill.as_ref())
+                .and_then(|f| f.gradient.as_ref())
+                .map(|g| (g.start, g.end))
+        };
+        // The Gradient tool, dragged on empty canvas.
+        assert!(d.gradient_drag((150.0, 150.0), (150.0, 190.0), &o));
+        assert_eq!(gradient_of(&d), Some(((150.0, 150.0), (150.0, 190.0))));
+        assert_eq!(d.selection, vec![r]);
+        // The Paint Bucket with a gradient fill, dragged on empty canvas.
+        let mut linear = options();
+        linear.set_fill_category("fc_Linear");
+        d.paint_bucket_drag((120.0, 10.0), (180.0, 10.0), &linear);
+        assert_eq!(gradient_of(&d), Some(((120.0, 10.0), (180.0, 10.0))));
+        // A Paint Bucket click on the text with a plain colour: its characters take it.
+        let mut red = options();
+        red.fill = Some(Rgba::new(200, 0, 0, 255));
+        let (x, y, w, h) = d.element(r).and_then(Element::bounds).unwrap();
+        d.deselect();
+        d.paint_bucket(x + w / 2.0, y + h / 2.0, &red);
+        let t = d.text_at(r).unwrap();
+        assert!(t.fill.is_none());
+        assert!(t.runs.iter().all(|run| run.color == Rgba::new(200, 0, 0, 255)));
     }
 
     /// The Gradient tool draws the tools' fill gradient, not a gradient of its own.
