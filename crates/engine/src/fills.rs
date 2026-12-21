@@ -268,6 +268,17 @@ pub fn opaque_ramp() -> Vec<(f32, u8)> {
     vec![(0.0, 255), (1.0, 255)]
 }
 
+/// A gradient's handles from `a` towards `b`, as the Gradient tool drags them: the side handle
+/// square to the line, at the same length.
+pub(crate) fn place_gradient(g: &mut Gradient, a: (f64, f64), b: (f64, f64)) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    g.side = match g.kind {
+        GradientKind::Linear => (a.0 - dy, a.1 + dx),
+        _ => (a.0 + dy, a.1 - dx),
+    };
+    (g.start, g.end) = (a, b);
+}
+
 /// The stops of a first gradient: from the stroke colour to the fill colour (Fireworks MX).
 pub fn default_stops(opts: &ToolOptions, fill: Rgba) -> Vec<(f32, Rgba)> {
     vec![(0.0, opts.stroke.unwrap_or(Rgba::BLACK)), (1.0, fill)]
@@ -585,18 +596,8 @@ impl DocState {
         let Some(target) = selected.or(hit) else {
             return false;
         };
-        let tool = &opts.gradient_tool;
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let side = match tool.kind {
-            GradientKind::Linear => (a.0 - dy, a.1 + dx),
-            _ => (a.0 + dy, a.1 - dx),
-        };
-        let gradient = Gradient {
-            start: a,
-            end: b,
-            side,
-            ..tool.clone()
-        };
+        let mut gradient = opts.gradient_tool.clone();
+        place_gradient(&mut gradient, a, b);
         let color = opts.fill.unwrap_or(Rgba::WHITE);
         let category = opts.gradient_category.clone();
         self.selection = vec![target];

@@ -91,7 +91,9 @@ fills the path. Nothing outside the bitmap's opaque area is filled.
 The fill is the whole of the tools' fill, as in Fireworks MX: its color, gradient, pattern or Web
 Dither, and texture. A gradient or pattern is placed on what it fills as on a new object of that
 size: a clicked path gets the tools' fill with default handles for its bounds, and pixels get it
-across the box of the pixels filled (the texture tiled from that box's corner). Not measured
+across the box of the pixels filled (the texture tiled from that box's corner). Dragged with a
+gradient fill, the gradient runs from where the drag began to where it ended, as the Gradient
+tool's (Shift: in steps of 45 degrees); the fill goes where the drag began. Not measured
 against MX yet: where MX places a bucket gradient on pixels.
 
 **Alpha counts as a colour channel in the distance** (the Magic Wand's too), measured on an

@@ -986,7 +986,7 @@ fn shape_points(tool: Tool, a: (f64, f64), b: (f64, f64), mods: egui::Modifiers)
             if mods.alt { ((a.0 - dx, a.1 - dy), (a.0 + dx, a.1 + dy)) } else { (a, (a.0 + dx, a.1 + dy)) }
         }
         Tool::Line if mods.shift => (a, crate::path_tool::constrain(a, b)),
-        Tool::Gradient if mods.shift => (a, crate::gradient_ui::constrained(a, b)),
+        Tool::Gradient | Tool::PaintBucket if mods.shift => (a, crate::gradient_ui::constrained(a, b)),
         _ => (a, b),
     }
 }
@@ -1819,6 +1819,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         d.gradient_bitmap(a, b, &options);
                     }
                 }
+                // With a gradient fill the drag places the gradient, as the Gradient tool's
+                // (Fireworks MX); otherwise it fills where it began.
+                Tool::PaintBucket => {
+                    let (a, b) = shape_points(tool, (ax, ay), (bx, by), mods);
+                    d.paint_bucket_drag(a, b, &options);
+                }
                 // Drag a box with the Zoom tool: zoom so the box fills the view (Alt/right-drag: out).
                 Tool::Zoom => {
                     let (w, h) = ((bx - ax).abs() as f32, (by - ay).abs() as f32);
@@ -2182,6 +2188,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     );
                 }
                 Tool::Gradient => {
+                    p.line_segment(
+                        [vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1))],
+                        Stroke::new(1.0, theme::HANDLE_BLUE),
+                    );
+                }
+                Tool::PaintBucket if options.fill_gradient.is_some() => {
                     p.line_segment(
                         [vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1))],
                         Stroke::new(1.0, theme::HANDLE_BLUE),

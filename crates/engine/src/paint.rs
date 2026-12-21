@@ -747,9 +747,29 @@ impl DocState {
     /// gradient or pattern is placed on what it fills, as on a new object: the path, or the
     /// filled pixels' box.
     pub fn paint_bucket(&mut self, x: f64, y: f64, opts: &ToolOptions) {
+        self.bucket(x, y, None, opts);
+    }
+
+    /// Paint Bucket dragged from `a` to `b`: with a gradient fill, the gradient runs from `a`
+    /// to `b`, as the Gradient tool's (Fireworks MX); otherwise a click at `a`.
+    pub fn paint_bucket_drag(&mut self, a: (f64, f64), b: (f64, f64), opts: &ToolOptions) {
+        self.bucket(a.0, a.1, Some((a, b)), opts);
+    }
+
+    fn bucket(&mut self, x: f64, y: f64, line: Option<((f64, f64), (f64, f64))>, opts: &ToolOptions) {
         if opts.fill.is_none() {
             return;
         }
+        // The fill for what it fills, its gradient along the drag if dragged.
+        let new_fill = |bounds| {
+            let mut f = opts.new_fill(bounds)?;
+            if let (Some(g), Some((a, b))) = (f.gradient.as_mut(), line)
+                && a != b
+            {
+                crate::fills::place_gradient(g, a, b);
+            }
+            Some(f)
+        };
         let hit = self.hit_test(x, y);
         let path_hit =
             hit.filter(|r| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Path(_))));
@@ -758,7 +778,7 @@ impl DocState {
         {
             self.selection = vec![r];
             let bounds = self.element(r).and_then(Element::bounds).unwrap_or((x, y, 1.0, 1.0));
-            let fill = opts.new_fill(bounds);
+            let fill = new_fill(bounds);
             // Fireworks MX's undo step name for the Paint Bucket.
             self.edit("Fill", |s| {
                 if let Some(ElementKind::Path(p)) = s.element_mut(r).map(|e| &mut e.kind) {
@@ -773,7 +793,7 @@ impl DocState {
         };
         let Some(fill) = mask.bounds().and_then(|(mx, my, mw, mh)| {
             let (bx, by) = (area.bitmap.x + i64::from(mx), area.bitmap.y + i64::from(my));
-            opts.new_fill((bx as f64, by as f64, f64::from(mw), f64::from(mh))).map(|f| (f, bx, by, mw, mh))
+            new_fill((bx as f64, by as f64, f64::from(mw), f64::from(mh))).map(|f| (f, bx, by, mw, mh))
         }) else {
             return;
         };
@@ -1539,6 +1559,30 @@ mod tests {
         d.paint_bucket(60.0, 60.0, &o);
         match d.element(path).map(|e| &e.kind) {
             Some(ElementKind::Path(p)) => assert!(p.fill.as_ref().is_some_and(|f| f.gradient.is_some())),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn bucket_drags_place_the_gradient() {
+        let mut d = doc();
+        let mut o = options();
+        o.set_fill_category("fc_Linear");
+        let r = add_bitmap(&mut d, 0, 0, 40, 40, Rgba::new(10, 10, 10, 255));
+        // Top to bottom: a row is one color, a column changes.
+        d.paint_bucket_drag((20.0, 10.0), (20.0, 30.0), &o);
+        let b = bitmap(&d, r);
+        assert_eq!(b.image.get(0, 20), b.image.get(39, 20));
+        assert_ne!(b.image.get(20, 12), b.image.get(20, 28));
+        d.add_shape((50.0, 50.0, 70.0, 70.0), false, &options());
+        let path = d.selection[0];
+        d.deselect();
+        d.paint_bucket_drag((52.0, 55.0), (68.0, 55.0), &o);
+        match d.element(path).map(|e| &e.kind) {
+            Some(ElementKind::Path(p)) => {
+                let g = p.fill.as_ref().and_then(|f| f.gradient.as_ref()).unwrap();
+                assert_eq!((g.start, g.end), ((52.0, 55.0), (68.0, 55.0)));
+            }
             other => panic!("{other:?}"),
         }
     }
