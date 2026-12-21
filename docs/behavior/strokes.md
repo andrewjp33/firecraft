@@ -96,7 +96,9 @@ place on it. Only textures that show (an amount above 0, or a textured edge) are
   beside it, which Fireworks drops when it saves; the object then has the plain tile and looks the
   same, but scaling it again resamples that.
 * Choosing a texture puts it back to its own size. New objects get the texture unscaled.
-* Perspective (Distort) only moves textures. Inside a symbol, textures don't scale with an instance,
+* Perspective (Distort) keeps stroke widths, as in Fireworks MX (until 2026-12-20 FireCraft scaled them
+  by the perspective's determinant, which is no size: a distorted line's stroke grew past 600 pixels
+  and crashed); other transforms scale them, up to 1000 pixels. Perspective only moves textures. Inside a symbol, textures don't scale with an instance,
   as in Fireworks. A text's fill texture scales about the canvas corner it is tiled from and then
   moves with the text; a stroked text's characters tile theirs from their own corners, so turning one
   can shift it.

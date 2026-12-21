@@ -53,7 +53,17 @@
       if (i < 2) {
         var still = p.x == down.x && p.y == down.y;
         if (still && smartShape.operation == "EndDragControlPoint") setHead(i == 0 ? "t1" : "t2", (head(i == 0 ? "t1" : "t2") + 1) % 5);
-        if (!still) { handles[i].x = p.x; handles[i].y = p.y; }
+        if (!still) {
+          var o = handles[1 - i], q = [p.x, p.y];
+          // Shift: in steps of 45 degrees from the other end, the larger distance kept.
+          if (smartShape.shiftKeyDown) {
+            var dx = p.x - o.x, dy = p.y - o.y, far = Math.max(Math.abs(dx), Math.abs(dy));
+            var step = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4;
+            var unit = function (v) { return v > 0.5 ? 1 : v < -0.5 ? -1 : 0; };
+            q = [o.x + unit(Math.cos(step)) * far, o.y + unit(Math.sin(step)) * far];
+          }
+          handles[i].x = q[0]; handles[i].y = q[1];
+        }
       }
       draw();
       break;

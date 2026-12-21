@@ -48,6 +48,20 @@ impl Head {
     }
 }
 
+/// `p` from `from` in steps of 45 degrees, keeping the larger of its distances across and down:
+/// Fireworks MX's Line tool with Shift (measured: 80, 20 gave a level line 80 long; 80, 60 gave
+/// 80, 80).
+fn snap(from: Pt, p: Pt) -> Pt {
+    let (dx, dy) = (p.0 - from.0, p.1 - from.1);
+    let far = dx.abs().max(dy.abs());
+    if far == 0.0 {
+        return from;
+    }
+    let step = (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
+    let unit = |v: f64| if v > 0.5 { 1.0 } else if v < -0.5 { -1.0 } else { 0.0 };
+    (from.0 + unit(step.cos()) * far, from.1 + unit(step.sin()) * far)
+}
+
 /// An arrow line, in its own coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ArrowLine {
@@ -61,24 +75,14 @@ impl ArrowLine {
     /// A click's length: 100 to the right.
     const LENGTH: f64 = 100.0;
 
-    /// A new one from where the drag began to where it ended (Shift: in steps of 45 degrees), or
-    /// 100 long to the right from a click; an open arrowhead at the end.
+    /// A new one from where the drag began to where it ended (Shift: in steps of 45 degrees, as the
+    /// Line tool), or 100 long to the right from a click; an open arrowhead at the end.
     pub(super) fn new(from: Pt, to: Pt, keys: Keys) -> (Self, Template) {
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         let to = if dx.hypot(dy) < 1.0 {
             (from.0 + Self::LENGTH, from.1)
         } else if keys.shift {
-            // Not measured: FirePixel's 45 degree steps, keeping the longer side's length.
-            let step = (dy.atan2(dx) / std::f64::consts::FRAC_PI_4).round() * std::f64::consts::FRAC_PI_4;
-            let (c, s) = (step.cos().round(), step.sin().round());
-            let far = if s == 0.0 {
-                dx.abs()
-            } else if c == 0.0 {
-                dy.abs()
-            } else {
-                dx.abs().max(dy.abs())
-            };
-            (from.0 + c * far, from.1 + s * far)
+            snap(from, to)
         } else {
             to
         };
@@ -122,12 +126,13 @@ impl ArrowLine {
 
 #[allow(clippy::indexing_slicing)]
 impl Shape for ArrowLine {
-    /// An end's control point moves that end (measured).
-    fn drag(&mut self, i: usize, p: Pt, _keys: Keys) -> bool {
+    /// An end's control point moves that end (measured); Shift keeps it in steps of 45 degrees
+    /// from the other end, as the Line tool.
+    fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool {
         if i > 1 {
             return false;
         }
-        self.ends[i] = p;
+        self.ends[i] = if keys.shift { snap(self.ends[1 - i], p) } else { p };
         true
     }
 

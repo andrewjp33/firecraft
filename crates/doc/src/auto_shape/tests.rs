@@ -268,6 +268,18 @@ fn pies_reset() {
     assert_eq!(outline(&el).len(), 1);
 }
 
+/// Shift keeps an arrow line in steps of 45 degrees, drawn or dragged, as the Line tool.
+#[test]
+fn arrow_lines_snap() {
+    let shift = Keys { shift: true, ..Keys::default() };
+    let el = create(ShapeKind::ArrowLine, (100.0, 100.0), (180.0, 120.0), shift, |_| None, None);
+    assert_eq!(all_points(&el), [(100.0, 100.0), (180.0, 100.0)]);
+    let mut el = create(ShapeKind::ArrowLine, (100.0, 100.0), (180.0, 160.0), shift, |_| None, None);
+    assert_eq!(all_points(&el)[1], (180.0, 180.0));
+    assert!(drag(&mut el, 0, (90.0, 150.0), shift));
+    assert_eq!(all_points(&el)[0], (90.0, 180.0));
+}
+
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
 /// only that one, and from then on the corners are sized one by one.
 #[test]
@@ -416,3 +428,4 @@ fn only_known_whole_shapes() {
     children.push(children[0].clone());
     assert_eq!(kind(&one_less), None, "a path too many");
 }
+

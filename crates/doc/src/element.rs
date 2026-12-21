@@ -1463,8 +1463,17 @@ impl Element {
                         *h = m.apply(h.0, h.1);
                     }
                 }
-                if attrs.strokes && let Some(s) = &mut p.stroke {
-                    s.diameter = (s.diameter * m.scale()).max(0.1);
+                // A perspective (Distort) keeps stroke widths, as in Fireworks MX (its "scale" is
+                // no size: it grew strokes past 600 pixels and crashed); others scale them, up to
+                // the largest a stroke can be.
+                if attrs.strokes
+                    && m.is_affine()
+                    && let Some(s) = &mut p.stroke
+                {
+                    let d = s.diameter * m.scale();
+                    if d.is_finite() {
+                        s.diameter = d.clamp(0.1, 1000.0);
+                    }
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
                 // Fireworks: rotated, skewed, or distorted rectangles remain rectangles).

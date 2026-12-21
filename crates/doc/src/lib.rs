@@ -661,6 +661,23 @@ mod animation_tests {
 mod tests {
     use super::*;
 
+    /// A perspective (Distort) leaves a stroke's width as it was, as in Fireworks MX; a scale
+    /// scales it, but not past the largest stroke.
+    #[test]
+    fn distort_keeps_stroke_widths() {
+        use firecraft_raster::transform::Affine;
+        let line = Contour { points: vec![BezierPoint::corner(100.0, 100.0), BezierPoint::corner(300.0, 200.0)], closed: false };
+        let stroke = Stroke::from_preset(firecraft_raster::Rgba::new(0, 0, 0, 255), 1, 10.0);
+        let path = Path { contours: vec![line], fill: None, stroke: Some(stroke), rect: None, pcl: None, texture_origin: None };
+        let width = |el: &Element| if let ElementKind::Path(p) = &el.kind { p.stroke.as_ref().map(|s| s.diameter) } else { None };
+        let mut el = Element::new(ElementKind::Path(path));
+        let distort = Affine { g: 0.004, h: -0.003, ..Affine::IDENTITY };
+        el.transform(&distort);
+        assert_eq!(width(&el), Some(10.0));
+        el.transform(&Affine { a: 500.0, d: 500.0, ..Affine::IDENTITY });
+        assert_eq!(width(&el), Some(1000.0));
+    }
+
     #[test]
     fn web_layer_goes_on_top_with_only_web_objects() {
         let bitmap = || {
