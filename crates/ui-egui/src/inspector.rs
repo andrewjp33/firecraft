@@ -278,22 +278,27 @@ fn paint_bucket(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         tool_texture_row(app, ui);
     });
     ui.separator();
-    let o = &mut app.session.options;
+    fill_area_fields(ui, "bucket", &mut app.session.options.paint);
+    ui.separator();
+    paint_mix(ui, &mut app.session.options.paint);
+}
+
+/// What the Paint Bucket and the Gradient tool fill on a bitmap (they share it, as in Fireworks
+/// MX): the tolerance and edge of the similar pixels taken, or the whole pixel selection.
+fn fill_area_fields(ui: &mut egui::Ui, id: &str, paint: &mut firecraft_engine::PaintOptions) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Tolerance:"));
             // A rail long enough for each of the 256 values to have its own point.
             ui.spacing_mut().slider_width = TOLERANCE_RAIL;
-            crate::theme::slider(ui, theme::precise(Slider::new(&mut o.paint.bucket_tolerance, 0..=255)));
+            crate::theme::slider(ui, theme::precise(Slider::new(&mut paint.bucket_tolerance, 0..=255)));
         });
         ui.horizontal(|ui| {
-            edge_combo(ui, "bucket_edge", &mut o.paint.bucket_edge);
-            ui.checkbox(&mut o.paint.bucket_fill_selection, tl!("Fill Selection"))
+            edge_combo(ui, &format!("{id}_edge"), &mut paint.bucket_edge);
+            ui.checkbox(&mut paint.bucket_fill_selection, tl!("Fill Selection"))
                 .on_hover_text(tl!("Fill the whole pixel selection instead of the similar pixels in it"));
         });
     });
-    ui.separator();
-    paint_mix(ui, &mut o.paint);
 }
 
 fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
@@ -509,6 +514,8 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
         ui.weak(tl!("Drag across an object to set the gradient's start and direction."));
     });
+    ui.separator();
+    fill_area_fields(ui, "gradient", &mut app.session.options.paint);
     ui.separator();
     paint_mix(ui, &mut app.session.options.paint);
 }

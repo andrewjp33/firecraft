@@ -141,8 +141,19 @@ impl DocState {
         let Some(ElementKind::Bitmap(b)) = self.element(target?).map(|e| &e.kind) else {
             return None;
         };
-        let (px, py) = ((x - b.x as f64).floor() as i64, (y - b.y as f64).floor() as i64);
-        Some((b.x, b.y, magic_wand(&b.image, px, py, opts.wand())))
+        // Fireworks MX works on the bitmap as if it covered the canvas: a click on its transparent
+        // part selects the transparent pixels around its picture out to the canvas's edges, not to
+        // the bitmap's (and beyond the bitmap, on the canvas, too).
+        let (w, h) = (i64::from(b.image.width()), i64::from(b.image.height()));
+        let (cw, ch) = (i64::from(self.doc.width), i64::from(self.doc.height));
+        let (l, t, r, bottom) = (b.x.min(0), b.y.min(0), (b.x + w).max(cw), (b.y + h).max(ch));
+        let (px, py) = ((x.floor() as i64) - l, (y.floor() as i64) - t);
+        if (l, t, r, bottom) == (b.x, b.y, b.x + w, b.y + h) {
+            return Some((b.x, b.y, magic_wand(&b.image, px, py, opts.wand())));
+        }
+        let mut area = firecraft_raster::RgbaImage::new((r - l) as u32, (bottom - t) as u32, firecraft_raster::Rgba::TRANSPARENT);
+        area.copy_from(&b.image, b.x - l, b.y - t);
+        Some((l, t, magic_wand(&area, px, py, opts.wand())))
     }
 }
 
@@ -173,6 +184,26 @@ mod tests {
 
     fn selected(d: &DocState, x: i64, y: i64) -> u8 {
         d.pixels.as_ref().map_or(0, |p| p.mask.get(x - p.x, y - p.y))
+    }
+
+    /// On a bitmap smaller than the canvas, a click on its transparent part selects out to the
+    /// canvas's edges (Fireworks MX), around its picture.
+    #[test]
+    fn wand_reaches_the_canvas_edges() {
+        let mut d = DocState::new(firecraft_doc::Document::new(100, 100, 72.0, None));
+        let mut img = RgbaImage::new(40, 40, Rgba::TRANSPARENT);
+        for y in 15..25 {
+            for x in 15..25 {
+                img.set(x, y, Rgba::new(255, 0, 0, 255));
+            }
+        }
+        let bitmap = firecraft_doc::Bitmap { x: 30, y: 30, image: img };
+        d.add_element(firecraft_doc::Element::new(firecraft_doc::ElementKind::Bitmap(bitmap)), "Bitmap");
+        let r = d.selection[0];
+        d.magic_wand(32.5, 32.5, &ToolOptions::default(), Combine::Replace);
+        assert_eq!((selected(&d, 0, 0), selected(&d, 99, 99), selected(&d, 31, 31)), (255, 255, 255));
+        assert_eq!(selected(&d, 50, 50), 0, "the picture stays out");
+        assert_eq!(d.pixels.as_ref().and_then(|p| p.target), Some(r));
     }
 
     #[test]

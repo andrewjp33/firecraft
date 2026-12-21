@@ -173,7 +173,8 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
                     (Glyph::StrokeOutside, 2, tl!("Stroke outside")),
                 ] {
                     let (r, _) = ui.allocate_exact_size(vec2(22.0, 18.0), Sense::hover());
-                    if fields::toggle(ui, id.with(("place", k)), r, g, s.placement == k, s.has, tip) {
+                    // Without a stroke none is chosen, as in the stroke color pop-up.
+                    if fields::toggle(ui, id.with(("place", k)), r, g, s.has && s.placement == k, s.has, tip) {
                         set_placement(app, k);
                     }
                 }

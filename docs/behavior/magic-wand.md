@@ -61,5 +61,10 @@ computers; it matches user reports that the setting is "very picky".
   hard staircase edges get geometric smoothing (the share of the pixel's 3×3 block inside the
   region). Tolerance then only decides membership; the edge is visible at every tolerance.
 
+* The bitmap counts as covering the canvas, transparent beyond its own pixels, as Fireworks MX
+  works on it (a marquee reaches past it too): a click on its transparent part selects around
+  its picture out to the canvas's edges, not to the bitmap's. (Reported by the user from MX,
+  2026-12-21; until then FireCraft stopped at the bitmap's bounds.)
+
 Unknowns: how alpha in the source participates in the distance (all tests used opaque images), and
 the region's connectivity for diagonal-only paths (assumed 4-connected like the ring).
