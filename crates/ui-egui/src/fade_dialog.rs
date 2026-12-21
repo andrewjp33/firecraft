@@ -10,6 +10,8 @@ use crate::FireCraftApp;
 /// A picture's side, and the frame and gap around it, in points.
 const SIDE: f32 = 56.0;
 const FRAME: f32 = 3.0;
+/// The space between the squares.
+const GAP: f32 = 4.0;
 
 #[derive(Clone)]
 pub struct FadeDialog {
@@ -116,8 +118,12 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     let (mut ok, mut cancel) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
     let mut open = true;
-    // Movable, and beside the center at first, so it can be kept off the object.
+    // Movable, and beside the center at first, so it can be kept off the object; as wide as the
+    // squares (egui's windows are wider by default).
+    let width = 4.0 * (SIDE + 2.0 * FRAME) + 3.0 * GAP;
     egui::Window::new(tl!("Fade Image"))
+        .min_width(width)
+        .max_width(width)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
@@ -125,7 +131,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         .default_pos(ctx.content_rect().center() + vec2(220.0, 0.0))
         .show(ctx, |ui| {
             let pictures = dl.pictures.iter().flat_map(|p| &p.1);
-            egui::Grid::new("fades").spacing(vec2(4.0, 4.0)).show(ui, |ui| {
+            egui::Grid::new("fades").spacing(vec2(GAP, GAP)).show(ui, |ui| {
                 for (i, (fade, picture)) in Fade::ALL.into_iter().zip(pictures).enumerate() {
                     let (r, resp) = ui.allocate_exact_size(egui::Vec2::splat(SIDE + 2.0 * FRAME), Sense::click());
                     let resp = resp.on_hover_text(name(fade));
