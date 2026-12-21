@@ -920,16 +920,21 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     }
                 }
                 None => {
-                    let color = cp::color_box(
-                        ui,
-                        "text_color",
-                        vec2(22.0, 14.0),
-                        Some(style.color),
-                        Footer::Plain,
-                    );
-                    if let Some(ColorChoice::Color(c)) = color {
-                        let c = cp::to_rgba(c);
-                        apply(app, tm!("Text Color"), &move |r| r.color = c);
+                    // A selected text object's box offers the other kinds of fill, as the Tools
+                    // panel's (Fireworks MX); while typing, only the characters' color.
+                    let footer = if object_fill.is_some() { Footer::Fill { kinds: true } } else { Footer::Plain };
+                    let (color, r) = cp::color_box_at(ui, "text_color", vec2(22.0, 14.0), Some(style.color), footer);
+                    match color {
+                        Some(ColorChoice::Color(c)) => {
+                            let c = cp::to_rgba(c);
+                            apply(app, tm!("Text Color"), &move |r| r.color = c);
+                        }
+                        // Text always has a fill: None leaves it, as in the Tools panel.
+                        Some(ColorChoice::None) | None => {}
+                        Some(kind) => {
+                            let solid = egui::Id::unique("text_color");
+                            crate::fill_ui::footer_kind(app, crate::gradient_ui::Target::Selection, kind, r, solid);
+                        }
                     }
                 }
             }

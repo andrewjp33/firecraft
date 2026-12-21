@@ -134,6 +134,11 @@ and `FGYv.FG0v` the colour stops, `FGYv.FG1v` the opacity stops in each stop's a
 Feather is Fireworks' triangle filter (FirePixel's reconstruction); a newly feathered edge is 10
 pixels. The Gradient tool's drag and its bitmap fill follow the manual and weren't measured.
 
+The Gradient tool draws the tools' fill gradient (its Property inspector and the Tools panel's fill
+box show the same one): choosing the tool makes a fill that isn't a gradient one, of the kind the
+tool last used, from the stroke color to the fill color, as picking that gradient in the Fill list
+does. Until 2026-12-21 it kept a gradient of its own (black to white).
+
 ## Pattern and Web Dither fills
 
 Measured in Fireworks MX by reading fills back through its scripting API; FireCraft renders Fireworks

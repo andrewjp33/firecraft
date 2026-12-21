@@ -810,6 +810,8 @@ pub struct FireCraftApp {
     /// The fill box (its color box's id) whose gradient or Fill Options pop-up is open: Fill:
     /// Solid picked there opens its color picker.
     fill_box: Option<egui::Id>,
+    /// The tool of the last update: choosing the Gradient tool makes the tools' fill a gradient.
+    last_tool: firecraft_engine::Tool,
     text_tool: text_tool::TextTool,
     text_editor: Option<text_editor::TextEditor>,
     fonts: std::sync::Arc<Vec<String>>,
@@ -900,6 +902,7 @@ impl FireCraftApp {
             gradient_popup: None,
             fill_window: None,
             fill_box: None,
+            last_tool: firecraft_engine::Tool::Pointer,
             text_tool: Default::default(),
             text_editor: None,
             fonts: Default::default(),
@@ -1484,6 +1487,14 @@ impl FireCraftApp {
         }
         prof.lap("texture_library");
         self.adopt_selected_attributes();
+        // The Gradient tool works with the tools' fill gradient (Fireworks MX), so the Tools
+        // panel's fill box shows what it will draw.
+        if self.session.tool != self.last_tool {
+            if self.session.tool == firecraft_engine::Tool::Gradient {
+                self.session.options.fill_for_gradient_tool();
+            }
+            self.last_tool = self.session.tool;
+        }
         prof.lap("adopt_selected_attributes");
         canvas::update_held_tool(self, ui.ctx());
         self.refresh_fonts();

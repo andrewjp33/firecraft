@@ -131,7 +131,7 @@ fn current(app: &FireCraftApp, target: Target) -> Option<Gradient> {
             .selected_gradient()
             .map(|(_, g)| g.clone()),
         Target::ToolFill => app.session.options.fill_gradient.clone(),
-        Target::GradientTool => Some(app.session.options.gradient_tool.clone()),
+        Target::GradientTool => Some(app.session.options.tool_gradient()),
     }
 }
 
@@ -189,7 +189,12 @@ pub fn popup(app: &mut FireCraftApp, ctx: &egui::Context) {
                 state.changed = true;
             }
             Target::ToolFill => app.session.options.fill_gradient = Some(g),
-            Target::GradientTool => app.session.options.gradient_tool = g,
+            // The Gradient tool's is the tools' fill gradient.
+            Target::GradientTool => {
+                let o = &mut app.session.options;
+                o.fill_for_gradient_tool();
+                o.fill_gradient = Some(g);
+            }
         }
     }
     if let Some(a) = picked.angle
@@ -204,9 +209,7 @@ pub fn popup(app: &mut FireCraftApp, ctx: &egui::Context) {
                 if state.target == Target::GradientTool {
                     let o = &mut app.session.options;
                     o.gradient_category = c.to_owned();
-                    if let Some(kind) = GradientKind::from_category(c) {
-                        o.gradient_tool.kind = kind;
-                    }
+                    o.set_fill_category(c);
                 } else {
                     finish(app, &state);
                     crate::fill_ui::choose(app, state.target, pick);

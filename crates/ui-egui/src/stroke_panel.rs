@@ -125,7 +125,8 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
             crate::icons::glyph(ui, crate::icons::Glyph::Pencil, 16.0);
             let footer = Footer::Stroke {
                 placement: (sel && s.has).then_some(s.placement),
-                enabled: sel,
+                // Without a stroke there is nothing to place (as the placement buttons below).
+                enabled: sel && s.has,
                 options: false,
             };
             match cp::color_box(

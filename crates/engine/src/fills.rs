@@ -357,6 +357,21 @@ impl ToolOptions {
         }
     }
 
+    /// The Gradient tool's gradient: the tools' fill gradient (Fireworks MX), or with a fill
+    /// that isn't one, the tool's last.
+    pub fn tool_gradient(&self) -> Gradient {
+        self.fill_gradient.clone().unwrap_or_else(|| self.gradient_tool.clone())
+    }
+
+    /// The Gradient tool chosen: it works with the tools' fill, so a fill that isn't a gradient
+    /// becomes one, of the kind the tool last used.
+    pub fn fill_for_gradient_tool(&mut self) {
+        if self.fill_gradient.is_none() {
+            let category = self.gradient_category.clone();
+            self.set_fill_category(&category);
+        }
+    }
+
     /// Change the kind of fill new objects get.
     pub fn set_fill_category(&mut self, category: &str) {
         self.fill_category = category.to_owned();
@@ -596,10 +611,14 @@ impl DocState {
         let Some(target) = selected.or(hit) else {
             return false;
         };
-        let mut gradient = opts.gradient_tool.clone();
+        let mut gradient = opts.tool_gradient();
         place_gradient(&mut gradient, a, b);
         let color = opts.fill.unwrap_or(Rgba::WHITE);
-        let category = opts.gradient_category.clone();
+        let category = if opts.fill_gradient.is_some() {
+            opts.fill_category.clone()
+        } else {
+            opts.gradient_category.clone()
+        };
         self.selection = vec![target];
         self.pixels = None;
         self.edit("Gradient", |s| {

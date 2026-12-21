@@ -490,19 +490,21 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             icons::glyph(ui, icons::Glyph::Bucket, 16.0);
-            let g = app.session.options.gradient_tool.clone();
+            let g = app.session.options.tool_gradient();
             let resp = crate::gradient_ui::swatch(ui, vec2(22.0, 14.0), &g);
             if resp.clicked() {
                 crate::gradient_ui::open(app, Target::GradientTool, &resp);
             }
             let o = &mut app.session.options;
-            let label = firecraft_engine::fill_label(&o.gradient_category);
+            // The kind of the tools' fill gradient it uses.
+            let kind = if o.fill_gradient.is_some() { &o.fill_category } else { &o.gradient_category };
+            let label = firecraft_engine::fill_label(kind);
             if let Some(fill_ui::FillPick::Category(c)) =
                 fill_ui::fill_options(ui, "gradient_tool_kind", label, true)
-                && let Some(kind) = firecraft_raster::gradient::GradientKind::from_category(c)
+                && firecraft_raster::gradient::GradientKind::from_category(c).is_some()
             {
                 o.gradient_category = c.to_owned();
-                o.gradient_tool.kind = kind;
+                o.set_fill_category(c);
             }
         });
         ui.weak(tl!("Drag across an object to set the gradient's start and direction."));
@@ -551,6 +553,9 @@ fn fill_edge_row(ui: &mut egui::Ui, d: &mut firecraft_engine::DocState, anti_ali
 fn shape_tool(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
     identity(ui, tool.label(), Some(tool), |_| {});
     ui.vertical(|ui| {
+        tool_fill_row(app, ui);
+        tool_texture_row(app, ui);
+        // Below the fill, as a selected rectangle's.
         if tool == Tool::Rectangle {
             let o = &mut app.session.options;
             ui.horizontal(|ui| {
@@ -569,8 +574,6 @@ fn shape_tool(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 }
             });
         }
-        tool_fill_row(app, ui);
-        tool_texture_row(app, ui);
     });
     // Fireworks CS's stroke controls (FirePixel's layout).
     ui.separator();

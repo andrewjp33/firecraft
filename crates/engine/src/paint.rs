@@ -822,7 +822,7 @@ impl DocState {
             start: a,
             end: b,
             side: (a.0 - dy, a.1 + dx),
-            ..opts.gradient_tool.clone()
+            ..opts.tool_gradient()
         };
         self.fill_area("Gradient", area, &mask, opts, &|x, y| gradient.color_at(x, y));
     }
@@ -1585,6 +1585,24 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// The Gradient tool draws the tools' fill gradient, not a gradient of its own.
+    #[test]
+    fn gradient_tool_uses_the_fill_gradient() {
+        let mut d = doc();
+        let mut o = options();
+        o.set_fill_category("fc_Radial");
+        assert_eq!(o.tool_gradient().kind, firecraft_raster::gradient::GradientKind::Radial);
+        let r = add_bitmap(&mut d, 0, 0, 40, 40, Rgba::new(10, 10, 10, 255));
+        d.gradient_bitmap((20.0, 20.0), (35.0, 20.0), &o);
+        let b = bitmap(&d, r);
+        // Radial: the same color left and right of the center, and above it.
+        assert_eq!(b.image.get(10, 20), b.image.get(30, 20));
+        assert_eq!(b.image.get(20, 10), b.image.get(20, 30));
+        let mut solid = options();
+        solid.fill_for_gradient_tool();
+        assert!(solid.fill_gradient.is_some(), "choosing the tool makes the fill a gradient");
     }
 
     #[test]
