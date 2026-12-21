@@ -48,9 +48,9 @@ pub struct FontNames {
     pub legacy_family: String,
     /// Stil nach Name-ID 2 (Regular, Bold, Italic oder Bold Italic in der Windows-Familie).
     pub legacy_subfamily: String,
-    /// Die Familie in anderen Sprachen: (Windows-Sprach-ID, Name-ID 16 sonst 1), z. B.
-    /// (0x411, „游ゴシック“) neben `family` „Yu Gothic“. Zum Anzeigen und Suchen in der
-    /// Oberflächensprache; gespeichert wird weiter `family`.
+    /// The family in other languages: (Windows language ID, name ID 16, else 1), e.g.
+    /// (0x411, "游ゴシック") beside `family` "Yu Gothic". For showing and searching in the
+    /// interface language; documents still store `family`.
     pub localized_families: Vec<(u16, String)>,
     /// Every family name (ID 16 and 1) in a language other than English that differs from
     /// `family` and `legacy_family`: how Fireworks on a Japanese system names the font
