@@ -606,7 +606,7 @@ anti-alias	Classic	クラシック
 	Fireworks' blue, #3399FF	Fireworksの青、#3399FF
 	Fireworks' textures found.	Fireworksのテクスチャが見つかりました。
 	Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.	Fireworksのテクスチャが見つかりません: FireCraftの内蔵テクスチャとドキュメント内のテクスチャが表示されます。
-	Fireworks' textures: set its folder\nin Edit > Preferences	Fireworksのテクスチャ: そのフォルダーを\n編集 > 環境設定で設定してください
+	Fireworks' textures: set its folder\nin Edit > Preferences	Fireworksのテクスチャ: フォルダーを\n編集 > 環境設定で設定してください
 	Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.	Fireworks: FireCraft独自のカーソルで、どのシステムでも同じです（黒いポインター、白いサブセレクト、回転、サイズ変更...）。システム: 存在する場合はシステムのカーソルを使います。
 	First frame	最初のフレーム
 	Fit All	すべてをフィット
@@ -1267,18 +1267,18 @@ anti-alias	Classic	クラシック
 	Update HTML...	HTMLを更新...
 	Web Layer	Webレイヤー
 	Untitled-{n}.png	無題-{n}.png
-	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworksのパターン: そのフォルダーを\n編集 > 環境設定で設定してください
-	Shows how to choose the folder with this computer's fonts.	このコンピューターのフォントがあるフォルダーの選び方を表示します。
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Fireworksのパターン: フォルダーを\n編集 > 環境設定で設定してください
+	Shows how to choose the folder with this computer's fonts.	ローカルにあるフォントフォルダを指定
 	Choose Folder...	フォルダーを選択...
 	Use Your Own Fonts	自分のフォントを使用
-	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**このブラウザー**では、Webサイトがインストール済みのフォントを使用できないため、一度だけフォントを渡す必要があります:
-	Open File Explorer (Windows key + E).	エクスプローラーを開きます（Windowsキー + E）。
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	ブラウザー版はインストール済みフォントを読み込めないため、初回のみ使用したいフォントを選択する必要があります。
+	Open File Explorer (Windows key + E).	エクスプローラーを開く（Windowsキー + E）
 	Click the address bar at the top, paste **{path}**, and press Enter.	上部のアドレスバーをクリックし、**{path}** を貼り付けてEnterキーを押します。
 	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	**Fonts** フォルダーを見つけて、このページにドラッグします。または、コピーしてからここに戻り、Ctrl+Vを押します。
 	Click **Choose Folder...** below.	下の **フォルダーを選択...** をクリックします。
-	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてReturnキーを押します。
-	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts** フォルダーを選択します。ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
-	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けて、右下のボタンをクリックします。Enterキーを押すとキャンセルされるので、押さないでください。
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	開いたウィンドウでCmd+Shift+Gを押し、**{path}** を貼り付けてエンターキーを押します。
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	**Fonts**フォルダーを選択してください。ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	開いたウィンドウでCtrl+Lを押し、**{path}** を貼り付けて、右下のボタンをクリックします。\n※Enterキーを押した場合キャンセルされます。
 	If the browser asks about uploading, allow it: nothing is sent.	ブラウザーがアップロードについて確認してきたら、許可してください。何も送信されません。
 	Copy {path}	{path} をコピー
 	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	フォントは読み込まれるだけで、変更やアップロードは行われません。FireCraftはこのブラウザー内にコピーを保存します。

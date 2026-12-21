@@ -1,7 +1,7 @@
 //! The Text tool: making text objects and editing them in place on the canvas, and the Property
 //! inspector's text controls (docs/behavior/text.md).
 
-use egui::{Color32, DragValue, Event, EventFilter, Key, Pos2, Rect, Stroke, vec2};
+use egui::{Color32, DragValue, Event, EventFilter, ImeEvent, Key, Pos2, Rect, Stroke, vec2};
 use firecraft_doc::TextRun;
 use firecraft_engine::text::{self as engine, char_count};
 use firecraft_engine::{DocState, ElementRef, Tool, ToolOptions};
@@ -22,6 +22,18 @@ pub struct Editing {
     selecting: bool,
     /// Formatting chosen with nothing selected: what typing uses next.
     typing: Option<TextRun>,
+    /// The IME composition in progress, as a character range in the text: shown in place,
+    /// replaced by each new preedit, and settled by the commit.
+    preedit: Option<std::ops::Range<usize>>,
+    /// This edit's IME context generation (egui's IMEOutput).
+    ime_gen: u64,
+}
+
+/// A fresh IME context generation for a new edit.
+fn next_ime_gen() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 impl Editing {
@@ -106,6 +118,8 @@ impl TextTool {
             changed: false,
             selecting: false,
             typing: None,
+            preedit: None,
+            ime_gen: next_ime_gen(),
         });
     }
 
@@ -150,6 +164,19 @@ fn type_text(d: &mut DocState, e: &mut Editing, s: &str) {
     e.changed = true;
 }
 
+/// Show an IME composition in place of the last one (or of the selection): `commit` settles
+/// it as ordinary text, an empty preedit takes it away again.
+fn compose(d: &mut DocState, e: &mut Editing, s: &str, commit: bool) {
+    if let Some(range) = e.preedit.take() {
+        e.anchor = range.start;
+        e.caret = range.end;
+    }
+    type_text(d, e, s);
+    if !commit && !s.is_empty() {
+        e.preedit = Some(e.caret - s.chars().count()..e.caret);
+    }
+}
+
 fn delete_range(d: &mut DocState, e: &mut Editing, range: std::ops::Range<usize>) {
     if range.is_empty() {
         return;
@@ -190,6 +217,22 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
         let len = d.text_at(e.r).map_or(0, char_count);
         match ev {
             Event::Text(s) if !s.chars().any(char::is_control) => type_text(d, e, &s),
+            Event::Ime(ImeEvent::Preedit { text, .. }) => compose(d, e, &text, false),
+            Event::Ime(ImeEvent::Commit(text)) => compose(d, e, &text, true),
+            Event::Ime(ImeEvent::DeleteSurrounding {
+                before_chars,
+                after_chars,
+            }) => {
+                let at = e.preedit.as_ref().map_or(e.caret, |r| r.start);
+                let end = e.preedit.as_ref().map_or(e.caret, |r| r.end);
+                e.preedit = None;
+                delete_range(
+                    d,
+                    e,
+                    at.saturating_sub(before_chars)..(end + after_chars).min(len),
+                );
+            }
+            Event::Ime(_) => {}
             Event::Paste(s) => {
                 let clean = s.replace("\r\n", "\r").replace('\n', "\r");
                 type_text(d, e, &clean);
@@ -373,7 +416,7 @@ pub fn canvas(
             start_block(state, d, options, (x0, y0), now);
         }
     }
-    typing(state, d, resp, &ctx);
+    typing(state, d, resp, &ctx, vp);
     paint_editing(state, d, painter, &ctx, vp);
     // A selected text block not being edited shows its handles too (Fireworks MX).
     if state.editing.is_none() {
@@ -468,11 +511,67 @@ fn start_block(
         changed: false,
         selecting: false,
         typing: None,
+        preedit: None,
+        ime_gen: next_ime_gen(),
     });
 }
 
+/// Where the IME's candidate window belongs, and the committed text around the caret for it
+/// to work with (the composition itself left out, as egui's TextEdit reports it).
+fn ime_spots(
+    d: &DocState,
+    e: &Editing,
+    view: View,
+    vp: Viewport,
+    fallback: Rect,
+) -> (Rect, Rect, egui::output::IMESurroundingText) {
+    let Some(t) = d.text_at(e.r) else {
+        return (fallback, fallback, egui::output::IMESurroundingText::Unavailable);
+    };
+    let at = |x: f64, y: f64| {
+        let (x, y) = engine::from_block(t, x, y);
+        vp.to_screen((x, y))
+    };
+    let (l, top, r, b) = t.rect;
+    let rect = Rect::from_two_pos(at(l, top), at(r, b));
+    let layout = layout(t, view);
+    let cursor_rect = match layout.caret(e.caret) {
+        Some(c) => Rect::from_two_pos(at(c.top[0], c.top[1]), at(c.bottom[0], c.bottom[1])),
+        None => Rect::from_two_pos(at(l, top), at(l, top + t.size)),
+    };
+    // The text with the composition taken out, and the caret and anchor as byte offsets in it.
+    let chars: Vec<char> = t.text.chars().collect();
+    let pre = e.preedit.clone().unwrap_or(e.caret..e.caret);
+    let committed: String = chars[..pre.start]
+        .iter()
+        .chain(&chars[pre.end.min(chars.len())..])
+        .collect();
+    let byte_at = |char_at: usize| -> usize {
+        let kept = if char_at <= pre.start {
+            char_at
+        } else if char_at >= pre.end {
+            char_at - (pre.end - pre.start)
+        } else {
+            pre.start
+        };
+        committed
+            .char_indices()
+            .nth(kept)
+            .map_or(committed.len(), |(byte, _)| byte)
+    };
+    let surrounding =
+        egui::output::IMESurroundingText::from_text(&committed, byte_at(e.caret), byte_at(e.anchor), None);
+    (rect, cursor_rect, surrounding)
+}
+
 /// Typing, while no other control has the keyboard.
-fn typing(state: &mut TextTool, d: &mut DocState, resp: &egui::Response, ctx: &egui::Context) {
+fn typing(
+    state: &mut TextTool,
+    d: &mut DocState,
+    resp: &egui::Response,
+    ctx: &egui::Context,
+    vp: Viewport,
+) {
     let mut done = false;
     if let Some(e) = &mut state.editing {
         let focused = ctx.memory(egui::Memory::focused);
@@ -491,6 +590,20 @@ fn typing(state: &mut TextTool, d: &mut DocState, resp: &egui::Response, ctx: &e
                 );
             });
             done = focused == Some(resp.id) && keyboard(d, e, ctx, state.view);
+            if !done {
+                // Own the IME while editing, so an input method composes here (Japanese,
+                // Korean, Chinese) instead of its keystrokes landing as plain letters.
+                let (rect, cursor_rect, surrounding) = ime_spots(d, e, state.view, vp, resp.rect);
+                let mut ime = egui::output::IMEOutput::new(
+                    resp.id,
+                    e.ime_gen,
+                    egui::IMEPurpose::Normal,
+                    rect,
+                    cursor_rect,
+                );
+                ime.surrounding_text = surrounding;
+                ctx.output_mut(|o| o.ime = Some(ime));
+            }
         }
     }
     if done {
@@ -558,6 +671,15 @@ fn paint_editing(
                     Color32::from_rgba_unmultiplied(0x33, 0x99, 0xff, 90),
                     Stroke::NONE,
                 ));
+            }
+        }
+        // The IME composition in progress is underlined, as in other editors.
+        if let Some(pre) = &e.preedit {
+            for s in layout.selection_rects(pre.start, pre.end) {
+                painter.line_segment(
+                    [at(f64::from(s.left), f64::from(s.bottom)), at(f64::from(s.right), f64::from(s.bottom))],
+                    Stroke::new(1.0, Color32::BLACK),
+                );
             }
         }
         let blink_on = (ctx.input(|i| i.time) * 1.6).fract() < 0.6;
@@ -851,6 +973,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (family, face_style) = engine::font_label(&style);
     app.platform.load_installed_font(&family);
     let fonts = app.font_names();
+    let display = app.font_display_names();
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             match crate::font_picker::font_combo(
@@ -860,6 +983,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 400.0,
                 if mix.font { "" } else { &family },
                 &fonts,
+                &display,
                 app.platform.font_access(),
             ) {
                 Some(Pick::Font(name)) => {

@@ -1,5 +1,6 @@
 //! The font drop-down: while its list is open, typing finds a font by name, as in Fireworks.
 
+use std::collections::HashMap;
 use std::hash::Hash;
 
 use egui::{Align, Event, EventFilter, Id, Key, Rect, Sense, Ui, Vec2};
@@ -18,14 +19,27 @@ struct Find {
     scroll: bool,
 }
 
-/// The row to go to for what's been `typed`, searching round the list from `row`.
-fn find(fonts: &[String], typed: &str, row: usize) -> Option<usize> {
+/// The row to go to for what's been `typed`, searching round the list from `row`. A font
+/// matches by its usual name or by its name in the interface language (`display`).
+fn find(
+    fonts: &[String],
+    display: &HashMap<String, String>,
+    typed: &str,
+    row: usize,
+) -> Option<usize> {
     let typed = typed.to_lowercase();
     let first = typed.chars().next()?;
     let search = |from: usize, prefix: &str| {
         (0..fonts.len())
             .map(|k| (from + k) % fonts.len())
-            .find(|&i| fonts.get(i).is_some_and(|f| f.to_lowercase().starts_with(prefix)))
+            .find(|&i| {
+                fonts.get(i).is_some_and(|f| {
+                    f.to_lowercase().starts_with(prefix)
+                        || display
+                            .get(f)
+                            .is_some_and(|d| d.to_lowercase().starts_with(prefix))
+                })
+            })
     };
     // One letter moves on from the current row, so pressing it again steps through its fonts.
     if typed.chars().count() == 1 {
@@ -67,6 +81,7 @@ pub fn font_combo(
     height: f32,
     current: &str,
     fonts: &[String],
+    display: &HashMap<String, String>,
     access: crate::FontAccess,
 ) -> Option<Pick> {
     let state = Id::unique(("font_find", salt));
@@ -74,7 +89,7 @@ pub fn font_combo(
     let shown = crate::theme::combo(salt)
         .width(width)
         .height(height)
-        .selected_text(current)
+        .selected_text(display.get(current).map_or(current, String::as_str))
         .show_ui(ui, |ui| {
             let mut f: Find = ui.data(|d| d.get_temp(state)).unwrap_or_else(|| Find {
                 row: fonts.iter().position(|n| n == current).unwrap_or(0),
@@ -113,7 +128,7 @@ pub fn font_combo(
                         }
                         f.typed.push_str(&s);
                         f.typed_at = now;
-                        match find(fonts, &f.typed, f.row) {
+                        match find(fonts, display, &f.typed, f.row) {
                             Some(row) => f.row = row,
                             None => continue,
                         }
@@ -151,7 +166,7 @@ pub fn font_combo(
                 ui.separator();
             }
             for (i, name) in fonts.iter().enumerate() {
-                let row = ui.selectable_label(i == f.row, name);
+                let row = ui.selectable_label(i == f.row, display.get(name).unwrap_or(name));
                 if row.clicked() {
                     picked = Some(Pick::Font(name.clone()));
                 }
@@ -176,6 +191,8 @@ pub fn font_combo(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::find;
 
     fn fonts() -> Vec<String> {
@@ -192,28 +209,40 @@ mod tests {
 
     #[test]
     fn a_letter_goes_to_the_first_font_after_the_current_one() {
-        assert_eq!(find(&fonts(), "t", 0), Some(2));
-        assert_eq!(find(&fonts(), "T", 0), Some(2), "any case");
+        assert_eq!(find(&fonts(), &HashMap::new(), "t", 0), Some(2));
+        assert_eq!(find(&fonts(), &HashMap::new(), "T", 0), Some(2), "any case");
     }
 
     #[test]
     fn pressing_a_letter_again_steps_through_its_fonts_and_wraps() {
-        assert_eq!(find(&fonts(), "t", 2), Some(3));
-        assert_eq!(find(&fonts(), "tt", 3), Some(4));
-        assert_eq!(find(&fonts(), "t", 4), Some(2));
+        assert_eq!(find(&fonts(), &HashMap::new(), "t", 2), Some(3));
+        assert_eq!(find(&fonts(), &HashMap::new(), "tt", 3), Some(4));
+        assert_eq!(find(&fonts(), &HashMap::new(), "t", 4), Some(2));
     }
 
     #[test]
     fn several_letters_narrow_it_down_and_stay_put_while_they_match() {
-        assert_eq!(find(&fonts(), "tr", 2), Some(4));
-        assert_eq!(find(&fonts(), "tre", 4), Some(4));
-        assert_eq!(find(&fonts(), "times n", 3), Some(3));
+        assert_eq!(find(&fonts(), &HashMap::new(), "tr", 2), Some(4));
+        assert_eq!(find(&fonts(), &HashMap::new(), "tre", 4), Some(4));
+        assert_eq!(find(&fonts(), &HashMap::new(), "times n", 3), Some(3));
     }
 
     #[test]
     fn no_match_leaves_the_row_alone() {
-        assert_eq!(find(&fonts(), "z", 1), None);
-        assert_eq!(find(&fonts(), "tz", 2), None);
-        assert_eq!(find(&[], "a", 0), None);
+        assert_eq!(find(&fonts(), &HashMap::new(), "z", 1), None);
+        assert_eq!(find(&fonts(), &HashMap::new(), "tz", 2), None);
+        assert_eq!(find(&[], &HashMap::new(), "a", 0), None);
+    }
+
+    #[test]
+    fn a_font_is_found_by_its_localized_name_too() {
+        let fonts = ["Meiryo", "Yu Gothic"].map(String::from).to_vec();
+        let display = HashMap::from([
+            ("Meiryo".to_owned(), "メイリオ".to_owned()),
+            ("Yu Gothic".to_owned(), "游ゴシック".to_owned()),
+        ]);
+        assert_eq!(find(&fonts, &display, "游", 0), Some(1));
+        assert_eq!(find(&fonts, &display, "メイ", 1), Some(0));
+        assert_eq!(find(&fonts, &display, "yu", 0), Some(1), "usual name still");
     }
 }

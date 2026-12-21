@@ -855,6 +855,7 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     }
     let names = app.font_names();
+    let display = app.font_display_names();
     let access = app.platform.font_access();
     let mut ask = false;
     let (mut close, mut replace) = (false, false);
@@ -875,6 +876,7 @@ fn missing_fonts(app: &mut FireCraftApp, ctx: &egui::Context) {
                         300.0,
                         to.as_str(),
                         &names,
+                        &display,
                         access,
                     ) {
                         Some(Pick::Font(name)) => *to = name,

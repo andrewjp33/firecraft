@@ -815,6 +815,9 @@ pub struct FireCraftApp {
     text_tool: text_tool::TextTool,
     text_editor: Option<text_editor::TextEditor>,
     fonts: std::sync::Arc<Vec<String>>,
+    /// Font family names in the interface language, by their usual name, and what they
+    /// were read for (language code, how many families there were).
+    font_display: (String, usize, std::sync::Arc<HashMap<String, String>>),
     fonts_for: Option<(String, u64)>,
     fonts_loaded_for: Option<(u64, u64)>,
     /// The same for the fonts characters are borrowed from, with the document's revision.
@@ -906,6 +909,7 @@ impl FireCraftApp {
             text_tool: Default::default(),
             text_editor: None,
             fonts: Default::default(),
+            font_display: Default::default(),
             fonts_for: None,
             fonts_loaded_for: None,
             lenders_loaded_for: None,
@@ -1142,6 +1146,33 @@ impl FireCraftApp {
             self.fonts = std::sync::Arc::new(names);
         }
         self.fonts.clone()
+    }
+
+    /// The font families' names in the interface language (游ゴシック for Yu Gothic),
+    /// by their usual name: what the font list shows and searches. Empty in English.
+    pub(crate) fn font_display_names(&mut self) -> std::sync::Arc<HashMap<String, String>> {
+        let fonts = self.font_names();
+        let code = i18n::code(i18n::current()).to_owned();
+        if self.font_display.0 != code || self.font_display.1 != fonts.len() {
+            // Windows primary language IDs, as the fonts' name tables carry them.
+            let primary = match code.as_str() {
+                "de" => 0x07,
+                "es" => 0x0a,
+                "fr" => 0x0c,
+                "it" => 0x10,
+                "ja" => 0x11,
+                "ru" => 0x19,
+                "tr" => 0x1f,
+                _ => 0,
+            };
+            let map = if primary == 0 {
+                HashMap::new()
+            } else {
+                firecraft_text::FontDb::shared().localized_families(primary)
+            };
+            self.font_display = (code, fonts.len(), std::sync::Arc::new(map));
+        }
+        self.font_display.2.clone()
     }
 
     /// The pattern list, read again when the Patterns folder setting changes.
