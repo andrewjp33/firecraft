@@ -154,10 +154,10 @@ impl Point {
 enum Style {
     /// With the tool's fill and stroke.
     Filled,
-    /// A line: no fill, the tool's stroke, or a black one of a pixel without one.
+    /// A line: no fill, the tool's stroke, or a black one of a pixel without one (Fireworks CS6's
+    /// Arrow Line and Connector Line, inserted by script, are always the black one; drawn with
+    /// the tool they take the tool's stroke here, as the user expects of later ones).
     Line,
-    /// A black line of a pixel, whatever the tool's stroke (Fireworks CS6's Arrow Line).
-    Black,
 }
 
 /// How a shape wants one of its paths painted now.
@@ -436,13 +436,14 @@ fn mapped(c: &Contour, out: &Affine) -> Contour {
     Contour { points, closed: c.closed }
 }
 
-/// Stroke and fill as `paint` wants them, keeping what the path has where it can.
-fn repaint(p: &mut Path, paint: Paint) {
+/// Stroke and fill as `paint` wants them, keeping what the path has where it can; a path that
+/// gets its stroke back takes `stroke` (the shape's), or a black line of a pixel.
+fn repaint(p: &mut Path, paint: Paint, stroke: Option<&Stroke>) {
     match paint {
         Paint::Keep => {}
         Paint::Hidden => (p.stroke, p.fill) = (None, None),
         Paint::Line | Paint::Filled => {
-            let stroke = p.stroke.get_or_insert_with(black_line);
+            let stroke = p.stroke.get_or_insert_with(|| stroke.cloned().unwrap_or_else(black_line));
             let color = stroke.color;
             if paint == Paint::Line {
                 p.fill = None;
@@ -477,12 +478,14 @@ fn write(s: &dyn Shape, el: &mut Element) {
         let Some(last) = children.last().cloned() else { break };
         children.push(last);
     }
+    // The shape's stroke: its first path's that has one (an Arrow Line's line).
+    let stroke = children.iter().find_map(|c| if let ElementKind::Path(p) = &c.kind { p.stroke.clone() } else { None });
     for (k, (child, contours)) in children.iter_mut().zip(paths).enumerate() {
         if let ElementKind::Path(p) = &mut child.kind {
             p.contours = contours.iter().map(|c| mapped(c, &out)).collect();
             p.rect = None;
             p.pcl = None;
-            repaint(p, s.paint(k));
+            repaint(p, s.paint(k), stroke.as_ref());
         }
     }
     let Some(raw) = el.raw.as_mut() else { return };
@@ -586,7 +589,6 @@ pub fn create(
             let (fill, stroke) = match style {
                 Style::Filled => (fill(bounds), stroke.clone()),
                 Style::Line => (None, Some(stroke.clone().unwrap_or_else(black_line))),
-                Style::Black => (None, Some(black_line())),
             };
             let path = Path { contours: Vec::new(), fill, stroke, rect: None, pcl: None, texture_origin: None };
             Element::new(ElementKind::Path(path))

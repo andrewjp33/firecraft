@@ -76,8 +76,14 @@
       smartShape.getsDragEvents = smartShape.currentControlPointIndex > 1;
       break;
     case "DragControlPoint":
-    case "EndDragControlPoint":
       drag(smartShape.currentControlPointIndex, smartShape.currentMousePos);
+      draw();
+      break;
+    case "EndDragControlPoint":
+      // A click on the center fills the hole in again.
+      var p = smartShape.currentMousePos, down = smartShape.mouseDownPos;
+      if (smartShape.currentControlPointIndex == 0 && p.x == down.x && p.y == down.y) data["radius1"] = 0;
+      else drag(smartShape.currentControlPointIndex, p);
       draw();
       break;
     case "RedrawSmartShape":

@@ -156,6 +156,33 @@ fn smart_polygon_is_fireworks_cs6s() {
     assert_eq!(same_as_fireworks(ShapeKind::SmartPolygon, include_str!("smart_polygon_cs6.txt"), all_but), 54);
 }
 
+/// A click on the polygon's center fills its hole in again.
+#[test]
+fn polygon_holes_close() {
+    let mut el = insert(ShapeKind::SmartPolygon, 200.0, 200.0);
+    assert!(!click(&mut el, 0, Keys::default()), "no hole, nothing to do");
+    assert!(drag(&mut el, 0, (330.0, 300.0), Keys::default()));
+    assert_eq!(value(&el, "radius1"), Some(31.0));
+    assert!(click(&mut el, 0, Keys::default()));
+    assert_eq!((value(&el, "radius1"), outline(&el).len()), (Some(0.0), 1));
+}
+
+/// New arrow lines take the tool's stroke; a head switched back on takes the line's.
+#[test]
+fn arrow_lines_take_the_stroke() {
+    let red = Stroke::from_preset(firecraft_raster::Rgba::new(255, 0, 0, 255), 3, 2.0);
+    let mut el = create(ShapeKind::ArrowLine, (0.0, 0.0), (100.0, 0.0), Keys::default(), |_| None, Some(red.clone()));
+    // None (no stroke), then Head1, Head2, Tail and Box.
+    for _ in 0..4 {
+        assert!(click(&mut el, 0, Keys::default()));
+    }
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    for p in parts {
+        let ElementKind::Path(p) = &p.kind else { panic!() };
+        assert_eq!(p.stroke.as_ref(), Some(&red));
+    }
+}
+
 /// Changing the sides keeps the sections where their control point is: 4 of 11, then 4 of 12.
 #[test]
 fn polygon_sections_stay() {

@@ -58,6 +58,27 @@ impl DocState {
 mod tests {
     use super::*;
 
+    /// Restyling a selected arrow line restyles the tools (as the app does when something is
+    /// selected), and the next arrow line takes that style.
+    #[test]
+    fn the_next_shape_takes_the_style() {
+        let mut d = DocState::new(Document::new(400, 400, 72.0, None));
+        let mut opts = ToolOptions::default();
+        d.add_auto_shape(ShapeKind::ArrowLine, (100.0, 100.0), (300.0, 100.0), Keys::default(), &opts);
+        let red = Rgba::new(255, 0, 0, 255);
+        d.set_stroke_color(Some(red));
+        d.edit_stroke("Stroke Size", false, |s| s.diameter = 2.0);
+        let (fill, stroke) = d.selected_attributes().unwrap();
+        opts.adopt_fill(fill.as_ref());
+        opts.adopt_stroke(stroke.as_ref());
+        d.add_auto_shape(ShapeKind::ArrowLine, (100.0, 200.0), (300.0, 200.0), Keys::default(), &opts);
+        let r = d.selection[0];
+        let ElementKind::Group(parts) = &d.element(r).unwrap().kind else { panic!() };
+        let ElementKind::Path(line) = &parts[0].kind else { panic!() };
+        let s = line.stroke.as_ref().unwrap();
+        assert_eq!((s.color, s.diameter), (red, 2.0));
+    }
+
     /// A stroke or fill change on a selected Auto Shape changes its paths (an Arrow Line's: the line
     /// and its heads, but not an end without one), and the Property inspector shows the first.
     #[test]

@@ -141,7 +141,7 @@ sections' corners and back through the hole's corners (or the center).
 
 | Control point | At | Dragged |
 |---|---|---|
-| 0 | the center | a hole, its distance from the center plus 1 (up to the radius) |
+| 0 | the center | a hole, its distance from the center plus 1 (up to the radius); a click fills it in again (FireCraft's choice: CS6's script call can't click) |
 | 1 | the hole's first corner (the center without one) | the hole's radius; nothing without a hole |
 | 2 | the first corner | radius and rotation; the hole keeps its share of the radius |
 | 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; the sections are counted again where their control point is (CS6's one measured case is the same either way; FirePixel drew them all) |
@@ -181,7 +181,9 @@ are the L-Shape's thickness, which CS6 refuses to drag.
 
 Values: `x1`, `y1`, `x2`, `y2` (its ends, control points 0 and 1) and `t1`, `t2`: each end's head,
 then the list a click goes through (`Head1,None,Head1,Head2,Tail,Box`). Three paths: the line and
-each end's head, all black 1-pixel hard lines whatever the tool's stroke. With `u` the way toward
+each end's head, all with the tool's stroke (a black 1-pixel hard line without one; CS6's
+inserted by script are always that black line, but later ones taking the last style is what the user
+expects). A head switched back on takes the line's stroke. With `u` the way toward
 the end and `n` across it:
 
 | Head | Nodes | Paint |
@@ -212,7 +214,8 @@ Rounded corners have handles of 0.5523 of the radius, rounded to whole pixels.
 | 1, 2 | that end, anywhere | |
 | 3, 4 | the corners' radius, along that leg from the middle line, 0 to the shortest leg | |
 
-A click with the tool draws 200 by 200. FireCraft matches the 51 mouse cases measured
+A click with the tool draws 200 by 200; it takes the tool's stroke as the Arrow Line. FireCraft
+matches the 51 mouse cases measured
 (`connector_line_cs6.txt`).
 
 ## Doughnut and Pie

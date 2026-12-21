@@ -1,6 +1,6 @@
 //! Arrow Line: a straight line between two control points, each end with a head of its own: none,
 //! an open or a filled arrowhead, a tail or a box. Clicking an end's control point switches its
-//! head to the next. All its paths are black 1-pixel lines, whatever the tool's stroke.
+//! head to the next. All its paths take the tool's stroke (a black 1-pixel line without one).
 
 use super::{Keys, Paint, Point, Pt, Shape, Stored, Style, Template, Tip, node, num, text};
 use crate::{Contour, Element};
@@ -89,7 +89,7 @@ impl ArrowLine {
         let line = Self { ends: [from, to], heads: [Head::None, Head::Head1] };
         let points = vec![("Head: 1 of 5", true, true), ("Head: 2 of 5", true, true)];
         let fixed = vec![("shapeName", "arrowtool".to_owned())];
-        let template = Template { points, fixed, constants: Vec::new(), paths: vec![Style::Black; 3], scale: None };
+        let template = Template { points, fixed, constants: Vec::new(), paths: vec![Style::Line; 3], scale: None };
         (line, template)
     }
 

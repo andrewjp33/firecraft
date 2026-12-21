@@ -152,6 +152,16 @@ impl Shape for SmartPolygon {
         true
     }
 
+    /// The center's control point, clicked, fills the hole in again (FireCraft's choice: in CS6's
+    /// script call a drag that goes nowhere makes a hole of 1 instead).
+    fn click(&mut self, i: usize, _keys: Keys) -> bool {
+        if i != 0 || self.inner <= 0.0 {
+            return false;
+        }
+        self.inner = 0.0;
+        true
+    }
+
     /// Its corners from the first, clockwise; the hole's the other way round. Drawn in part, its
     /// sections' corners, then back through the hole's (or the center).
     fn paths(&self) -> Vec<Vec<Contour>> {

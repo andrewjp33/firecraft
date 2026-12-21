@@ -41,7 +41,7 @@ impl Connector {
         let corner = "Corners (Alt: one corner)";
         let points = vec![("Click to turn", false, true), ("Start", false, true), ("End", false, true), (corner, false, true), (corner, false, true)];
         let fixed = vec![("shapeName", "connector".to_owned())];
-        (c, Template { points, fixed, constants: Vec::new(), paths: vec![Style::Black], scale: None })
+        (c, Template { points, fixed, constants: Vec::new(), paths: vec![Style::Line], scale: None })
     }
 
     pub(super) fn read(el: &Element, stored: &[Stored]) -> Option<Self> {
