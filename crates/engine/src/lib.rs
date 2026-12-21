@@ -1878,9 +1878,25 @@ impl DocState {
         cur
     }
 
-    /// [`paint_ref`](Self::paint_ref) of each selected object.
+    /// What fill and stroke changes go to for `r`: [`paint_ref`](Self::paint_ref), or an Auto
+    /// Shape's paths (Fireworks CS changes them all).
+    pub fn paint_targets(&self, r: ElementRef) -> Vec<ElementRef> {
+        let r = self.paint_ref(r);
+        match self.element(r).and_then(firecraft_doc::auto_shape::painted_paths) {
+            Some(paths) => paths.into_iter().filter_map(|k| r.child(k)).collect(),
+            None => vec![r],
+        }
+    }
+
+    /// The object whose fill and stroke the Property inspector shows for `r`: the first of its
+    /// [`paint_targets`](Self::paint_targets).
+    pub fn paint_shown(&self, r: ElementRef) -> ElementRef {
+        self.paint_targets(r).first().copied().unwrap_or_else(|| self.paint_ref(r))
+    }
+
+    /// [`paint_targets`](Self::paint_targets) of each selected object.
     pub fn paint_refs(&self) -> Vec<ElementRef> {
-        let mut out: Vec<ElementRef> = self.selection.iter().map(|r| self.paint_ref(*r)).collect();
+        let mut out: Vec<ElementRef> = self.selection.iter().flat_map(|r| self.paint_targets(*r)).collect();
         out.dedup();
         out
     }

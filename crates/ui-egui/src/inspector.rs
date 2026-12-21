@@ -2,7 +2,7 @@
 //! the document (Fireworks MX's signature panel).
 
 use egui::{DragValue, Rect, Sense, Slider, vec2};
-use firecraft_doc::ElementKind;
+use firecraft_doc::{Element, ElementKind};
 use firecraft_engine::{LiveTool, MarqueeStyle, Tool};
 use firecraft_raster::{AntiAliasStyle, Edge};
 
@@ -639,6 +639,39 @@ fn from_shown(real: f64, shown: f64, typed: f64) -> f64 {
     real + (typed - shown)
 }
 
+/// The Property inspector's title and its tool button for the selection: an Auto Shape (`shape`),
+/// `count` objects, a mask, or what `paint` is.
+fn object_title(shape: Option<&Element>, paint: Option<&Element>, count: usize, mask: bool, animation: bool) -> (String, Option<Tool>) {
+    match paint.map(|e| &e.kind) {
+        _ if let Some(s) = shape => {
+            let tool = firecraft_doc::auto_shape::kind(s).map_or(Tool::Pointer, Tool::Shape);
+            (shape_label(s), Some(tool))
+        }
+        _ if count > 1 => (crate::i18n::trn(count as u64, "{n} object", "{n} objects"), Some(Tool::Pointer)),
+        // A mask selected from the Layers panel (Fireworks CS's names).
+        Some(ElementKind::Bitmap(_)) if mask => (tl!("Bitmap mask").into(), Some(Tool::Marquee)),
+        Some(_) if mask => (tl!("Vector mask").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Bitmap(_)) => (tl!("Bitmap").into(), Some(Tool::Marquee)),
+        Some(ElementKind::Path(p)) if p.rect.is_some() => (tl!("Rectangle").into(), Some(Tool::Rectangle)),
+        Some(ElementKind::Path(p)) if p.contours.iter().all(|c| c.closed) => (tl!("Path").into(), Some(Tool::Pen)),
+        Some(ElementKind::Path(_)) => (tl!("Path").into(), Some(Tool::Line)),
+        Some(ElementKind::Text(_)) => (tl!("Text").into(), Some(Tool::Text)),
+        Some(ElementKind::Group(_)) => (tl!("Group").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Masked { content, .. }) => (crate::i18n::trn(content.len() as u64, "Group: {n} object", "Group: {n} objects"), Some(Tool::Pointer)),
+        Some(ElementKind::Instance { .. }) if animation => (tl!("Animation").into(), Some(Tool::Pointer)),
+        Some(ElementKind::Instance { name, .. }) => (crate::i18n::trf("Symbol: {name}", &[("name", name.as_str())]), Some(Tool::Pointer)),
+        Some(ElementKind::Other { kind, .. }) => (kind.clone(), Some(Tool::Slice)),
+        None => ("".into(), None),
+    }
+}
+
+/// An Auto Shape's name as the Layers panel and the Property inspector show it, Fireworks CS's way:
+/// "Star Auto Shape".
+pub(crate) fn shape_label(el: &firecraft_doc::Element) -> String {
+    let name = firecraft_doc::auto_shape::name(el).unwrap_or_default();
+    crate::i18n::trf("{name} Auto Shape", &[("name", crate::i18n::tr_any(name))])
+}
+
 /// The largest W or H the Property inspector takes.
 const MAX_SIZE: f64 = 30_000.0;
 
@@ -650,9 +683,14 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let count = d.selection.len();
     let first = d.selection.first().and_then(|r| d.element(*r)).cloned();
     // What the fill, stroke and text controls show: a masked object holding one object is that
-    // object (Fireworks MX); its opacity, blending and effects are the masked object's.
+    // object (Fireworks MX); its opacity, blending and effects are the masked object's. An Auto
+    // Shape shows its first path's, and its fill and stroke change all its paths (Fireworks CS).
+    let shape = match d.selection.as_slice() {
+        [r] => d.element(d.paint_ref(*r)).filter(|e| firecraft_doc::auto_shape::name(e).is_some()).cloned(),
+        _ => None,
+    };
     let paint = match d.selection.as_slice() {
-        [r] => d.element(d.paint_ref(*r)).cloned(),
+        [r] => d.element(d.paint_shown(*r)).cloned(),
         _ => first.clone(),
     };
     let animation = d.selected_animation().map(|(_, a)| a);
@@ -665,26 +703,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         .or_else(|| d.animation_bounds())
         .or_else(|| d.selection_inspector_bounds());
     let mask = count == 1 && d.selection.first().is_some_and(|r| r.is_mask());
-    let (title, tool) = match paint.as_ref().map(|e| &e.kind) {
-        _ if count > 1 => (crate::i18n::trn(count as u64, "{n} object", "{n} objects"), Some(Tool::Pointer)),
-        // A mask selected from the Layers panel (Fireworks CS's names).
-        Some(ElementKind::Bitmap(_)) if mask => (tl!("Bitmap mask").into(), Some(Tool::Marquee)),
-        Some(_) if mask => (tl!("Vector mask").into(), Some(Tool::Pointer)),
-        Some(ElementKind::Bitmap(_)) => (tl!("Bitmap").into(), Some(Tool::Marquee)),
-        Some(ElementKind::Path(p)) if p.rect.is_some() => (tl!("Rectangle").into(), Some(Tool::Rectangle)),
-        Some(ElementKind::Path(p)) if p.contours.iter().all(|c| c.closed) => (tl!("Path").into(), Some(Tool::Pen)),
-        Some(ElementKind::Path(_)) => (tl!("Path").into(), Some(Tool::Line)),
-        Some(ElementKind::Text(_)) => (tl!("Text").into(), Some(Tool::Text)),
-        Some(ElementKind::Group(_)) if let Some(kind) = paint.as_ref().and_then(firecraft_doc::auto_shape::kind) => {
-            (crate::i18n::tr_any(kind.name()).into(), Some(Tool::Shape(kind)))
-        }
-        Some(ElementKind::Group(_)) => (tl!("Group").into(), Some(Tool::Pointer)),
-        Some(ElementKind::Masked { content, .. }) => (crate::i18n::trn(content.len() as u64, "Group: {n} object", "Group: {n} objects"), Some(Tool::Pointer)),
-        Some(ElementKind::Instance { .. }) if animation.is_some() => (tl!("Animation").into(), Some(Tool::Pointer)),
-        Some(ElementKind::Instance { name, .. }) => (crate::i18n::trf("Symbol: {name}", &[("name", name)]), Some(Tool::Pointer)),
-        Some(ElementKind::Other { kind, .. }) => (kind.clone(), Some(Tool::Slice)),
-        None => ("".into(), None),
-    };
+    let (title, tool) = object_title(shape.as_ref(), paint.as_ref(), count, mask, animation.is_some());
     let mut moved: Vec<(f64, f64, egui::Response)> = Vec::new();
     // W/H typed or dragged: (height?, new size, field).
     let mut sized: Vec<(bool, f64, egui::Response)> = Vec::new();

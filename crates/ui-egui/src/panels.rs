@@ -430,7 +430,7 @@ fn row_label(el: &Element) -> String {
             [one] => row_label(one),
             many => group(many.len()),
         },
-        (None, ElementKind::Group(_)) if firecraft_doc::auto_shape::kind(el).is_some() => tl!("Star").to_owned(),
+        (None, ElementKind::Group(_)) if firecraft_doc::auto_shape::name(el).is_some() => crate::inspector::shape_label(el),
         (None, ElementKind::Group(c)) => group(c.len()),
         // The kind's name in the interface language; a name, a text's own words or a symbol's
         // name as they are.

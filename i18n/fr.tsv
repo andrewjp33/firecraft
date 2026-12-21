@@ -1346,6 +1346,7 @@ anti-alias	Classic	Classique
 	Click to reset	Cliquez pour réinitialiser
 	Cut (drag around the edge)	Coupe (faire glisser le long du bord)
 	Edit Auto Shape	Modifier la forme automatique
+	{name} Auto Shape	Forme automatique {name}
 	Outer radius	Rayon extérieur
 	Inner radius	Rayon intérieur
 	Outer roundness	Arrondi extérieur

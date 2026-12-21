@@ -45,6 +45,9 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
   CS6 failed all their drags in a shape that isn't turned otherwise.
 * A script must give CS6 whole brushes and fills (`pathAttributes.brush` from another path, a fill
   with all its fields): a partial one throws.
+* The Layers panel and the Property inspector call a shape "Star Auto Shape" (Fireworks CS's names).
+  Fill and stroke changes on a selected shape go to all its paths but those it keeps unpainted (an
+  Arrow Line's end without a head), as in CS6; the Property inspector shows its first path's.
 * Where a shape's control point does nothing when dragged (the Spiral's center), letting go counts as
   a click, as in CS6.
 * Arrow Line, Connector Line, Doughnut and Pie were measured with the mouse in CS6 (its script call
@@ -141,7 +144,7 @@ sections' corners and back through the hole's corners (or the center).
 | 0 | the center | a hole, its distance from the center plus 1 (up to the radius) |
 | 1 | the hole's first corner (the center without one) | the hole's radius; nothing without a hole |
 | 2 | the first corner | radius and rotation; the hole keeps its share of the radius |
-| 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; all sections drawn |
+| 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; the sections are counted again where their control point is (CS6's one measured case is the same either way; FirePixel drew them all) |
 | 4 | on the right, likewise | the sections: 1 at the bottom to all at the top, rounded |
 
 Control points 3 and 4 stay where they are let go (within the height); a drag of 2 puts them where

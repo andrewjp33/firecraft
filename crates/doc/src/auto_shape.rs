@@ -296,6 +296,17 @@ pub fn handles(el: &Element) -> Vec<Handle> {
         .collect()
 }
 
+/// The paths of the Auto Shape `el` that fill and stroke changes go to (its children's numbers):
+/// all of them, but those the shape keeps unpainted (an Arrow Line's end without a head). `None`
+/// for anything that isn't an Auto Shape.
+pub fn painted_paths(el: &Element) -> Option<Vec<usize>> {
+    name(el)?;
+    let ElementKind::Group(children) = &el.kind else { return None };
+    let shape = read(el);
+    let paths = children.iter().enumerate().filter(|(_, c)| matches!(c.kind, ElementKind::Path(_)));
+    Some(paths.map(|(k, _)| k).filter(|k| shape.as_ref().is_none_or(|s| s.paint(*k) != Paint::Hidden)).collect())
+}
+
 /// What control point `index` of `el` does.
 pub fn tip(el: &Element, index: usize) -> Option<Tip> {
     read(el).map(|s| s.tip(index))

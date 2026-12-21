@@ -1344,6 +1344,7 @@ anti-alias	Classic	Klasik
 	Click to reset	Sıfırlamak için tıklayın
 	Cut (drag around the edge)	Kesim (kenar boyunca sürükleyin)
 	Edit Auto Shape	Otomatik Şekli Düzenle
+	{name} Auto Shape	{name} Otomatik Şekli
 	Outer radius	Dış yarıçap
 	Inner radius	İç yarıçap
 	Outer roundness	Dış yuvarlaklık

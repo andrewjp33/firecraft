@@ -1346,6 +1346,7 @@ anti-alias	Classic	Clásico
 	Click to reset	Haga clic para restablecer
 	Cut (drag around the edge)	Corte (arrastrar por el borde)
 	Edit Auto Shape	Editar autoforma
+	{name} Auto Shape	Autoforma {name}
 	Outer radius	Radio exterior
 	Inner radius	Radio interior
 	Outer roundness	Redondez exterior

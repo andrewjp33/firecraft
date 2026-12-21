@@ -1347,6 +1347,7 @@ anti-alias	Classic	クラシック
 	Click to reset	クリックしてリセット
 	Cut (drag around the edge)	切れ目（縁に沿ってドラッグ）
 	Edit Auto Shape	オートシェイプを編集
+	{name} Auto Shape	{name} オートシェイプ
 	Outer radius	外側の半径
 	Inner radius	内側の半径
 	Outer roundness	外側の丸み

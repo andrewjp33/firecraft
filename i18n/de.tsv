@@ -1347,6 +1347,7 @@ anti-alias	Classic	Klassisch
 	Click to reset	Klicken zum Zurücksetzen
 	Cut (drag around the edge)	Schnitt (am Rand entlang ziehen)
 	Edit Auto Shape	Autoform bearbeiten
+	{name} Auto Shape	Autoform {name}
 	Outer radius	Äußerer Radius
 	Inner radius	Innerer Radius
 	Outer roundness	Äußere Rundung

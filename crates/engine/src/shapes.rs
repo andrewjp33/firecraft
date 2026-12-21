@@ -57,6 +57,21 @@ impl DocState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stroke or fill change on a selected Auto Shape changes its paths (an Arrow Line's: the line
+    /// and its heads, but not an end without one), and the Property inspector shows the first.
+    #[test]
+    fn paint_reaches_the_shapes_paths() {
+        let mut d = DocState::new(Document::new(400, 400, 72.0, None));
+        d.add_auto_shape(ShapeKind::ArrowLine, (100.0, 100.0), (300.0, 100.0), Keys::default(), &ToolOptions::default());
+        let r = d.selection[0];
+        assert_eq!(d.paint_refs(), [r.child(0).unwrap(), r.child(2).unwrap()]);
+        assert_eq!(d.paint_shown(r), r.child(0).unwrap());
+        d.set_stroke_color(Some(Rgba::new(0, 0, 255, 255)));
+        let ElementKind::Group(parts) = &d.element(r).unwrap().kind else { panic!() };
+        let colors: Vec<_> = parts.iter().map(|p| if let ElementKind::Path(p) = &p.kind { p.stroke.as_ref().map(|s| s.color) } else { None }).collect();
+        assert_eq!(colors, [Some(Rgba::new(0, 0, 255, 255)), None, Some(Rgba::new(0, 0, 255, 255))]);
+    }
     use firecraft_doc::{Document, ElementKind};
     use firecraft_raster::Rgba;
 

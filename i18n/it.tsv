@@ -1345,6 +1345,7 @@ anti-alias	Classic	Classico
 	Click to reset	Fai clic per ripristinare
 	Cut (drag around the edge)	Taglio (trascina lungo il bordo)
 	Edit Auto Shape	Modifica forma automatica
+	{name} Auto Shape	Forma automatica {name}
 	Outer radius	Raggio esterno
 	Inner radius	Raggio interno
 	Outer roundness	Arrotondamento esterno

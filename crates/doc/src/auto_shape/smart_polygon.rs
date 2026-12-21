@@ -94,6 +94,14 @@ impl SmartPolygon {
         (self.center.0 + far * a.sin(), self.center.1 - far * a.cos())
     }
 
+    /// The sections where their control point is: 1 at the bottom of the polygon's height to all
+    /// at its top.
+    fn sections_there(&self) -> u32 {
+        let step = 2.0 * self.radius / f64::from(self.sides - 1);
+        let n = js_round((self.center.1 + self.radius - self.sections_at) / step) + 1.0;
+        (n.max(0.0) as u32).clamp(1, self.sides)
+    }
+
     /// Up and down the polygon's height.
     fn on_height(&self, y: f64) -> f64 {
         y.clamp(self.center.1 - self.radius, self.center.1 + self.radius)
@@ -103,8 +111,9 @@ impl SmartPolygon {
 impl Shape for SmartPolygon {
     /// Measured: the center's control point makes a hole its distance from the center plus 1; the
     /// hole's own sets its radius, if it has one; the first corner's sizes and turns it, the hole with it; the
-    /// sides' control point picks 3 sides at the bottom of the polygon's height to 25 at its top
-    /// (drawing them all), the sections' 1 to all.
+    /// sides' control point picks 3 sides at the bottom of the polygon's height to 25 at its top, the
+    /// sections' 1 to all (kept where it is when the sides change: CS6's measured case is the
+    /// same either way, and FirePixel drew them all).
     fn drag(&mut self, i: usize, p: Pt, keys: Keys) -> bool {
         let (dx, dy) = (p.0 - self.center.0, p.1 - self.center.1);
         let far = dx.hypot(dy);
@@ -131,13 +140,12 @@ impl Shape for SmartPolygon {
                 let steps = f64::from(Self::MAX - Self::MIN);
                 let n = js_round(f64::from(Self::MIN) + steps * (bottom - self.sides_at) / (2.0 * self.radius));
                 self.sides = (n.max(0.0) as u32).clamp(Self::MIN, Self::MAX);
-                self.sections = self.sides;
+                // The sections stay where their control point is, counted in the new sides.
+                self.sections = self.sections_there();
             }
             4 => {
                 self.sections_at = self.on_height(p.1);
-                let step = 2.0 * self.radius / f64::from(self.sides - 1);
-                let n = js_round((bottom - self.sections_at) / step) + 1.0;
-                self.sections = (n.max(0.0) as u32).clamp(1, self.sides);
+                self.sections = self.sections_there();
             }
             _ => return false,
         }

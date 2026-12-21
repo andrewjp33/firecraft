@@ -156,6 +156,18 @@ fn smart_polygon_is_fireworks_cs6s() {
     assert_eq!(same_as_fireworks(ShapeKind::SmartPolygon, include_str!("smart_polygon_cs6.txt"), all_but), 54);
 }
 
+/// Changing the sides keeps the sections where their control point is: 4 of 11, then 4 of 12.
+#[test]
+fn polygon_sections_stay() {
+    let mut el = insert(ShapeKind::SmartPolygon, 200.0, 200.0);
+    let sides_at = |n: f64| 400.0 - 200.0 * (n - 3.0) / 22.0;
+    assert!(drag(&mut el, 3, (200.0, sides_at(11.0)), Keys::default()));
+    assert!(drag(&mut el, 4, (400.0, 400.0 - 3.0 * 20.0), Keys::default()));
+    assert_eq!((text(&el, "nodes").as_deref(), text(&el, "sides").as_deref()), (Some("11"), Some("4")));
+    assert!(drag(&mut el, 3, (200.0, sides_at(12.0)), Keys::default()));
+    assert_eq!((text(&el, "nodes").as_deref(), text(&el, "sides").as_deref()), (Some("12"), Some("4")));
+}
+
 #[test]
 fn counts_end_tips() {
     assert_eq!(with_count("Points: 5", 7), "Points: 7");

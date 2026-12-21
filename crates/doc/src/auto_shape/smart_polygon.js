@@ -64,12 +64,10 @@
       handles[3].y = clamp(p.y, c.y - r, c.y + r);
       n = clamp(round(3 + 22 * (bottom - handles[3].y) / (2 * r)), 3, 25);
       data["nodes"] = n;
-      data["sides"] = n;
     }
-    if (i == 4) {
-      handles[4].y = clamp(p.y, c.y - r, c.y + r);
-      data["sides"] = clamp(round((bottom - handles[4].y) / (2 * r / (n - 1))) + 1, 1, n);
-    }
+    if (i == 4) handles[4].y = clamp(p.y, c.y - r, c.y + r);
+    // The sections where their control point is, counted in the sides there are now.
+    if (i == 3 || i == 4) data["sides"] = clamp(round((bottom - handles[4].y) / (2 * r / (n - 1))) + 1, 1, n);
   }
   switch (smartShape.operation) {
     case "BeginDragControlPoint":

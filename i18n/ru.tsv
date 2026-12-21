@@ -1344,6 +1344,7 @@ anti-alias	Classic	Классическое
 	Click to reset	Щелкните, чтобы сбросить
 	Cut (drag around the edge)	Разрез (перетаскивайте по краю)
 	Edit Auto Shape	Изменить автофигуру
+	{name} Auto Shape	Автофигура «{name}»
 	Outer radius	Внешний радиус
 	Inner radius	Внутренний радиус
 	Outer roundness	Внешнее скругление
