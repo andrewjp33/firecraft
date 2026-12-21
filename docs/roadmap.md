@@ -353,8 +353,9 @@ Other items keep their numbers.
     FIRECRAFT_PROFILE=1) the panel dock takes 17 ms of every update, also when only the mouse moves
     (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
     rows in view; then measure again with a real document (effects, large bitmaps, symbols).
-28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Today their group and
-    stored rendering are kept, not editable. **All 13 in the tools' flyout are done**
+28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Other shapes (the Auto
+    Shapes panel's, or ones people wrote) keep their group and stored rendering, not editable.
+    **All 13 in the tools' flyout are done**
     ([behavior/auto-shapes.md](behavior/auto-shapes.md)); CS6's Alt-drags measured and built
     2026-12-21. A file carries each shape's own JavaScript, control points and values
     (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)).
