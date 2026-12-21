@@ -668,16 +668,21 @@ impl Default for Prefs {
     }
 }
 
-/// FIRECRAFT_PROFILE=1: print the parts of an update that took long.
+/// FIRECRAFT_PROFILE=1: print the parts of an update that took long (5 ms or more);
+/// FIRECRAFT_PROFILE=all: every part, every update.
 struct Prof {
     on: bool,
+    /// Print laps from this many milliseconds.
+    from: f64,
     t: instant::Instant,
 }
 
 impl Prof {
     fn start() -> Self {
+        let var = std::env::var_os("FIRECRAFT_PROFILE");
         Prof {
-            on: std::env::var_os("FIRECRAFT_PROFILE").is_some(),
+            on: var.is_some(),
+            from: if var.is_some_and(|v| v == "all") { 0.0 } else { 5.0 },
             t: instant::Instant::now(),
         }
     }
@@ -685,7 +690,7 @@ impl Prof {
     fn lap(&mut self, what: &str) {
         if self.on {
             let ms = self.t.elapsed().as_secs_f64() * 1000.0;
-            if ms >= 5.0 {
+            if ms >= self.from {
                 eprintln!("update: {what} {ms:.1} ms");
             }
             self.t = instant::Instant::now();

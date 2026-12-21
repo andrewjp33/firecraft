@@ -177,6 +177,10 @@ struct LayersUi {
     thumbs: thumbs::Cache,
     /// A row being dragged.
     dragging: Option<Dragged>,
+    /// Each row's height when it was last laid out, for the rows out of view, and what the
+    /// heights were measured at (points per pixel, a line of text): other sizes measure again.
+    heights: std::collections::HashMap<Row, f32>,
+    heights_at: (f32, f32),
 }
 
 /// What is being renamed, and the name being typed.
@@ -189,7 +193,7 @@ enum Dragged {
     Item(Moved),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Row {
     Layer(usize),
     /// A sublayer of a layer, by its id.
@@ -518,6 +522,50 @@ fn object_rows(
     out: &mut RowActions,
     rows: &mut Vec<(Rect, Row)>,
 ) {
+    lazy_row(ui, st, rows, Row::Object(r), |ui, st, rows| {
+        object_row(ui, st, d, page, r, el, depth, locked_above, out, rows);
+    });
+    if !(expandable(el) && st.open.contains(&r)) {
+        return;
+    }
+    let mask_ref = matches!(el.kind, ElementKind::Masked { .. }).then(|| r.mask()).flatten();
+    let locked = locked_above || el.locked;
+    match &el.kind {
+        ElementKind::Masked { content, mask, mode, .. } => {
+            if let Some(m) = mask_ref {
+                mask_row(ui, st, d, page, m, mask, *mode, depth + 1, locked, false, out, rows);
+            }
+            for (i, c) in content.iter().enumerate().rev() {
+                if let Some(cr) = r.child(i) {
+                    object_rows(ui, st, d, page, cr, c, depth + 1, locked, out, rows);
+                }
+            }
+        }
+        ElementKind::Group(children) => {
+            for (i, c) in children.iter().enumerate().rev() {
+                if let Some(cr) = r.child(i) {
+                    object_rows(ui, st, d, page, cr, c, depth + 1, locked, out, rows);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// An object's own row: its eye and lock, arrow, thumbnails and name.
+#[allow(clippy::too_many_arguments)]
+fn object_row(
+    ui: &mut egui::Ui,
+    st: &mut LayersUi,
+    d: &DocState,
+    page: &thumbs::Page,
+    r: ElementRef,
+    el: &Element,
+    depth: usize,
+    locked_above: bool,
+    out: &mut RowActions,
+    rows: &mut Vec<(Rect, Row)>,
+) {
     // A selected mask keeps its object's row highlighted (Fireworks CS); the mask thumbnail
     // shows it is the mask.
     let mask_ref = matches!(el.kind, ElementKind::Masked { .. }).then(|| r.mask()).flatten();
@@ -649,30 +697,6 @@ fn object_rows(
         if click.drag_started() && selectable {
             out.drag = Some(r);
         }
-    }
-    if !open {
-        return;
-    }
-    let locked = locked_above || el.locked;
-    match &el.kind {
-        ElementKind::Masked { content, mask, mode, .. } => {
-            if let Some(m) = mask_ref {
-                mask_row(ui, st, d, page, m, mask, *mode, depth + 1, locked, false, out, rows);
-            }
-            for (i, c) in content.iter().enumerate().rev() {
-                if let Some(cr) = r.child(i) {
-                    object_rows(ui, st, d, page, cr, c, depth + 1, locked, out, rows);
-                }
-            }
-        }
-        ElementKind::Group(children) => {
-            for (i, c) in children.iter().enumerate().rev() {
-                if let Some(cr) = r.child(i) {
-                    object_rows(ui, st, d, page, cr, c, depth + 1, locked, out, rows);
-                }
-            }
-        }
-        _ => {}
     }
 }
 
@@ -986,6 +1010,38 @@ fn content_row(
     }
 }
 
+/// How far beyond the panel's visible part rows are still laid out, in points.
+const OVERSCAN: f32 = 200.0;
+
+/// A row (`row`'s own, not the rows inside it), laid out by `draw`, which pushes its rect first.
+/// Out of view (a document of 500 layers has thousands of rows) it only takes its room, as high
+/// as when it was last laid out: laying every row out took 15 ms of every frame at 500 layers.
+/// The room takes the automatic id the row's `horizontal` would, so the rows after it keep theirs.
+/// A row being renamed is always laid out (its text box keeps the keyboard).
+fn lazy_row(
+    ui: &mut egui::Ui,
+    st: &mut LayersUi,
+    rows: &mut Vec<(Rect, Row)>,
+    row: Row,
+    draw: impl FnOnce(&mut egui::Ui, &mut LayersUi, &mut Vec<(Rect, Row)>),
+) {
+    let renaming = st.renaming.as_ref().is_some_and(|(r, _)| *r == row);
+    if !renaming && let Some(&h) = st.heights.get(&row) {
+        let top = ui.cursor().top();
+        let view = ui.clip_rect().expand2(vec2(0.0, OVERSCAN));
+        if top + h < view.top() || top > view.bottom() {
+            let (_, rect) = ui.allocate_space(vec2(ui.available_width(), h));
+            rows.push((rect, row));
+            return;
+        }
+    }
+    let n = rows.len();
+    draw(ui, st, rows);
+    if let Some((rect, _)) = rows.get(n) {
+        st.heights.insert(row, rect.height());
+    }
+}
+
 /// The rows of what a layer or sublayer holds (`items`), top first. `depth` counts the sublayers
 /// they are in.
 #[allow(clippy::too_many_arguments)]
@@ -1010,7 +1066,9 @@ fn tree_rows(
             }
             Item::Sublayer(id, inside) => {
                 let Some(sub) = layer.sublayer(*id) else { continue };
-                sublayer_row(ui, st, d, li, sub, depth, out, rows);
+                lazy_row(ui, st, rows, Row::Sublayer(li, *id), |ui, st, rows| {
+                    sublayer_row(ui, st, d, li, sub, depth, out, rows);
+                });
                 if sub.disclosed {
                     tree_rows(ui, st, d, page, li, inside, depth + 1, out, rows);
                 }
@@ -1226,7 +1284,13 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         return;
     };
     let state_id = egui::Id::unique(("layers_ui", d.id));
-    let mut st: LayersUi = ui.ctx().data(|m| m.get_temp(state_id)).unwrap_or_default();
+    // Taken out and put back rather than cloned: it holds every row's thumbnail and height.
+    let mut st: LayersUi = ui.ctx().data_mut(|m| std::mem::take(m.get_temp_mut_or_default::<LayersUi>(state_id)));
+    let at = (ui.ctx().pixels_per_point(), ui.text_style_height(&egui::TextStyle::Body));
+    if st.heights_at != at {
+        st.heights.clear();
+        st.heights_at = at;
+    }
     let frame = d.doc.current_frame;
     // Rows left open by objects that are gone (or moved) close.
     st.open.retain(|r| d.element(*r).is_some_and(expandable));
@@ -1265,69 +1329,71 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             continue;
         };
         let current = d.doc.current_layer == li && current_sub.is_none();
-        let header = ui.horizontal(|ui| {
-            let shown = if layer.web { tl!("Web Layer") } else { layer.name.as_str() };
-            if open_arrow(ui, vec2(14.0, 14.0), layer.disclosed, shown).1.clicked() {
-                toggle_disc = Some(li);
-            }
-            let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, layer.visible);
-            if eye.on_hover_text(tl!("Show/Hide Layer")).clicked() {
-                toggle_vis = Some(li);
-            }
-            let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, layer.locked);
-            if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
-                toggle_lock = Some(li);
-            }
-            let icon = if layer.web { Glyph::Globe } else { Glyph::Folder };
-            if st
-                .renaming
-                .as_ref()
-                .is_some_and(|(row, _)| *row == Row::Layer(li))
-            {
-                icons::glyph(ui, icon, 15.0);
-                name_edit(ui, &mut st, &mut rename);
-                return;
-            }
-            let r = row_hit(ui, ("layer_header", li), 0.0, Sense::click_and_drag());
-            icons::glyph(ui, icon, 15.0);
-            // The Web Layer is described, not named by the user: in the interface language.
-            let name = if layer.web { tl!("Web Layer").to_owned() } else { layer.name.clone() };
-            let name = if current { theme::current_label(ui, name, Sense::hover()) } else { row_name(ui, RichText::new(name)) };
-            if !layer.web {
-                name.on_hover_text(tl!("Double-click to rename; drag to reorder"));
-            }
-            if r.clicked() {
-                set_current = Some(li);
-            }
-            if r.double_clicked() {
-                if layer.web {
-                    // Fireworks MX's notice: the Web Layer can't be renamed.
-                    web_notice = true;
-                } else {
-                    st.renaming = Some((Row::Layer(li), layer.name.clone()));
+        lazy_row(ui, &mut st, &mut rows, Row::Layer(li), |ui, st, rows| {
+            let header = ui.horizontal(|ui| {
+                let shown = if layer.web { tl!("Web Layer") } else { layer.name.as_str() };
+                if open_arrow(ui, vec2(14.0, 14.0), layer.disclosed, shown).1.clicked() {
+                    toggle_disc = Some(li);
                 }
-            }
-            if r.drag_started() && !layer.web {
-                st.dragging = Some(Dragged::Layer(li));
-            }
-            // Shared across frames: a film strip at the row's right end, as in Fireworks MX.
-            if layer.shared {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                    icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Shared, theme::pal().glyph);
-                    resp.on_hover_text(tl!("Shared across frames"));
-                });
-            }
-            if layer.page_share().is_some() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (rect, resp) = ui.allocate_exact_size(vec2(17.0, 14.0), Sense::hover());
-                    icons::paint_glyph(ui.painter(), rect, Glyph::SharedPages, theme::pal().glyph);
-                    resp.on_hover_text(tl!("Shared with other pages"));
-                });
-            }
-            row_end(ui);
+                let eye = icons::glyph_toggle(ui, Glyph::Eye, 16.0, layer.visible);
+                if eye.on_hover_text(tl!("Show/Hide Layer")).clicked() {
+                    toggle_vis = Some(li);
+                }
+                let lock = icons::glyph_toggle(ui, Glyph::Lock, 14.0, layer.locked);
+                if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
+                    toggle_lock = Some(li);
+                }
+                let icon = if layer.web { Glyph::Globe } else { Glyph::Folder };
+                if st
+                    .renaming
+                    .as_ref()
+                    .is_some_and(|(row, _)| *row == Row::Layer(li))
+                {
+                    icons::glyph(ui, icon, 15.0);
+                    name_edit(ui, st, &mut rename);
+                    return;
+                }
+                let r = row_hit(ui, ("layer_header", li), 0.0, Sense::click_and_drag());
+                icons::glyph(ui, icon, 15.0);
+                // The Web Layer is described, not named by the user: in the interface language.
+                let name = if layer.web { tl!("Web Layer").to_owned() } else { layer.name.clone() };
+                let name = if current { theme::current_label(ui, name, Sense::hover()) } else { row_name(ui, RichText::new(name)) };
+                if !layer.web {
+                    name.on_hover_text(tl!("Double-click to rename; drag to reorder"));
+                }
+                if r.clicked() {
+                    set_current = Some(li);
+                }
+                if r.double_clicked() {
+                    if layer.web {
+                        // Fireworks MX's notice: the Web Layer can't be renamed.
+                        web_notice = true;
+                    } else {
+                        st.renaming = Some((Row::Layer(li), layer.name.clone()));
+                    }
+                }
+                if r.drag_started() && !layer.web {
+                    st.dragging = Some(Dragged::Layer(li));
+                }
+                // Shared across frames: a film strip at the row's right end, as in Fireworks MX.
+                if layer.shared {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (rect, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                        icons::paint_glyph(ui.painter(), rect.shrink(2.0), Glyph::Shared, theme::pal().glyph);
+                        resp.on_hover_text(tl!("Shared across frames"));
+                    });
+                }
+                if layer.page_share().is_some() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (rect, resp) = ui.allocate_exact_size(vec2(17.0, 14.0), Sense::hover());
+                        icons::paint_glyph(ui.painter(), rect, Glyph::SharedPages, theme::pal().glyph);
+                        resp.on_hover_text(tl!("Shared with other pages"));
+                    });
+                }
+                row_end(ui);
+            });
+            rows.push((header.response.rect, Row::Layer(li)));
         });
-        rows.push((header.response.rect, Row::Layer(li)));
         if layer.disclosed {
             tree_rows(ui, &mut st, d, &page, li, &layer.tree(frame), 0, &mut actions, &mut rows);
         }

@@ -351,8 +351,15 @@ Other items keep their numbers.
     object each (`crates/engine/examples/many_layers_timing.rs`, release): opening 46 ms, moving an
     object and redrawing 6 ms, an undo step's copy 4 ms. In the app (debug build,
     FIRECRAFT_PROFILE=1) the panel dock takes 17 ms of every update, also when only the mouse moves
-    (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
-    rows in view; then measure again with a real document (effects, large bitmaps, symbols).
+    (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not.
+    - Done 2026-12-21 (debug build, the mouse moving over the canvas; FIRECRAFT_PROFILE=all prints
+      every update's parts): the Layers panel lays out only the rows in view, the rest keep their
+      room (the dock: 500 layers 15.2 ms to 1.7, 2000 layers 66 ms to 4.1); and the object under
+      the pointer is found without testing the ones below it (the canvas at 2000 layers: 15 ms to
+      0.5).
+    - Open: a pointer over no object still tests every one (2000 layers: 8 ms in a debug build);
+      measure again with a real document (effects, large bitmaps, symbols); saving 500 layers takes
+      0.6 s in a debug build.
 28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Other shapes (the Auto
     Shapes panel's, or ones people wrote) keep their group and stored rendering, not editable.
     **All 13 in the tools' flyout are done**

@@ -721,14 +721,21 @@ impl DocState {
     }
 
     /// Topmost visible element containing canvas point (`x`, `y`), searching layers top-down.
+    /// The objects below it aren't tested (the pointer's every move tests them: with 2000 layers
+    /// that took 15 ms).
     pub fn hit_test(&self, x: f64, y: f64) -> Option<ElementRef> {
-        self.hits_at(x, y).into_iter().next()
+        self.hits(x, y, true).into_iter().next()
     }
 
     /// Every visible object drawn at canvas point (`x`, `y`), topmost first. Objects are hit on
     /// their own pixels (within 2 px for thin strokes), not their bounding boxes, as in
     /// Fireworks; hidden objects and locked or hidden layers are skipped.
     pub fn hits_at(&self, x: f64, y: f64) -> Vec<ElementRef> {
+        self.hits(x, y, false)
+    }
+
+    /// [`hits_at`](Self::hits_at), or only the topmost with `first`.
+    fn hits(&self, x: f64, y: f64, first: bool) -> Vec<ElementRef> {
         let ctx = firecraft_doc::RenderCtx {
             mx_perspective: self.doc.mx_perspective,
             symbols: &self.doc.symbols,
@@ -751,6 +758,9 @@ impl DocState {
                 }
                 if element_hit(el, x, y, &ctx) {
                     out.push(ElementRef::new(li, ei));
+                    if first {
+                        return out;
+                    }
                 }
             }
         }

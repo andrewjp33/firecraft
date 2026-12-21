@@ -21,7 +21,7 @@ fn median(n: usize, mut f: impl FnMut()) -> f64 {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("layers   open   save  first-draw  redraw-same  undo-copy  move+redraw");
+    println!("layers   open   save  first-draw  redraw-same  undo-copy  move+redraw  hit-top  hit-none");
     for n in std::env::args().skip(1) {
         let n: usize = n.parse()?;
         let mut doc = Document::new(1600, 1200, 72.0, Some(Rgba::WHITE));
@@ -64,7 +64,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             d.move_selection(1.0, 0.0, "Move");
             d.doc.render_cached(0, &mut cache);
         });
-        println!("{n:6} {open:6.1} {save:6.1} {first:11.1} {same:12.2} {copy:10.2} {mv:12.2}");
+        // The pointer over the top layer's object, and over none (every object is tested).
+        let top = d.doc.layers.iter().rposition(|l| !l.web).ok_or("layer")?;
+        let (tx, ty) = d.element(ElementRef::new(top, 0)).and_then(Element::bounds).map(|b| (b.0 + 5.0, b.1 + 5.0)).ok_or("bounds")?;
+        let hit = median(15, || _ = std::hint::black_box(d.hit_test(tx, ty)));
+        let miss = median(15, || _ = std::hint::black_box(d.hit_test(1599.0, 1199.0)));
+        println!("{n:6} {open:6.1} {save:6.1} {first:11.1} {same:12.2} {copy:10.2} {mv:12.2} {hit:8.3} {miss:9.3}");
     }
     Ok(())
 }
