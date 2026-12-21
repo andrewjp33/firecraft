@@ -742,9 +742,14 @@ impl DocState {
     }
 
     /// Paint Bucket click at a canvas point: fills the similar pixels connected to it (or the
-    /// whole pixel selection with Fill Selection), or the path under the pointer.
+    /// whole pixel selection with Fill Selection), or the path under the pointer, with the
+    /// tools' fill: its color, gradient, pattern or Web Dither, and texture (Fireworks MX). A
+    /// gradient or pattern is placed on what it fills, as on a new object: the path, or the
+    /// filled pixels' box.
     pub fn paint_bucket(&mut self, x: f64, y: f64, opts: &ToolOptions) {
-        let Some(color) = opts.fill else { return };
+        if opts.fill.is_none() {
+            return;
+        }
         let hit = self.hit_test(x, y);
         let path_hit =
             hit.filter(|r| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Path(_))));
@@ -752,14 +757,38 @@ impl DocState {
             && let Some(r) = path_hit
         {
             self.selection = vec![r];
-            self.set_fill_color(Some(color));
+            let bounds = self.element(r).and_then(Element::bounds).unwrap_or((x, y, 1.0, 1.0));
+            let fill = opts.new_fill(bounds);
+            // Fireworks MX's undo step name for the Paint Bucket.
+            self.edit("Fill", |s| {
+                if let Some(ElementKind::Path(p)) = s.element_mut(r).map(|e| &mut e.kind) {
+                    p.fill = fill;
+                }
+                s.repaint_shapes();
+            });
             return;
         }
         let Some((area, mask)) = self.bucket_mask(x, y, opts) else {
             return;
         };
-        // Fireworks MX's undo step name for the Paint Bucket.
-        self.fill_area("Fill", area, &mask, opts, &|_, _| color);
+        let Some(fill) = mask.bounds().and_then(|(mx, my, mw, mh)| {
+            let (bx, by) = (area.bitmap.x + i64::from(mx), area.bitmap.y + i64::from(my));
+            opts.new_fill((bx as f64, by as f64, f64::from(mw), f64::from(mh))).map(|f| (f, bx, by, mw, mh))
+        }) else {
+            return;
+        };
+        let (fill, bx, by, mw, mh) = fill;
+        // The fill drawn over the filled pixels' box once, its texture applied (from the box's
+        // corner), then laid down through the mask.
+        let mut shaded = RgbaImage::new(mw, mh, Rgba::TRANSPARENT);
+        for y in 0..i64::from(mh) {
+            for x in 0..i64::from(mw) {
+                shaded.set(x, y, firecraft_doc::element::fill_color_at(&fill, (bx + x) as f64, (by + y) as f64));
+            }
+        }
+        firecraft_doc::element::apply_fill_texture(&mut shaded, &fill, (bx as f64, by as f64), (bx, by));
+        let shade = |x: f64, y: f64| shaded.get(x as i64 - bx, y as i64 - by).unwrap_or(fill.color);
+        self.fill_area("Fill", area, &mask, opts, &shade);
     }
 
     /// Gradient tool on a bitmap, dragged from `a` to `b`: fills as the Paint Bucket does, with
@@ -1488,6 +1517,30 @@ mod tests {
         d.end_paint();
         let b = bitmap(&d, d.selection[0]);
         assert_eq!(b.image.height(), 1, "the wandering part is gone");
+    }
+
+    #[test]
+    fn bucket_fills_with_the_tools_gradient() {
+        let mut d = doc();
+        let mut o = options();
+        o.set_fill_category("fc_Linear");
+        let r = add_bitmap(&mut d, 0, 0, 40, 10, Rgba::new(10, 10, 10, 255));
+        d.paint_bucket(3.5, 3.5, &o);
+        let b = bitmap(&d, r);
+        let g = o.fill_gradient.clone().unwrap();
+        // Across the filled box, left to right: the gradient's first stop to its last.
+        assert_eq!(b.image.get(0, 5), Some(g.colors[0].1));
+        let end = g.colors[1].1;
+        let last = b.image.get(39, 5).unwrap();
+        assert!(last.r.abs_diff(end.r) < 10 && last.g.abs_diff(end.g) < 10, "{last:?} {end:?}");
+        d.add_shape((50.0, 50.0, 70.0, 70.0), false, &options());
+        let path = d.selection[0];
+        d.deselect();
+        d.paint_bucket(60.0, 60.0, &o);
+        match d.element(path).map(|e| &e.kind) {
+            Some(ElementKind::Path(p)) => assert!(p.fill.as_ref().is_some_and(|f| f.gradient.is_some())),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

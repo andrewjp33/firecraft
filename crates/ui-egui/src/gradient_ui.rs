@@ -224,6 +224,8 @@ pub fn popup(app: &mut FireCraftApp, ctx: &egui::Context) {
                 crate::fill_ui::choose(app, state.target, pick);
                 if matches!(pick, FillPick::Category(PATTERN | WEB_DITHER)) {
                     crate::fill_ui::open_window(app, state.target, state.at);
+                } else if matches!(pick, FillPick::Category("fc_Solid")) {
+                    crate::fill_ui::open_solid(app, ctx);
                 }
                 return;
             }

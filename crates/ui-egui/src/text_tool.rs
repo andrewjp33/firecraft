@@ -915,7 +915,8 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 Some(f) => {
                     let resp = crate::fill_ui::swatch(ui, vec2(22.0, 14.0), f);
                     if resp.clicked() {
-                        crate::fill_ui::open(app, crate::gradient_ui::Target::Selection, f, &resp);
+                        let solid = egui::Id::unique("text_color");
+                        crate::fill_ui::open(app, crate::gradient_ui::Target::Selection, f, &resp, solid);
                     }
                 }
                 None => {

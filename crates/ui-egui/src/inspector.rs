@@ -271,22 +271,16 @@ fn eraser(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 fn paint_bucket(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     identity(ui, Tool::PaintBucket.label(), Some(Tool::PaintBucket), |_| {});
+    // The tools' fill, as the shape tools and the Tools panel show it (Fireworks MX's Paint
+    // Bucket fills with all of it: gradient, pattern and texture too).
+    ui.vertical(|ui| {
+        tool_fill_row(app, ui);
+        tool_texture_row(app, ui);
+    });
+    ui.separator();
     let o = &mut app.session.options;
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
-            icons::glyph(ui, icons::Glyph::Bucket, 16.0);
-            match cp::color_box(
-                ui,
-                "bucket_color",
-                vec2(22.0, 14.0),
-                o.fill,
-                Footer::Fill { kinds: false },
-            ) {
-                Some(ColorChoice::Color(c)) => o.fill = Some(cp::to_rgba(c)),
-                Some(ColorChoice::None) => o.fill = None,
-                Some(ColorChoice::Solid) => o.fill = Some(firecraft_raster::Rgba::new(0x99, 0x99, 0x99, 255)),
-                _ => {}
-            }
             ui.label(tl!("Tolerance:"));
             // A rail long enough for each of the 256 values to have its own point.
             ui.spacing_mut().slider_width = TOLERANCE_RAIL;
@@ -437,7 +431,7 @@ fn tool_fill_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Some(f) => {
                 let resp = fill_ui::swatch(ui, vec2(22.0, 14.0), f);
                 if resp.clicked() {
-                    fill_ui::open(app, Target::ToolFill, f, &resp);
+                    fill_ui::open(app, Target::ToolFill, f, &resp, egui::Id::unique("tool_fill"));
                 }
             }
             None => {
@@ -451,7 +445,7 @@ fn tool_fill_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 ) {
                     (Some(ColorChoice::Color(c)), _) => o.fill = Some(cp::to_rgba(c)),
                     (Some(ColorChoice::None), _) => o.fill = None,
-                    (Some(kind), r) => fill_ui::footer_kind(app, Target::ToolFill, kind, r),
+                    (Some(kind), r) => fill_ui::footer_kind(app, Target::ToolFill, kind, r, egui::Id::unique("tool_fill")),
                     (None, _) => {}
                 }
             }
@@ -465,6 +459,29 @@ fn tool_fill_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if let Some(pick) = fill_ui::fill_options(ui, "fill_kind", label, false) {
             fill_ui::choose(app, Target::ToolFill, pick);
         }
+    });
+}
+
+/// The tools' fill texture: its name, amount and Transparent (as a selected path's).
+fn tool_texture_row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let o = &app.session.options;
+    let has = o.fill.is_some();
+    let name = o.fill_texture.as_ref().map(|t| t.name.clone()).unwrap_or_default();
+    ui.horizontal(|ui| {
+        ui.add_enabled(has, egui::Label::new(tl!("Texture:")));
+        if let Some(t) = crate::stroke_panel::texture_picker(app, ui, crate::stroke_panel::TextureSlot::Fill, &name, has) {
+            app.session.options.fill_texture = Some(t);
+        }
+        let o = &mut app.session.options;
+        let mut pct = (o.fill_texture_amount as f64 / 10.0).round();
+        if ui
+            .add_enabled(has, DragValue::new(&mut pct).range(0.0..=100.0).max_decimals(0).suffix("%"))
+            .changed()
+        {
+            o.fill_texture_amount = (pct.round() as u16).min(100) * 10;
+        }
+        ui.add_enabled(has, egui::Checkbox::new(&mut o.fill_texture_transparent, tl!("Transparent")))
+            .on_hover_text(tl!("The texture makes the fill transparent instead of lighter"));
     });
 }
 
@@ -553,6 +570,7 @@ fn shape_tool(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
             });
         }
         tool_fill_row(app, ui);
+        tool_texture_row(app, ui);
     });
     // Fireworks CS's stroke controls (FirePixel's layout).
     ui.separator();
@@ -842,7 +860,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     Some(f) => {
                         let resp = fill_ui::swatch(ui, vec2(22.0, 14.0), f);
                         if resp.clicked() {
-                            fill_ui::open(app, Target::Selection, f, &resp);
+                            fill_ui::open(app, Target::Selection, f, &resp, egui::Id::unique("sel_fill"));
                         }
                     }
                     None => {
@@ -856,7 +874,9 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                         match fill {
                             (Some(ColorChoice::Color(c)), _) => fill_choice = Some(Some(cp::to_rgba(c))),
                             (Some(ColorChoice::None), _) => fill_choice = Some(None),
-                            (Some(kind), r) => fill_ui::footer_kind(app, Target::Selection, kind, r),
+                            (Some(kind), r) => {
+                                fill_ui::footer_kind(app, Target::Selection, kind, r, egui::Id::unique("sel_fill"));
+                            }
                             (None, _) => {}
                         }
                     }

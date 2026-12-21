@@ -807,6 +807,9 @@ pub struct FireCraftApp {
     path_edit: path_tool::PathEdit,
     gradient_popup: Option<gradient_ui::Popup>,
     fill_window: Option<fill_ui::Window>,
+    /// The fill box (its color box's id) whose gradient or Fill Options pop-up is open: Fill:
+    /// Solid picked there opens its color picker.
+    fill_box: Option<egui::Id>,
     text_tool: text_tool::TextTool,
     text_editor: Option<text_editor::TextEditor>,
     fonts: std::sync::Arc<Vec<String>>,
@@ -896,6 +899,7 @@ impl FireCraftApp {
             path_edit: path_tool::PathEdit::default(),
             gradient_popup: None,
             fill_window: None,
+            fill_box: None,
             text_tool: Default::default(),
             text_editor: None,
             fonts: Default::default(),

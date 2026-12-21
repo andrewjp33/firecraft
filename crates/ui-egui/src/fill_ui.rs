@@ -122,7 +122,10 @@ pub(crate) fn swatch(ui: &mut egui::Ui, size: egui::Vec2, fill: &Fill) -> egui::
 }
 
 /// Open the fill's editor: Edit Gradient for gradients, else the Fill Options window.
-pub(crate) fn open(app: &mut FireCraftApp, target: Target, fill: &Fill, resp: &egui::Response) {
+/// `solid_box`: the id of the color box shown in its place for a solid fill (Fill: Solid
+/// picked in the pop-up opens its color picker).
+pub(crate) fn open(app: &mut FireCraftApp, target: Target, fill: &Fill, resp: &egui::Response, solid_box: egui::Id) {
+    app.fill_box = Some(solid_box);
     if fill.gradient.is_some() {
         gradient_ui::open(app, target, resp);
     } else {
@@ -138,6 +141,13 @@ pub(crate) fn open_window(app: &mut FireCraftApp, target: Target, at: Pos2) {
         preview: None,
         fireworks_patterns: true,
     });
+}
+
+/// Open the color picker of the fill box whose pop-up was open (Fill: Solid picked there).
+pub(crate) fn open_solid(app: &mut FireCraftApp, ctx: &egui::Context) {
+    if let Some(id) = app.fill_box.take() {
+        cp::request_open(ctx, id);
+    }
 }
 
 /// Apply a Fill Options menu choice.
@@ -186,7 +196,7 @@ pub(crate) fn tools_fill_box(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if let Some(f) = fill.as_ref().filter(|f| !is_plain(f)) {
         let resp = swatch(ui, size, f).on_hover_text(tl!("Fill"));
         if resp.clicked() {
-            open(app, target, f, &resp);
+            open(app, target, f, &resp, egui::Id::unique("tools_fill_box"));
         }
         return;
     }
@@ -199,16 +209,17 @@ pub(crate) fn tools_fill_box(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     match cp::popup(ui, &resp, &|_| None, color.map(cp::to_argb), footer) {
         Some(ColorChoice::Color(c)) => set_color(app, target, Some(cp::to_rgba(c))),
         Some(ColorChoice::None) => set_color(app, target, None),
-        Some(kind) => footer_kind(app, target, kind, r),
+        Some(kind) => footer_kind(app, target, kind, r, resp.id),
         None => {}
     }
 }
 
 /// A kind of fill picked in the color picker's footer (Solid, Gradient, Pattern, Web Dither),
 /// for the fill box at `r`: the fill becomes that kind, and a gradient's or pattern's settings
-/// open beside the box, as when picked from the Fill Options list.
-pub(crate) fn footer_kind(app: &mut FireCraftApp, target: Target, kind: ColorChoice, r: Rect) {
+/// open beside the box, as when picked from the Fill Options list. `solid_box`: the box's id.
+pub(crate) fn footer_kind(app: &mut FireCraftApp, target: Target, kind: ColorChoice, r: Rect, solid_box: egui::Id) {
     let at = r.left_top() - vec2(0.0, 2.0);
+    app.fill_box = Some(solid_box);
     match kind {
         ColorChoice::Solid => choose(app, target, FillPick::Category("fc_Solid")),
         ColorChoice::Gradient => {
@@ -592,7 +603,11 @@ pub(crate) fn window(app: &mut FireCraftApp, ctx: &egui::Context) {
                 gradient_ui::open_at(app, state.target, state.at);
                 return;
             }
-            // Solid or None: back to the box, whose colour picker now applies.
+            // Solid: on to the box's color picker, to choose the color; None: back to the box.
+            FillPick::Category("fc_Solid") => {
+                open_solid(app, ctx);
+                return;
+            }
             _ => return,
         }
     }

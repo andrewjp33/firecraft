@@ -365,6 +365,25 @@ fn sample_footprint(flat: &RgbaImage, u: f64, v: f64, texel: &impl Fn(f64, f64) 
     )
 }
 
+/// A fill's color at canvas point (`x`, `y`), a pixel's top-left corner (where Fireworks samples
+/// gradients): its gradient, pattern or Web Dither there, or its color. Not its texture
+/// ([`apply_fill_texture`]).
+pub fn fill_color_at(f: &Fill, x: f64, y: f64) -> Rgba {
+    match (&f.gradient, &f.pattern, &f.dither) {
+        (Some(g), _, _) => g.color_at(x, y),
+        (_, Some(pattern), _) => pattern.color_at(x, y),
+        (_, _, Some(tile)) => {
+            let c = web_dither_at(tile, x, y);
+            if f.dither_transparent && (x.round() as i64 + y.round() as i64) % 2 != 0 {
+                Rgba { a: 0, ..c }
+            } else {
+                c
+            }
+        }
+        _ => f.color,
+    }
+}
+
 /// `round(v / 255)` for `v` up to 255 * 255 (Fireworks' rounding).
 fn round255(v: u32) -> u32 {
     ((v + 128) + ((v + 128) >> 8)) >> 8
@@ -1834,22 +1853,7 @@ impl Element {
             // Shade in canvas coordinates (the layer's pixel + its canvas offset).
             // Fireworks samples gradients at the pixel's integer coordinate (its
             // top-left corner), not its centre (measured on Folds/Pinch/Waves).
-            let shade = |x: f64, y: f64| {
-                let (cx, cy) = (x - 0.5 - fx, y - 0.5 - fy);
-                match (&f.gradient, &f.pattern, &f.dither) {
-                    (Some(g), _, _) => g.color_at(cx, cy),
-                    (_, Some(pattern), _) => pattern.color_at(cx, cy),
-                    (_, _, Some(tile)) => {
-                        let c = web_dither_at(tile, cx, cy);
-                        if f.dither_transparent && (cx.round() as i64 + cy.round() as i64) % 2 != 0 {
-                            Rgba { a: 0, ..c }
-                        } else {
-                            c
-                        }
-                    }
-                    _ => f.color,
-                }
-            };
+            let shade = |x: f64, y: f64| fill_color_at(f, x - 0.5 - fx, y - 0.5 - fy);
             // Coverage as Fireworks MX rasterizes it (stroke_fw::fill_coverage).
             let (lw, lh) = (layer.width(), layer.height());
             if f.feather > 0 {

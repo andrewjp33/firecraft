@@ -665,12 +665,24 @@ pub fn popup(
     color: Option<Argb>,
     footer: Footer,
 ) -> Option<ColorChoice> {
-    let open_at = resp.clicked().then(|| {
-        resp.interact_pointer_pos()
-            .map(|p| p.x)
-            .unwrap_or(resp.rect.left())
-    });
+    let requested = ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<bool>(popup_id(resp.id).with("open-request")))
+        .unwrap_or(false);
+    let open_at = resp
+        .clicked()
+        .then(|| {
+            resp.interact_pointer_pos()
+                .map(|p| p.x)
+                .unwrap_or(resp.rect.left())
+        })
+        .or(requested.then_some(resp.rect.left()));
     show(ui, resp.id, resp.rect, open_at, st, color, footer)
+}
+
+/// Open the color pop-up of the box `swatch` the next time it is drawn, as a click on it would.
+pub fn request_open(ctx: &egui::Context, swatch: Id) {
+    ctx.data_mut(|d| d.insert_temp(popup_id(swatch).with("open-request"), true));
 }
 
 /// Farbwähler-Popup zum Farbfeld mit der Id `swatch` und dem Rechteck `anchor`. `open_at`: in diesem
