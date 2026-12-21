@@ -12,8 +12,9 @@ use std::sync::{Arc, OnceLock};
 
 use super::{Font, FontDb};
 
-/// Asks the operating system for a font that has a character.
-type SystemLender = Box<dyn Fn(char) -> Option<Arc<Font>> + Send + Sync>;
+/// Asks the operating system for a font that has a character, or all of a cluster's (an emoji
+/// sequence).
+type SystemLender = Box<dyn Fn(&str) -> Option<Arc<Font>> + Send + Sync>;
 
 static SYSTEM: OnceLock<SystemLender> = OnceLock::new();
 
@@ -86,6 +87,21 @@ const OTHER: &[&str] = &[
     "Liberation Sans",
     "Droid Sans Fallback",
     "Ubuntu",
+];
+
+/// Fonts that draw emoji, best first: Windows', macOS' and Linux's color emoji fonts, other color
+/// ones, then ones in black and white.
+const EMOJI: &[&str] = &[
+    "Segoe UI Emoji",
+    "Apple Color Emoji",
+    "Noto Color Emoji",
+    "Twemoji Mozilla",
+    "Twitter Color Emoji",
+    "JoyPixels",
+    "EmojiOne Color",
+    "Noto Emoji",
+    "Segoe UI Symbol",
+    "Symbola",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -321,7 +337,7 @@ impl Lenders<Arc<Font>> for Styled<'_> {
     }
 
     fn system(&self, ch: char) -> Option<Arc<Font>> {
-        let font = SYSTEM.get()?(ch)?;
+        let font = SYSTEM.get()?(ch.encode_utf8(&mut [0; 4]))?;
         // The system gives the regular face: the family's bold or italic one when asked for.
         let styled = (self.bold || self.italic).then(|| self.family(font.family())).flatten();
         Some(styled.filter(|f| f.has_glyph(ch)).unwrap_or(font))
@@ -337,9 +353,9 @@ impl Lenders<Arc<Font>> for Styled<'_> {
 }
 
 impl FontDb {
-    /// How to ask the operating system for a font that has a character. Set once, by the desktop
-    /// app; the answers should be kept (text is laid out often).
-    pub fn set_system_lender(lender: impl Fn(char) -> Option<Arc<Font>> + Send + Sync + 'static) {
+    /// How to ask the operating system for a font that has a character, or all of a cluster's.
+    /// Set once, by the desktop app; the answers should be kept (text is laid out often).
+    pub fn set_system_lender(lender: impl Fn(&str) -> Option<Arc<Font>> + Send + Sync + 'static) {
         // A second call (the window made again with another renderer) keeps the first.
         let _ = SYSTEM.set(Box::new(lender));
     }
@@ -351,9 +367,31 @@ impl FontDb {
     }
 
     /// The families that may have `ch`, best first: what to load where fonts have to be asked
-    /// for (the browser).
+    /// for (the browser). Emoji fonts first for an emoji.
     pub fn lenders(ch: char) -> Vec<&'static str> {
-        Script::of(ch).families()
+        let mut families = Script::of(ch).families();
+        if crate::clusters::is_emoji_char(ch) {
+            families.splice(0..0, EMOJI.iter().copied());
+        }
+        families
+    }
+
+    /// The font that draws emoji `cluster` (😀, ❤️, 👩🏿‍🦰): one with all its characters, the
+    /// platform's color emoji font first, else the one the system picks for it. Emoji fonts
+    /// have no bold or italic of their own.
+    pub fn emoji_font(&self, cluster: &str) -> Option<Arc<Font>> {
+        let needed: Vec<char> = cluster.chars().filter(|&c| !crate::clusters::is_default_ignorable(c)).collect();
+        let all = |f: &Arc<Font>| !needed.is_empty() && needed.iter().all(|&c| f.has_glyph(c));
+        let regular = Styled {
+            db: self,
+            bold: false,
+            italic: false,
+        };
+        EMOJI
+            .iter()
+            .filter_map(|name| regular.family(name))
+            .find(all)
+            .or_else(|| SYSTEM.get().and_then(|ask| ask(cluster)).filter(all))
     }
 }
 

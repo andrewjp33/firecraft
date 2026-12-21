@@ -53,6 +53,7 @@ use std::sync::Arc;
 
 use crate::support::Rect;
 
+use crate::clusters;
 use crate::font::borrow::{self, is_borrowed};
 use crate::font::{Font, FontDb};
 use crate::model::EM_BASELINE;
@@ -373,6 +374,31 @@ fn orient(lay: &mut TextLayout, block: &TextBlock) {
     lay.frame_exact = [leftmost, topmost, right, bottom];
 }
 
+/// The fonts that draw the text's emoji (❤️, 👩🏿‍🦰), by cluster: the run's own font when it's an
+/// emoji font with all of it, else the platform's ([`FontDb::emoji_font`]). Emoji no font here
+/// has are drawn a character at a time, as other text.
+fn emoji_fonts(block: &TextBlock, run_fonts: &[Option<Arc<Font>>], fonts: &FontDb) -> HashMap<String, Arc<Font>> {
+    let mut out: HashMap<String, Arc<Font>> = HashMap::new();
+    let mut missing: Vec<String> = Vec::new();
+    for (r, own) in block.runs.iter().zip(run_fonts) {
+        let Some(own) = own else { continue };
+        for (_, c) in clusters::clusters(&r.text) {
+            if !clusters::is_emoji(c) || out.contains_key(c) || missing.iter().any(|m| m == c) {
+                continue;
+            }
+            let has_all = own.has_color_glyphs()
+                && c.chars().filter(|&ch| !clusters::is_default_ignorable(ch)).all(|ch| own.has_glyph(ch));
+            match if has_all { Some(own.clone()) } else { fonts.emoji_font(c) } {
+                Some(f) => {
+                    out.insert(c.to_owned(), f);
+                }
+                None => missing.push(c.to_owned()),
+            }
+        }
+    }
+    out
+}
+
 /// A run's font as asked for: family, bold, italic.
 type FaceKey = (String, bool, bool);
 
@@ -380,12 +406,18 @@ type FaceKey = (String, bool, bool);
 fn borrowed_fonts(
     block: &TextBlock,
     run_fonts: &[Option<Arc<Font>>],
+    emoji: &HashMap<String, Arc<Font>>,
     fonts: &FontDb,
 ) -> HashMap<(char, bool, bool), Arc<Font>> {
     let mut lacking: HashMap<(bool, bool), Vec<char>> = HashMap::new();
     for (r, font) in block.runs.iter().zip(run_fonts) {
         let Some(font) = font else { continue };
-        for ch in r.text.chars().filter(|&c| is_borrowed(c)) {
+        // Emoji drawn with an emoji font don't need fonts of their own.
+        let own: String = clusters::clusters(&r.text)
+            .filter(|(_, c)| !emoji.contains_key(*c))
+            .map(|(_, c)| c)
+            .collect();
+        for ch in own.chars().filter(|&c| is_borrowed(c)) {
             let chars = lacking.entry((r.attrs.bold, r.attrs.italic)).or_default();
             if !chars.contains(&ch) && !font.has_glyph(ch) {
                 chars.push(ch);
@@ -407,6 +439,8 @@ struct Builder<'a> {
     missing: Vec<String>,
     /// Fonts for the characters their run's font lacks, by the run's bold and italic.
     borrowed: HashMap<(char, bool, bool), Arc<Font>>,
+    /// Fonts for the text's emoji, by cluster ([`emoji_fonts`]).
+    emoji: HashMap<String, Arc<Font>>,
     default_attrs: CharAttrs,
 }
 
@@ -434,11 +468,13 @@ impl<'a> Builder<'a> {
                 f
             })
             .collect();
-        let borrowed = borrowed_fonts(block, &run_fonts, fonts);
+        let emoji = emoji_fonts(block, &run_fonts, fonts);
+        let borrowed = borrowed_fonts(block, &run_fonts, &emoji, fonts);
         Self {
             block,
             opts,
             borrowed,
+            emoji,
             run_fonts,
             missing,
             default_attrs: CharAttrs::default(),
@@ -497,54 +533,105 @@ impl<'a> Builder<'a> {
         let mut ci = 0usize;
         for (ri, r) in self.block.runs.iter().enumerate() {
             let font = self.run_fonts[ri].clone();
-            for ch in r.text.chars() {
-                let idx = ci;
-                ci += 1;
-                if let Some(b) = break_kind(ch) {
+            for (_, cluster) in clusters::clusters(&r.text) {
+                // An emoji with its font: shaped as one, so a sequence becomes the font's one
+                // picture (a woman, a skin tone and red hair: one woman with red hair).
+                if let (Some(efont), Some(line_font)) = (self.emoji.get(cluster), font.clone())
+                    && cluster.chars().all(|c| break_kind(c).is_none())
+                {
+                    let scale = if Arc::ptr_eq(efont, &line_font) {
+                        1.0
+                    } else {
+                        borrow::scale(&line_font, efont)
+                    };
+                    let seg: Vec<Item> = cluster
+                        .chars()
+                        .map(|ch| {
+                            let idx = ci;
+                            ci += 1;
+                            Item {
+                                ch,
+                                char_index: idx,
+                                char_len: 1,
+                                run: ri,
+                                font: efont.clone(),
+                                line_font: line_font.clone(),
+                                scale,
+                                gid: efont.glyph_index(ch),
+                                kern_on: kern.get(idx).copied().unwrap_or(true),
+                                tab: false,
+                                hb_advance: None,
+                                adv: 0.0,
+                                trk: 0.0,
+                            }
+                        })
+                        .collect();
+                    let shaped = shape_segment(&seg, false).unwrap_or(seg);
                     if let Some(l) = lines.last_mut() {
-                        l.chars.end = idx + 1;
-                        l.last_of_paragraph = b == Break::Paragraph;
+                        l.chars.end = ci;
+                        l.items.extend(shaped);
                     }
-                    lines.push(RawLine {
-                        items: Vec::new(),
-                        meta_run: ri,
-                        para_start: b == Break::Paragraph,
-                        chars: idx + 1..idx + 1,
-                        wrapped: false,
-                        last_of_paragraph: true,
-                    });
                     continue;
                 }
-                let Some(line_font) = font.clone() else { continue };
-                let font = self.glyph_font(r, ch, &line_font);
-                let scale = if Arc::ptr_eq(&font, &line_font) {
-                    1.0
-                } else {
-                    borrow::scale(&line_font, &font)
-                };
-                let tab = ch == '\t';
-                let gid = if tab {
-                    font.glyph_index(' ')
-                } else {
-                    font.glyph_index(ch)
-                };
-                if let Some(l) = lines.last_mut() {
-                    l.chars.end = idx + 1;
-                    l.items.push(Item {
-                        ch,
-                        char_index: idx,
-                        char_len: 1,
-                        run: ri,
-                        font,
-                        line_font,
-                        scale,
-                        gid,
-                        kern_on: kern.get(idx).copied().unwrap_or(true),
-                        tab,
-                        hb_advance: None,
-                        adv: 0.0,
-                        trk: 0.0,
-                    });
+                for ch in cluster.chars() {
+                    let idx = ci;
+                    ci += 1;
+                    if let Some(b) = break_kind(ch) {
+                        if let Some(l) = lines.last_mut() {
+                            l.chars.end = idx + 1;
+                            l.last_of_paragraph = b == Break::Paragraph;
+                        }
+                        lines.push(RawLine {
+                            items: Vec::new(),
+                            meta_run: ri,
+                            para_start: b == Break::Paragraph,
+                            chars: idx + 1..idx + 1,
+                            wrapped: false,
+                            last_of_paragraph: true,
+                        });
+                        continue;
+                    }
+                    let Some(line_font) = font.clone() else { continue };
+                    let mut font = self.glyph_font(r, ch, &line_font);
+                    let mut hb_advance = None;
+                    // Joiners and variation selectors steer the character before them: they go
+                    // with its font, and where that lacks them they're nothing, not a box.
+                    if clusters::is_default_ignorable(ch) && !font.has_glyph(ch) {
+                        let before = lines.last().and_then(|l| l.items.last()).map(|it| it.font.clone());
+                        match before.filter(|f| f.has_glyph(ch)) {
+                            Some(f) => font = f,
+                            None => hb_advance = Some((0, 0, 0)),
+                        }
+                    }
+                    let scale = if Arc::ptr_eq(&font, &line_font) {
+                        1.0
+                    } else {
+                        borrow::scale(&line_font, &font)
+                    };
+                    let tab = ch == '\t';
+                    let gid = if tab || hb_advance.is_some() {
+                        font.glyph_index(' ')
+                    } else {
+                        font.glyph_index(ch)
+                    };
+                    if let Some(l) = lines.last_mut() {
+                        l.chars.end = idx + 1;
+                        l.items.push(Item {
+                            ch,
+                            char_index: idx,
+                            char_len: 1,
+                            run: ri,
+                            font,
+                            line_font,
+                            scale,
+                            gid,
+                            kern_on: kern.get(idx).copied().unwrap_or(true),
+                            tab,
+                            hb_advance,
+                            adv: 0.0,
+                            trk: 0.0,
+                        });
+                    }
                 }
             }
         }
@@ -1361,6 +1448,7 @@ impl<'a> Builder<'a> {
             run_fonts: self.run_fonts.clone(),
             missing: self.missing.clone(),
             borrowed: HashMap::new(), // (the glyphs are chosen already)
+            emoji: HashMap::new(),
             default_attrs: CharAttrs::default(),
         };
         let mut lay = inner.position(wrapped, n_chars);

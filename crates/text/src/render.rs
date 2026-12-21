@@ -87,7 +87,8 @@ fn glyph_edges(
     hint: Option<HintStyle>,
     edges: &mut Vec<Edge>,
 ) {
-    if !g.visible || g.is_tab {
+    // Color glyphs (emoji) are painted in their own colors instead (see [`color_layer`]).
+    if !g.visible || g.is_tab || g.is_color() {
         return;
     }
     let outline = g.font.outline(g.glyph_id);
@@ -219,7 +220,7 @@ fn coverage_in(layout: &TextLayout, b: IRect) -> Mask {
 /// colours [`render`] mixes per pixel.
 pub fn ink_colors(layout: &TextLayout) -> Vec<Rgba8> {
     let mut colors: Vec<Rgba8> = Vec::new();
-    for g in layout.visible_glyphs() {
+    for g in layout.visible_glyphs().filter(|g| !g.is_color()) {
         if !colors.contains(&g.color) {
             colors.push(g.color);
         }
@@ -273,16 +274,94 @@ pub fn sample_layout_n(layout: &TextLayout, bounds: IRect, n: u32) -> Vec<u16> {
 /// mittelt ein Pixel die Farben nach ihren Treffern (wie die Verkleinerungsroutine, die die
 /// Farbkanäle der gesetzten Unterpixel mittelt, 09 §6.1).
 pub fn render(layout: &TextLayout, bounds: Option<IRect>) -> RgbaImage {
-    if let Some(b) = bounds {
-        return render_in(layout, b);
+    let (letters, colors) = render_parts(layout, bounds);
+    match colors {
+        Some(c) => over(&c, &letters),
+        None => letters,
     }
-    let img = render_in(layout, raster_bounds(layout));
-    let ab = img.alpha_bounds();
+}
+
+/// The text's letters (as [`render`] draws them, without the color glyphs) and, if it has any,
+/// its color glyphs (emoji) in their own colors, to go over them: the same rectangle for both.
+/// A fill (gradient, pattern) goes on the letters only.
+pub fn render_parts(layout: &TextLayout, bounds: Option<IRect>) -> (RgbaImage, Option<RgbaImage>) {
+    let b = bounds.unwrap_or_else(|| raster_bounds(layout));
+    let letters = render_in(layout, b);
+    let colors = color_layer(layout, b);
+    if bounds.is_some() {
+        return (letters, colors);
+    }
+    let mut ab = letters.alpha_bounds();
+    if let Some(c) = &colors {
+        let cb = c.alpha_bounds();
+        ab = if ab.is_empty() {
+            cb
+        } else if cb.is_empty() {
+            ab
+        } else {
+            IRect::new(ab.left.min(cb.left), ab.top.min(cb.top), ab.right.max(cb.right), ab.bottom.max(cb.bottom))
+        };
+    }
     if ab.is_empty() {
         let b = ink_bounds(layout);
-        return RgbaImage::empty_at(b.left, b.top);
+        return (RgbaImage::empty_at(b.left, b.top), None);
     }
-    img.copy_rect(ab.inflate(1, 1)).unwrap_or(img)
+    let r = ab.inflate(1, 1);
+    let crop = |img: RgbaImage| img.copy_rect(r).unwrap_or(img);
+    (crop(letters), colors.map(crop))
+}
+
+/// The color glyphs (emoji) of `layout` painted in `bounds`, in their own colors; `None` when it
+/// has none there.
+pub fn color_layer(layout: &TextLayout, bounds: IRect) -> Option<RgbaImage> {
+    let b = checked(bounds)?;
+    let glyphs: Vec<(&PositionedGlyph, std::sync::Arc<crate::color::ColorGlyph>)> = layout
+        .visible_glyphs()
+        .filter(|g| !g.is_tab)
+        .filter_map(|g| Some((g, g.font.color_glyph(g.glyph_id)?)))
+        .collect();
+    if glyphs.is_empty() {
+        return None;
+    }
+    let (n, _) = antialias::sampling(&layout.antialias);
+    let mut px = vec![[0.0f32; 4]; b.width() as usize * b.height() as usize];
+    for (g, cg) in &glyphs {
+        crate::color::paint(g, cg, b, n, &mut px);
+    }
+    let data: Vec<[u8; 4]> = px
+        .iter()
+        .map(|p| {
+            let a = p[3].clamp(0.0, 1.0);
+            if a <= 0.0 {
+                return [0; 4];
+            }
+            let c = |v: f32| ((v / a).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            [c(p[0]), c(p[1]), c(p[2]), (a * 255.0 + 0.5) as u8]
+        })
+        .collect();
+    RgbaImage::from_raw(b, data)
+}
+
+/// `top` over `below` (same rectangle), unpremultiplied colors.
+fn over(top: &RgbaImage, below: &RgbaImage) -> RgbaImage {
+    let data: Vec<[u8; 4]> = top
+        .data()
+        .iter()
+        .zip(below.data())
+        .map(|(t, d)| {
+            let (ta, da) = (f32::from(t[3]) / 255.0, f32::from(d[3]) / 255.0);
+            let a = ta + da * (1.0 - ta);
+            if a <= 0.0 {
+                return [0; 4];
+            }
+            let c = |i: usize| {
+                let v = (f32::from(t[i]) * ta + f32::from(d[i]) * da * (1.0 - ta)) / a;
+                (v + 0.5).clamp(0.0, 255.0) as u8
+            };
+            [c(0), c(1), c(2), (a * 255.0 + 0.5) as u8]
+        })
+        .collect();
+    RgbaImage::from_raw(below.bounds(), data).unwrap_or_else(|| below.clone())
 }
 
 fn render_in(layout: &TextLayout, b: IRect) -> RgbaImage {
@@ -336,8 +415,9 @@ fn render_in(layout: &TextLayout, b: IRect) -> RgbaImage {
 /// Eckpunkt-Konturen, Unterstreichungen erscheinen als eigene Rechteck-Konturen am Ende.
 pub fn glyph_contours(layout: &TextLayout) -> Vec<Vec<BezierContour>> {
     let mut out = Vec::new();
+    // Color glyphs (emoji) are shapes of their own ([`crate::color::shapes`]).
     for g in layout.visible_glyphs() {
-        if g.is_tab {
+        if g.is_tab || g.is_color() {
             continue;
         }
         let o = g.font.outline(g.glyph_id);

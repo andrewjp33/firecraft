@@ -168,15 +168,31 @@ pub fn from_block(t: &Text, x: f64, y: f64) -> (f64, f64) {
     t.matrix.apply(x, y)
 }
 
-/// The text drawn with the fonts available here, through its matrix.
+/// The text drawn with the fonts available here, through its matrix. Emoji keep their own colors:
+/// they go over the letters after the text's fill (a gradient, a pattern) is put on those.
 pub fn rasterize(t: &Text) -> Option<Bitmap> {
     let m = t.matrix;
     if !m.is_affine() {
         return in_perspective(t);
     }
+    let layout = placed_layout(t);
     if t.stroke.is_some() {
-        return draw_characters(t, character_paths(t, to_paths(t)), None);
+        let letters = draw_characters(t, character_paths(t, letter_paths(t)), None);
+        let b = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
+        let emoji = firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i));
+        return over(letters, emoji);
     }
+    let (letters, emoji) = firecraft_text::render::render_parts(&layout, None);
+    let mut drawn = to_bitmap(&letters);
+    if let (Some(d), Some(f)) = (drawn.as_mut(), &t.fill) {
+        shade(d, f);
+    }
+    over(drawn, emoji.and_then(|i| to_bitmap(&i)))
+}
+
+/// The text's layout through its (affine) matrix, as it's drawn on the canvas.
+fn placed_layout(t: &Text) -> TextLayout {
+    let m = t.matrix;
     let mut layout = layout_of(t);
     if m != Affine::IDENTITY {
         let k = m.i;
@@ -197,27 +213,39 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
             }
         }
     }
-    let img = firecraft_text::render::render(&layout, None);
+    layout
+}
+
+/// A picture the text renderer drew, as a bitmap; `None` when it has no pixels (spaces alone).
+fn to_bitmap(img: &firecraft_text::support::RgbaImage) -> Option<Bitmap> {
     let b = img.bounds();
     let (w, h) = (img.width() as u32, img.height() as u32);
-    // Spaces alone have no pixels.
     if w == 0 || h == 0 {
         return None;
     }
+    let pixels: Vec<Rgba> = img.data().iter().map(|p| Rgba::new(p[0], p[1], p[2], p[3])).collect();
+    let image = RgbaImage::from_pixels(w, h, pixels)?;
+    Some(Bitmap {
+        x: i64::from(b.left),
+        y: i64::from(b.top),
+        image,
+    })
+}
+
+/// `top` drawn over `below`, on a bitmap large enough for both.
+fn over(below: Option<Bitmap>, top: Option<Bitmap>) -> Option<Bitmap> {
+    let (below, top) = match (below, top) {
+        (Some(b), Some(t)) => (b, t),
+        (b, t) => return b.or(t),
+    };
+    let (x0, y0) = (below.x.min(top.x), below.y.min(top.y));
+    let x1 = (below.x + i64::from(below.image.width())).max(top.x + i64::from(top.image.width()));
+    let y1 = (below.y + i64::from(below.image.height())).max(top.y + i64::from(top.image.height()));
+    let (w, h) = ((x1 - x0).clamp(1, 1 << 15) as u32, (y1 - y0).clamp(1, 1 << 15) as u32);
     let mut image = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-    for (i, p) in img.data().iter().enumerate() {
-        image.set(
-            (i as u32 % w.max(1)) as i64,
-            (i as u32 / w.max(1)) as i64,
-            Rgba::new(p[0], p[1], p[2], p[3]),
-        );
-    }
-    let (x, y) = (i64::from(b.left), i64::from(b.top));
-    let mut drawn = Bitmap { x, y, image };
-    if let Some(f) = &t.fill {
-        shade(&mut drawn, f);
-    }
-    Some(drawn)
+    image.copy_from(&below.image, below.x - x0, below.y - y0);
+    image.draw(&top.image, top.x - x0, top.y - y0, 255);
+    Some(Bitmap { x: x0, y: y0, image })
 }
 
 /// The text's characters as path objects. Like Fireworks MX's, they're marked as text outlines
@@ -430,25 +458,152 @@ fn draw_characters(t: &Text, chars: Vec<Element>, window: Option<(i64, i64, i64,
 
 /// Text > Convert to Paths: one path per character (none for spaces) and one per underline, as
 /// Fireworks MX makes them: the fonts' unhinted outlines on whole-pixel baselines, through the
-/// text's matrix, each filled with the text's fill or its character's colour.
+/// text's matrix, each filled with the text's fill or its character's colour. Emoji become their
+/// colored shapes on top (see [`emoji_paths`]).
 pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
+    let mut paths = letter_paths(t);
+    paths.extend(emoji_paths(t));
+    paths
+}
+
+/// The text's layout as its paths are made: baselines on whole pixels.
+fn path_layout(t: &Text) -> TextLayout {
     let mut layout = layout_of(t);
     for g in &mut layout.glyphs {
         if g.transform.b == 0.0 && g.transform.c == 0.0 {
             g.transform.f = g.transform.f.round();
         }
     }
+    layout
+}
+
+/// A path's contours from the text renderer's, through matrix `m`.
+fn contours_through(shape: &[firecraft_text::support::BezierContour], m: &Affine) -> Vec<firecraft_doc::Contour> {
+    let at = |p: firecraft_text::support::Point| m.apply(f64::from(p.x), f64::from(p.y));
+    shape
+        .iter()
+        .map(|c| firecraft_doc::Contour {
+            closed: c.closed,
+            points: c
+                .nodes
+                .iter()
+                .map(|n| {
+                    let (x, y) = at(n.pt);
+                    let (px, py) = at(n.ctrl_in);
+                    let (sx, sy) = at(n.ctrl_out);
+                    firecraft_doc::BezierPoint {
+                        x,
+                        y,
+                        pred: (px - x, py - y),
+                        succ: (sx - x, sy - y),
+                    }
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// A plain solid fill.
+fn solid_fill(color: Rgba) -> Fill {
+    Fill {
+        color,
+        category: "fc_Solid".into(),
+        anti_alias: true,
+        feather: 0,
+        gradient: None,
+        pattern: None,
+        dither: None,
+        dither_transparent: false,
+        texture: None,
+        texture_amount: 0,
+        texture_transparent: false,
+    }
+}
+
+/// The emoji of the text as paths, through its matrix: each layer of a color emoji (Windows' kind)
+/// a path in its color or gradient, bottom first, no stroke. Emoji that are pictures (Linux's
+/// and macOS' kind) aren't paths: see [`emoji_pictures`].
+pub fn emoji_paths(t: &Text) -> Vec<firecraft_doc::Path> {
+    use firecraft_raster::gradient::{Gradient, GradientKind};
+    use firecraft_text::color::ShapeFill;
+    let layout = path_layout(t);
+    let m = t.matrix;
+    let rgba = |c: [u8; 4]| Rgba::new(c[0], c[1], c[2], c[3]);
+    let gradient = |kind: GradientKind, category: &str, stops: &[(f32, [u8; 4])], start, end, side| {
+        let colors: Vec<(f32, Rgba)> = stops.iter().map(|(o, c)| (*o, Rgba::new(c[0], c[1], c[2], 255))).collect();
+        let first = colors.first().map_or(Rgba::TRANSPARENT, |c| c.1);
+        let mut f = solid_fill(first);
+        f.category = category.into();
+        f.gradient = Some(Gradient {
+            kind,
+            colors,
+            opacity: stops.iter().map(|(o, c)| (*o, c[3])).collect(),
+            start,
+            end,
+            side,
+        });
+        f
+    };
+    let at = |p: [f64; 2]| m.apply(p[0], p[1]);
+    let mut out = Vec::new();
+    for g in layout.visible_glyphs().filter(|g| !g.is_tab && g.is_color()) {
+        for shape in firecraft_text::color::shapes(g) {
+            let fill = match &shape.fill {
+                ShapeFill::Solid(c) => solid_fill(rgba(*c)),
+                ShapeFill::Linear { start, end, stops } => {
+                    let (s, e) = (at(*start), at(*end));
+                    // Fireworks' third handle: square to the line, as long.
+                    let side = (s.0 - (e.1 - s.1), s.1 + (e.0 - s.0));
+                    gradient(GradientKind::Linear, "fc_Linear", stops, s, e, side)
+                }
+                ShapeFill::Radial { center, x, y, stops } => {
+                    gradient(GradientKind::Elliptical, "fc_Elliptical", stops, at(*center), at(*x), at(*y))
+                }
+            };
+            out.push(firecraft_doc::Path {
+                contours: contours_through(&shape.contours, &m),
+                fill: Some(fill),
+                stroke: None,
+                rect: None,
+                pcl: None,
+                texture_origin: None,
+            });
+        }
+    }
+    out
+}
+
+/// The text's emoji that are pictures (Linux's and macOS' emoji fonts), drawn through its matrix,
+/// for Convert to Paths: they can't be paths, so they stay a bitmap.
+pub fn emoji_pictures(t: &Text) -> Option<Bitmap> {
+    if !t.matrix.is_affine() {
+        return None;
+    }
+    let mut layout = placed_layout(t);
+    layout.glyphs.retain(|g| {
+        g.font
+            .color_glyph(g.glyph_id)
+            .is_some_and(|c| c.kind == firecraft_text::color::ColorKind::Bitmap)
+    });
+    layout.decorations.clear();
+    let b = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
+    firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i))
+}
+
+/// The text's letters (and underlines) as paths, as Convert to Paths makes them; with a stroke,
+/// also each emoji's outline, stroked and unfilled, for the stroke to go around it.
+fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
+    let layout = path_layout(t);
     let rgba = |c: Rgba8| Rgba::new(c.r, c.g, c.b, c.a);
     // The colours and runs in the order `glyph_contours` lists the shapes.
     let info: Vec<(Rgba, usize)> = layout
         .visible_glyphs()
-        .filter(|g| !g.is_tab && !g.font.outline(g.glyph_id).is_empty())
+        .filter(|g| !g.is_tab && !g.is_color() && !g.font.outline(g.glyph_id).is_empty())
         .map(|g| (rgba(g.color), g.run))
         .chain(layout.decorations.iter().map(|d| (rgba(d.color), d.run)))
         .collect();
     let glyphs = info.len() - layout.decorations.len();
     let m = t.matrix;
-    let at = |p: firecraft_text::support::Point| m.apply(f64::from(p.x), f64::from(p.y));
     let shapes: Vec<_> = firecraft_text::render::glyph_contours(&layout)
         .into_iter()
         .zip(info)
@@ -467,57 +622,23 @@ pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
         order = rest;
     }
     ordered.extend(pending);
-    ordered
+    let mut paths: Vec<firecraft_doc::Path> = ordered
         .into_iter()
         .map(|(shape, (color, _))| {
-            let color = *color;
-            let contours = shape
-                .iter()
-                .map(|c| firecraft_doc::Contour {
-                    closed: c.closed,
-                    points: c
-                        .nodes
-                        .iter()
-                        .map(|n| {
-                            let (x, y) = at(n.pt);
-                            let (px, py) = at(n.ctrl_in);
-                            let (sx, sy) = at(n.ctrl_out);
-                            firecraft_doc::BezierPoint {
-                                x,
-                                y,
-                                pred: (px - x, py - y),
-                                succ: (sx - x, sy - y),
-                            }
-                        })
-                        .collect(),
-                })
-                .collect();
             let fill = match &t.fill {
                 Some(f) => {
                     // The characters' own colors count, as when drawn without a stroke.
-                    let mut f = Fill { color, ..f.clone() };
+                    let mut f = Fill { color: *color, ..f.clone() };
                     // Each character tiles its texture from its own corner.
                     if let Some(p) = f.texture.as_mut().and_then(|t| t.placement.as_mut()) {
                         (p.e, p.f) = (0.0, 0.0);
                     }
                     f
                 }
-                None => Fill {
-                    color,
-                    category: "fc_Solid".into(),
-                    anti_alias: true,
-                    feather: 0,
-                    gradient: None,
-                    pattern: None,
-                    dither: None,
-                    dither_transparent: false,
-                    texture: None,
-                    texture_amount: 0,
-                    texture_transparent: false,
-                },
+                None => solid_fill(*color),
             };
             firecraft_doc::Path {
-                contours,
+                contours: contours_through(shape, &m),
                 fill: Some(fill),
                 // Fireworks MX keeps the text's stroke on every character.
                 stroke: t.stroke.clone(),
@@ -526,7 +647,32 @@ pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
                 texture_origin: None,
             }
         })
-        .collect()
+        .collect();
+    // The stroke goes around each emoji too: its outline (the black and white glyph its font has
+    // beside the colored one), stroked, the emoji drawn over it.
+    if t.stroke.is_some() {
+        for g in layout.visible_glyphs().filter(|g| !g.is_tab && g.is_color()) {
+            let outline = g.font.outline(g.glyph_id);
+            if outline.is_empty() {
+                continue;
+            }
+            let gm = g.transform;
+            let shape: Vec<_> = outline
+                .contours
+                .iter()
+                .map(|c| firecraft_text::font::outline::to_bezier_contour(&c.iter().map(|s| s.map(|p| gm.apply(p))).collect()))
+                .collect();
+            paths.push(firecraft_doc::Path {
+                contours: contours_through(&shape, &m),
+                fill: None,
+                stroke: t.stroke.clone(),
+                rect: None,
+                pcl: None,
+                texture_origin: None,
+            });
+        }
+    }
+    paths
 }
 
 /// Paint a gradient, pattern or web dither fill through the text's coverage in `b`, sampled at
@@ -1202,6 +1348,17 @@ fn lacking(t: &Text, fonts: &FontDb) -> Vec<char> {
         chars.dedup();
         let found = fonts.borrow(&chars, r.bold, r.italic);
         out.extend(chars.into_iter().filter(|c| !found.contains_key(c)));
+        // An emoji no loaded emoji font draws asks for one (whose families come first for it),
+        // even if a black and white font has its characters.
+        for (_, cluster) in firecraft_text::clusters::clusters(&r.text) {
+            if firecraft_text::clusters::is_emoji(cluster)
+                && fonts.emoji_font(cluster).is_none()
+                && let Some(c) = cluster.chars().find(|&c| firecraft_text::clusters::is_emoji_char(c))
+                && !out.contains(&c)
+            {
+                out.push(c);
+            }
+        }
     }
     out
 }
@@ -1656,7 +1813,11 @@ impl DocState {
             for r in refs {
                 let Some(e) = s.element_mut(r) else { continue };
                 let ElementKind::Text(t) = &e.kind else { continue };
-                let children = character_paths(t, to_paths(t));
+                let mut children = character_paths(t, to_paths(t));
+                // Emoji that are pictures stay pictures, over the paths.
+                if let Some(b) = emoji_pictures(t) {
+                    children.push(Element::new(ElementKind::Bitmap(b)));
+                }
                 e.kind = ElementKind::Group(children);
                 e.raw = None;
                 e.name = None;

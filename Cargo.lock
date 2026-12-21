@@ -1304,10 +1304,13 @@ name = "firecraft-text"
 version = "0.5.3"
 dependencies = [
  "firecraft-stroke",
+ "png",
  "rustybuzz",
  "skrifa 0.46.2",
  "thiserror 2.0.21",
  "ttf-parser",
+ "unicode-properties",
+ "unicode-segmentation",
 ]
 
 [[package]]

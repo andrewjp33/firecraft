@@ -10,10 +10,11 @@ use egui::{FallbackRequest, FontFamily, FontInsert, FontProvider as _};
 use egui_system_font_provider::SystemFontProvider;
 use firecraft_text::{Font, FontDb};
 
-/// The system's answers for document text, kept: by character, and each font once.
+/// The system's answers for document text, kept: by character (or emoji sequence), and each font
+/// once.
 #[derive(Default)]
 struct Answers {
-    chars: HashMap<char, Option<Arc<Font>>>,
+    chars: HashMap<String, Option<Arc<Font>>>,
     fonts: HashMap<String, Option<Arc<Font>>>,
 }
 
@@ -23,13 +24,13 @@ pub fn install(ctx: &egui::Context) {
     let interface = provider.clone();
     ctx.add_font_provider(Arc::new(move |r: &FallbackRequest<'_>| interface.font_for(r).map(at_regular)));
     let answers = Mutex::new(Answers::default());
-    FontDb::set_system_lender(move |ch| {
+    FontDb::set_system_lender(move |cluster| {
         let mut answers = answers.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(known) = answers.chars.get(&ch) {
+        if let Some(known) = answers.chars.get(cluster) {
             return known.clone();
         }
-        let font = font_for(&provider, ch, &mut answers.fonts);
-        answers.chars.insert(ch, font.clone());
+        let font = font_for(&provider, cluster, &mut answers.fonts);
+        answers.chars.insert(cluster.to_owned(), font.clone());
         font
     });
 }
@@ -44,13 +45,14 @@ fn at_regular(mut font: FontInsert) -> FontInsert {
     font
 }
 
+/// The system's font for `cluster` (a character, or an emoji sequence), if it has all of it.
 fn font_for(
     provider: &SystemFontProvider,
-    ch: char,
+    cluster: &str,
     fonts: &mut HashMap<String, Option<Arc<Font>>>,
 ) -> Option<Arc<Font>> {
     let found = provider.font_for(&FallbackRequest {
-        cluster: ch.encode_utf8(&mut [0; 4]),
+        cluster,
         family: &FontFamily::Proportional,
     })?;
     fonts
@@ -60,7 +62,12 @@ fn font_for(
             Font::from_data(bytes.to_vec(), found.data.index).ok().map(Arc::new)
         })
         .clone()
-        .filter(|f| f.has_glyph(ch))
+        .filter(|f| {
+            cluster
+                .chars()
+                .filter(|&c| !firecraft_text::clusters::is_default_ignorable(c))
+                .all(|c| f.has_glyph(c))
+        })
 }
 
 #[cfg(test)]

@@ -120,10 +120,18 @@ pub struct PositionedGlyph {
 }
 
 impl PositionedGlyph {
+    /// Whether the glyph is drawn in its own colors (an emoji), not as an outline in the text's.
+    pub fn is_color(&self) -> bool {
+        self.font.color_glyph(self.glyph_id).is_some()
+    }
+
     /// Tinten-Box in Dokumentpixeln (Hülle der abgebildeten Kontur), `None` bei leerer Glyphe.
     pub fn ink_bounds(&self) -> Option<Rect> {
         let o = self.font.outline(self.glyph_id);
-        let b = o.ink?;
+        let b = match self.font.color_glyph(self.glyph_id) {
+            Some(c) => c.ink,
+            None => o.ink?,
+        };
         let m = &self.transform;
         let pts = [[b[0], b[2]], [b[1], b[2]], [b[0], b[3]], [b[1], b[3]]];
         let mut r: Option<[f64; 4]> = None;

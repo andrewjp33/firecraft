@@ -6,6 +6,7 @@ use egui::{Color32, DragValue, Event, EventFilter, ImeEvent, Key, Pos2, Rect, St
 use firecraft_doc::TextRun;
 use firecraft_engine::text::{self as engine, char_count};
 use firecraft_engine::{DocState, ElementRef, Tool, ToolOptions};
+use firecraft_text::clusters;
 
 use crate::font_picker::Pick;
 use crate::{FireCraftApp, Viewport};
@@ -180,12 +181,18 @@ impl TextTool {
     }
 }
 
-/// The character position under canvas point (`x`, `y`).
+/// The character position under canvas point (`x`, `y`): never inside an emoji or a letter
+/// with its accents.
 fn caret_at(d: &DocState, r: ElementRef, (x, y): (f64, f64), view: View) -> usize {
     d.text_at(r).map_or(0, |t| {
         let (x, y) = engine::to_block(t, x, y);
-        layout(t, view).hit_test(x, y).char_index
+        clusters::snap(&t.text, layout(t, view).hit_test(x, y).char_index)
     })
+}
+
+/// The text being edited.
+fn text_of(d: &DocState, e: &Editing) -> String {
+    d.text_at(e.r).map_or_else(String::new, |t| t.text.clone())
 }
 
 /// Replace the selection with `s`.
@@ -390,10 +397,12 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
                         e.anchor = 0;
                         e.caret = len;
                     }
+                    // A whole emoji, or a letter with its accents, at a time.
                     Key::Backspace => {
                         let range = e.range();
                         if range.is_empty() {
-                            delete_range(d, e, e.caret.saturating_sub(1)..e.caret);
+                            let from = clusters::previous_boundary(&text_of(d, e), e.caret);
+                            delete_range(d, e, from..e.caret);
                         } else {
                             delete_range(d, e, range);
                         }
@@ -401,7 +410,8 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
                     Key::Delete => {
                         let range = e.range();
                         if range.is_empty() {
-                            delete_range(d, e, e.caret..(e.caret + 1).min(len));
+                            let to = clusters::next_boundary(&text_of(d, e), e.caret).min(len);
+                            delete_range(d, e, e.caret..to);
                         } else {
                             delete_range(d, e, range);
                         }
@@ -411,7 +421,7 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
                         let to = if !extend && !range.is_empty() {
                             range.start
                         } else {
-                            e.caret.saturating_sub(1)
+                            clusters::previous_boundary(&text_of(d, e), e.caret)
                         };
                         place(e, to, extend);
                     }
@@ -420,14 +430,14 @@ fn keyboard(d: &mut DocState, e: &mut Editing, ctx: &egui::Context, view: View) 
                         let to = if !extend && !range.is_empty() {
                             range.end
                         } else {
-                            (e.caret + 1).min(len)
+                            clusters::next_boundary(&text_of(d, e), e.caret).min(len)
                         };
                         place(e, to, extend);
                     }
                     Key::ArrowUp | Key::ArrowDown => {
                         let delta = if key == Key::ArrowUp { -1 } else { 1 };
                         if let Some(l) = layout() {
-                            let to = l.move_vertical(e.caret, delta);
+                            let to = clusters::snap(&text_of(d, e), l.move_vertical(e.caret, delta));
                             place(e, to, extend);
                         }
                     }

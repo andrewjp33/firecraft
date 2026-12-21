@@ -44,6 +44,8 @@
 //!   Ursprung auf 1/N px. Abschaltbar über [`LayoutOptions::hinting`] (Python-Referenz: ungehintet).
 
 pub mod antialias;
+pub mod clusters;
+pub mod color;
 pub mod font;
 pub mod layout;
 pub mod model;

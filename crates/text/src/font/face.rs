@@ -50,6 +50,10 @@ pub struct Font {
     hinted: Mutex<HintedCache>,
     /// Hinting-Instanzen je (ppem-Bits, Art) (das `prep`-Programm läuft einmal je Größe).
     hinters: Mutex<HinterCache>,
+    /// Whether the font has color glyphs (COLR, CBDT or sbix tables): most have none.
+    has_color: OnceLock<bool>,
+    /// The color glyphs read so far ([`Font::color_glyph`]).
+    color_glyphs: Mutex<HashMap<u16, Option<Arc<crate::color::ColorGlyph>>>>,
 }
 
 /// Höchstzahl zwischengespeicherter gehinteter Umrisse bzw. Hinting-Instanzen je Schrift.
@@ -218,6 +222,8 @@ impl Font {
             outlines: Mutex::new(HashMap::new()),
             hinted: Mutex::new(HashMap::new()),
             hinters: Mutex::new(HashMap::new()),
+            has_color: OnceLock::new(),
+            color_glyphs: Mutex::new(HashMap::new()),
             data,
         })
     }
@@ -345,6 +351,21 @@ impl Font {
                 )
             })
             .get_legacy(g1, g2) as i32
+    }
+
+    /// Whether the font draws glyphs in their own colors (an emoji font).
+    pub fn has_color_glyphs(&self) -> bool {
+        *self.has_color.get_or_init(|| crate::color::has_color_tables(&self.data, self.index))
+    }
+
+    /// Glyph `gid` as a color glyph (layers or a picture), if it is one: drawn in its own colors
+    /// instead of its outline in the text's.
+    pub fn color_glyph(&self, gid: u16) -> Option<Arc<crate::color::ColorGlyph>> {
+        if !self.has_color_glyphs() {
+            return None;
+        }
+        let mut cache = self.color_glyphs.lock().unwrap_or_else(|e| e.into_inner());
+        cache.entry(gid).or_insert_with(|| crate::color::read(self, gid).map(Arc::new)).clone()
     }
 
     /// Umriss einer Glyphe (Font-Einheiten, y nach oben), zwischengespeichert.

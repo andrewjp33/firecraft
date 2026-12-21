@@ -474,6 +474,40 @@ yet in a browser. macOS only compiles: no Mac here.
 font being read when a character first needs it, and in the browser it has the browser draw the character (no permission
 needed).
 
+## Emoji
+
+A FireCraft addition (Fireworks MX, through Windows' GDI, draws no color emoji and no joined sequences). Reported by
+the user 2026-12-21: 👩🏿‍🦰 from Windows' emoji panel (Win+.) in Arial came out as separate symbols, and ❤️ with a box
+after it. Decided with the user the same day: full color, emoji keep their own colors, editing by whole clusters.
+
+* **Clusters** (`crates/text/src/clusters.rs`, Unicode grapheme clusters): an emoji with its skin tone, joined emoji
+  (U+200D), ❤ with its emoji variation selector (U+FE0F), keycaps, flags, a letter with its combining accents.
+* **An emoji cluster** (shown as an emoji by default, or made one by what follows it; ❤ alone, ©, and ❤︎ with the text
+  selector stay text) gets one font for all of it (`FontDb::emoji_font`): the run's own font if it's a color font with
+  all of it, else the first of Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji and other emoji fonts that has it all,
+  else the system's choice for the whole cluster. It's shaped as one (rustybuzz), even with the usual one-glyph-a-character
+  layout, so the font's ligature makes a sequence one picture. Other text keeps Fireworks MX's widths. Segoe UI Emoji
+  has no flags: they show as two letters, as on Windows.
+* **Joiners and variation selectors** a font lacks go with the character before them, and are nothing where that font
+  lacks them too: never a box, never any width.
+* **Color** (`crates/text/src/color.rs`): COLR layers and gradients, versions 0 and 1 (Windows 11's Segoe UI Emoji is
+  version 1: linear, radial and sweep gradients, clips, every composite mode), and CBDT or sbix pictures (Linux's Noto Color
+  Emoji, Apple Color Emoji). Painted over the letters, not part of their coverage (`render::render_parts`): the text's
+  fill (gradient, pattern, dither) colors only the letters; layers that ask for the text's color get its run color.
+* **Stroke**: each emoji's black and white outline (the font's glyph beside the colored one) gets the text's stroke, the
+  emoji drawn over it. Picture emoji have no outline and no stroke.
+* **Convert to Paths**: a color emoji's layers become paths, bottom first, each clipped shape filled with its color, a
+  linear gradient (`fc_Linear`) or a one-centred radial one (`fc_Elliptical`); sweeps, two-centred and repeating
+  gradients become their average color. Picture emoji become one bitmap over the paths. Text in perspective draws
+  color emoji from the same paths; picture emoji are left out there.
+* **Editing** (`text_tool.rs`): a click, the arrow keys, Backspace and Delete never stop inside a cluster.
+* **The browser** asks for an emoji font (the families above first) when no loaded emoji font has an emoji, even if a
+  black and white font has its characters.
+
+What has been tried (2026-12-21): the Windows 11 fonts on Linux (`FP_FONT_DIRS`), with Segoe UI Emoji; Linux's Noto
+Color Emoji; Convert to Paths compared with the drawn text (1.6% RMS, gradients the paths can't hold flatter). Not yet:
+the emoji panel on a real Windows PC, macOS.
+
 ## Using the tool
 
 A click starts a block that grows with its text; a drag sets a width to wrap to. Clicking text edits it; double-clicking
