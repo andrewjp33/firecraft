@@ -1331,6 +1331,21 @@ anti-alias	Classic	Klassisch
 	Sections: {n}	Abschnitte: {n}
 	Click to open or close the spiral	Klicken, um die Spirale zu öffnen oder zu schließen
 	Turns: {n}	Windungen: {n}
+	Arrow Line tool	Pfeillinie-Werkzeug
+	Connector Line tool	Verbindungslinie-Werkzeug
+	Doughnut tool	Ring-Werkzeug
+	Pie tool	Kreisdiagramm-Werkzeug
+	Arrow Line	Pfeillinie
+	Connector Line	Verbindungslinie
+	Doughnut	Ring
+	Pie	Kreisdiagramm
+	Head: {n} of 5 (click for the next)	Spitze: {n} von 5 (klicken für die nächste)
+	Click to turn (drag: the middle)	Klicken zum Drehen (ziehen: die Mitte)
+	Start	Anfang
+	End	Ende
+	Corners	Ecken
+	Click to reset	Klicken zum Zurücksetzen
+	Cut (drag around the edge)	Schnitt (am Rand entlang ziehen)
 	Edit Auto Shape	Autoform bearbeiten
 	Outer radius	Äußerer Radius
 	Inner radius	Innerer Radius

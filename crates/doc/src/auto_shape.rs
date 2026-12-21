@@ -6,8 +6,11 @@
 //! script. New shapes carry a script of FireCraft's own, for Fireworks CS to run. Measured in
 //! Fireworks CS6; see docs/behavior/auto-shapes.md.
 
+mod arrow_line;
+mod connector;
 mod l_shape;
 mod rectangle;
+mod ring;
 mod smart_polygon;
 mod spiral;
 mod star;
@@ -29,14 +32,22 @@ pub enum ShapeKind {
     LShape,
     SmartPolygon,
     Spiral,
+    ArrowLine,
+    ConnectorLine,
+    Doughnut,
+    Pie,
 }
 
 impl ShapeKind {
     /// In the Rectangle tool's flyout's order (Fireworks CS6's: by name).
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
+        Self::ArrowLine,
         Self::BeveledRectangle,
         Self::ChamferRectangle,
+        Self::ConnectorLine,
+        Self::Doughnut,
         Self::LShape,
+        Self::Pie,
         Self::RoundedRectangle,
         Self::SmartPolygon,
         Self::Spiral,
@@ -53,6 +64,10 @@ impl ShapeKind {
             Self::LShape => "L-Shape",
             Self::SmartPolygon => "Smart Polygon",
             Self::Spiral => "Spiral",
+            Self::ArrowLine => "Arrow Line",
+            Self::ConnectorLine => "Connector Line",
+            Self::Doughnut => "Doughnut",
+            Self::Pie => "Pie",
         }
     }
 
@@ -65,6 +80,9 @@ impl ShapeKind {
             Self::LShape => include_str!("auto_shape/l_shape.js"),
             Self::SmartPolygon => include_str!("auto_shape/smart_polygon.js"),
             Self::Spiral => include_str!("auto_shape/spiral.js"),
+            Self::ArrowLine => include_str!("auto_shape/arrow_line.js"),
+            Self::ConnectorLine => include_str!("auto_shape/connector.js"),
+            Self::Doughnut | Self::Pie => include_str!("auto_shape/ring.js"),
         }
     }
 }
@@ -138,6 +156,26 @@ enum Style {
     Filled,
     /// A line: no fill, the tool's stroke, or a black one of a pixel without one.
     Line,
+    /// A black line of a pixel, whatever the tool's stroke (Fireworks CS6's Arrow Line).
+    Black,
+}
+
+/// How a shape wants one of its paths painted now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Paint {
+    /// As it is.
+    Keep,
+    /// A stroke (a black line of a pixel if it has none), no fill.
+    Line,
+    /// A stroke and a fill (solid, the stroke's color, if it has none).
+    Filled,
+    /// Neither.
+    Hidden,
+}
+
+/// A black, hard line of a pixel.
+fn black_line() -> Stroke {
+    Stroke::from_preset(firecraft_raster::Rgba::new(0, 0, 0, 255), 1, 1.0)
 }
 
 /// What a new shape's file carries besides what its drawing writes.
@@ -170,6 +208,10 @@ trait Shape {
     /// Its values (`DTAv`), as Fireworks writes them.
     fn values(&self) -> Vec<(&'static str, String)>;
     fn tip(&self, i: usize) -> Tip;
+    /// How path `path` is painted now.
+    fn paint(&self, _path: usize) -> Paint {
+        Paint::Keep
+    }
     /// Where a new shape's gradient or pattern is placed: its outline's bounds.
     fn bounds(&self) -> (f64, f64, f64, f64) {
         let nodes = self.paths().into_iter().flatten().flat_map(|c| c.points);
@@ -223,6 +265,9 @@ fn read(el: &Element) -> Option<Box<dyn Shape>> {
         ShapeKind::LShape => Box::new(l_shape::LShape::read(el, &stored)?),
         ShapeKind::SmartPolygon => Box::new(smart_polygon::SmartPolygon::read(el, &stored)?),
         ShapeKind::Spiral => Box::new(spiral::Spiral::read(el, &stored)?),
+        ShapeKind::ArrowLine => Box::new(arrow_line::ArrowLine::read(el, &stored)?),
+        ShapeKind::ConnectorLine => Box::new(connector::Connector::read(el, &stored)?),
+        ShapeKind::Doughnut | ShapeKind::Pie => Box::new(ring::Ring::read(kind, el, &stored)?),
     };
     // Its paths, one child each, and a control point for each of its own.
     let ElementKind::Group(children) = &el.kind else { return None };
@@ -380,22 +425,71 @@ fn mapped(c: &Contour, out: &Affine) -> Contour {
     Contour { points, closed: c.closed }
 }
 
+/// Stroke and fill as `paint` wants them, keeping what the path has where it can.
+fn repaint(p: &mut Path, paint: Paint) {
+    match paint {
+        Paint::Keep => {}
+        Paint::Hidden => (p.stroke, p.fill) = (None, None),
+        Paint::Line | Paint::Filled => {
+            let stroke = p.stroke.get_or_insert_with(black_line);
+            let color = stroke.color;
+            if paint == Paint::Line {
+                p.fill = None;
+            } else if p.fill.is_none() {
+                p.fill = Some(Fill {
+                    color,
+                    category: "fc_Solid".into(),
+                    anti_alias: true,
+                    feather: 0,
+                    gradient: None,
+                    pattern: None,
+                    dither: None,
+                    dither_transparent: false,
+                    texture: None,
+                    texture_amount: 0,
+                    texture_transparent: false,
+                });
+            }
+        }
+    }
+}
+
 /// The shape's outline, values and control points into `el`.
 fn write(s: &dyn Shape, el: &mut Element) {
     let Some(out) = shape_node(&el.raw).map(matrix) else { return };
     let ElementKind::Group(children) = &mut el.kind else { return };
-    for (child, contours) in children.iter_mut().zip(s.paths()) {
+    // A shape whose paths come and go (a pie reset to one disk): the last path stands in for new
+    // ones.
+    let paths = s.paths();
+    children.truncate(paths.len().max(1));
+    while children.len() < paths.len() {
+        let Some(last) = children.last().cloned() else { break };
+        children.push(last);
+    }
+    for (k, (child, contours)) in children.iter_mut().zip(paths).enumerate() {
         if let ElementKind::Path(p) = &mut child.kind {
             p.contours = contours.iter().map(|c| mapped(c, &out)).collect();
             p.rect = None;
             p.pcl = None;
+            repaint(p, s.paint(k));
         }
     }
     let Some(raw) = el.raw.as_mut() else { return };
     s.values().iter().for_each(|(k, v)| set_value(raw, k, v));
     let Some(points) = raw.child_mut("ISS").and_then(|s| s.child_mut("CPS")) else { return };
+    // Control points that come and go likewise.
+    let wanted = s.points();
+    let mut count = 0;
+    points.children.retain(|c| {
+        count += usize::from(c.is("CPT"));
+        !c.is("CPT") || count <= wanted.len()
+    });
+    while points.children.iter().filter(|c| c.is("CPT")).count() < wanted.len() {
+        let Some(last) = points.children.iter().rev().find(|c| c.is("CPT")).cloned() else { break };
+        points.children.push(last);
+    }
     let nodes = points.children.iter_mut().filter(|c| c.is("CPT"));
-    for (node, p) in nodes.zip(s.points()) {
+    for (node, p) in nodes.zip(wanted) {
         let (x, y) = out.apply(p.at.0, p.at.1);
         put(node, Node::float("XLC", x));
         put(node, Node::float("YLC", y));
@@ -408,10 +502,10 @@ fn write(s: &dyn Shape, el: &mut Element) {
     }
 }
 
-/// A tip in the file's language with its last number (the number of points) now `n`.
+/// A tip in the file's language with its first number (the number of points) now `n`.
 fn with_count(tip: &str, n: i64) -> String {
-    let Some(end) = tip.rfind(|c: char| c.is_ascii_digit()).map(|i| i + 1) else { return format!("{tip}{n}") };
-    let start = tip.get(..end).and_then(|t| t.rfind(|c: char| !c.is_ascii_digit())).map_or(0, |i| i + 1);
+    let Some(start) = tip.find(|c: char| c.is_ascii_digit()) else { return format!("{tip}{n}") };
+    let end = tip.get(start..).and_then(|t| t.find(|c: char| !c.is_ascii_digit())).map_or(tip.len(), |i| start + i);
     format!("{}{n}{}", tip.get(..start).unwrap_or_default(), tip.get(end..).unwrap_or_default())
 }
 
@@ -436,6 +530,18 @@ fn placed(kind: ShapeKind, from: Pt, to: Pt, keys: Keys) -> (Box<dyn Shape>, Tem
         }
         ShapeKind::Spiral => {
             let (s, t) = spiral::Spiral::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::ArrowLine => {
+            let (s, t) = arrow_line::ArrowLine::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::ConnectorLine => {
+            let (s, t) = connector::Connector::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::Doughnut | ShapeKind::Pie => {
+            let (s, t) = ring::Ring::new(kind, from, to, keys);
             (Box::new(s), t)
         }
     }
@@ -468,10 +574,8 @@ pub fn create(
         .map(|style| {
             let (fill, stroke) = match style {
                 Style::Filled => (fill(bounds), stroke.clone()),
-                Style::Line => {
-                    let black = || Stroke::from_preset(firecraft_raster::Rgba::new(0, 0, 0, 255), 1, 1.0);
-                    (None, Some(stroke.clone().unwrap_or_else(black)))
-                }
+                Style::Line => (None, Some(stroke.clone().unwrap_or_else(black_line))),
+                Style::Black => (None, Some(black_line())),
             };
             let path = Path { contours: Vec::new(), fill, stroke, rect: None, pcl: None, texture_origin: None };
             Element::new(ElementKind::Path(path))

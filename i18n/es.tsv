@@ -1330,6 +1330,21 @@ anti-alias	Classic	Clásico
 	Sections: {n}	Secciones: {n}
 	Click to open or close the spiral	Haga clic para abrir o cerrar la espiral
 	Turns: {n}	Vueltas: {n}
+	Arrow Line tool	Herramienta Línea de flecha
+	Connector Line tool	Herramienta Línea de conexión
+	Doughnut tool	Herramienta Anillo
+	Pie tool	Herramienta Gráfico circular
+	Arrow Line	Línea de flecha
+	Connector Line	Línea de conexión
+	Doughnut	Anillo
+	Pie	Gráfico circular
+	Head: {n} of 5 (click for the next)	Punta: {n} de 5 (haga clic para la siguiente)
+	Click to turn (drag: the middle)	Haga clic para girar (arrastrar: el centro)
+	Start	Inicio
+	End	Fin
+	Corners	Esquinas
+	Click to reset	Haga clic para restablecer
+	Cut (drag around the edge)	Corte (arrastrar por el borde)
 	Edit Auto Shape	Editar autoforma
 	Outer radius	Radio exterior
 	Inner radius	Radio interior

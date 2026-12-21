@@ -1328,6 +1328,21 @@ anti-alias	Classic	Классическое
 	Sections: {n}	Секции: {n}
 	Click to open or close the spiral	Щелкните, чтобы открыть или замкнуть спираль
 	Turns: {n}	Витки: {n}
+	Arrow Line tool	Инструмент «Линия со стрелкой»
+	Connector Line tool	Инструмент «Соединительная линия»
+	Doughnut tool	Инструмент «Кольцо»
+	Pie tool	Инструмент «Круговая диаграмма»
+	Arrow Line	Линия со стрелкой
+	Connector Line	Соединительная линия
+	Doughnut	Кольцо
+	Pie	Круговая диаграмма
+	Head: {n} of 5 (click for the next)	Наконечник: {n} из 5 (щелкните для следующего)
+	Click to turn (drag: the middle)	Щелкните, чтобы повернуть (перетаскивание: середина)
+	Start	Начало
+	End	Конец
+	Corners	Углы
+	Click to reset	Щелкните, чтобы сбросить
+	Cut (drag around the edge)	Разрез (перетаскивайте по краю)
 	Edit Auto Shape	Изменить автофигуру
 	Outer radius	Внешний радиус
 	Inner radius	Внутренний радиус

@@ -67,6 +67,18 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
         let case: Vec<&str> = part[0].split(' ').collect();
         match case[0] {
             "ins" => {}
+            // Mouse measurements: drags and clicks one after another.
+            "do" => {
+                for step in part[0].trim_start_matches("do ").split("; ") {
+                    let (i, what) = step.split_once(' ').unwrap();
+                    let i = i.parse().unwrap();
+                    let done = if what == "click" { click(&mut el, i, Keys::default()) } else {
+                        let by = numbers(what);
+                        drag_by(&mut el, i, (by[0], by[1]))
+                    };
+                    assert!(done || what == "click", "{line}");
+                }
+            }
             "seq" => {
                 assert!(step(&mut el, case[1].parse().unwrap(), (-30.0, 20.0)), "{line}");
                 assert!(step(&mut el, case[2].parse().unwrap(), (17.0, 11.0)), "{line}");
@@ -77,7 +89,8 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
             }
         }
         // A value may have spaces in it ("6; Alt/Opt-drag to split"): only its leading number counts.
-        let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=')).collect();
+        // Fireworks' own lists of tips and names (`[object FwDict]`) aren't FireCraft's.
+        let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=') && !kv.contains("=[object")).collect();
         for kv in pairs {
             let (k, v) = kv.split_once('=').unwrap();
             let v = v.trim_end_matches(';');
@@ -148,6 +161,7 @@ fn counts_end_tips() {
     assert_eq!(with_count("Points: 5", 7), "Points: 7");
     assert_eq!(with_count("Sides: 7; Alt/Opt-drag to split", 12), "Sides: 12; Alt/Opt-drag to split");
     assert_eq!(with_count("Sides", 4), "Sides4");
+    assert_eq!(with_count("Head: 2 of 5", 3), "Head: 3 of 5");
 }
 
 /// Winding, opening and closing as CS6, the curve within its 3 decimals.
@@ -180,6 +194,66 @@ fn spirals_fill_the_drag() {
     let (y0, y1) = (ys.iter().cloned().fold(f64::MAX, f64::min), ys.iter().cloned().fold(f64::MIN, f64::max));
     assert!(x0 >= 189.9 && x1 <= 290.1 && y0 >= 311.9 && y1 <= 412.1, "{x0} {x1} {y0} {y1}");
     assert_eq!(all_points(&el)[0], (240.0, 362.0));
+}
+
+/// The ends as CS6 (its script call can't click, so the heads are checked on their own).
+#[test]
+fn arrow_line_is_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::ArrowLine, include_str!("arrow_line_cs6.txt"), |_| true), 17);
+}
+
+/// Each head as CS6 draws it (measured by setting `t1`, `t2` and redrawing): a click goes to the
+/// next; Head2, Tail and Box are filled, None has no stroke.
+#[test]
+fn arrow_line_heads() {
+    let mut el = insert(ShapeKind::ArrowLine, 200.0, 200.0);
+    let heads = |el: &Element| outline(el).into_iter().skip(1).map(|c| (c.0, c.1.chunks(6).map(|n| (n[0], n[1])).collect::<Vec<_>>())).collect::<Vec<_>>();
+    let close = |a: &[(f64, f64)], b: &[(f64, f64)]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01);
+    // Head2 at the end (two clicks: Head1, then Head2), Tail at the start (three).
+    for (i, n) in [(1, 1), (0, 3)] {
+        for _ in 0..n {
+            assert!(click(&mut el, i, Keys::default()));
+        }
+    }
+    let h = heads(&el);
+    assert!(h[0].0 && close(&h[0].1, &[(192.929, 192.929), (200.0, 200.0), (192.929, 207.071), (207.929, 207.071), (220.0, 200.0), (207.929, 192.929)]), "{:?}", h[0]);
+    assert!(h[1].0 && close(&h[1].1, &[(291.34, 195.0), (300.0, 200.0), (291.34, 205.0)]), "{:?}", h[1]);
+    assert_eq!(text(&el, "t1").as_deref(), Some("Tail,None,Head1,Head2,Tail,Box"));
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    let painted: Vec<(bool, bool)> = parts.iter().map(|p| if let ElementKind::Path(p) = &p.kind { (p.stroke.is_some(), p.fill.is_some()) } else { panic!() }).collect();
+    assert_eq!(painted, [(true, false), (true, true), (true, true)]);
+    // A box turns with the line; None takes the stroke away.
+    assert!(click(&mut el, 0, Keys::default()));
+    assert!(drag(&mut el, 1, (300.0, 260.0), Keys::default()));
+    assert!(close(&heads(&el)[0].1, &[(198.787, 195.149), (195.149, 201.213), (201.213, 204.851), (204.851, 198.787)]), "{:?}", heads(&el)[0]);
+    assert!(close(&heads(&el)[1].1, &[(295.146, 251.257), (300.0, 260.0), (290.001, 259.832)]), "{:?}", heads(&el)[1]);
+    assert!(click(&mut el, 0, Keys::default()));
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    assert!(matches!(&parts[1].kind, ElementKind::Path(p) if p.stroke.is_none() && p.fill.is_none()));
+}
+
+/// Middle line, ends, corners and quarter turns as CS6, measured with the mouse.
+#[test]
+fn connector_line_is_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::ConnectorLine, include_str!("connector_line_cs6.txt"), |_| true), 51);
+}
+
+/// Hole, cuts and reset as CS6, measured with the mouse and by moving the cuts and redrawing.
+#[test]
+fn doughnut_and_pie_are_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::Doughnut, include_str!("doughnut_cs6.txt"), |_| true), 30);
+    assert_eq!(same_as_fireworks(ShapeKind::Pie, include_str!("pie_cs6.txt"), |_| true), 36);
+}
+
+/// A pie reset by its center is one disk: a path and a control point fewer, in the file too.
+#[test]
+fn pies_reset() {
+    let mut el = insert(ShapeKind::Pie, 0.0, 0.0);
+    assert!(click(&mut el, 0, Keys::default()));
+    let ElementKind::Group(parts) = &el.kind else { panic!() };
+    assert_eq!((parts.len(), all_points(&el).len(), handles(&el).len()), (1, 4, 4));
+    assert!(drag(&mut el, 3, (200.0, 100.0), Keys::default()));
+    assert_eq!(outline(&el).len(), 1);
 }
 
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt

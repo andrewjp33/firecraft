@@ -1328,6 +1328,21 @@ anti-alias	Classic	Klasik
 	Sections: {n}	Bölümler: {n}
 	Click to open or close the spiral	Spirali açmak veya kapatmak için tıklayın
 	Turns: {n}	Dönüşler: {n}
+	Arrow Line tool	Ok Çizgisi aracı
+	Connector Line tool	Bağlantı Çizgisi aracı
+	Doughnut tool	Halka aracı
+	Pie tool	Pasta aracı
+	Arrow Line	Ok Çizgisi
+	Connector Line	Bağlantı Çizgisi
+	Doughnut	Halka
+	Pie	Pasta
+	Head: {n} of 5 (click for the next)	Uç: {n}/5 (sonraki için tıklayın)
+	Click to turn (drag: the middle)	Döndürmek için tıklayın (sürükleme: orta)
+	Start	Başlangıç
+	End	Bitiş
+	Corners	Köşeler
+	Click to reset	Sıfırlamak için tıklayın
+	Cut (drag around the edge)	Kesim (kenar boyunca sürükleyin)
 	Edit Auto Shape	Otomatik Şekli Düzenle
 	Outer radius	Dış yarıçap
 	Inner radius	İç yarıçap

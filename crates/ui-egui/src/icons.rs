@@ -418,6 +418,31 @@ fn auto_shape_icon(p: &Painter, kind: ShapeKind, at: impl Fn(f32, f32) -> Pos2, 
             };
             p.add(Shape::line((0..=63).map(point).collect(), s));
         }
+        ShapeKind::ArrowLine => {
+            let (a, b) = (at(0.12, 0.78), at(0.78, 0.22));
+            p.line_segment([a, b], s);
+            p.add(Shape::convex_polygon(vec![b, at(0.5, 0.3), at(0.7, 0.5)], s.color, Stroke::NONE));
+        }
+        ShapeKind::ConnectorLine => {
+            let pts = [(0.12, 0.25), (0.47, 0.25), (0.47, 0.75), (0.82, 0.75)];
+            p.add(Shape::line(pts.iter().map(|q| at(q.0, q.1)).collect(), s));
+        }
+        ShapeKind::Doughnut => {
+            p.circle_stroke(at(0.47, 0.5), 0.36 * (at(1.0, 0.0).x - at(0.0, 0.0).x), s);
+            p.circle_stroke(at(0.47, 0.5), 0.14 * (at(1.0, 0.0).x - at(0.0, 0.0).x), s);
+        }
+        ShapeKind::Pie => {
+            let r = 0.36 * (at(1.0, 0.0).x - at(0.0, 0.0).x);
+            let c = at(0.47, 0.5);
+            let arc: Vec<Pos2> = (0..=27).map(|i| {
+                let a = std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI * 1.5 / 27.0;
+                c + vec2(r * a.sin(), -r * a.cos())
+            }).collect();
+            let mut pts = vec![c];
+            pts.extend(arc);
+            p.add(Shape::closed_line(pts, s));
+            p.line_segment([c, c + vec2(0.0, -r)], s);
+        }
         ShapeKind::Star => {
             let point = |i: u32| {
                 let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };

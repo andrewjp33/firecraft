@@ -5,8 +5,8 @@ points: thirteen share the Rectangle tool's flyout (Arrow, Arrow Line, Beveled, 
 Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie, Smart Polygon, Spiral, Star), more
 are in the Auto Shapes panel. Fireworks MX opens them as groups.
 
-**FireCraft has Star, the three Rectangles, L-Shape, Smart Polygon and Spiral**; the others are kept
-as they are, shown and saved, not editable. The code is
+**FireCraft has all but the Arrow and the Measure Tool**; those two are kept as they are, shown and
+saved, not editable. The code is
 `crates/doc/src/auto_shape.rs` (the shapes and their data), `crates/engine/src/shapes.rs` and
 `crates/ui-egui/src/shape_handles.rs`. FirePixel's scripts (v0.2.24, Apache-2.0) were the starting
 point for the geometry, checked against Fireworks CS6 (measurements in
@@ -41,8 +41,17 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
   center, in a shape that isn't turned. The script itself runs without an error, and CS6's own script
   doesn't trip over them. Those control points take only where they are let go (as everywhere, only
   that counts); the others keep CS6's live preview.
+  The Arrow Line's, Connector Line's, Doughnut's and Pie's scripts take only the end of every drag:
+  CS6 failed all their drags in a shape that isn't turned otherwise.
+* A script must give CS6 whole brushes and fills (`pathAttributes.brush` from another path, a fill
+  with all its fields): a partial one throws.
 * Where a shape's control point does nothing when dragged (the Spiral's center), letting go counts as
   a click, as in CS6.
+* Arrow Line, Connector Line, Doughnut and Pie were measured with the mouse in CS6 (its script call
+  `dragControlPoint` fails for them, and keys need the mouse anyway): a private Xvfb, the drag
+  fix, one document kept open (closing documents left CS6 deaf to later drags), the pointer
+  hovering a control point before the press. Where two control points are on top of each other,
+  a drag takes the first; FireCraft does the same.
 
 ## Star
 
@@ -164,3 +173,63 @@ clicks FireCraft's saved spirals as FireCraft does.
 CS6 checked FireCraft's saved L-Shapes, Smart Polygons and Spirals (new, turned and stretched, and
 CS6's own reshaped in FireCraft): 65 of 69 drags and clicks the same within 0.02 pixels; the other 4
 are the L-Shape's thickness, which CS6 refuses to drag.
+
+## Arrow Line
+
+Values: `x1`, `y1`, `x2`, `y2` (its ends, control points 0 and 1) and `t1`, `t2`: each end's head,
+then the list a click goes through (`Head1,None,Head1,Head2,Tail,Box`). Three paths: the line and
+each end's head, all black 1-pixel hard lines whatever the tool's stroke. With `u` the way toward
+the end and `n` across it:
+
+| Head | Nodes | Paint |
+|---|---|---|
+| None | three on the end | no stroke, no fill |
+| Head1 | end - 8.66u - 5n, end, end - 8.66u + 5n | open, stroke |
+| Head2 | the same | closed, filled |
+| Tail | end + 7.071(u + n), end, end + 7.071(u - n), end - 7.929u - 7.071n, end - 20u, end - 7.929u + 7.071n | closed, filled |
+| Box | a square of 7.07 around the end, turned with the line from the start to the end | closed, filled |
+
+Dragging an end moves it; clicking it gives the next head. A click with the tool draws 100 to the
+right, an open head at the end. CS6 fills heads with the path's fill color; FireCraft with the
+stroke's (black) unless the file has a fill. Measured: CS6's script drags (17 cases) and each head
+redrawn.
+
+## Connector Line
+
+Values: `mode` (quarter turns, 0 to 3), `offset1`, `offset2` (the ends from the middle line),
+`corner1`, `corner2` (the corners' radius, signed toward the start and the end), `height` or
+`width` (the span across, the other -1). Control points: 0 the middle, 1 the start, 2 the end, 3
+and 4 the corners. One open path of 6 nodes: the start, two at each corner, the end; in even modes
+the legs go across, down the upright middle line and across, in odd modes the other way round.
+Rounded corners have handles of 0.5523 of the radius, rounded to whole pixels.
+
+| Control point | Dragged | Clicked |
+|---|---|---|
+| 0, on the middle line halfway (rounded) | the middle line, between the ends | the whole connector a quarter turn clockwise about it |
+| 1, 2 | that end, anywhere | |
+| 3, 4 | the corners' radius, along that leg from the middle line, 0 to the shortest leg | |
+
+A click with the tool draws 200 by 200. FireCraft matches the 51 mouse cases measured
+(`connector_line_cs6.txt`).
+
+## Doughnut and Pie
+
+Values: `radius0` (the circle's) and `radius1` (the Doughnut's hole; a Pie's stays 0). Control
+points: 0 the center, 1 the hole's edge to the right, then cuts on the edge. A sector from one cut
+clockwise to the next is the hole's edge one way and the outer edge back, each in as many equal parts
+as it takes quarter turns (handles 0.5523 of the radius for a quarter, in proportion for less).
+
+* **Doughnut:** two cuts; the sector from the first to the second, or, with the cuts together,
+  the whole ring (two circles; one without a hole). The center's control point makes a hole of the
+  drag to the right plus 1 (none to the left); a click removes the hole. The hole's control point
+  sets it, its distance to the right. A cut follows the pointer around the edge.
+* **Pie:** three cuts and two slices, the first cut to the second and the second to the third
+  (nothing from the third back to the first); at first the top, the right and the top. A cut can't
+  go past its neighbors (CS6 ignores such a drag). Clicking or dragging the center resets it to one
+  whole disk: a path and a control point fewer. Its hole's control point does nothing.
+
+CS6's Alt-drag ("to segment") isn't measured: shapes with more cuts are left alone. FireCraft
+matches the 66 cases measured (`doughnut_cs6.txt`, `pie_cs6.txt`).
+
+CS6 drags and clicks FireCraft's saved Arrow Lines, Connector Lines, Doughnuts and Pies (new, turned
+and stretched) as FireCraft does: 74 of 74, exactly.

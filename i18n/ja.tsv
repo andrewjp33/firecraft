@@ -1331,6 +1331,21 @@ anti-alias	Classic	クラシック
 	Sections: {n}	セクション: {n}
 	Click to open or close the spiral	クリックして渦巻きを開く/閉じる
 	Turns: {n}	巻き数: {n}
+	Arrow Line tool	矢印線ツール
+	Connector Line tool	コネクタ線ツール
+	Doughnut tool	ドーナツツール
+	Pie tool	円グラフツール
+	Arrow Line	矢印線
+	Connector Line	コネクタ線
+	Doughnut	ドーナツ
+	Pie	円グラフ
+	Head: {n} of 5 (click for the next)	先端: {n}/5（クリックで次へ）
+	Click to turn (drag: the middle)	クリックで回転（ドラッグ: 中央）
+	Start	始点
+	End	終点
+	Corners	角
+	Click to reset	クリックしてリセット
+	Cut (drag around the edge)	切れ目（縁に沿ってドラッグ）
 	Edit Auto Shape	オートシェイプを編集
 	Outer radius	外側の半径
 	Inner radius	内側の半径

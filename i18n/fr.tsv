@@ -1330,6 +1330,21 @@ anti-alias	Classic	Classique
 	Sections: {n}	Sections : {n}
 	Click to open or close the spiral	Cliquez pour ouvrir ou fermer la spirale
 	Turns: {n}	Tours : {n}
+	Arrow Line tool	Outil Ligne fléchée
+	Connector Line tool	Outil Ligne de connexion
+	Doughnut tool	Outil Anneau
+	Pie tool	Outil Secteurs
+	Arrow Line	Ligne fléchée
+	Connector Line	Ligne de connexion
+	Doughnut	Anneau
+	Pie	Secteurs
+	Head: {n} of 5 (click for the next)	Pointe : {n} sur 5 (cliquez pour la suivante)
+	Click to turn (drag: the middle)	Cliquez pour pivoter (faire glisser : le milieu)
+	Start	Début
+	End	Fin
+	Corners	Coins
+	Click to reset	Cliquez pour réinitialiser
+	Cut (drag around the edge)	Coupe (faire glisser le long du bord)
 	Edit Auto Shape	Modifier la forme automatique
 	Outer radius	Rayon extérieur
 	Inner radius	Rayon intérieur

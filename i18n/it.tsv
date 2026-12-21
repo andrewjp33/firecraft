@@ -1329,6 +1329,21 @@ anti-alias	Classic	Classico
 	Sections: {n}	Sezioni: {n}
 	Click to open or close the spiral	Fai clic per aprire o chiudere la spirale
 	Turns: {n}	Giri: {n}
+	Arrow Line tool	Strumento Linea freccia
+	Connector Line tool	Strumento Linea di connessione
+	Doughnut tool	Strumento Ciambella
+	Pie tool	Strumento Torta
+	Arrow Line	Linea freccia
+	Connector Line	Linea di connessione
+	Doughnut	Ciambella
+	Pie	Torta
+	Head: {n} of 5 (click for the next)	Punta: {n} di 5 (fai clic per la successiva)
+	Click to turn (drag: the middle)	Fai clic per ruotare (trascina: il centro)
+	Start	Inizio
+	End	Fine
+	Corners	Angoli
+	Click to reset	Fai clic per ripristinare
+	Cut (drag around the edge)	Taglio (trascina lungo il bordo)
 	Edit Auto Shape	Modifica forma automatica
 	Outer radius	Raggio esterno
 	Inner radius	Raggio interno
