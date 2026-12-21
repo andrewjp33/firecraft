@@ -116,6 +116,21 @@ pub fn show(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         return;
     }
     ui.add_space(2.0);
+    // A window narrower than the row (text's controls are the widest) scrolls it sideways, so
+    // the Effects list at its end is never cut off. The panel's height is fixed, so the row
+    // never scrolls up and down: a plain mouse wheel scrolls it sideways too. (egui reads that
+    // from the Ui around the scroll area; the Effects list inside keeps the usual wheel.)
+    ui.scope(|ui| {
+        ui.style_mut().always_scroll_the_only_direction = true;
+        egui::ScrollArea::horizontal().id_salt("pi_row").auto_shrink([false, true]).show(ui, |ui| {
+            ui.style_mut().always_scroll_the_only_direction = false;
+            row(app, ui);
+        });
+    });
+}
+
+/// The inspector's controls for the tool and selection, side by side.
+fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal_top(|ui| {
         let tool = app.session.tool;
         let has_selection = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
