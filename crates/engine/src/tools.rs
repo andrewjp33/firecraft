@@ -86,6 +86,9 @@ impl Tool {
             Tool::Shape(k) => match k {
                 ShapeKind::BeveledRectangle => "Beveled Rectangle tool",
                 ShapeKind::ChamferRectangle => "Chamfer Rectangle tool",
+                ShapeKind::LShape => "L-Shape tool",
+                ShapeKind::SmartPolygon => "Smart Polygon tool",
+                ShapeKind::Spiral => "Spiral tool",
                 ShapeKind::RoundedRectangle => "Rounded Rectangle tool",
                 ShapeKind::Star => "Star tool",
             },

@@ -3,11 +3,8 @@
 //! three tools differ only in the corners they start with; clicking a corner's control point
 //! switches the type.
 
-use super::{Keys, Point, Pt, Shape, ShapeKind, Stored, Style, Template, Tip, drag_box, node, num, text, value};
+use super::{KAPPA, Keys, Point, Pt, Shape, ShapeKind, Stored, Style, Template, Tip, drag_box, node, num, text, value};
 use crate::{Contour, Element};
-
-/// Fireworks' ellipse handle length, of the radius.
-const KAPPA: f64 = 0.552_284_749_830_793_6;
 
 /// How a corner is cut, as its control point's name has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +77,7 @@ impl Rectangle {
         let corner = (Self::CORNER_TIP, false, true);
         let points = vec![corner, corner, corner, corner, ("Size", false, true)];
         let fixed = vec![("shapeName", "rectangle".to_owned())];
-        (rect, Template { points, fixed, constants: Vec::new(), paths: vec![Style::Filled] })
+        (rect, Template { points, fixed, constants: Vec::new(), paths: vec![Style::Filled], scale: None })
     }
 
     pub(super) fn read(kind: ShapeKind, el: &Element, stored: &[Stored]) -> Option<Self> {

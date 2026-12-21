@@ -5,8 +5,8 @@ points: thirteen share the Rectangle tool's flyout (Arrow, Arrow Line, Beveled, 
 Rectangle, Connector Line, Doughnut, L-Shape, Measure Tool, Pie, Smart Polygon, Spiral, Star), more
 are in the Auto Shapes panel. Fireworks MX opens them as groups.
 
-**FireCraft has Star and the three Rectangles**; the others are kept as they are, shown and saved,
-not editable. The code is
+**FireCraft has Star, the three Rectangles, L-Shape, Smart Polygon and Spiral**; the others are kept
+as they are, shown and saved, not editable. The code is
 `crates/doc/src/auto_shape.rs` (the shapes and their data), `crates/engine/src/shapes.rs` and
 `crates/ui-egui/src/shape_handles.rs`. FirePixel's scripts (v0.2.24, Apache-2.0) were the starting
 point for the geometry, checked against Fireworks CS6 (measurements in
@@ -36,6 +36,13 @@ A group (`GRPv`, `GRTi` 0) whose `ELMv` holds the drawn paths, and:
   function: scripts share their global names with every other script that runs. A script gets the
   control points, nodes and pointer in the shape's own coordinates, and Fireworks applies the matrix
   itself (measured with a turned star; converting them in the script turns the shape twice).
+* CS6 fails some drags of a FireCraft script's control points (error -2147216361) when the script
+  asks for the drag's moves (`getsDragEvents`): the Smart Polygon's center and hole, the Spiral's
+  center, in a shape that isn't turned. The script itself runs without an error, and CS6's own script
+  doesn't trip over them. Those control points take only where they are let go (as everywhere, only
+  that counts); the others keep CS6's live preview.
+* Where a shape's control point does nothing when dragged (the Spiral's center), letting go counts as
+  a click, as in CS6.
 
 ## Star
 
@@ -95,3 +102,65 @@ other 6 are CS6's own rectangle, whose script has the quirk below.
   of 7.5). FireCraft keeps them quarter circles.
 * Alt (one corner only, which unlocks the corners) is FirePixel's reading of CS6's tip "Alt/Opt for
   individual corners"; CS6's script call ignores keys, so it isn't measured with the mouse yet.
+
+## L-Shape
+
+Values: `width`, `height` (its box), `thickness` (of its arm along the top and its leg down the
+left) and `roundness` (its outer, top left corner's radius). 8 nodes from the top left after its
+rounding, clockwise, the inner corner twice.
+
+| Control point | At | Dragged |
+|---|---|---|
+| 0 | on the top, the roundness from the left | the roundness, its distance from the left, 0 to the thickness |
+| 1 | the leg's inner bottom corner | the thickness (not measured: CS6 refuses to drag it, its own L-Shape too) |
+| 2 | the middle of the arm's end | the arm's end: the width, and the top (the height with it); never shorter than the thickness |
+| 3 | the middle of the leg's end | the leg's end: the left side (the width with it), and the height |
+
+A click inserts 200 by 200, 100 thick. FireCraft matches the 28 CS6 cases measured
+(`l_shape_cs6.txt`), and CS6 drags FireCraft's saved L-Shapes as FireCraft does.
+
+## Smart Polygon
+
+Values: `radius0` (the corners'), `radius1` (a hole's; 0: none), `nodes` (sides, 3 to 25; CS6 may
+write the number with a tip after it, `6; Alt/Opt-drag to split`), `sides` (how many sections are
+drawn), `rotation` (degrees, the first corner clockwise from straight up), `split`, `maxNodes`,
+`minNodes`. Its corners from the first, clockwise, the hole's the other way round; drawn in part, the
+sections' corners and back through the hole's corners (or the center).
+
+| Control point | At | Dragged |
+|---|---|---|
+| 0 | the center | a hole, its distance from the center plus 1 (up to the radius) |
+| 1 | the hole's first corner (the center without one) | the hole's radius; nothing without a hole |
+| 2 | the first corner | radius and rotation; the hole keeps its share of the radius |
+| 3 | on the left, up and down the polygon's height | the sides: 3 at the bottom to 25 at the top, rounded; all sections drawn |
+| 4 | on the right, likewise | the sections: 1 at the bottom to all at the top, rounded |
+
+Control points 3 and 4 stay where they are let go (within the height); a drag of 2 puts them where
+their numbers fall. A click inserts 7 sides, radius 100, its box starting at the click. FireCraft
+matches 54 of the 56 CS6 cases measured (`smart_polygon_cs6.txt`); in the other 2 CS6's path
+disagrees with its own values. A polygon split with Alt (not measured) is left alone.
+
+## Spiral
+
+Values: `radius`, `c2y` (its winding: where control point 2 is up and down its left side, -1 to 1)
+and `clockwise`; control point 0's name says `open` or `closed`. A logarithmic spiral from half a
+pixel out to the radius, a node every quarter turn; how fast it grows comes from `c2y` (FirePixel's
+formula, checked). Handles are 0.5523 of the radius there, along the curve; the last part of a turn
+has handles of that part of 0.5523 of the radius at both ends. Closed, it runs straight in to one
+turn inside its end, then back along the spiral to the center (the first handles on the way in are
+those of the last part, a turn and a quarter turn smaller).
+
+| Control point | At | Dragged | Clicked |
+|---|---|---|---|
+| 0 | the center | (CS6: as a click) | opens or closes it |
+| 1 | the end, hidden | nothing | |
+| 2 | on the left, up and down its height | the winding | |
+
+A click inserts radius 100; a drag draws it at 100 and scales it with its matrix, so it keeps its
+turns. Without a stroke in the tool settings a new spiral gets a black 1-pixel line. FireCraft
+matches the 28 CS6 cases measured (`spiral_cs6.txt`, within their 3 decimals), and CS6 drags and
+clicks FireCraft's saved spirals as FireCraft does.
+
+CS6 checked FireCraft's saved L-Shapes, Smart Polygons and Spirals (new, turned and stretched, and
+CS6's own reshaped in FireCraft): 65 of 69 drags and clicks the same within 0.02 pixels; the other 4
+are the L-Shape's thickness, which CS6 refuses to drag.

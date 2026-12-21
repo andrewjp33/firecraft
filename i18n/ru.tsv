@@ -1313,6 +1313,21 @@ anti-alias	Classic	Классическое
 	Chamfer Rectangle	Прямоугольник с вогнутыми углами
 	Rounded Rectangle	Скругленный прямоугольник
 	Corner size (click: next corner type; Alt: this corner only)	Размер угла (щелчок: следующий тип угла; Alt: только этот угол)
+	L-Shape tool	Инструмент «L-образная фигура»
+	Smart Polygon tool	Инструмент «Умный многоугольник»
+	Spiral tool	Инструмент «Спираль»
+	L-Shape	L-образная фигура
+	Smart Polygon	Умный многоугольник
+	Spiral	Спираль
+	Roundness	Скругление
+	Thickness	Толщина
+	Inner polygon (drag from the center)	Внутренний многоугольник (перетащите от центра)
+	Inner polygon	Внутренний многоугольник
+	Size and rotation	Размер и поворот
+	Sides: {n}	Стороны: {n}
+	Sections: {n}	Секции: {n}
+	Click to open or close the spiral	Щелкните, чтобы открыть или замкнуть спираль
+	Turns: {n}	Витки: {n}
 	Edit Auto Shape	Изменить автофигуру
 	Outer radius	Внешний радиус
 	Inner radius	Внутренний радиус

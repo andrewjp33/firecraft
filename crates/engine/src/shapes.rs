@@ -33,11 +33,14 @@ impl DocState {
         self.element(r).and_then(|e| auto_shape::tip(e, index))
     }
 
-    /// Control point `index` of the Auto Shape `r` dragged to `to`, within a live edit.
-    pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64), keys: Keys) {
-        if self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys)) {
+    /// Control point `index` of the Auto Shape `r` dragged to `to`, within a live edit; whether
+    /// the shape takes such a drag.
+    pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64), keys: Keys) -> bool {
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys));
+        if done {
             self.mark_changed();
         }
+        done
     }
 
     /// Control point `index` of the Auto Shape `r` clicked, within a live edit; whether that did

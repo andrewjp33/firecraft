@@ -23,6 +23,8 @@ pub struct ShapeDrag {
     grab: (f64, f64),
     press: (f64, f64),
     moved: bool,
+    /// The shape took the drag (a spiral's center doesn't: it is clicked, however it is let go).
+    dragged: bool,
 }
 
 pub fn takes(tool: Tool) -> bool {
@@ -111,6 +113,7 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
             grab: (h.x - press.0, h.y - press.1),
             press,
             moved: false,
+            dragged: false,
         });
     }
     let Some(active) = drag.as_mut() else { return false };
@@ -118,7 +121,8 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
         let p = vp.to_doc(p);
         if active.moved || p != active.press {
             active.moved = true;
-            d.drag_shape_handle(active.r, active.index, (p.0 + active.grab.0, p.1 + active.grab.1), keys(mods));
+            let to = (p.0 + active.grab.0, p.1 + active.grab.1);
+            active.dragged |= d.drag_shape_handle(active.r, active.index, to, keys(mods));
             ctx.request_repaint();
         }
         // What it is now (the number of points), beside the pointer.
@@ -126,8 +130,9 @@ pub fn handles(drag: &mut Option<ShapeDrag>, d: &mut DocState, resp: &egui::Resp
         egui::Tooltip::for_enabled(resp).at_pointer().show(|ui| ui.label(text));
     }
     if !down {
-        // A click: what the control point does when clicked (a rectangle's corners switch type).
-        if active.moved || d.click_shape_handle(active.r, active.index, keys(mods)) {
+        // A click, or a drag the control point doesn't take: what it does when clicked (a
+        // rectangle's corners switch type, a spiral opens or closes).
+        if active.dragged || d.click_shape_handle(active.r, active.index, keys(mods)) {
             d.commit_live_edit();
         } else {
             d.discard_live_edit();

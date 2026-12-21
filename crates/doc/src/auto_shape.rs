@@ -6,7 +6,10 @@
 //! script. New shapes carry a script of FireCraft's own, for Fireworks CS to run. Measured in
 //! Fireworks CS6; see docs/behavior/auto-shapes.md.
 
+mod l_shape;
 mod rectangle;
+mod smart_polygon;
+mod spiral;
 mod star;
 #[cfg(test)]
 mod tests;
@@ -23,11 +26,22 @@ pub enum ShapeKind {
     RoundedRectangle,
     BeveledRectangle,
     ChamferRectangle,
+    LShape,
+    SmartPolygon,
+    Spiral,
 }
 
 impl ShapeKind {
     /// In the Rectangle tool's flyout's order (Fireworks CS6's: by name).
-    pub const ALL: [Self; 4] = [Self::BeveledRectangle, Self::ChamferRectangle, Self::RoundedRectangle, Self::Star];
+    pub const ALL: [Self; 7] = [
+        Self::BeveledRectangle,
+        Self::ChamferRectangle,
+        Self::LShape,
+        Self::RoundedRectangle,
+        Self::SmartPolygon,
+        Self::Spiral,
+        Self::Star,
+    ];
 
     /// Its name in the file (`FILs`) and in the user interface.
     pub fn name(self) -> &'static str {
@@ -36,6 +50,9 @@ impl ShapeKind {
             Self::RoundedRectangle => "Rounded Rectangle",
             Self::BeveledRectangle => "Beveled Rectangle",
             Self::ChamferRectangle => "Chamfer Rectangle",
+            Self::LShape => "L-Shape",
+            Self::SmartPolygon => "Smart Polygon",
+            Self::Spiral => "Spiral",
         }
     }
 
@@ -45,6 +62,9 @@ impl ShapeKind {
             Self::RoundedRectangle | Self::BeveledRectangle | Self::ChamferRectangle => {
                 include_str!("auto_shape/rectangle.js")
             }
+            Self::LShape => include_str!("auto_shape/l_shape.js"),
+            Self::SmartPolygon => include_str!("auto_shape/smart_polygon.js"),
+            Self::Spiral => include_str!("auto_shape/spiral.js"),
         }
     }
 }
@@ -81,6 +101,9 @@ pub struct Keys {
 
 type Pt = (f64, f64);
 
+/// Fireworks' ellipse handle length, of the radius.
+const KAPPA: f64 = 0.552_284_749_830_793_6;
+
 /// A control point as the file has it, in the shape's own coordinates.
 #[derive(Clone, Debug, PartialEq)]
 struct Stored {
@@ -113,18 +136,23 @@ impl Point {
 enum Style {
     /// With the tool's fill and stroke.
     Filled,
+    /// A line: no fill, the tool's stroke, or a black one of a pixel without one.
+    Line,
 }
 
 /// What a new shape's file carries besides what its drawing writes.
 struct Template {
     /// Per control point: its tip in the file, whether the tip follows the drag, whether it shows.
     points: Vec<(&'static str, bool, bool)>,
-    /// Values written once (`shapeName`).
+    /// Values written once (`shapeName`, limits).
     fixed: Vec<(&'static str, String)>,
     /// Its limits (`constants`); Fireworks CS6 refuses to drag a star's control points without
     /// them.
     constants: Vec<(&'static str, String)>,
     paths: Vec<Style>,
+    /// Drawn at its own size around a point and scaled by its matrix (the Spiral, whose turns
+    /// depend on its size).
+    scale: Option<(Pt, f64)>,
 }
 
 /// A shape FireCraft draws: its values, in its own coordinates.
@@ -192,6 +220,9 @@ fn read(el: &Element) -> Option<Box<dyn Shape>> {
         ShapeKind::RoundedRectangle | ShapeKind::BeveledRectangle | ShapeKind::ChamferRectangle => {
             Box::new(rectangle::Rectangle::read(kind, el, &stored)?)
         }
+        ShapeKind::LShape => Box::new(l_shape::LShape::read(el, &stored)?),
+        ShapeKind::SmartPolygon => Box::new(smart_polygon::SmartPolygon::read(el, &stored)?),
+        ShapeKind::Spiral => Box::new(spiral::Spiral::read(el, &stored)?),
     };
     // Its paths, one child each, and a control point for each of its own.
     let ElementKind::Group(children) = &el.kind else { return None };
@@ -372,11 +403,16 @@ fn write(s: &dyn Shape, el: &mut Element) {
             put(node, Node::string("OBN", name));
         }
         if let Some(n) = p.tip_count {
-            // The number ends its tip, in the file's language.
-            let tip = node.str_of("TTP").unwrap_or_default().trim_end_matches(|c: char| c.is_ascii_digit()).to_owned();
-            put(node, Node::string("TTP", &format!("{tip}{n}")));
+            put(node, Node::string("TTP", &with_count(node.str_of("TTP").unwrap_or_default(), n)));
         }
     }
+}
+
+/// A tip in the file's language with its last number (the number of points) now `n`.
+fn with_count(tip: &str, n: i64) -> String {
+    let Some(end) = tip.rfind(|c: char| c.is_ascii_digit()).map(|i| i + 1) else { return format!("{tip}{n}") };
+    let start = tip.get(..end).and_then(|t| t.rfind(|c: char| !c.is_ascii_digit())).map_or(0, |i| i + 1);
+    format!("{}{n}{}", tip.get(..start).unwrap_or_default(), tip.get(end..).unwrap_or_default())
 }
 
 /// The new shape of `kind` for a drag from `from` to `to`, and what its file carries.
@@ -388,6 +424,18 @@ fn placed(kind: ShapeKind, from: Pt, to: Pt, keys: Keys) -> (Box<dyn Shape>, Tem
         }
         ShapeKind::RoundedRectangle | ShapeKind::BeveledRectangle | ShapeKind::ChamferRectangle => {
             let (s, t) = rectangle::Rectangle::new(kind, from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::LShape => {
+            let (s, t) = l_shape::LShape::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::SmartPolygon => {
+            let (s, t) = smart_polygon::SmartPolygon::new(from, to, keys);
+            (Box::new(s), t)
+        }
+        ShapeKind::Spiral => {
+            let (s, t) = spiral::Spiral::new(from, to, keys);
             (Box::new(s), t)
         }
     }
@@ -404,13 +452,26 @@ pub fn create(
     stroke: Option<Stroke>,
 ) -> Element {
     let (s, template) = placed(kind, from, to, keys);
-    let bounds = s.bounds();
+    let scaled = template.scale.map_or(Affine::IDENTITY, |((cx, cy), k)| Affine {
+        a: k,
+        d: k,
+        e: cx - k * cx,
+        f: cy - k * cy,
+        ..Affine::IDENTITY
+    });
+    let b = s.bounds();
+    let corner = scaled.apply(b.0, b.1);
+    let bounds = (corner.0, corner.1, b.2 * scaled.a, b.3 * scaled.d);
     let children = template
         .paths
         .iter()
         .map(|style| {
             let (fill, stroke) = match style {
                 Style::Filled => (fill(bounds), stroke.clone()),
+                Style::Line => {
+                    let black = || Stroke::from_preset(firecraft_raster::Rgba::new(0, 0, 0, 255), 1, 1.0);
+                    (None, Some(stroke.clone().unwrap_or_else(black)))
+                }
             };
             let path = Path { contours: Vec::new(), fill, stroke, rect: None, pcl: None, texture_origin: None };
             Element::new(ElementKind::Path(path))
@@ -441,7 +502,7 @@ pub fn create(
                 vec![
                     Node::string("FIL", kind.name()),
                     Node::vector("JSV", vec![Node::string("JSS", kind.script())]),
-                    matrix_node(&Affine::IDENTITY),
+                    matrix_node(&scaled),
                     Node::vector("CPS", points.collect()),
                 ],
             ),

@@ -398,6 +398,25 @@ fn auto_shape_icon(p: &Painter, kind: ShapeKind, at: impl Fn(f32, f32) -> Pos2, 
         ShapeKind::RoundedRectangle => cut(|k, _, _| Some(k)),
         ShapeKind::BeveledRectangle => cut(|_, _, _| None),
         ShapeKind::ChamferRectangle => cut(|k, a, b| Some(a + (b - k))),
+        ShapeKind::LShape => {
+            let pts = [(0.15, 0.15), (0.85, 0.15), (0.85, 0.42), (0.42, 0.42), (0.42, 0.85), (0.15, 0.85)];
+            p.add(Shape::closed_line(pts.iter().map(|q| at(q.0, q.1)).collect(), s));
+        }
+        ShapeKind::SmartPolygon => {
+            let corner = |i: u32| {
+                let a = std::f32::consts::TAU * (i as f32) / 7.0;
+                at(0.47 + 0.36 * a.sin(), 0.5 - 0.36 * a.cos())
+            };
+            p.add(Shape::closed_line((0..7).map(corner).collect(), s));
+        }
+        ShapeKind::Spiral => {
+            let point = |i: u32| {
+                let t = i as f32 * 0.25;
+                let far = 0.03 * (t * 0.33).exp();
+                at(0.47 + far * t.cos(), 0.5 + far * t.sin())
+            };
+            p.add(Shape::line((0..=70).map(point).collect(), s));
+        }
         ShapeKind::Star => {
             let point = |i: u32| {
                 let far = if i.is_multiple_of(2) { 0.45 } else { 0.19 };

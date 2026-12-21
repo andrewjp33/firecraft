@@ -1315,6 +1315,21 @@ anti-alias	Classic	Clásico
 	Chamfer Rectangle	Rectángulo con chaflán cóncavo
 	Rounded Rectangle	Rectángulo redondeado
 	Corner size (click: next corner type; Alt: this corner only)	Tamaño de esquina (clic: siguiente tipo de esquina; Alt: solo esta esquina)
+	L-Shape tool	Herramienta Forma de L
+	Smart Polygon tool	Herramienta Polígono inteligente
+	Spiral tool	Herramienta Espiral
+	L-Shape	Forma de L
+	Smart Polygon	Polígono inteligente
+	Spiral	Espiral
+	Roundness	Redondez
+	Thickness	Grosor
+	Inner polygon (drag from the center)	Polígono interior (arrastrar desde el centro)
+	Inner polygon	Polígono interior
+	Size and rotation	Tamaño y rotación
+	Sides: {n}	Lados: {n}
+	Sections: {n}	Secciones: {n}
+	Click to open or close the spiral	Haga clic para abrir o cerrar la espiral
+	Turns: {n}	Vueltas: {n}
 	Edit Auto Shape	Editar autoforma
 	Outer radius	Radio exterior
 	Inner radius	Radio interior

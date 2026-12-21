@@ -1316,6 +1316,21 @@ anti-alias	Classic	Klassisch
 	Chamfer Rectangle	Ausgekehltes Rechteck
 	Rounded Rectangle	Abgerundetes Rechteck
 	Corner size (click: next corner type; Alt: this corner only)	Eckengröße (Klick: nächste Eckenart; Alt: nur diese Ecke)
+	L-Shape tool	L-Form-Werkzeug
+	Smart Polygon tool	Intelligentes-Polygon-Werkzeug
+	Spiral tool	Spiralwerkzeug
+	L-Shape	L-Form
+	Smart Polygon	Intelligentes Polygon
+	Spiral	Spirale
+	Roundness	Rundung
+	Thickness	Dicke
+	Inner polygon (drag from the center)	Inneres Polygon (von der Mitte aus ziehen)
+	Inner polygon	Inneres Polygon
+	Size and rotation	Größe und Drehung
+	Sides: {n}	Seiten: {n}
+	Sections: {n}	Abschnitte: {n}
+	Click to open or close the spiral	Klicken, um die Spirale zu öffnen oder zu schließen
+	Turns: {n}	Windungen: {n}
 	Edit Auto Shape	Autoform bearbeiten
 	Outer radius	Äußerer Radius
 	Inner radius	Innerer Radius

@@ -54,7 +54,7 @@ impl Star {
         ];
         let limits = vec![("maxNodes", num(Self::MAX)), ("minNodes", num(Self::MIN))];
         let fixed = vec![("shapeName", "star".to_owned())];
-        (star, Template { points, fixed, constants: limits, paths: vec![Style::Filled] })
+        (star, Template { points, fixed, constants: limits, paths: vec![Style::Filled], scale: None })
     }
 
     pub(super) fn read(el: &Element, stored: &[Stored]) -> Option<Self> {

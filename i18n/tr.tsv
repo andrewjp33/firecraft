@@ -1313,6 +1313,21 @@ anti-alias	Classic	Klasik
 	Chamfer Rectangle	İçbükey Köşeli Dikdörtgen
 	Rounded Rectangle	Yuvarlatılmış Dikdörtgen
 	Corner size (click: next corner type; Alt: this corner only)	Köşe boyutu (tıklama: sonraki köşe türü; Alt: yalnızca bu köşe)
+	L-Shape tool	L Şekli aracı
+	Smart Polygon tool	Akıllı Çokgen aracı
+	Spiral tool	Spiral aracı
+	L-Shape	L Şekli
+	Smart Polygon	Akıllı Çokgen
+	Spiral	Spiral
+	Roundness	Yuvarlaklık
+	Thickness	Kalınlık
+	Inner polygon (drag from the center)	İç çokgen (merkezden sürükleyin)
+	Inner polygon	İç çokgen
+	Size and rotation	Boyut ve döndürme
+	Sides: {n}	Kenarlar: {n}
+	Sections: {n}	Bölümler: {n}
+	Click to open or close the spiral	Spirali açmak veya kapatmak için tıklayın
+	Turns: {n}	Dönüşler: {n}
 	Edit Auto Shape	Otomatik Şekli Düzenle
 	Outer radius	Dış yarıçap
 	Inner radius	İç yarıçap

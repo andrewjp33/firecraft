@@ -1316,6 +1316,21 @@ anti-alias	Classic	クラシック
 	Chamfer Rectangle	凹角長方形
 	Rounded Rectangle	角丸長方形
 	Corner size (click: next corner type; Alt: this corner only)	角のサイズ（クリック: 次の角の種類、Alt: この角のみ）
+	L-Shape tool	L字型ツール
+	Smart Polygon tool	スマート多角形ツール
+	Spiral tool	渦巻きツール
+	L-Shape	L字型
+	Smart Polygon	スマート多角形
+	Spiral	渦巻き
+	Roundness	丸み
+	Thickness	太さ
+	Inner polygon (drag from the center)	内側の多角形（中心からドラッグ）
+	Inner polygon	内側の多角形
+	Size and rotation	サイズと回転
+	Sides: {n}	辺の数: {n}
+	Sections: {n}	セクション: {n}
+	Click to open or close the spiral	クリックして渦巻きを開く/閉じる
+	Turns: {n}	巻き数: {n}
 	Edit Auto Shape	オートシェイプを編集
 	Outer radius	外側の半径
 	Inner radius	内側の半径

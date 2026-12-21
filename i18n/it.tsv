@@ -1314,6 +1314,21 @@ anti-alias	Classic	Classico
 	Chamfer Rectangle	Rettangolo con angoli concavi
 	Rounded Rectangle	Rettangolo arrotondato
 	Corner size (click: next corner type; Alt: this corner only)	Dimensione angolo (clic: tipo di angolo successivo; Alt: solo questo angolo)
+	L-Shape tool	Strumento Forma a L
+	Smart Polygon tool	Strumento Poligono intelligente
+	Spiral tool	Strumento Spirale
+	L-Shape	Forma a L
+	Smart Polygon	Poligono intelligente
+	Spiral	Spirale
+	Roundness	Arrotondamento
+	Thickness	Spessore
+	Inner polygon (drag from the center)	Poligono interno (trascina dal centro)
+	Inner polygon	Poligono interno
+	Size and rotation	Dimensione e rotazione
+	Sides: {n}	Lati: {n}
+	Sections: {n}	Sezioni: {n}
+	Click to open or close the spiral	Fai clic per aprire o chiudere la spirale
+	Turns: {n}	Giri: {n}
 	Edit Auto Shape	Modifica forma automatica
 	Outer radius	Raggio esterno
 	Inner radius	Raggio interno

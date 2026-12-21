@@ -354,10 +354,9 @@ Other items keep their numbers.
     (under 5 ms with 50 layers): the Layers panel lays out every row, seen or not. Lay out only the
     rows in view; then measure again with a real document (effects, large bitmaps, symbols).
 28. **Auto Shapes** (GitHub issue 3; Fireworks MX 2004 and later, not in MX). Today their group and
-    stored rendering are kept, not editable. **Star and the three Rectangles are done**
-    ([behavior/auto-shapes.md](behavior/auto-shapes.md)); next the other 9 in the tools' flyout: Arrow,
-    Arrow Line, Connector Line, Doughnut, L-Shape, Measure
-    Tool, Pie, Smart Polygon, Spiral. A file carries each shape's own JavaScript, control points and values
+    stored rendering are kept, not editable. **Star, the three Rectangles, L-Shape, Smart Polygon
+    and Spiral are done** ([behavior/auto-shapes.md](behavior/auto-shapes.md)); next the other 6 in the
+    tools' flyout: Arrow, Arrow Line, Connector Line, Doughnut, Measure Tool, Pie. A file carries each shape's own JavaScript, control points and values
     (`ISSv`, [fireworks-png-survey.md](fireworks-png-survey.md)).
     - Starting point: FirePixel's shapes (v0.2.24, `crates/fp-script/src/autoshape`, Apache-2.0; its
       own scripts in a JavaScript engine, boa, with a small shape runtime, not item 13's whole API).

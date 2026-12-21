@@ -15,12 +15,10 @@ fn report(name: &str, d: &DocState, r: ElementRef) {
     for h in d.shape_handles(r) {
         for (dx, dy) in [(17.0, 11.0), (-30.0, 20.0), (0.0, 0.0)] {
             let mut e = DocState::new(d.doc.clone());
-            if dx == 0.0 && dy == 0.0 {
-                if !e.click_shape_handle(r, h.index, Keys::default()) {
-                    continue;
-                }
-            } else {
-                e.drag_shape_handle(r, h.index, (h.x + dx, h.y + dy), Keys::default());
+            // A drag the control point doesn't take is a click, as in the canvas.
+            let dragged = (dx != 0.0 || dy != 0.0) && e.drag_shape_handle(r, h.index, (h.x + dx, h.y + dy), Keys::default());
+            if !dragged && !e.click_shape_handle(r, h.index, Keys::default()) {
+                continue;
             }
             println!("== {name} {} {dx},{dy}", h.index);
             let Some(el) = e.element(r) else { continue };

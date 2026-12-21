@@ -48,29 +48,39 @@ fn drag_by(el: &mut Element, i: usize, by: (f64, f64)) -> bool {
 fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> bool) -> usize {
     let close = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
     let is_rectangle = matches!(kind, ShapeKind::RoundedRectangle | ShapeKind::BeveledRectangle | ShapeKind::ChamferRectangle);
+    // CS6 takes a drag that doesn't move a rectangle's corner sideways, and any drag of a spiral's
+    // center, as a click.
+    let step = |el: &mut Element, i: usize, by: (f64, f64)| {
+        if (is_rectangle && i < 4 && by.0 == 0.0) || (kind == ShapeKind::Spiral && i == 0) {
+            click(el, i, Keys::default())
+        } else {
+            drag_by(el, i, by)
+        }
+    };
     let mut count = 0;
     for line in cases.lines().filter(|l| !l.starts_with('#')) {
         let part: Vec<&str> = line.split(" | ").collect();
+        if !handles(part[0]) && kind == ShapeKind::SmartPolygon {
+            continue;
+        }
         let mut el = insert(kind, 200.0, 200.0);
         let case: Vec<&str> = part[0].split(' ').collect();
         match case[0] {
             "ins" => {}
             "seq" => {
-                assert!(drag_by(&mut el, case[1].parse().unwrap(), (-30.0, 20.0)), "{line}");
-                assert!(drag_by(&mut el, case[2].parse().unwrap(), (17.0, 11.0)), "{line}");
+                assert!(step(&mut el, case[1].parse().unwrap(), (-30.0, 20.0)), "{line}");
+                assert!(step(&mut el, case[2].parse().unwrap(), (17.0, 11.0)), "{line}");
             }
             i => {
-                let (i, by) = (i.parse().unwrap(), numbers(case[1]));
-                // CS6 takes a drag that doesn't move a rectangle's corner sideways as a click.
-                if is_rectangle && i < 4 && by[0] == 0.0 {
-                    assert!(click(&mut el, i, Keys::default()), "{line}");
-                } else {
-                    assert!(drag_by(&mut el, i, (by[0], by[1])), "{line}");
-                }
+                let by = numbers(case[1]);
+                assert!(step(&mut el, i.parse().unwrap(), (by[0], by[1])), "{line}");
             }
         }
-        for kv in part[1].split(' ') {
+        // A value may have spaces in it ("6; Alt/Opt-drag to split"): only its leading number counts.
+        let pairs: Vec<&str> = part[1].split(' ').filter(|kv| kv.contains('=')).collect();
+        for kv in pairs {
             let (k, v) = kv.split_once('=').unwrap();
+            let v = v.trim_end_matches(';');
             let ours = text(&el, k).unwrap_or_else(|| panic!("{}: no {k}", part[0]));
             let same = match (ours.parse::<f64>(), v.parse::<f64>()) {
                 (Ok(a), Ok(b)) => (a - b).abs() < 0.01,
@@ -87,9 +97,11 @@ fn same_as_fireworks(kind: ShapeKind, cases: &str, handles: impl Fn(&str) -> boo
             .split(" / ")
             .flat_map(|p| p.split(" ; "))
             .map(|c| {
-                let (shut, nodes) = c.split_once(' ').unwrap();
+                let (shut, nodes) = c.split_once(' ').unwrap_or((c, ""));
                 (shut == "closed", numbers(nodes))
             })
+            // CS6 leaves an empty contour behind in a polygon drawn in part with a hole.
+            .filter(|c| !c.1.is_empty())
             .collect();
         assert_eq!(ours.len(), theirs.len(), "{}: contours", part[0]);
         for (a, b) in ours.iter().zip(&theirs) {
@@ -112,6 +124,49 @@ fn rectangles_are_fireworks_cs6s() {
     assert_eq!(same_as_fireworks(ShapeKind::ChamferRectangle, include_str!("chamfer_rectangle_cs6.txt"), all), 56);
     let sized = |case: &str| case == "ins" || case.starts_with("4 ") || case == "seq 4 4";
     assert_eq!(same_as_fireworks(ShapeKind::RoundedRectangle, include_str!("rounded_rectangle_cs6.txt"), sized), 56);
+}
+
+/// The arm's and the leg's ends, and the roundness, as CS6; thickness isn't measured (CS6's script
+/// call refuses it).
+#[test]
+fn l_shape_is_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::LShape, include_str!("l_shape_cs6.txt"), |_| true), 28);
+}
+
+/// Sides, sections, hole, size and turn as CS6 (but split, with Alt, which its script call can't
+/// do). Left out, where CS6's path disagrees with its own values: the center dragged nowhere (a
+/// hole of 1, none drawn; in FireCraft a press without a move does nothing), and the hole's
+/// control point dragged in a polygon drawn in part and without a hole (none, one drawn).
+#[test]
+fn smart_polygon_is_fireworks_cs6s() {
+    let all_but = |case: &str| case != "0 0,0" && case != "seq 4 1";
+    assert_eq!(same_as_fireworks(ShapeKind::SmartPolygon, include_str!("smart_polygon_cs6.txt"), all_but), 54);
+}
+
+#[test]
+fn counts_end_tips() {
+    assert_eq!(with_count("Points: 5", 7), "Points: 7");
+    assert_eq!(with_count("Sides: 7; Alt/Opt-drag to split", 12), "Sides: 12; Alt/Opt-drag to split");
+    assert_eq!(with_count("Sides", 4), "Sides4");
+}
+
+/// Winding, opening and closing as CS6, the curve within its 3 decimals.
+#[test]
+fn spiral_is_fireworks_cs6s() {
+    assert_eq!(same_as_fireworks(ShapeKind::Spiral, include_str!("spiral_cs6.txt"), |_| true), 28);
+}
+
+/// A spiral drawn smaller or larger has the same turns: it is drawn at 100 and scaled.
+#[test]
+fn spirals_scale() {
+    let small = create(ShapeKind::Spiral, (0.0, 0.0), (50.0, 50.0), Keys::default(), |_| None, None);
+    let big = insert(ShapeKind::Spiral, 0.0, 0.0);
+    let (a, b) = (outline(&small), outline(&big));
+    assert_eq!(a[0].1.len(), b[0].1.len());
+    assert!(a[0].1.iter().zip(&b[0].1).all(|(a, b)| (a * 4.0 - b).abs() < 1e-6));
+    let ElementKind::Group(parts) = &small.kind else { panic!() };
+    let ElementKind::Path(p) = &parts[0].kind else { panic!() };
+    assert!(p.fill.is_none() && p.stroke.as_ref().is_some_and(|s| s.diameter == 1.0), "a line, black without the tool's stroke");
 }
 
 /// Clicking a corner switches all four to the next type, rounded, chamfered, beveled; with Alt
