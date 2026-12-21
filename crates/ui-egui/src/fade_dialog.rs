@@ -119,11 +119,11 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let (mut ok, mut cancel) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
     let mut open = true;
     // Movable, and beside the center at first, so it can be kept off the object; as wide as the
-    // squares (egui's windows are wider by default).
+    // squares (egui's windows are wider by default; a min or max width leaves the title bar
+    // narrower than the window).
     let width = 4.0 * (SIDE + 2.0 * FRAME) + 3.0 * GAP;
     egui::Window::new(tl!("Fade Image"))
-        .min_width(width)
-        .max_width(width)
+        .default_width(width)
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
