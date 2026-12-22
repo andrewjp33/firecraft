@@ -1,5 +1,5 @@
 // Runs before FireCraft itself, as a plain script, so that even a browser too old for the app
-// reads it. Three jobs:
+// reads it. Four jobs:
 //
 // 0. Choosing between the modern WebAssembly build and the one for older browsers.
 // 1. Stand-ins for the few browser features newer than Safari 13 (and a couple newer than
@@ -7,6 +7,7 @@
 // 2. A message when FireCraft can't start or stops with an error, instead of "Loading
 //    FireCraft…" forever or a frozen page. FireCraft's Rust side calls `firecraftFailed` too
 //    (start-up errors and panics).
+// 3. Keeping the browser's own drag and drop from taking over a drag on the canvas.
 //
 // Written in old-style JavaScript (var, function, no arrows) on purpose: it has to parse in any
 // browser, including ones the app can't run in.
@@ -211,6 +212,18 @@
     forward("mousedown", "pointerdown");
     forward("mouseup", "pointerup");
   }
+
+  // ---------------------------------------------------------------------------------------
+  // The browser's own drag and drop. Ctrl+A selects the whole page, canvas included, even
+  // while FireCraft has the keyboard. With that selection, Chrome starts dragging the canvas
+  // itself when a press on its right half moves, and Firefox does wherever the press is: the
+  // cursor turns into the drop or link cursor and the page gets no more moves and no release,
+  // so FireCraft's box selections and Space+drag stop working until the selection goes.
+  // Nothing in the page is meant to be dragged that way; files dropped onto the page from
+  // outside don't send dragstart, so dropping them still works.
+  document.addEventListener("dragstart", function (e) {
+    if (e.target && e.target.id === "firecraft_canvas") e.preventDefault();
+  }, true);
 
   // ---------------------------------------------------------------------------------------
   // Which WebAssembly build to load (the loader post_build.py writes reads this):
