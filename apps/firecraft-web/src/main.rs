@@ -167,9 +167,10 @@ let folderFonts = [];
 const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
 
 // How much of each font file is read at once, from its start: the tables that name its faces are
-// mostly in there, and one read is far quicker than several small ones. Measured in Safari 17.6 on a
-// Mac's 367 fonts (tools/web-font-timing.html, the user, 2026-12-22): 0.3 s, against 1.8 s for
-// separate small reads of the header, table list and tables, 16 files at a time.
+// mostly in there, and one read is quicker than several small ones. Measured with
+// tools/web-font-timing.html (2026-12-22), against separate small reads of the header, table list
+// and tables 16 files at a time: Safari 17.6 on a Mac's 367 fonts (the user) 0.3 s against 1.8 s;
+// Chromium 156 on 339 Windows 11 fonts 0.2 s against 0.6 s; Firefox 159 the same (0.1 s) both ways.
 const FIRST_READ = 1 << 18;
 // Files read at once.
 const READ_TOGETHER = 64;
