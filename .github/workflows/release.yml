@@ -25,10 +25,13 @@ on:
         type: boolean
         default: false
       macos_runner:
-        description: The Mac that builds the macOS app (try another if the job waits and is cancelled)
+        description: >-
+          The Mac that builds the macOS app. Apple silicon ones also start the app's Apple silicon
+          half in the smoke test; macos-15-intel only its Intel half, for test builds while
+          Apple silicon runners are short (jobs wait and are cancelled).
         type: choice
-        options: [macos-15-intel, macos-15, macos-26]
-        default: macos-15-intel
+        options: [macos-latest, macos-26, macos-15, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: read
@@ -62,15 +65,15 @@ jobs:
               mkdir -p dist/windows-release &&
               cp target/x86_64-pc-windows-msvc/release/firecraft.exe dist/windows-release/
           # One universal app for Apple silicon and Intel Macs: both built on one Mac (Apple's
-          # toolchain builds for either chip) and joined with lipo. On an Intel runner by
-          # default: from late 2026 GitHub's Apple silicon runners were short, and jobs on
-          # macos-latest and macos-15 waited and were cancelled with "The job was not acquired by
-          # Runner of type hosted" (2 hours and 4 attempts on 2026-12-22, then again on
-          # macos-15). The Intel runners are a separate pool. There the smoke test runs only the
-          # Intel half; an Apple silicon runner (macos-15, macos-26: Run workflow's choice) runs
-          # both, the Intel one under Rosetta.
+          # toolchain builds for either chip) and joined with lipo. Releases (tags) always use
+          # an Apple silicon runner, whose smoke test starts both halves (the Intel one under
+          # Rosetta): its screenshots are the check that the Apple silicon half runs. From late
+          # 2026 those runners were short, and jobs on macos-latest and macos-15 waited and were
+          # cancelled with "The job was not acquired by Runner of type hosted" (2 hours and 4
+          # attempts on 2026-12-22); rerun the job then. For test builds, Run workflow can
+          # choose macos-15-intel, a separate pool, whose smoke test runs only the Intel half.
           - kind: macos
-            os: ${{ inputs.macos_runner || 'macos-15-intel' }}
+            os: ${{ inputs.macos_runner || 'macos-latest' }}
             target: aarch64-apple-darwin,x86_64-apple-darwin
             build: make macos-release
           - kind: web
