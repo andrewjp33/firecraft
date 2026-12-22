@@ -57,9 +57,12 @@ jobs:
               mkdir -p dist/windows-release &&
               cp target/x86_64-pc-windows-msvc/release/firecraft.exe dist/windows-release/
           # One universal app for Apple silicon and Intel Macs, both built on an Apple silicon
-          # runner (Apple's toolchain cross-compiles to Intel) and joined with lipo.
+          # runner (Apple's toolchain cross-compiles to Intel) and joined with lipo. A named
+          # version, not macos-latest: from late 2026 macos-latest jobs often waited and were
+          # cancelled with "The job was not acquired by Runner of type hosted" (2 hours and 4
+          # attempts on 2026-12-22); other projects found pinned versions got runners.
           - kind: macos
-            os: macos-latest
+            os: macos-15
             target: aarch64-apple-darwin,x86_64-apple-darwin
             build: make macos-release
           - kind: web
