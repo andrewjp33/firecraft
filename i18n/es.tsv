@@ -1141,6 +1141,8 @@ anti-alias	Classic	Clásico
 	Loading fonts: {done} of {total}	Cargando fuentes: {done} de {total}
 	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Solo se conservaron en este navegador {kept} de los {total} archivos de fuentes de su carpeta de fuentes: su importación no terminó. Para conservarlos todos, vuelva a elegir la carpeta en Edición > Preferencias (Carpeta de fuentes).
 	Keeping fonts in this browser: {done} of {total}	Guardando fuentes en este navegador: {done} de {total}
+	This browser didn't let FireCraft keep your fonts for later visits ({error}). They can be used until the page is closed.	Este navegador no permitió que FireCraft conservara sus fuentes para próximas visitas ({error}). Puede usarlas hasta que cierre la página.
+	FireCraft couldn't read the fonts kept in this browser ({error}). Choose the Fonts folder again in Edit > Preferences (Fonts folder).	FireCraft no pudo leer las fuentes conservadas en este navegador ({error}). Vuelva a elegir la carpeta de fuentes en Edición > Preferencias (Carpeta de fuentes).
 	This happens once: FireCraft keeps your fonts in this browser for later visits.	Esto solo ocurre una vez: FireCraft conserva sus fuentes en este navegador para próximas visitas.
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Usar la versión clara u oscura del tema (Clásico o Clásico oscuro, Moderno o Moderno oscuro) según el modo oscuro del sistema, y cambiar cuando cambie.
 	Variation:	Variación:

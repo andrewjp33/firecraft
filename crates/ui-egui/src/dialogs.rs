@@ -1030,11 +1030,14 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
 /// The import of a chosen, dropped or pasted Fonts folder: its fonts read, then kept in the browser,
 /// with how far it is and Cancel (the user, 2026-12-22: waiting once with progress, rather than the
 /// copy going on unseen and a reload meanwhile losing fonts). Cancel offers the fonts kept by then.
+/// No spinner: it redraws the page every frame, and Safari passes the import worker's file reads and
+/// storage requests through the page, so they wait for each frame (the user, Safari 17.6,
+/// 2026-12-22). The page redraws when the count changes (the worker tells it at most every 100 ms).
 fn font_import(app: &mut FireCraftApp, ctx: &egui::Context, loading: crate::FontLoading) {
     let mut cancel = false;
     dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
         ui.set_max_width(440.0);
-        crate::font_picker::fonts_loading(ui, loading);
+        ui.label(crate::font_picker::fonts_loading_text(loading));
         if loading.total > 0 {
             ui.add(egui::ProgressBar::new(loading.done as f32 / loading.total as f32).desired_width(420.0));
         }

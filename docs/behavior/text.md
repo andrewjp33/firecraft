@@ -421,17 +421,18 @@ into the browser (IndexedDB), with a progress bar and **Cancel**; the fonts are 
 or pasted folder opens the dialog. Cancel offers the fonts kept by then. A later visit takes the names from the kept
 copy (they're kept with it) instead of reading every file again; a copy kept by 0.5.3 or before is read once more and
 then gains them. If an import didn't finish (Cancel, or the page closed), the next visit offers the files kept and says
-how many of the folder's are missing (choose it again in Preferences). No "leave this page?" prompt: the web version has
-none, unsaved documents included (the user, 2026-12-22). While the kept copy or the browser's installed fonts are read,
-the font lists, Missing Fonts and Preferences show **Loading fonts...** with a spinner instead of Use Installed
-Fonts....
+how many of the folder's are missing (choose it again in Preferences). If the browser won't keep the fonts, or can't
+read the kept ones back, a message gives its error (the fonts chosen still work until the page closes). No "leave this
+page?" prompt: the web version has none, unsaved documents included (the user, 2026-12-22). While the kept copy or the
+browser's installed fonts are read, the font lists, Missing Fonts and Preferences show **Loading fonts...** with a
+spinner instead of Use Installed Fonts....
 
-All the reading and keeping is done by a worker, not the page: the page draws FireCraft frame after frame, and the
-browser runs about one waiting task (a file read, a storage write) between two frames, so keeping a Mac's 826 MB from
-the page took minutes inside FireCraft where it takes seconds on an idle page (the user, Safari 17.6, 2026-12-22;
-`tools/web-font-timing.html`: IndexedDB keeps 132 MB/s in Safari, and from a page busy 40 ms a frame a 40th of that
-in Chromium, where a worker keeps its speed). Each font file's first 256 KB are read at once, 64 files at a time (0.3 s
-for a Mac's 367 in Safari, against 1.8 s for separate small reads).
+The files are kept in batches (16 files or 64 MB to a transaction): one transaction a file took Safari minutes for a
+Mac's 826 MB inside FireCraft, where its IndexedDB keeps 132 MB/s on an idle page (the user, Safari 17.6, 2026-12-22,
+`tools/web-font-timing.html`). The import dialog has no spinner, which would redraw every frame. A worker doing the
+reading and keeping (2026-12-22) was dropped the same day: Safari slowed its storage as much as the page's when the
+page was busy, and the import's keeping failed there unseen. Each font file's first 256 KB are read at once, 64 files
+at a time (0.3 s for a Mac's 367 in Safari, against 1.8 s for separate small reads).
 Browsers' file and folder windows are opened from a file input kept on the page until it answers: Safari loses the
 choice of one that isn't on the page when garbage is collected meanwhile, which made the first File > Open or Fonts
 folder after a reload do nothing (reproduced in WebKitGTK 2.52, 2026-12-22).

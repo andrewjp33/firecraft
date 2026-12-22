@@ -110,6 +110,17 @@ pub enum FontAccess {
     Loading(FontLoading),
 }
 
+/// What the user should know about the Fonts folder kept in the browser ([`Platform::take_kept_fonts`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeptFonts {
+    /// At the start of a visit: the kept copy lacks files (kept, of total); its import didn't finish.
+    CutShort { kept: u32, total: u32 },
+    /// An import couldn't keep the fonts (the browser's error): they work until the page closes.
+    NotKept(String),
+    /// At the start of a visit: the kept copy couldn't be read (the browser's error).
+    NotRead(String),
+}
+
 /// How far [`FontAccess::Loading`] is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FontLoading {
@@ -228,9 +239,8 @@ pub trait Platform {
     fn take_fonts_status(&mut self) -> Option<Result<usize, String>> {
         None
     }
-    /// The browser's copy of the Fonts folder lacked files at the start of this visit (kept, of
-    /// total): the page was left before all were kept. Told once.
-    fn take_fonts_cut_short(&mut self) -> Option<(u32, u32)> {
+    /// What the user should know about the Fonts folder kept in the browser. Told once.
+    fn take_kept_fonts(&mut self) -> Option<KeptFonts> {
         None
     }
     /// Cancel: stop the import of a Fonts folder under way ([`FontLoading::import`]). The fonts
@@ -1090,14 +1100,22 @@ impl FireCraftApp {
         {
             self.dialogs.fonts_folder = true;
         }
-        if let Some((kept, total)) = self.platform.take_fonts_cut_short() {
-            self.dialogs.message = Some((
-                tl!("Installed Fonts").into(),
-                crate::i18n::trf(
+        if let Some(news) = self.platform.take_kept_fonts() {
+            let text = match news {
+                KeptFonts::CutShort { kept, total } => crate::i18n::trf(
                     "Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).",
                     &[("kept", &kept.to_string()), ("total", &total.to_string())],
                 ),
-            ));
+                KeptFonts::NotKept(error) => crate::i18n::trf(
+                    "This browser didn't let FireCraft keep your fonts for later visits ({error}). They can be used until the page is closed.",
+                    &[("error", &error)],
+                ),
+                KeptFonts::NotRead(error) => crate::i18n::trf(
+                    "FireCraft couldn't read the fonts kept in this browser ({error}). Choose the Fonts folder again in Edit > Preferences (Fonts folder).",
+                    &[("error", &error)],
+                ),
+            };
+            self.dialogs.message = Some((tl!("Installed Fonts").into(), text));
         }
         let Some(d) = self.session.active_doc() else {
             return;

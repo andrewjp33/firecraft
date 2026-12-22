@@ -1141,6 +1141,8 @@ anti-alias	Classic	クラシック
 	Loading fonts: {done} of {total}	フォントを読み込んでいます: {done} / {total}
 	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	フォントフォルダーの {total} 個のフォントファイルのうち、このブラウザーに保存されたのは {kept} 個だけです: 読み込みが完了しませんでした。すべてを保存するには、編集 > 環境設定 (フォントフォルダー) でフォルダーをもう一度選択してください。
 	Keeping fonts in this browser: {done} of {total}	フォントをこのブラウザーに保存しています: {done} / {total}
+	This browser didn't let FireCraft keep your fonts for later visits ({error}). They can be used until the page is closed.	このブラウザーでは、次回以降のためにフォントを保存できませんでした ({error})。ページを閉じるまでは使用できます。
+	FireCraft couldn't read the fonts kept in this browser ({error}). Choose the Fonts folder again in Edit > Preferences (Fonts folder).	このブラウザーに保存されたフォントを FireCraft が読み込めませんでした ({error})。編集 > 環境設定 (フォントフォルダー) でフォントフォルダーをもう一度選択してください。
 	This happens once: FireCraft keeps your fonts in this browser for later visits.	これは一度だけです: FireCraft は次回以降のためにフォントをこのブラウザーに保存します。
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	システムのダークモード設定に合わせてテーマのライト版またはダーク版（Classic または Classic Dark、Modern または Modern Dark）を使用し、設定が変わったら切り替えます。
 	Variation:	バリエーション:

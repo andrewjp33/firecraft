@@ -105,21 +105,26 @@ pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     ui.button(tl!("Use Installed Fonts...")).on_hover_text(help).clicked()
 }
 
-/// A spinner and "Loading fonts...", with how many of how many font files are read (or kept in the
-/// browser) when that's known.
+/// A spinner and [`fonts_loading_text`].
 pub fn fonts_loading(ui: &mut Ui, loading: crate::FontLoading) {
-    let (done, total) = (loading.done.to_string(), loading.total.to_string());
-    let args = [("done", done.as_str()), ("total", total.as_str())];
     ui.horizontal(|ui| {
         ui.spinner();
-        if loading.total == 0 {
-            ui.weak(tl!("Loading fonts..."));
-        } else if loading.keeping {
-            ui.weak(crate::i18n::trf("Keeping fonts in this browser: {done} of {total}", &args));
-        } else {
-            ui.weak(crate::i18n::trf("Loading fonts: {done} of {total}", &args));
-        }
+        ui.weak(fonts_loading_text(loading));
     });
+}
+
+/// "Loading fonts...", with how many of how many font files are read (or kept in the browser) when
+/// that's known.
+pub fn fonts_loading_text(loading: crate::FontLoading) -> String {
+    let (done, total) = (loading.done.to_string(), loading.total.to_string());
+    let args = [("done", done.as_str()), ("total", total.as_str())];
+    if loading.total == 0 {
+        tl!("Loading fonts...").to_owned()
+    } else if loading.keeping {
+        crate::i18n::trf("Keeping fonts in this browser: {done} of {total}", &args)
+    } else {
+        crate::i18n::trf("Loading fonts: {done} of {total}", &args)
+    }
 }
 
 /// What was clicked in the font drop-down.

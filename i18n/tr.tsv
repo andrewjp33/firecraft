@@ -1139,6 +1139,8 @@ anti-alias	Classic	Klasik
 	Loading fonts: {done} of {total}	Yazı tipleri yükleniyor: {done} / {total}
 	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Yazı tipleri klasörünüzdeki {total} yazı tipi dosyasından yalnızca {kept} tanesi bu tarayıcıda saklandı: İçe aktarma tamamlanmadı. Hepsini saklamak için klasörü Düzen > Tercihler (Yazı tipleri klasörü) bölümünden yeniden seçin.
 	Keeping fonts in this browser: {done} of {total}	Yazı tipleri bu tarayıcıda saklanıyor: {done} / {total}
+	This browser didn't let FireCraft keep your fonts for later visits ({error}). They can be used until the page is closed.	Bu tarayıcı, FireCraft'ın yazı tiplerinizi sonraki ziyaretler için saklamasına izin vermedi ({error}). Sayfa kapanana kadar kullanılabilirler.
+	FireCraft couldn't read the fonts kept in this browser ({error}). Choose the Fonts folder again in Edit > Preferences (Fonts folder).	FireCraft bu tarayıcıda saklanan yazı tiplerini okuyamadı ({error}). Yazı tipleri klasörünü Düzen > Tercihler (Yazı tipleri klasörü) bölümünden yeniden seçin.
 	This happens once: FireCraft keeps your fonts in this browser for later visits.	Bu yalnızca bir kez olur: FireCraft yazı tiplerinizi sonraki ziyaretler için bu tarayıcıda saklar.
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Temanın açık veya koyu sürümünü (Klasik veya Klasik Koyu, Modern veya Modern Koyu) sistemin koyu mod ayarına göre kullan ve ayar değiştiğinde geç.
 	Variation:	Çeşitleme:
