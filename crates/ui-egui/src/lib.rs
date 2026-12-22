@@ -104,6 +104,9 @@ pub enum FontAccess {
     Ask,
     /// The browser can't hand them over, but reads a folder of them (Firefox, Safari).
     Folder,
+    /// Fonts are being read: the kept copy of a Fonts folder after a reload, a folder just chosen,
+    /// dropped or pasted (several seconds for a Mac's), or the browser's list of installed fonts.
+    Loading,
 }
 
 /// A free font for a language (see [`Cjk`]) that a browser can get from FireCraft's site.
@@ -1108,7 +1111,7 @@ impl FireCraftApp {
     /// Use Installed Fonts...: ask the browser, or show how to choose the fonts' folder.
     pub(crate) fn get_fonts(&mut self) {
         match self.platform.font_access() {
-            FontAccess::Ready => {}
+            FontAccess::Ready | FontAccess::Loading => {}
             FontAccess::Ask => self.platform.request_fonts(),
             FontAccess::Folder => self.dialogs.fonts_folder = true,
         }

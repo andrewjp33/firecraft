@@ -1137,6 +1137,7 @@ anti-alias	Classic	クラシック
 	Unsorted	未ソート
 	Use global light (120°)	全体の光源を使用（120°）
 	Use Installed Fonts...	インストール済みフォントを使用...
+	Loading fonts...	フォントを読み込んでいます...
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	システムのダークモード設定に合わせてテーマのライト版またはダーク版（Classic または Classic Dark、Modern または Modern Dark）を使用し、設定が変わったら切り替えます。
 	Variation:	バリエーション:
 	Vector	ベクター

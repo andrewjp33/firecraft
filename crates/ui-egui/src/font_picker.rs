@@ -90,15 +90,27 @@ fn find(fonts: &[String], shown: &HashMap<String, String>, typed: &str, row: usi
     })
 }
 
-/// The Use Installed Fonts... button, shown while the computer's fonts aren't here. Whether it was
-/// clicked.
+/// The Use Installed Fonts... button, shown while the computer's fonts aren't here (and while
+/// they're being read, a spinner instead). Whether it was clicked.
 pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     let help = match access {
         crate::FontAccess::Ready => return false,
+        crate::FontAccess::Loading => {
+            fonts_loading(ui);
+            return false;
+        }
         crate::FontAccess::Ask => tl!("Asks the browser for permission to use this computer's fonts."),
         crate::FontAccess::Folder => tl!("Shows how to choose the folder with this computer's fonts."),
     };
     ui.button(tl!("Use Installed Fonts...")).on_hover_text(help).clicked()
+}
+
+/// A spinner and "Loading fonts...".
+pub fn fonts_loading(ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.spinner();
+        ui.weak(tl!("Loading fonts..."));
+    });
 }
 
 /// What was clicked in the font drop-down.

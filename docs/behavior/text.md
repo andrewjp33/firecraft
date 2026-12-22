@@ -414,7 +414,14 @@ or pasted, at any time. Measured by the user on Windows 11, 2026-12-19: the fold
 fonts; its 430 files selected instead crash Firefox when dropped, and only one arrives when pasted. Only the fonts' names are read then, subfolders included; a font is read when text needs it, and the
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
 a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
-typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps are untried.
+typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps work in Safari (the user, 2026-12-22).
+While fonts are being read (a chosen, dropped or pasted folder; the kept copy after every reload, about 5 seconds for a
+Mac's fonts in Safari; the browser's installed fonts) the font lists, Missing Fonts and Preferences show **Loading
+fonts...** with a spinner instead of Use Installed Fonts..., and the folder dialog stays open with it until the fonts are
+there: before, the dialog closed at once and the fonts seemed not to have come (the user, Safari, 2026-12-22).
+Browsers' file and folder windows are opened from a file input kept on the page until it answers: Safari loses the
+choice of one that isn't on the page when garbage is collected meanwhile, which made the first File > Open or Fonts
+folder after a reload do nothing (reproduced in WebKitGTK 2.52, 2026-12-22).
 Chrome and Edge on Windows name families as DirectWrite does, without weight and width words ("Gill Sans" for Gill Sans
 Ultra Bold, "Franklin Gothic" for Franklin Gothic Medium). No font file has those names, so the fonts of a family without a
 plain font are read for their own names, which are listed instead (2026-12-19).

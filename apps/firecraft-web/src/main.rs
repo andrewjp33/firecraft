@@ -54,15 +54,38 @@ async function orCancelled(picker) {
   }
 }
 
-function chooseUpload(types) {
+// A file input for one choice, on the page (hidden) until it answers. Safari forgets an input that
+// isn't on the page once nothing refers to it: its window still opens, but what's chosen there
+// never arrives if garbage is collected meanwhile, as it is while the kept fonts load after a
+// reload (the first File > Open or Fonts folder after a reload did nothing; reproduced in
+// WebKitGTK 2.52, 2026-12-22). `answer(input)` gets the input when something was chosen, null
+// when cancelled.
+let choosing = null;
+function chooseWith(setUp, answer) {
   return new Promise((resolve) => {
+    if (choosing) choosing.remove();
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = Object.entries(types[0].accept).flatMap(([mime, exts]) => [mime, ...exts]).join(",");
-    input.onchange = () => resolve(input.files[0] ?? null);
-    input.oncancel = () => resolve(null);
+    setUp(input);
+    input.style.cssText = "position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0";
+    document.body.appendChild(input);
+    choosing = input;
+    const done = (value) => {
+      input.remove();
+      if (choosing === input) choosing = null;
+      resolve(value);
+    };
+    input.onchange = () => done(answer(input));
+    input.oncancel = () => done(null);
     input.click();
   });
+}
+
+function chooseUpload(types) {
+  return chooseWith(
+    (input) => { input.accept = Object.entries(types[0].accept).flatMap(([mime, exts]) => [mime, ...exts]).join(","); },
+    (input) => input.files[0] ?? null,
+  );
 }
 
 async function write(handle, bytes) {
@@ -94,14 +117,7 @@ export async function pickAndRead(images) {
 }
 
 function chooseFolder() {
-  return new Promise((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.webkitdirectory = true;
-    input.onchange = () => resolve(Array.from(input.files));
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
+  return chooseWith((input) => { input.webkitdirectory = true; }, (input) => Array.from(input.files));
 }
 
 const storedFolder = async (kind, create) =>
@@ -199,13 +215,22 @@ async function offerFonts(files) {
   return faces;
 }
 
+// Told +1 when a chosen, dropped or pasted Fonts folder starts being read and -1 when that's over
+// (set by listenForFontFolders): the app shows that fonts are loading meanwhile.
+let fontsReading = () => {};
+
 // { folder, fonts }: the chosen folder's name and its fonts' faces.
 async function chooseFonts(kind, chosen) {
-  const files = chosen.filter((f) => FONT_FILE.test(f.name));
-  if (files.length === 0) throw new Error("That folder has no fonts in it.");
-  const fonts = await offerFonts(files);
-  storeFonts(kind, files);
-  return { folder: files[0].webkitRelativePath.split("/")[0], fonts };
+  fontsReading(1);
+  try {
+    const files = chosen.filter((f) => FONT_FILE.test(f.name));
+    if (files.length === 0) throw new Error("That folder has no fonts in it.");
+    const fonts = await offerFonts(files);
+    storeFonts(kind, files);
+    return { folder: files[0].webkitRelativePath.split("/")[0], fonts };
+  } finally {
+    fontsReading(-1);
+  }
 }
 
 // The files in a dropped or pasted folder, with the paths a chosen folder's files have.
@@ -227,8 +252,9 @@ async function filesUnder(entry) {
 
 // A folder dropped on the page or pasted is the Fonts folder: the way to Windows' own, which no
 // browser's folder window opens. onFonts gets what chooseFonts gives; other drops and pastes go on as
-// they were.
-export function listenForFontFolders(kind, onFonts, onError) {
+// they were. onReading: see fontsReading.
+export function listenForFontFolders(kind, onFonts, onError, onReading) {
+  fontsReading = onReading;
   const take = (event, data) => {
     const folders = Array.from((data && data.items) || [])
       .map((item) => (item.kind === "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null))
@@ -644,7 +670,12 @@ export async function writeTo(handle, bytes) {
         #[wasm_bindgen(js_name = storedFonts)]
         fn stored_fonts(kind: &str) -> Promise;
         #[wasm_bindgen(js_name = listenForFontFolders)]
-        fn listen_for_font_folders(kind: &str, on_fonts: &Closure<dyn Fn(JsValue)>, on_error: &Closure<dyn Fn(JsValue)>);
+        fn listen_for_font_folders(
+            kind: &str,
+            on_fonts: &Closure<dyn Fn(JsValue)>,
+            on_error: &Closure<dyn Fn(JsValue)>,
+            on_reading: &Closure<dyn Fn(i32)>,
+        );
         #[wasm_bindgen(js_name = siteFontKept)]
         fn site_font_kept(file: &str) -> Promise;
         #[wasm_bindgen(js_name = keptSiteFont)]
@@ -753,6 +784,9 @@ export async function writeTo(handle, bytes) {
         /// The site's fonts; none listed: whether an earlier visit kept it isn't known yet.
         site_fonts: RefCell<HashMap<Cjk, FontDownload>>,
         fonts_status: RefCell<Option<Result<usize, String>>>,
+        /// How many readings of fonts are under way (`FontAccess::Loading`): the kept Fonts
+        /// folder, one chosen, dropped or pasted, the browser's installed fonts.
+        fonts_loading: Cell<i32>,
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
         pasted: RefCell<Vec<HostPaste>>,
@@ -906,8 +940,15 @@ export async function writeTo(handle, bytes) {
             }
         }
 
+        /// Fonts started (+1) or stopped (-1) being read.
+        fn fonts_reading(&self, change: i32) {
+            self.fonts_loading.set((self.fonts_loading.get() + change).max(0));
+            self.ctx.request_repaint();
+        }
+
         /// Find out which fonts are on offer, keeping the outcome for the app.
         async fn query_local_fonts(&self) {
+            self.fonts_reading(1);
             let strings = |v: &JsValue| -> Vec<String> {
                 js_sys::Array::from(v)
                     .iter()
@@ -941,7 +982,7 @@ export async function writeTo(handle, bytes) {
                 Err(e) => Err(error_text(&e)),
             };
             *self.fonts_status.borrow_mut() = Some(status);
-            self.ctx.request_repaint();
+            self.fonts_reading(-1);
         }
 
         fn finish_folder(&self, kind: FolderKind, folder: Result<String, String>) {
@@ -999,6 +1040,7 @@ export async function writeTo(handle, bytes) {
                     folder_requested: RefCell::default(),
                     site_fonts: RefCell::default(),
                     fonts_status: RefCell::default(),
+                    fonts_loading: Cell::new(0),
                     accepts_pictures: Cell::new(false),
                     pasted: RefCell::default(),
                 }),
@@ -1037,9 +1079,12 @@ export async function writeTo(handle, bytes) {
                 let on_error = Closure::<dyn Fn(JsValue)>::new(move |e: JsValue| {
                     shared.finish_folder(FolderKind::Fonts, Err(error_text(&e)));
                 });
-                listen_for_font_folders(storage_name(FolderKind::Fonts), &on_fonts, &on_error);
+                let shared = browser.shared.clone();
+                let on_reading = Closure::<dyn Fn(i32)>::new(move |change: i32| shared.fonts_reading(change));
+                listen_for_font_folders(storage_name(FolderKind::Fonts), &on_fonts, &on_error, &on_reading);
                 on_fonts.forget();
                 on_error.forget();
+                on_reading.forget();
             }
             // Permission given on an earlier visit: no need to ask again.
             {
@@ -1051,15 +1096,18 @@ export async function writeTo(handle, bytes) {
                     }
                 });
             }
-            // Folders chosen in earlier visits.
+            // Folders chosen in earlier visits. Reading a kept Fonts folder's names takes seconds
+            // (about 5 for a Mac's); the font lists say so meanwhile instead of offering to get fonts.
             {
                 let shared = browser.shared.clone();
+                shared.fonts_reading(1);
                 spawn_local(async move {
                     if let Ok(fonts) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await
                         && js_sys::Array::from(&fonts).length() > 0
                     {
                         shared.set_folder_fonts(&fonts);
                     }
+                    shared.fonts_reading(-1);
                 });
             }
             for kind in [FolderKind::Textures, FolderKind::Patterns] {
@@ -1286,7 +1334,9 @@ export async function writeTo(handle, bytes) {
         }
 
         fn font_access(&self) -> FontAccess {
-            if !self.shared.local_families.borrow().is_empty() || !self.shared.folder_fonts.borrow().is_empty() {
+            if self.shared.fonts_loading.get() > 0 {
+                FontAccess::Loading
+            } else if !self.shared.local_families.borrow().is_empty() || !self.shared.folder_fonts.borrow().is_empty() {
                 FontAccess::Ready
             } else if can_use_local_fonts() {
                 FontAccess::Ask
