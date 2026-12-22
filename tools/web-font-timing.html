@@ -160,11 +160,14 @@ const STORES = [
   },
   {
     name: "OPFS, written by a worker (createSyncAccessHandle)",
-    available: () => !!(navigator.storage && navigator.storage.getDirectory && window.Worker &&
-      window.FileSystemFileHandle && "createSyncAccessHandle" in FileSystemFileHandle.prototype),
+    // (createSyncAccessHandle exists only in workers: the worker says if it's missing)
+    available: () => !!(navigator.storage && navigator.storage.getDirectory && window.Worker),
     async keep(files) {
       const code = `onmessage = async (event) => {
         try {
+          if (!self.FileSystemFileHandle || !("createSyncAccessHandle" in FileSystemFileHandle.prototype)) {
+            throw new Error("not in this browser (no createSyncAccessHandle)");
+          }
           const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(KEPT)}, { create: true });
           const files = event.data;
           for (let i = 0; i < files.length; i++) {
