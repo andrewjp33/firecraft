@@ -84,10 +84,15 @@ scripting API; `path_tool.rs`'s tests replay them with the same values.
   objects and turns those points on or off (a selected square stays selected, its points
   inside off); without Shift the box replaces the selection. Measured in Fireworks MX
   2026-12-21 (`probes/subsel_marquee_mx`), through its scripting API's `isSelectedPoint`.
-  **FireCraft differs**: Fireworks MX selects the points in every path the box reaches;
-  FireCraft's selected points are in one path at a time, the topmost with points in the box
-  (the others are selected as objects). A masked group gives its mask, as a click does
-  (not measured).
+  A masked group gives its mask, as a click does (not measured).
+* **Points in several paths** (a box reaching several, or Shift+click on a point of another
+  selected path, which keeps the points selected elsewhere): dragging any of them moves them
+  all, the arrow keys nudge them all and Delete removes them all, each as one undo step; Align's
+  Anchors mode lines them up across the paths. Each selected point shows its handles; dragging
+  one bends that path's curve.
+* **Alt+drag** an object's body copies it, as the Pointer does (the copy just above the
+  original, in its group; letting go of Alt during the drag moves the object instead). Alt on
+  a selected point still pulls out its handle.
 * Selected objects that aren't paths show their bounds.
 
 ## Rectangle primitives

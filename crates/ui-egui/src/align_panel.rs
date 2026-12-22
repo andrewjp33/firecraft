@@ -618,8 +618,9 @@ fn align_points(app: &mut FireCraftApp, edge: Edge) {
         app.error(tl!("Invalid selection. Please try again.").into());
         return;
     }
-    if let Some((r, pts)) = path_tool::selected_points(&mut app.path_edit, d) {
-        d.align_points(r, &pts, edge, part);
+    let sel = path_tool::selected_points(&mut app.path_edit, d);
+    if !sel.is_empty() {
+        d.align_points(&sel, edge, part);
     }
 }
 

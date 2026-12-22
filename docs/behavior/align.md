@@ -103,8 +103,9 @@ Each click is one undo step. MX names every one "Command Script"; FireCraft uses
   rule for these is unknown; FireCraft spaces them with equal gaps in the order of their
   centres.
 * MX's panel aligns points of the first contour of each selected path, across several
-  selected paths. FireCraft aligns the selected points of all contours, of the one path whose
-  points are selected (its Subselection tool selects points in one path at a time).
+  selected paths. FireCraft aligns the selected points of all contours, across every path with
+  points selected (since 2026-12-21 its Subselection tool, like MX's, selects points in several
+  paths at once).
 * Unmeasured: bitmaps at negative half-pixel targets (FireCraft rounds -2.5 up to -2), text
   and groups moved to fractional positions (FireCraft: text and groups move by the fractional
   amount; bitmaps in a group round their own move), whether Match Size scales strokes and

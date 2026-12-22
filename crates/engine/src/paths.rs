@@ -386,15 +386,60 @@ impl DocState {
     /// Delete points of path `r` (Subselection + Delete, or the Pen on a corner point). A path
     /// left without points is deleted.
     pub fn delete_points(&mut self, r: ElementRef, pts: &[PointRef]) {
-        let Some(mut p) = self.path(r).cloned() else {
-            return;
-        };
-        if remove_points(&mut p, pts) {
-            self.path_edit(r, "Delete Points", |q| *q = p);
-        } else {
-            self.selection = vec![r];
-            self.delete();
+        self.delete_points_in(&[(r, pts.to_vec())]);
+    }
+
+    /// Delete points `sel` (each path's) from their paths, one undo step ("Delete Points"); a
+    /// path left without points is deleted with them (on its own: "Delete").
+    pub fn delete_points_in(&mut self, sel: &[(ElementRef, Vec<PointRef>)]) {
+        let mut changed = Vec::new();
+        let mut emptied = Vec::new();
+        for (r, pts) in sel {
+            let Some(mut p) = self.path(*r).cloned() else { continue };
+            if remove_points(&mut p, pts) {
+                changed.push((*r, p));
+            } else {
+                emptied.push(*r);
+            }
         }
+        if changed.is_empty() && emptied.is_empty() {
+            return;
+        }
+        let label = if changed.is_empty() { "Delete" } else { "Delete Points" };
+        self.edit(label, |s| {
+            for (r, p) in changed {
+                if let Some(Element {
+                    kind: ElementKind::Path(q),
+                    ..
+                }) = s.element_mut(r)
+                {
+                    *q = p;
+                }
+            }
+            // Removing objects moves those after them in their lists: the selection goes.
+            if !emptied.is_empty() {
+                s.remove_objects(emptied);
+                s.selection.clear();
+            }
+        });
+    }
+
+    /// Change paths `refs` as one undo step: `f` gets each one's reference and path.
+    pub fn paths_edit(&mut self, refs: &[ElementRef], label: &str, mut f: impl FnMut(ElementRef, &mut Path)) {
+        if refs.iter().all(|r| self.path(*r).is_none()) {
+            return;
+        }
+        self.edit(label, |s| {
+            for &r in refs {
+                if let Some(Element {
+                    kind: ElementKind::Path(p),
+                    ..
+                }) = s.element_mut(r)
+                {
+                    f(r, p);
+                }
+            }
+        });
     }
 }
 

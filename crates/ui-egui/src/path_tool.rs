@@ -11,9 +11,10 @@
 //! Subselection: shows the points of the selected paths. Click a point to select it (Shift:
 //! add/remove), drag to move the selected points, drag a handle to bend a curve (Alt: just that
 //! handle; the neighbours' near handles show too), Alt+drag a selected point to pull out its
-//! outgoing handle, drag a box to select points. Clicking an
-//! object selects it inside groups (the innermost member under the pointer), and dragging its
-//! body moves it. Delete removes the selected points, arrow keys nudge them.
+//! outgoing handle, drag a box to select the objects it reaches inside groups and their points
+//! (in several paths at once). Clicking an object selects it inside groups (the innermost member
+//! under the pointer), and dragging its body moves it (Alt: a copy). Delete removes the
+//! selected points, arrow keys nudge them.
 
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use firecraft_doc::{BezierPoint, Path};
@@ -31,9 +32,13 @@ const HIT: f32 = 5.0;
 #[derive(Default)]
 pub struct PathEdit {
     doc: u64,
-    /// The path whose points are selected, and which.
+    /// The path whose points are selected, and which (its handles are the ones a drag bends;
+    /// the Pen goes on from it).
     target: Option<ElementRef>,
     points: Vec<PointRef>,
+    /// Points selected in other paths too, each path's (a Subselection box reaching several, as
+    /// in Fireworks MX, or Shift+clicks).
+    others: Vec<(ElementRef, Vec<PointRef>)>,
     /// Pen: the open contour being drawn, extended at its end.
     pen: Option<(ElementRef, usize)>,
     drag: Option<Drag>,
@@ -54,13 +59,18 @@ enum OnClick {
 }
 
 enum Drag {
-    /// Moving the selected points of the target path (from the path as it was).
-    Points { start: Pt, orig: Path, moved: bool },
+    /// Moving the selected points, of every path that has some: each path as it was, and its
+    /// points.
+    Points {
+        start: Pt,
+        orig: Vec<(ElementRef, Path, Vec<PointRef>)>,
+        moved: bool,
+    },
     /// One handle of a point (`succ`: the outgoing one); Alt leaves the other handle alone.
     Handle {
         pt: PointRef,
         succ: bool,
-        orig: Path,
+        orig: Box<Path>,
         moved: bool,
         /// Where the other handle is now: Alt holds it there (Fireworks MX), not where it was
         /// before the drag.
@@ -92,12 +102,66 @@ enum Drag {
         start: Pt,
         applied: Pt,
         on_click: Option<Option<ElementRef>>,
+        /// Alt: copies move, the originals stay (Fireworks MX, as with the Pointer); what Alt
+        /// says at the release decides. The objects the drag started with.
+        copies: bool,
+        originals: Vec<ElementRef>,
     },
     /// Subselection on empty canvas: a box selecting points.
     Marquee { start: Pt },
 }
 
 impl PathEdit {
+    /// No points selected, in any path.
+    fn clear_points(&mut self) {
+        self.points.clear();
+        self.others.clear();
+    }
+
+    /// Point `pt` of path `r` alone selected.
+    fn select_point(&mut self, r: ElementRef, pt: PointRef) {
+        self.others.clear();
+        self.target = Some(r);
+        self.points = vec![pt];
+    }
+
+    /// Make `r` the path whose handles show and bend, the points selected elsewhere staying.
+    fn retarget(&mut self, r: ElementRef) {
+        if self.target == Some(r) {
+            return;
+        }
+        if let Some(t) = self.target
+            && !self.points.is_empty()
+        {
+            self.others.push((t, std::mem::take(&mut self.points)));
+        }
+        self.points = match self.others.iter().position(|(o, _)| *o == r) {
+            Some(i) => self.others.remove(i).1,
+            None => Vec::new(),
+        };
+        self.target = Some(r);
+    }
+
+    /// Every selected point, each path's: the target's first.
+    fn all_points(&self) -> Vec<(ElementRef, Vec<PointRef>)> {
+        let mut all: Vec<(ElementRef, Vec<PointRef>)> = self
+            .target
+            .filter(|_| !self.points.is_empty())
+            .map(|t| (t, self.points.clone()))
+            .into_iter()
+            .collect();
+        all.extend(self.others.iter().filter(|(_, p)| !p.is_empty()).cloned());
+        all
+    }
+
+    /// The selected points of path `r`.
+    fn points_of(&self, r: ElementRef) -> &[PointRef] {
+        if self.target == Some(r) {
+            return &self.points;
+        }
+        self.others.iter().find(|(o, _)| *o == r).map_or(&[], |(_, p)| p.as_slice())
+    }
+
     /// Stop drawing with the Pen (another tool was chosen).
     pub fn end_pen(&mut self) {
         self.pen = None;
@@ -129,6 +193,12 @@ impl PathEdit {
                     .is_some_and(|c| q.index < c.points.len())
             });
         }
+        let target = self.target;
+        self.others.retain_mut(|(r, pts)| {
+            let Some(p) = d.path(*r).filter(|_| valid(*r) && Some(*r) != target) else { return false };
+            pts.retain(|q| p.contours.get(q.contour).is_some_and(|c| q.index < c.points.len()));
+            !pts.is_empty()
+        });
         if self.pen.is_some_and(|(r, c)| {
             !valid(r) || d.path(r).and_then(|p| p.contours.get(c)).is_none_or(|c| c.closed)
         }) {
@@ -237,31 +307,33 @@ fn pull_from(pt: PointRef, at: Pt, pred: Pt, live_edit: bool, on_click: OnClick)
 /// Delete the selected points (Delete key with points selected). Whether it did.
 pub fn delete(edit: &mut PathEdit, d: &mut DocState) -> bool {
     edit.sync(d);
-    let (Some(r), false) = (edit.target, edit.points.is_empty()) else {
+    let all = edit.all_points();
+    if all.is_empty() {
         return false;
-    };
-    let pts = std::mem::take(&mut edit.points);
-    d.delete_points(r, &pts);
+    }
+    edit.clear_points();
+    d.delete_points_in(&all);
     edit.revision = d.revision;
     true
 }
 
-/// The path whose points are selected (Subselection, Pen) and those points, if any.
-pub fn selected_points(edit: &mut PathEdit, d: &DocState) -> Option<(ElementRef, Vec<PointRef>)> {
+/// The selected points (Subselection, Pen), each path's, if any.
+pub fn selected_points(edit: &mut PathEdit, d: &DocState) -> Vec<(ElementRef, Vec<PointRef>)> {
     edit.sync(d);
-    let r = edit.target?;
-    (!edit.points.is_empty()).then(|| (r, edit.points.clone()))
+    edit.all_points()
 }
 
-/// Nudge the selected points (arrow keys). Whether it did.
+/// Nudge the selected points (arrow keys), in every path that has some, as one step. Whether
+/// it did.
 pub fn nudge(edit: &mut PathEdit, d: &mut DocState, dx: f64, dy: f64) -> bool {
     edit.sync(d);
-    let (Some(r), false) = (edit.target, edit.points.is_empty()) else {
+    let all = edit.all_points();
+    if all.is_empty() {
         return false;
-    };
-    let pts = edit.points.clone();
-    d.path_edit(r, tm!("Move Points"), |p| {
-        for q in &pts {
+    }
+    let refs: Vec<ElementRef> = all.iter().map(|(r, _)| *r).collect();
+    d.paths_edit(&refs, tm!("Move Points"), |r, p| {
+        for q in all.iter().filter(|(o, _)| *o == r).flat_map(|(_, pts)| pts) {
             if let Some(b) = point_mut(p, *q) {
                 b.x += dx;
                 b.y += dy;
@@ -405,15 +477,17 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
             }
             if dx != 0.0 || dy != 0.0 || *moved {
                 *moved = true;
-                let mut p = orig.clone();
-                for q in &edit.points {
-                    if let Some(b) = point_mut(&mut p, *q) {
-                        b.x += dx;
-                        b.y += dy;
+                for (pr, o, pts) in orig.iter() {
+                    let mut p = o.clone();
+                    for q in pts {
+                        if let Some(b) = point_mut(&mut p, *q) {
+                            b.x += dx;
+                            b.y += dy;
+                        }
                     }
+                    p.rect = None;
+                    d.path_live(*pr, |x| *x = p);
                 }
-                p.rect = None;
-                d.path_live(r, |x| *x = p);
             }
         }
         Some(Drag::Handle {
@@ -456,7 +530,7 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
                     }
                 }
                 p.rect = None;
-                d.path_live(r, |x| *x = p);
+                d.path_live(r, |x| *x = *p);
             }
         }
         Some(Drag::Pull {
@@ -496,7 +570,19 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
                 });
             }
         }
-        Some(Drag::Object { start, applied, .. }) => {
+        Some(Drag::Object {
+            start,
+            applied,
+            copies,
+            originals,
+            ..
+        }) => {
+            // Alt pressed or let go: the drag so far is redone the other way.
+            if mods.alt != *copies {
+                *copies = mods.alt;
+                d.switch_drag(mods.alt, originals, applied.0, applied.1);
+                follow_copies(&mut edit.target, &mut edit.points, d);
+            }
             let (dx, dy) = (cur.0 - start.0, cur.1 - start.1);
             // Shift: one of eight directions, as with the Pointer.
             let (dx, dy) = if mods.shift { crate::canvas::constrain_move(dx, dy) } else { (dx, dy) };
@@ -525,6 +611,7 @@ fn release(
             applied: (0.0, 0.0),
             on_click,
             start,
+            ..
         } => {
             d.cancel_live_edit();
             // A click on what's selected keeps it (as chosen in the Layers panel, inside masks
@@ -548,7 +635,7 @@ fn release(
                     OnClick::MakeCorner => d.make_corner(r, pt),
                     OnClick::Delete => {
                         d.delete_points(r, &[pt]);
-                        edit.points.clear();
+                        edit.clear_points();
                     }
                 }
             }
@@ -560,7 +647,7 @@ fn release(
             if tiny(start, end) {
                 // A click on empty canvas deselects (Shift keeps the selection).
                 if !mods.shift {
-                    edit.points.clear();
+                    edit.clear_points();
                     edit.target = None;
                     d.deselect();
                 }
@@ -612,8 +699,7 @@ fn pen_press(
                 index: 0,
             };
             edit.pen = None;
-            edit.target = Some(r);
-            edit.points = vec![pt];
+            edit.select_point(r, pt);
             let mut drag = pull_from(pt, (f.x, f.y), f.pred, false, OnClick::Nothing);
             if let Drag::Pull { closing, .. } = &mut drag {
                 *closing = true;
@@ -653,8 +739,8 @@ fn pen_press(
                     });
                 }
                 edit.pen = Some((r, pt.contour));
+                edit.clear_points();
                 edit.target = Some(r);
-                edit.points.clear();
                 return;
             }
             // A drag pulls new handles out of the point; a click converts or deletes it.
@@ -665,8 +751,7 @@ fn pen_press(
             } else {
                 OnClick::Delete
             };
-            edit.target = Some(r);
-            edit.points = vec![pt];
+            edit.select_point(r, pt);
             edit.drag = Some(pull_from(pt, (b.x, b.y), b.pred, true, on_click));
             return;
         }
@@ -676,12 +761,11 @@ fn pen_press(
         {
             if let Some((merged, contour)) = d.pen_merge(r, ci, other, other_ci, at_start) {
                 edit.pen = Some((merged, contour));
-                edit.target = Some(merged);
                 let index = d
                     .path(merged)
                     .and_then(|p| p.contours.get(contour))
                     .map_or(0, |c| c.points.len().saturating_sub(1));
-                edit.points = vec![PointRef { contour, index }];
+                edit.select_point(merged, PointRef { contour, index });
             }
             return;
         }
@@ -689,8 +773,7 @@ fn pen_press(
         let tol = (HIT as f64) / edit.scale.max(1e-3) as f64;
         if let Some((ci, seg, t, _)) = paths::nearest_segment(&p, at.0, at.1, tol) {
             if let Some(pt) = d.insert_point(r, ci, seg, t) {
-                edit.target = Some(r);
-                edit.points = vec![pt];
+                edit.select_point(r, pt);
                 edit.drag = Some(Drag::Done);
             }
             return;
@@ -708,8 +791,7 @@ fn pen_press(
             _ => at,
         };
         if let Some(pt) = d.pen_append(r, ci, p.0, p.1) {
-            edit.target = Some(r);
-            edit.points = vec![pt];
+            edit.select_point(r, pt);
             edit.drag = Some(pull(pt, p));
         }
         return;
@@ -718,8 +800,7 @@ fn pen_press(
     if let Some(r) = d.pen_start(at.0, at.1, opts) {
         let pt = PointRef { contour: 0, index: 0 };
         edit.pen = Some((r, 0));
-        edit.target = Some(r);
-        edit.points = vec![pt];
+        edit.select_point(r, pt);
         edit.drag = Some(pull(pt, at));
     }
 }
@@ -784,11 +865,13 @@ fn pen_badge(edit: &PathEdit, d: &DocState, at: Pt, s: Pos2, near: &dyn Fn(Pt, P
 /// Whether a Subselection press at `s` would take a point or handle (as [`subselect_press`]
 /// looks for them): a handle of a selected point, or a point of a path that shows its points.
 fn over_point(edit: &PathEdit, d: &DocState, s: Pos2, near: &dyn Fn(Pt, Pos2) -> bool) -> bool {
-    let handle = edit.target.and_then(|r| d.path(r)).is_some_and(|p| {
-        visible_handles(p, &edit.points).into_iter().any(|(pt, succ)| {
-            point(p, pt).is_some_and(|b| {
-                let h = if succ { b.succ } else { b.pred };
-                near((b.x + h.0, b.y + h.1), s)
+    let handle = edit.all_points().iter().any(|(r, pts)| {
+        d.path(*r).is_some_and(|p| {
+            visible_handles(p, pts).into_iter().any(|(pt, succ)| {
+                point(p, pt).is_some_and(|b| {
+                    let h = if succ { b.succ } else { b.pred };
+                    near((b.x + h.0, b.y + h.1), s)
+                })
             })
         })
     });
@@ -806,19 +889,20 @@ fn subselect_press(
     mods: egui::Modifiers,
     near: &dyn Fn(Pt, Pos2) -> bool,
 ) {
-    // A handle of a selected point.
-    if let Some(r) = edit.target
-        && let Some(p) = d.path(r).cloned()
-    {
-        for (pt, succ) in visible_handles(&p, &edit.points) {
+    // A handle of a selected point (in any path with points selected: its path becomes the
+    // target, whose handle the drag bends).
+    for (r, pts) in edit.all_points() {
+        let Some(p) = d.path(r).cloned() else { continue };
+        for (pt, succ) in visible_handles(&p, &pts) {
             let Some(b) = point(&p, pt) else { continue };
             let (h, other) = if succ { (b.succ, b.pred) } else { (b.pred, b.succ) };
             if near((b.x + h.0, b.y + h.1), s) {
+                edit.retarget(r);
                 d.begin_live_edit(tm!("Move Handle"));
                 edit.drag = Some(Drag::Handle {
                     pt,
                     succ,
-                    orig: p,
+                    orig: Box::new(p),
                     moved: false,
                     other,
                 });
@@ -839,16 +923,13 @@ fn subselect_press(
                 })
         });
         let Some(pt) = hit else { continue };
-        if edit.target != Some(r) {
-            edit.points.clear();
-        }
-        edit.target = Some(r);
+        let was_selected = edit.points_of(r).contains(&pt);
         if mods.alt
-            && edit.points.contains(&pt)
+            && was_selected
             && let Some(b) = point(&p, pt)
         {
             // Alt+drag on a selected point: pull out its outgoing handle.
-            edit.points = vec![pt];
+            edit.select_point(r, pt);
             let mut drag = pull_from(pt, (b.x, b.y), b.pred, true, OnClick::Nothing);
             if let Drag::Pull { succ_only, .. } = &mut drag {
                 *succ_only = true;
@@ -856,19 +937,29 @@ fn subselect_press(
             edit.drag = Some(drag);
             return;
         }
+        // Shift adds the point or takes it away, the points selected in other paths staying; a
+        // press on a selected point drags all of them, in every path.
         if mods.shift {
+            edit.retarget(r);
             if let Some(k) = edit.points.iter().position(|q| *q == pt) {
                 edit.points.remove(k);
                 return;
             }
             edit.points.push(pt);
-        } else if !edit.points.contains(&pt) {
-            edit.points = vec![pt];
+        } else if was_selected {
+            edit.retarget(r);
+        } else {
+            edit.select_point(r, pt);
         }
+        let orig = edit
+            .all_points()
+            .into_iter()
+            .filter_map(|(r, pts)| Some((r, d.path(r)?.clone(), pts)))
+            .collect();
         d.begin_live_edit(tm!("Move Points"));
         edit.drag = Some(Drag::Points {
             start: at,
-            orig: p,
+            orig,
             moved: false,
         });
         return;
@@ -879,32 +970,47 @@ fn subselect_press(
     // without a drag selects what's on top (Fireworks MX).
     let hit = d.hit_sub(at.0, at.1);
     if d.selection_hit(at.0, at.1) {
-        d.begin_live_edit(tm!("Move"));
-        edit.drag = Some(Drag::Object {
-            start: at,
-            applied: (0.0, 0.0),
-            on_click: Some(hit),
-        });
+        begin_object_drag(edit, d, at, Some(hit), mods.alt);
         return;
     }
     if let Some(hit) = hit {
         click_select(edit, d, Some(hit), mods.shift);
-        d.begin_live_edit(tm!("Move"));
-        edit.drag = Some(Drag::Object {
-            start: at,
-            applied: (0.0, 0.0),
-            on_click: None,
-        });
+        begin_object_drag(edit, d, at, None, mods.alt);
         return;
     }
     edit.drag = Some(Drag::Marquee { start: at });
 }
 
+/// Start dragging the selected objects from `at`; with `copies` (Alt), copies of them, each just
+/// above its original (Fireworks MX, the Subselection tool as the Pointer).
+fn begin_object_drag(edit: &mut PathEdit, d: &mut DocState, at: Pt, on_click: Option<Option<ElementRef>>, copies: bool) {
+    let originals = d.selection.clone();
+    d.begin_drag(copies);
+    follow_copies(&mut edit.target, &mut edit.points, d);
+    edit.drag = Some(Drag::Object {
+        start: at,
+        applied: (0.0, 0.0),
+        on_click,
+        copies,
+        originals,
+    });
+}
+
+/// After the selection became copies of itself (or the originals again): a lone path selected
+/// shows its points.
+fn follow_copies(target: &mut Option<ElementRef>, points: &mut Vec<PointRef>, d: &DocState) {
+    if target.is_some_and(|t| !d.selection.contains(&t)) {
+        points.clear();
+        *target = match d.selection.as_slice() {
+            [one] if d.path(*one).is_some() => Some(*one),
+            _ => None,
+        };
+    }
+}
+
 /// A Subselection box (Fireworks MX, measured 2026-12-21): it selects the objects it reaches,
-/// inside groups down to the innermost ([`DocState::objects_in_rect`]), and in a path the points
-/// inside it; Shift adds the objects and turns those points on or off. Fireworks MX selects the
-/// points in every path the box reaches; FireCraft's points are in one path at a time, the
-/// topmost with points in the box.
+/// inside groups down to the innermost ([`DocState::objects_in_rect`]), and in every path the
+/// points inside it; Shift adds the objects and turns those points on or off.
 fn marquee_select(edit: &mut PathEdit, d: &mut DocState, (x0, y0, x1, y1): (f64, f64, f64, f64), shift: bool) {
     let reached = d.objects_in_rect((x0, y0, x1, y1));
     let points_in = |r: ElementRef| -> Vec<PointRef> {
@@ -920,10 +1026,12 @@ fn marquee_select(edit: &mut PathEdit, d: &mut DocState, (x0, y0, x1, y1): (f64,
                 .collect()
         })
     };
-    let found = reached.iter().rev().find_map(|&r| {
-        let pts = points_in(r);
-        (!pts.is_empty()).then_some((r, pts))
-    });
+    // Each path's points in the box, the topmost path's last (it becomes the target).
+    let found: Vec<(ElementRef, Vec<PointRef>)> = reached
+        .iter()
+        .map(|&r| (r, points_in(r)))
+        .filter(|(_, pts)| !pts.is_empty())
+        .collect();
     if shift {
         for r in &reached {
             if !d.selection.contains(r) {
@@ -932,28 +1040,21 @@ fn marquee_select(edit: &mut PathEdit, d: &mut DocState, (x0, y0, x1, y1): (f64,
         }
     } else {
         d.selection = reached;
+        edit.clear_points();
+        edit.target = None;
     }
     d.pixels = None;
-    match found {
-        Some((r, pts)) if shift && edit.target == Some(r) => {
-            for q in pts {
-                match edit.points.iter().position(|p| *p == q) {
-                    Some(i) => {
-                        edit.points.remove(i);
-                    }
-                    None => edit.points.push(q),
+    for (r, pts) in found {
+        edit.retarget(r);
+        for q in pts {
+            match edit.points.iter().position(|p| *p == q) {
+                Some(i) if shift => {
+                    edit.points.remove(i);
                 }
+                Some(_) => {}
+                None => edit.points.push(q),
             }
         }
-        Some((r, pts)) => {
-            edit.target = Some(r);
-            edit.points = pts;
-        }
-        None if !shift => {
-            edit.target = None;
-            edit.points.clear();
-        }
-        None => {}
     }
 }
 
@@ -961,7 +1062,7 @@ fn marquee_select(edit: &mut PathEdit, d: &mut DocState, (x0, y0, x1, y1): (f64,
 fn click_select(edit: &mut PathEdit, d: &mut DocState, hit: Option<ElementRef>, shift: bool) {
     let Some(hit) = hit else {
         if !shift {
-            edit.points.clear();
+            edit.clear_points();
             edit.target = None;
             d.deselect();
         }
@@ -978,8 +1079,13 @@ fn click_select(edit: &mut PathEdit, d: &mut DocState, hit: Option<ElementRef>, 
         d.selection = vec![hit];
     }
     if edit.target != Some(hit) {
-        edit.points.clear();
-        edit.target = d.path(hit).is_some().then_some(hit);
+        // Shift keeps the points selected in other paths.
+        if shift && d.path(hit).is_some() {
+            edit.retarget(hit);
+        } else {
+            edit.clear_points();
+            edit.target = d.path(hit).is_some().then_some(hit);
+        }
     }
 }
 
@@ -1020,18 +1126,13 @@ fn overlay(
         let Some(p) = d.path(r) else { continue };
         for c in &p.contours {
             let pts: Vec<Pos2> = c.flatten(0.0, 0.0).into_iter().map(|q| vp.to_screen(q)).collect();
-            if pts.len() >= 2 {
-                if c.closed {
-                    painter.add(egui::Shape::closed_line(pts, line));
-                } else {
-                    painter.add(egui::Shape::line(pts, line));
-                }
-            }
+            painter.extend(crate::canvas::outline_shapes(pts, c.closed, line));
         }
-        let selected = |pt: PointRef| edit.target == Some(r) && edit.points.contains(&pt);
+        let mine = edit.points_of(r);
+        let selected = |pt: PointRef| mine.contains(&pt);
         // Handles of the selected points and their neighbours' near ones.
-        if edit.target == Some(r) {
-            for (pt, succ) in visible_handles(p, &edit.points) {
+        if !mine.is_empty() {
+            for (pt, succ) in visible_handles(p, mine) {
                 let Some(b) = point(p, pt) else { continue };
                 let h = if succ { b.succ } else { b.pred };
                 let e = vp.to_screen((b.x + h.0, b.y + h.1));
@@ -1267,19 +1368,18 @@ mod tests {
         (s, group)
     }
 
-    /// The selected objects, and the selected points as (x, y).
+    /// The selected objects, and the selected points as (x, y), of every path.
     fn picked(s: &mut Sim) -> (Vec<ElementRef>, Vec<Pt>) {
         let mut sel = s.d.selection.clone();
         sel.sort();
-        let pts = match selected_points(&mut s.edit, &s.d) {
-            Some((r, pts)) => {
-                let p = s.d.path(r).expect("a path");
-                let mut v: Vec<Pt> = pts.iter().filter_map(|q| point(p, *q)).map(|b| (b.x, b.y)).collect();
-                v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                v
-            }
-            None => Vec::new(),
-        };
+        let mut pts: Vec<Pt> = selected_points(&mut s.edit, &s.d)
+            .into_iter()
+            .flat_map(|(r, pts)| {
+                let p = s.d.path(r).expect("a path").clone();
+                pts.into_iter().filter_map(move |q| point(&p, q).map(|b| (b.x, b.y)))
+            })
+            .collect();
+        pts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         (sel, pts)
     }
 
@@ -1311,12 +1411,82 @@ mod tests {
         // Wholly inside the unfilled circle: nothing; across its outline: it.
         assert_eq!(boxed((335.0, 45.0), (365.0, 75.0), NONE), (vec![], vec![]));
         assert_eq!(boxed((395.0, 45.0), (365.0, 25.0), NONE).0, vec![unfilled]);
-        // Members and an object on its own together.
-        assert_eq!(boxed((10.0, 10.0), (90.0, 220.0), NONE).0, vec![a, d]);
-        // Shift adds; a box without it starts afresh.
+        // Members and an object on its own together, the points inside in each.
+        let (sel, pts) = boxed((10.0, 10.0), (90.0, 220.0), NONE);
+        assert_eq!((sel, pts.len()), (vec![a, d], 8));
+        // Shift adds the objects and their points; again over the first, its points go and it
+        // stays; a box without Shift starts afresh.
         boxed((10.0, 10.0), (90.0, 90.0), NONE);
-        assert_eq!(boxed((230.0, 10.0), (305.0, 90.0), SHIFT).0, vec![a, c]);
-        assert_eq!(boxed((230.0, 10.0), (305.0, 90.0), NONE).0, vec![c]);
+        let (sel, pts) = boxed((230.0, 10.0), (305.0, 90.0), SHIFT);
+        assert_eq!((sel, pts.len()), (vec![a, c], 8));
+        let green = vec![(240.0, 20.0), (240.0, 80.0), (300.0, 20.0), (300.0, 80.0)];
+        assert_eq!(boxed((10.0, 10.0), (90.0, 90.0), SHIFT), (vec![a, c], green.clone()));
+        assert_eq!(boxed((230.0, 10.0), (305.0, 90.0), NONE), (vec![c], green));
+    }
+
+    #[test]
+    fn points_selected_in_several_paths_move_nudge_and_go_together() {
+        let (mut s, group) = shapes();
+        let [a, _, c] = [0, 1, 2].map(|i| group.child(i).expect("a member"));
+        // The top corners of both squares (and the circle's top point, between them).
+        s.drag(Tool::Subselect, (10.0, 10.0), (310.0, 30.0), NONE);
+        assert_eq!(picked(&mut s).1.len(), 5);
+        let top = |s: &Sim, r: ElementRef| {
+            let mut ys: Vec<f64> = s.nodes_of(r).iter().map(|n| n.1).collect();
+            ys.sort_by(f64::total_cmp);
+            ys
+        };
+        // Dragging one of them moves them all, in every path, as one step.
+        s.drag(Tool::Subselect, (20.0, 20.0), (20.0, 10.0), NONE);
+        assert_eq!(top(&s, a), vec![10.0, 10.0, 80.0, 80.0]);
+        assert_eq!(top(&s, c), vec![10.0, 10.0, 80.0, 80.0]);
+        s.d.undo();
+        assert_eq!(top(&s, c), vec![20.0, 20.0, 80.0, 80.0]);
+        // The arrow keys nudge them all, as one step.
+        s.d.redo();
+        assert!(nudge(&mut s.edit, &mut s.d, 0.0, -1.0));
+        assert_eq!(top(&s, a), vec![9.0, 9.0, 80.0, 80.0]);
+        assert_eq!(top(&s, c), vec![9.0, 9.0, 80.0, 80.0]);
+        s.d.undo();
+        assert_eq!(top(&s, a), vec![10.0, 10.0, 80.0, 80.0]);
+        // Delete takes them out of each path.
+        assert!(delete(&mut s.edit, &mut s.d));
+        assert_eq!((s.nodes_of(a).len(), s.nodes_of(c).len()), (2, 2));
+        // Shift+click on a point of another path adds it, keeping the others'.
+        let (mut s, group) = shapes();
+        let [a, _, c] = [0, 1, 2].map(|i| group.child(i).expect("a member"));
+        s.drag(Tool::Subselect, (10.0, 10.0), (50.0, 50.0), NONE);
+        s.d.selection.push(c);
+        s.click(Tool::Subselect, (300.0, 80.0), SHIFT);
+        let (_, pts) = picked(&mut s);
+        assert_eq!(pts, vec![(20.0, 20.0), (300.0, 80.0)]);
+        assert!(s.d.selection.contains(&a));
+    }
+
+    #[test]
+    fn alt_dragging_with_the_subselection_tool_copies() {
+        // As with the Pointer (Fireworks MX): the copy just above the original moves, the
+        // original stays; inside a group, in the group.
+        let (mut s, group) = shapes();
+        let a = group.child(0).expect("a member");
+        s.click(Tool::Subselect, (50.0, 50.0), NONE);
+        assert_eq!(s.d.selection, vec![a]);
+        s.drag(Tool::Subselect, (50.0, 50.0), (60.0, 55.0), ALT);
+        let members = |s: &Sim| match &s.d.element(group).expect("the group").kind {
+            firecraft_doc::ElementKind::Group(m) => m.len(),
+            _ => 0,
+        };
+        assert_eq!(members(&s), 4);
+        let copy = group.child(1).expect("the copy");
+        assert_eq!(s.d.selection, vec![copy]);
+        let at = |s: &Sim, r: ElementRef| s.d.element(r).and_then(|e| e.bounds()).map(|b| (b.0.round(), b.1.round()));
+        assert_eq!((at(&s, a), at(&s, copy)), (Some((20.0, 20.0)), Some((30.0, 25.0))));
+        // One step: undone, the copy goes.
+        s.d.undo();
+        assert_eq!(members(&s), 3);
+        // Without Alt it moves.
+        s.drag(Tool::Subselect, (50.0, 50.0), (60.0, 55.0), NONE);
+        assert_eq!((members(&s), at(&s, a)), (3, Some((30.0, 25.0))));
     }
 
     #[test]

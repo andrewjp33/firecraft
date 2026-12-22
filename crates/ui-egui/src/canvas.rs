@@ -2088,14 +2088,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         .into_iter()
                         .map(|(x, y)| vp.to_screen((x, y)) + drag_offset)
                         .collect();
-                    if pts.len() >= 2 {
-                        let line = Stroke::new(1.0, theme::HANDLE_BLUE);
-                        p.add(if c.closed {
-                            Shape::closed_line(pts, line)
-                        } else {
-                            Shape::line(pts, line)
-                        });
-                    }
+                    p.extend(outline_shapes(pts, c.closed, Stroke::new(1.0, theme::HANDLE_BLUE)));
                     // Its points: blue squares (Fireworks MX, measured 2026-12-11: every point,
                     // corner or curve, of open and closed paths alike, without handles).
                     for b in &c.points {
@@ -2256,13 +2249,7 @@ pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewp
                     .into_iter()
                     .map(|(x, y)| vp.to_screen((x, y)))
                     .collect();
-                if pts.len() >= 2 {
-                    p.add(if c.closed {
-                        Shape::closed_line(pts, red)
-                    } else {
-                        Shape::line(pts, red)
-                    });
-                }
+                p.extend(outline_shapes(pts, c.closed, red));
                 // Its points: red squares (as the selection's blue ones; Fireworks MX).
                 for b in &c.points {
                     point_square(p, vp.to_screen((b.x, b.y)), red.color);
@@ -2377,6 +2364,65 @@ fn outline_ants(p: &egui::Painter, outline: &firecraft_raster::trace::Outline, o
 
 /// A selected or highlighted path's point: a filled 5 x 5 square on whole screen pixels around
 /// it, as Fireworks MX draws them.
+/// A path's outline on screen (`pts`, flattened and in screen pixels) as lines to draw. egui
+/// joins a line's segments with a mitre, and where a path turns back on itself (out and back
+/// along one line, as a Segoe UI Emoji eyebrow's outline does) or has points on top of one
+/// another, that mitre shoots off far along the line: such points are left out, and the line is
+/// broken where it turns back.
+pub(crate) fn outline_shapes(pts: Vec<Pos2>, closed: bool, stroke: Stroke) -> Vec<Shape> {
+    // Points within a tenth of a pixel of the one before are the same on screen.
+    let mut kept: Vec<Pos2> = Vec::with_capacity(pts.len());
+    for q in pts {
+        if kept.last().is_none_or(|l| l.distance(q) > 0.1) {
+            kept.push(q);
+        }
+    }
+    if closed && kept.len() > 2 && kept.first().zip(kept.last()).is_some_and(|(a, b)| a.distance(*b) <= 0.1) {
+        kept.pop();
+    }
+    if kept.len() < 2 {
+        return Vec::new();
+    }
+    let n = kept.len();
+    // Where the line turns back (by more than about 170 degrees).
+    let back = |i: usize| -> bool {
+        if !closed && (i == 0 || i == n - 1) {
+            return false;
+        }
+        let (Some(a), Some(b), Some(c)) = (kept.get((i + n - 1) % n), kept.get(i), kept.get((i + 1) % n)) else {
+            return false;
+        };
+        let (u, v) = ((*b - *a).normalized(), (*c - *b).normalized());
+        u.dot(v) < -0.985
+    };
+    let turns: Vec<usize> = (0..n).filter(|&i| back(i)).collect();
+    if turns.is_empty() {
+        return vec![if closed { Shape::closed_line(kept, stroke) } else { Shape::line(kept, stroke) }];
+    }
+    // Open pieces from turn to turn (round the loop for a closed outline).
+    let mut out = Vec::new();
+    if closed {
+        for (k, &t) in turns.iter().enumerate() {
+            let next = turns.get((k + 1) % turns.len()).copied().unwrap_or(t);
+            let len = (next + n - t) % n;
+            let len = if len == 0 { n } else { len };
+            let piece: Vec<Pos2> = (0..=len).filter_map(|j| kept.get((t + j) % n).copied()).collect();
+            out.push(Shape::line(piece, stroke));
+        }
+    } else {
+        let mut start = 0;
+        for &t in turns.iter().chain(std::iter::once(&(n - 1))) {
+            if t > start
+                && let Some(piece) = kept.get(start..=t)
+            {
+                out.push(Shape::line(piece.to_vec(), stroke));
+            }
+            start = t;
+        }
+    }
+    out
+}
+
 fn point_square(p: &egui::Painter, at: Pos2, color: Color32) {
     let c = pos2(at.x.floor() + 0.5, at.y.floor() + 0.5);
     p.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, color);
@@ -2389,9 +2435,7 @@ fn path_preview_overlay(p: &egui::Painter, contours: &[firecraft_doc::Contour], 
     let line = Stroke::new(1.0, blue);
     for c in contours {
         let pts: Vec<Pos2> = c.flatten(0.0, 0.0).into_iter().map(|q| vp.to_screen(q)).collect();
-        if pts.len() >= 2 {
-            p.add(egui::Shape::closed_line(pts, line));
-        }
+        p.extend(outline_shapes(pts, true, line));
         for b in &c.points {
             let a = vp.to_screen((b.x, b.y));
             if firecraft_engine::paths::is_curve(b) {

@@ -352,17 +352,18 @@ impl DocState {
         });
     }
 
-    /// Align panel in Anchors mode: line up the selected points `pts` of path `r` (two or more).
+    /// Align panel in Anchors mode: line up the selected points `sel` (each path's; two or more
+    /// in all), across paths as Fireworks MX's panel does, as one undo step.
     /// Left/Right/Top/Bottom use the outermost point (for handle parts, the point whose handle
     /// is outermost, and that handle's position); the centres use the middle between the
     /// outermost points' anchors, for handles too (as Fireworks MX's panel does).
-    pub fn align_points(&mut self, r: ElementRef, pts: &[PointRef], edge: Edge, part: PointPart) {
-        let Some(p) = self.path(r) else {
-            return;
-        };
-        let get = |q: &PointRef| p.contours.get(q.contour)?.points.get(q.index).copied();
-        let sel: Vec<_> = pts.iter().filter_map(get).collect();
-        if sel.len() < 2 {
+    pub fn align_points(&mut self, sel: &[(ElementRef, Vec<PointRef>)], edge: Edge, part: PointPart) {
+        let all: Vec<firecraft_doc::BezierPoint> = sel
+            .iter()
+            .filter_map(|(r, pts)| Some((self.path(*r)?, pts)))
+            .flat_map(|(p, pts)| pts.iter().filter_map(|q| p.contours.get(q.contour)?.points.get(q.index).copied()))
+            .collect();
+        if all.len() < 2 {
             return;
         }
         let horizontal = edge.horizontal();
@@ -377,8 +378,8 @@ impl DocState {
             if horizontal { ax + ox } else { ay + oy }
         };
         let anchor = |b: &firecraft_doc::BezierPoint| if horizontal { b.x } else { b.y };
-        let min = sel.iter().min_by(|a, b| key(a).total_cmp(&key(b)));
-        let max = sel.iter().max_by(|a, b| key(a).total_cmp(&key(b)));
+        let min = all.iter().min_by(|a, b| key(a).total_cmp(&key(b)));
+        let max = all.iter().max_by(|a, b| key(a).total_cmp(&key(b)));
         let (Some(min), Some(max)) = (min, max) else {
             return;
         };
@@ -391,45 +392,45 @@ impl DocState {
                 (c, c)
             }
         };
-        let pts = pts.to_vec();
-        let before = p.clone();
-        let mut after = before.clone();
-        for q in &pts {
-            let Some(b) = after
-                .contours
-                .get_mut(q.contour)
-                .and_then(|c| c.points.get_mut(q.index))
-            else {
-                continue;
-            };
-            let (a, h) = match part {
-                PointPart::Anchor => (if horizontal { &mut b.x } else { &mut b.y }, None),
-                PointPart::Preceding => {
-                    let base = if horizontal { b.x } else { b.y };
-                    (
-                        if horizontal { &mut b.pred.0 } else { &mut b.pred.1 },
-                        Some(base),
-                    )
+        let mut changed: Vec<(ElementRef, firecraft_doc::Path)> = Vec::new();
+        for (r, pts) in sel {
+            let Some(before) = self.path(*r) else { continue };
+            let mut after = before.clone();
+            for q in pts {
+                let Some(b) = after.contours.get_mut(q.contour).and_then(|c| c.points.get_mut(q.index)) else {
+                    continue;
+                };
+                let (a, h) = match part {
+                    PointPart::Anchor => (if horizontal { &mut b.x } else { &mut b.y }, None),
+                    PointPart::Preceding => {
+                        let base = if horizontal { b.x } else { b.y };
+                        (if horizontal { &mut b.pred.0 } else { &mut b.pred.1 }, Some(base))
+                    }
+                    PointPart::Succeeding => {
+                        let base = if horizontal { b.x } else { b.y };
+                        (if horizontal { &mut b.succ.0 } else { &mut b.succ.1 }, Some(base))
+                    }
+                };
+                match h {
+                    // Handles are kept relative to their point: the point moves, they follow.
+                    None => *a = to_anchor,
+                    Some(base) => *a = to_handle - base,
                 }
-                PointPart::Succeeding => {
-                    let base = if horizontal { b.x } else { b.y };
-                    (
-                        if horizontal { &mut b.succ.0 } else { &mut b.succ.1 },
-                        Some(base),
-                    )
-                }
-            };
-            match h {
-                // Handles are kept relative to their point: the point moves, they follow.
-                None => *a = to_anchor,
-                Some(base) => *a = to_handle - base,
+            }
+            if after.contours != before.contours {
+                after.rect = None;
+                changed.push((*r, after));
             }
         }
-        if after.contours == before.contours {
+        if changed.is_empty() {
             return;
         }
-        after.rect = None;
-        self.path_edit(r, "Align Points", |p| *p = after);
+        let refs: Vec<ElementRef> = changed.iter().map(|(r, _)| *r).collect();
+        self.paths_edit(&refs, "Align Points", |r, p| {
+            if let Some((_, after)) = changed.iter().find(|(c, _)| *c == r) {
+                *p = after.clone();
+            }
+        });
     }
 }
 
@@ -623,13 +624,13 @@ mod tests {
         ];
         let point = |d: &DocState, i: usize| d.path(r).expect("path").contours[0].points[i];
         // Left: both points go to x = 0 (the leftmost), handles move along.
-        d.align_points(r, &pts, Edge::Left, PointPart::Anchor);
+        d.align_points(&[(r, pts.to_vec())], Edge::Left, PointPart::Anchor);
         assert_eq!((point(&d, 1).x, point(&d, 1).pred), (0.0, (-10.0, 0.0)));
         assert_eq!(point(&d, 3).x, 0.0);
         assert!(d.path(r).expect("path").rect.is_none());
         d.undo();
         // Vertical centre: halfway between the anchors (y 0 and 50).
-        d.align_points(r, &pts, Edge::VertCenter, PointPart::Anchor);
+        d.align_points(&[(r, pts.to_vec())], Edge::VertCenter, PointPart::Anchor);
         assert_eq!((point(&d, 1).y, point(&d, 3).y), (25.0, 25.0));
         d.undo();
         // Outgoing handles to the bottom-most outgoing handle (point 2's at y 57).
@@ -637,14 +638,14 @@ mod tests {
             PointRef { contour: 0, index: 1 },
             PointRef { contour: 0, index: 2 },
         ];
-        d.align_points(r, &pts, Edge::Bottom, PointPart::Succeeding);
+        d.align_points(&[(r, pts.to_vec())], Edge::Bottom, PointPart::Succeeding);
         assert_eq!(point(&d, 1).succ, (0.0, 57.0));
         assert_eq!(point(&d, 2).succ, (5.0, 7.0));
         assert_eq!(point(&d, 1).y, 0.0);
         assert_eq!(d.history.next_undo(), Some("Align Points"));
         // One point alone does nothing.
         let before = d.path(r).cloned();
-        d.align_points(r, &pts[..1], Edge::Top, PointPart::Anchor);
+        d.align_points(&[(r, pts[..1].to_vec())], Edge::Top, PointPart::Anchor);
         assert_eq!(d.path(r).cloned(), before);
     }
     /// Fireworks CS6's panel script run in CS6 on the same rectangles.
