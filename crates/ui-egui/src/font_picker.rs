@@ -11,6 +11,17 @@ const TYPING_GAP: f64 = 1.0;
 /// How many rows Page Up and Page Down move.
 const PAGE: usize = 12;
 
+/// The families offered in the font lists, from every source of fonts: sorted by name, each
+/// once, and without the hidden ones. A name starting with a dot is one of macOS's own fonts
+/// (".SF NS Mono", ".Aqua Kana"; about 80 of a Mac's families), which Mac programs leave out
+/// of their font lists. Text that names one still draws with it; only the offer leaves it out.
+pub(crate) fn offered(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|n| !n.starts_with('.'));
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    names
+}
+
 /// The installed fonts as the font drop-downs and the Text menu list them.
 #[derive(Clone, Default)]
 pub(crate) struct FontList {
@@ -218,7 +229,7 @@ pub fn font_combo(
 mod tests {
     use std::collections::HashMap;
 
-    use super::{FontList, find};
+    use super::{FontList, find, offered};
 
     fn fonts() -> Vec<String> {
         [
@@ -230,6 +241,12 @@ mod tests {
         ]
         .map(String::from)
         .to_vec()
+    }
+
+    #[test]
+    fn macos_hidden_fonts_are_not_offered() {
+        let names = [".SF NS Mono", "Helvetica", ".Aqua Kana", "arial", "Helvetica", "Zapfino"];
+        assert_eq!(offered(names.map(String::from).to_vec()), ["arial", "Helvetica", "Zapfino"]);
     }
 
     #[test]

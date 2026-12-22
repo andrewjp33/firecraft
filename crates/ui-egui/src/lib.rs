@@ -1136,14 +1136,12 @@ impl FireCraftApp {
         }
     }
 
-    /// The installed font families, read once.
+    /// The installed font families on offer (not macOS's hidden ones), read once.
     pub(crate) fn font_names(&mut self) -> std::sync::Arc<Vec<String>> {
         if self.fonts.is_empty() {
             let mut names = firecraft_text::FontDb::shared().families();
             names.extend(self.platform.installed_fonts());
-            names.sort_by_key(|n| n.to_lowercase());
-            names.dedup();
-            self.fonts = std::sync::Arc::new(names);
+            self.fonts = std::sync::Arc::new(font_picker::offered(names));
         }
         self.fonts.clone()
     }

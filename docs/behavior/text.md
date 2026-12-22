@@ -288,6 +288,10 @@ While the font list is open, typing finds a font by name, as in Fireworks: a let
 it (pressing it again steps on), and letters typed within a second narrow the search. Arrows, Page Up/Down, Home, End and
 Enter work too. The list opens at the current font.
 
+The list leaves out macOS's own hidden fonts, whose names start with a dot (".SF NS Mono", ".Aqua Kana": about 80 of a
+Mac's families), as Mac programs do, whether they come from the system, a Fonts folder or the browser; so does Missing
+Fonts' list of replacements. Text that names one still draws with it, and FIRECRAFT_REPORT still logs them.
+
 A second list beside it, **Style**, lists the family's styles (Fireworks CS's second font list): Thin to Black for
 Akrobat, Regular, Italic, Bold, Bold Italic and Black for Arial, lightest first. It shows the selection's style, blank
 when the selection has several; picking a family keeps the style where the new family has it.

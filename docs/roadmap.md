@@ -345,7 +345,8 @@ Other items keep their numbers.
       of 64 bytes takes longer the larger the font is.
     - To find out: the time in Chrome on Windows after a restart (nothing cached). If it's slow, keep
       the names in IndexedDB by PostScript name and read only new fonts.
-26. **Hide macOS's internal fonts in the font list** (for the next version, after 0.5.3). On a Mac
+26. **Done 2026-12-22** ([behavior/text.md](behavior/text.md#font-list); `font_picker::offered`, not yet
+    seen on a Mac). **Hide macOS's internal fonts in the font list** (for the next version, after 0.5.3). On a Mac
     about 80 of the 379 families start with a dot (".SF NS Mono", ".Aqua Kana"; the smoke test's
     log, 2026-12-19). Mac programs hide these, but FireCraft lists them all, at the top. Leave them
     out of what is offered (`font_names` in `crates/ui-egui/src/lib.rs`: the font list and Missing
