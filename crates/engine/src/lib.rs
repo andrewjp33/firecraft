@@ -269,6 +269,95 @@ fn element_hit(el: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> 
     }
 }
 
+/// The objects of `el` (at `r`) that a Subselection box `rect` (left, top, right, bottom) reaches,
+/// into `out` (see [`DocState::objects_in_rect`]).
+fn members_in_rect(
+    r: ElementRef,
+    el: &Element,
+    rect: (f64, f64, f64, f64),
+    ctx: &firecraft_doc::RenderCtx,
+    out: &mut Vec<ElementRef>,
+) {
+    match &el.kind {
+        ElementKind::Group(children) => {
+            for (i, c) in children.iter().enumerate() {
+                if c.visible
+                    && !c.locked
+                    && let Some(cr) = r.child(i)
+                {
+                    members_in_rect(cr, c, rect, ctx, out);
+                }
+            }
+        }
+        ElementKind::Masked { .. } => {
+            if pixels_in_rect(el, rect, ctx) {
+                out.push(r.mask().unwrap_or(r));
+            }
+        }
+        ElementKind::Path(p) => {
+            if path_in_rect(p, rect) {
+                out.push(r);
+            }
+        }
+        _ => {
+            if pixels_in_rect(el, rect, ctx) {
+                out.push(r);
+            }
+        }
+    }
+}
+
+/// Whether box `rect` (left, top, right, bottom) holds one of path `p`'s points or crosses its
+/// outline.
+fn path_in_rect(p: &Path, (l, t, r, b): (f64, f64, f64, f64)) -> bool {
+    let inside = |(x, y): (f64, f64)| x >= l && x <= r && y >= t && y <= b;
+    if p.contours.iter().flat_map(|c| &c.points).any(|q| inside((q.x, q.y))) {
+        return true;
+    }
+    // A segment meets the box: clipped to it (Liang-Barsky), something is left.
+    let meets = |(ax, ay): (f64, f64), (bx, by): (f64, f64)| {
+        let (dx, dy) = (bx - ax, by - ay);
+        let (mut lo, mut hi) = (0.0f64, 1.0f64);
+        for (pp, q) in [(-dx, ax - l), (dx, r - ax), (-dy, ay - t), (dy, b - ay)] {
+            if pp == 0.0 {
+                if q < 0.0 {
+                    return false;
+                }
+            } else {
+                let u = q / pp;
+                if pp < 0.0 {
+                    lo = lo.max(u);
+                } else {
+                    hi = hi.min(u);
+                }
+            }
+        }
+        lo <= hi
+    };
+    p.contours.iter().any(|c| {
+        let line = c.flatten(0.0, 0.0);
+        line.first().is_some_and(|&a| inside(a)) || line.windows(2).any(|w| matches!(w, [a, b] if meets(*a, *b)))
+    })
+}
+
+/// Whether `el` has pixels in box `rect` (left, top, right, bottom).
+fn pixels_in_rect(el: &Element, (l, t, r, b): (f64, f64, f64, f64), ctx: &firecraft_doc::RenderCtx) -> bool {
+    let Some((bx, by, bw, bh)) = el.visual_bounds(ctx) else { return false };
+    // Only where the box and the object meet.
+    let (x0, y0) = (l.max(bx).floor() as i64, t.max(by).floor() as i64);
+    let (x1, y1) = (r.min(bx + bw).ceil() as i64, b.min(by + bh).ceil() as i64);
+    if x1 <= x0 || y1 <= y0 {
+        return false;
+    }
+    let (w, h) = ((x1 - x0).min(1 << 14) as u32, (y1 - y0).min(1 << 14) as u32);
+    let mut solo = el.clone();
+    solo.opacity = 100.0;
+    solo.blend = firecraft_raster::BlendMode::Normal;
+    solo.rasterize(x0, y0, w, h, ctx).is_some_and(|(img, dx, dy)| {
+        (0..i64::from(h)).any(|v| (0..i64::from(w)).any(|u| img.get(u - dx, v - dy).is_some_and(|q| q.a > 0)))
+    })
+}
+
 /// [`element_hit`] for a member of a group: the group is hit within 2 pixels of anything in it, a
 /// bitmap included (one on its own is picked only on its pixels).
 fn member_hit(m: &Element, x: f64, y: f64, ctx: &firecraft_doc::RenderCtx) -> bool {
@@ -2306,6 +2395,57 @@ impl DocState {
         }
         self.pixels = None;
         self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// The objects a Subselection box reaches, bottom first (Fireworks MX, measured 2026-12-21;
+    /// docs/behavior/paths.md): the innermost members of groups (a masked group: its mask, as a
+    /// click picks it), each by its shape: a path where the box holds one of its points or crosses
+    /// its outline (a box inside an unfilled one doesn't reach it), other objects where they have
+    /// pixels in it (text its letters, not its block). Hidden and locked objects and layers are
+    /// left out.
+    pub fn objects_in_rect(&self, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> Vec<ElementRef> {
+        let rect = (x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
+        let ctx = firecraft_doc::RenderCtx {
+            mx_perspective: self.doc.mx_perspective,
+            symbols: &self.doc.symbols,
+            frame: self.frame(),
+            math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
+            ..firecraft_doc::RenderCtx::EMPTY
+        };
+        let mut out = Vec::new();
+        let f = self.frame();
+        for (li, layer) in self.doc.layers.iter().enumerate() {
+            if !layer.visible || layer.locked || layer.web {
+                continue;
+            }
+            for (ei, el) in layer.elements(f).iter().enumerate() {
+                if el.visible && !el.locked {
+                    members_in_rect(ElementRef::new(li, ei), el, rect, &ctx, &mut out);
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether canvas point (`x`, `y`) is on a selected object: on its pixels (within 2), not
+    /// just inside its box. The Subselection tool drags the selection from there, and draws a
+    /// box from anywhere else (Fireworks MX, measured 2026-12-21: a drag from a selected
+    /// ellipse's box corner, or between a selected group's members, drew a box).
+    pub fn selection_hit(&self, x: f64, y: f64) -> bool {
+        let ctx = firecraft_doc::RenderCtx {
+            mx_perspective: self.doc.mx_perspective,
+            symbols: &self.doc.symbols,
+            frame: self.frame(),
+            math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
+            ..firecraft_doc::RenderCtx::EMPTY
+        };
+        self.selection
+            .iter()
+            .filter(|r| !r.is_mask())
+            .filter_map(|r| self.element(*r))
+            .any(|el| el.visible && element_hit(el, x, y, &ctx))
     }
 
     /// Union of the selected objects' bounds (x, y, w, h).

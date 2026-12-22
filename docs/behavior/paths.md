@@ -59,9 +59,12 @@ scripting API; `path_tool.rs`'s tests replay them with the same values.
   -20, 30 gave -30, 30; the other handle stayed opposite at its own length, 40).
 * Alt+drag a **selected** point to pull out its outgoing handle; on an unselected point Alt
   changes nothing.
-* Pressing inside the selection and dragging moves the selection, even where another object lies
+* Pressing on the selection and dragging moves the selection, even where another object lies
   on top of it; a click there without a drag selects the object on top. Repeated clicks don't
-  cycle through overlapping objects (measured in Fireworks MX on `tworect.png`).
+  cycle through overlapping objects (measured in Fireworks MX on `tworect.png`). **On the
+  selection** means on a selected object's pixels, not just inside its box: a drag from a
+  selected circle's box corner, or from between a selected group's members (as Convert to Paths
+  leaves them), draws a box (measured in Fireworks MX, 2026-12-21).
 * **The cursor** is the white arrow; over a point (of any path that shows its points) or a
   handle, and while dragging one, it's a small white arrowhead without a tail. Over a segment,
   the path's body or empty canvas it stays the white arrow. The same with the Pen while Ctrl
@@ -72,7 +75,19 @@ scripting API; `path_tool.rs`'s tests replay them with the same values.
   points show. Drag the body to move it. Members can be transformed, given effects, reordered,
   duplicated and deleted within their group (see [objects.md](objects.md)); Select >
   Superselect (Ctrl+Right) goes back to the group.
-* Drag on empty canvas to select the points inside the box; a click there deselects.
+* **Drag on empty canvas** to draw a box; a click there deselects. The box selects every object
+  it reaches, inside groups down to the innermost member (nested groups too), each on its own:
+  a path where the box holds one of its points or crosses its outline (a box across a circle's
+  body selects it without points; one over just the corner of its box, outside the circle, or
+  wholly inside an unfilled circle, doesn't), text by its letters (not its empty block),
+  bitmaps by their pixels. In a path the points inside the box are selected. Shift adds the
+  objects and turns those points on or off (a selected square stays selected, its points
+  inside off); without Shift the box replaces the selection. Measured in Fireworks MX
+  2026-12-21 (`probes/subsel_marquee_mx`), through its scripting API's `isSelectedPoint`.
+  **FireCraft differs**: Fireworks MX selects the points in every path the box reaches;
+  FireCraft's selected points are in one path at a time, the topmost with points in the box
+  (the others are selected as objects). A masked group gives its mask, as a click does
+  (not measured).
 * Selected objects that aren't paths show their bounds.
 
 ## Rectangle primitives

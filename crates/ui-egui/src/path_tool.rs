@@ -565,40 +565,7 @@ fn release(
                     d.deselect();
                 }
             } else {
-                // Points inside the box, in the first shown path that has any.
-                let found = shown(d).into_iter().find_map(|r| {
-                    let p = d.path(r)?;
-                    let pts: Vec<PointRef> = p
-                        .contours
-                        .iter()
-                        .enumerate()
-                        .flat_map(|(ci, c)| {
-                            c.points.iter().enumerate().filter_map(move |(i, b)| {
-                                (b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1).then_some(PointRef {
-                                    contour: ci,
-                                    index: i,
-                                })
-                            })
-                        })
-                        .collect();
-                    (!pts.is_empty()).then_some((r, pts))
-                });
-                match found {
-                    Some((r, pts)) => {
-                        if mods.shift && edit.target == Some(r) {
-                            for q in pts {
-                                if !edit.points.contains(&q) {
-                                    edit.points.push(q);
-                                }
-                            }
-                        } else {
-                            edit.target = Some(r);
-                            edit.points = pts;
-                        }
-                    }
-                    None if !mods.shift => edit.points.clear(),
-                    None => {}
-                }
+                marquee_select(edit, d, (x0, y0, x1, y1), mods.shift);
             }
         }
         _ => {}
@@ -911,7 +878,7 @@ fn subselect_press(
     // inside the selection drags the selection, even under another object; a click there
     // without a drag selects what's on top (Fireworks MX).
     let hit = d.hit_sub(at.0, at.1);
-    if d.selection_contains(at.0, at.1) {
+    if d.selection_hit(at.0, at.1) {
         d.begin_live_edit(tm!("Move"));
         edit.drag = Some(Drag::Object {
             start: at,
@@ -931,6 +898,63 @@ fn subselect_press(
         return;
     }
     edit.drag = Some(Drag::Marquee { start: at });
+}
+
+/// A Subselection box (Fireworks MX, measured 2026-12-21): it selects the objects it reaches,
+/// inside groups down to the innermost ([`DocState::objects_in_rect`]), and in a path the points
+/// inside it; Shift adds the objects and turns those points on or off. Fireworks MX selects the
+/// points in every path the box reaches; FireCraft's points are in one path at a time, the
+/// topmost with points in the box.
+fn marquee_select(edit: &mut PathEdit, d: &mut DocState, (x0, y0, x1, y1): (f64, f64, f64, f64), shift: bool) {
+    let reached = d.objects_in_rect((x0, y0, x1, y1));
+    let points_in = |r: ElementRef| -> Vec<PointRef> {
+        d.path(r).map_or_else(Vec::new, |p| {
+            p.contours
+                .iter()
+                .enumerate()
+                .flat_map(|(ci, c)| {
+                    c.points.iter().enumerate().filter_map(move |(i, b)| {
+                        (b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1).then_some(PointRef { contour: ci, index: i })
+                    })
+                })
+                .collect()
+        })
+    };
+    let found = reached.iter().rev().find_map(|&r| {
+        let pts = points_in(r);
+        (!pts.is_empty()).then_some((r, pts))
+    });
+    if shift {
+        for r in &reached {
+            if !d.selection.contains(r) {
+                d.selection.push(*r);
+            }
+        }
+    } else {
+        d.selection = reached;
+    }
+    d.pixels = None;
+    match found {
+        Some((r, pts)) if shift && edit.target == Some(r) => {
+            for q in pts {
+                match edit.points.iter().position(|p| *p == q) {
+                    Some(i) => {
+                        edit.points.remove(i);
+                    }
+                    None => edit.points.push(q),
+                }
+            }
+        }
+        Some((r, pts)) => {
+            edit.target = Some(r);
+            edit.points = pts;
+        }
+        None if !shift => {
+            edit.target = None;
+            edit.points.clear();
+        }
+        None => {}
+    }
 }
 
 /// Select `hit` (Shift: add it; a selected one is removed by a click); `None` deselects.
@@ -1221,6 +1245,94 @@ mod tests {
         s.pen((300.0, 250.0));
         assert_eq!(s.badge((50.0, 50.0)), Badge::Join);
         assert_eq!(s.badge((100.0, 50.0)), Badge::None);
+    }
+
+    /// The Fireworks MX session of 2026-12-21: in a group, squares at 20..80 and 240..300 with a
+    /// circle 120..200 between them (top 20); on their own, a square at 20..80, 150..210 and an
+    /// unfilled circle 310..390, 20..100. Nothing selected; the group's reference.
+    fn shapes() -> (Sim, ElementRef) {
+        let mut s = Sim::new();
+        let opts = ToolOptions::default();
+        s.d.add_shape((20.0, 20.0, 80.0, 80.0), false, &opts);
+        s.d.add_shape((120.0, 20.0, 200.0, 100.0), true, &opts);
+        s.d.add_shape((240.0, 20.0, 300.0, 80.0), false, &opts);
+        s.d.select_all();
+        s.d.group();
+        let group = s.top();
+        s.d.add_shape((20.0, 150.0, 80.0, 210.0), false, &opts);
+        let mut unfilled = opts.clone();
+        unfilled.fill = None;
+        s.d.add_shape((310.0, 20.0, 390.0, 100.0), true, &unfilled);
+        s.d.deselect();
+        (s, group)
+    }
+
+    /// The selected objects, and the selected points as (x, y).
+    fn picked(s: &mut Sim) -> (Vec<ElementRef>, Vec<Pt>) {
+        let mut sel = s.d.selection.clone();
+        sel.sort();
+        let pts = match selected_points(&mut s.edit, &s.d) {
+            Some((r, pts)) => {
+                let p = s.d.path(r).expect("a path");
+                let mut v: Vec<Pt> = pts.iter().filter_map(|q| point(p, *q)).map(|b| (b.x, b.y)).collect();
+                v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                v
+            }
+            None => Vec::new(),
+        };
+        (sel, pts)
+    }
+
+    #[test]
+    fn a_subselection_box_picks_what_it_reaches_inside_groups() {
+        // As Fireworks MX did, each box dragged from empty canvas after deselecting.
+        let (mut s, group) = shapes();
+        let [a, circle, c] = [0, 1, 2].map(|i| group.child(i).expect("a member"));
+        let (d, unfilled) = (ElementRef::new(group.layer, group.index + 1), ElementRef::new(group.layer, group.index + 2));
+        let mut boxed = |a: Pt, b: Pt, mods| {
+            if mods == NONE {
+                s.d.deselect();
+            }
+            s.drag(Tool::Subselect, a, b, mods);
+            picked(&mut s)
+        };
+        // A member whole: it alone, all its points.
+        let square = vec![(20.0, 20.0), (20.0, 80.0), (80.0, 20.0), (80.0, 80.0)];
+        assert_eq!(boxed((10.0, 10.0), (90.0, 90.0), NONE), (vec![a], square.clone()));
+        // Its corner: the one point inside.
+        assert_eq!(boxed((10.0, 10.0), (50.0, 50.0), NONE), (vec![a], vec![(20.0, 20.0)]));
+        // Across the circle through its side points.
+        let (sel, pts) = boxed((100.0, 50.0), (220.0, 70.0), NONE);
+        assert_eq!((sel, pts.len()), (vec![circle], 2));
+        // Across its body, none of its points: selected without points.
+        assert_eq!(boxed((125.0, 5.0), (150.0, 45.0), NONE), (vec![circle], vec![]));
+        // Its box's corner, outside the circle: nothing.
+        assert_eq!(boxed((110.0, 10.0), (127.0, 27.0), NONE), (vec![], vec![]));
+        // Wholly inside the unfilled circle: nothing; across its outline: it.
+        assert_eq!(boxed((335.0, 45.0), (365.0, 75.0), NONE), (vec![], vec![]));
+        assert_eq!(boxed((395.0, 45.0), (365.0, 25.0), NONE).0, vec![unfilled]);
+        // Members and an object on its own together.
+        assert_eq!(boxed((10.0, 10.0), (90.0, 220.0), NONE).0, vec![a, d]);
+        // Shift adds; a box without it starts afresh.
+        boxed((10.0, 10.0), (90.0, 90.0), NONE);
+        assert_eq!(boxed((230.0, 10.0), (305.0, 90.0), SHIFT).0, vec![a, c]);
+        assert_eq!(boxed((230.0, 10.0), (305.0, 90.0), NONE).0, vec![c]);
+    }
+
+    #[test]
+    fn subselection_draws_a_box_from_inside_a_selected_groups_box() {
+        // The group selected (as Convert to Paths leaves it): a drag from between its members
+        // draws a box rather than moving the group (Fireworks MX).
+        let (mut s, group) = shapes();
+        s.d.selection = vec![group];
+        s.drag(Tool::Subselect, (100.0, 50.0), (220.0, 70.0), NONE);
+        let at = |s: &Sim| s.d.element(group).and_then(|e| e.bounds()).map(|b| (b.0.round(), b.1.round()));
+        assert_eq!(s.d.selection, vec![group.child(1).expect("the circle")]);
+        assert_eq!(at(&s), Some((20.0, 20.0)));
+        // From its members' pixels it still moves.
+        s.d.selection = vec![group];
+        s.drag(Tool::Subselect, (50.0, 50.0), (60.0, 55.0), NONE);
+        assert_eq!(at(&s), Some((30.0, 25.0)));
     }
 
     #[test]
