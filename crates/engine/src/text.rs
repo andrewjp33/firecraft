@@ -177,10 +177,9 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
     }
     let layout = placed_layout(t);
     if t.stroke.is_some() {
-        let letters = draw_characters(t, character_paths(t, letter_paths(t)), None);
         let b = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
         let emoji = firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i));
-        return over(letters, emoji);
+        return stroked(t, letter_paths(t), emoji_outlines(t), emoji, None);
     }
     let (letters, emoji) = firecraft_text::render::render_parts(&layout, None);
     let mut drawn = to_bitmap(&letters);
@@ -323,34 +322,36 @@ fn in_perspective(t: &Text) -> Option<Bitmap> {
     let [(l, top), (r, b)] = sides;
     let shown = |(x, y): (f64, f64)| x >= l && x <= r && y >= top && y <= b;
     // Letters as outlines; emoji drawn flat and warped (below), so their colors follow.
-    let mut paths = letter_paths(&flat);
-    for path in &mut paths {
-        for c in &mut path.contours {
-            let whole = c.points.iter().all(|p| {
-                [(p.x, p.y), (p.x + p.pred.0, p.y + p.pred.1), (p.x + p.succ.0, p.y + p.succ.1)]
-                    .into_iter()
-                    .all(|q| depth(q) >= NEAREST && shown(m.apply(q.0, q.1)))
-            });
-            if whole {
-                for p in &mut c.points {
-                    let at = m.apply(p.x, p.y);
-                    let (pred, succ) = (
-                        m.apply(p.x + p.pred.0, p.y + p.pred.1),
-                        m.apply(p.x + p.succ.0, p.y + p.succ.1),
-                    );
-                    p.pred = (pred.0 - at.0, pred.1 - at.1);
-                    p.succ = (succ.0 - at.0, succ.1 - at.1);
-                    (p.x, p.y) = at;
+    let warp = |mut paths: Vec<firecraft_doc::Path>| {
+        for path in &mut paths {
+            for c in &mut path.contours {
+                let whole = c.points.iter().all(|p| {
+                    [(p.x, p.y), (p.x + p.pred.0, p.y + p.pred.1), (p.x + p.succ.0, p.y + p.succ.1)]
+                        .into_iter()
+                        .all(|q| depth(q) >= NEAREST && shown(m.apply(q.0, q.1)))
+                });
+                if whole {
+                    for p in &mut c.points {
+                        let at = m.apply(p.x, p.y);
+                        let (pred, succ) = (
+                            m.apply(p.x + p.pred.0, p.y + p.pred.1),
+                            m.apply(p.x + p.succ.0, p.y + p.succ.1),
+                        );
+                        p.pred = (pred.0 - at.0, pred.1 - at.1);
+                        p.succ = (succ.0 - at.0, succ.1 - at.1);
+                        (p.x, p.y) = at;
+                    }
+                } else {
+                    *c = cut_contour(c, &m, &depth, NEAREST, (l, top, r, b));
                 }
-            } else {
-                *c = cut_contour(c, &m, &depth, NEAREST, (l, top, r, b));
             }
+            path.contours.retain(|c| c.points.len() > 2);
         }
-        path.contours.retain(|c| c.points.len() > 2);
-    }
-    paths.retain(|p| !p.contours.is_empty());
-    let letters = draw_characters(t, character_paths(t, paths), Some(window));
-    over(letters, emoji_in_perspective(&flat, &m, &depth, NEAREST, window))
+        paths.retain(|p| !p.contours.is_empty());
+        paths
+    };
+    let emoji = emoji_in_perspective(&flat, &m, &depth, NEAREST, window);
+    stroked(t, warp(letter_paths(&flat)), warp(emoji_outlines(&flat)), emoji, Some(window))
 }
 
 /// Text `flat`'s emoji in perspective `m`: drawn flat in their own colors (enlarged up to 4 times
@@ -479,6 +480,26 @@ fn cut_polygon(pts: &[(f64, f64)], inside: &dyn Fn((f64, f64)) -> f64) -> Vec<(f
     out
 }
 
+/// Stroked text drawn from its letters' paths, its emoji (`emoji`, drawn) and its emoji's
+/// outlines (stroked, unfilled), within `window` if given. The emoji are the fill there: with Fill
+/// over Stroke they cover the stroke around them, without it the stroke goes over their edges, as
+/// on the letters.
+fn stroked(
+    t: &Text,
+    letters: Vec<firecraft_doc::Path>,
+    outlines: Vec<firecraft_doc::Path>,
+    emoji: Option<Bitmap>,
+    window: Option<(i64, i64, i64, i64)>,
+) -> Option<Bitmap> {
+    if t.fill_over_stroke || emoji.is_none() {
+        let mut all = letters;
+        all.extend(outlines);
+        return over(draw_characters(t, character_paths(t, all), window), emoji);
+    }
+    let below = over(draw_characters(t, character_paths(t, letters), window), emoji);
+    over(below, draw_characters(t, character_paths(t, outlines), window))
+}
+
 /// Text drawn from its characters' paths, within `window` if given. Stroked text is drawn this way
 /// as Fireworks MX draws it: as its Convert to Paths result, each character filled from its outline
 /// and stroked in turn (MX's own stroked text and its converted paths differ by a handful of pixels).
@@ -533,11 +554,23 @@ fn draw_characters(t: &Text, chars: Vec<Element>, window: Option<(i64, i64, i64,
 /// Text > Convert to Paths: one path per character (none for spaces) and one per underline, as
 /// Fireworks MX makes them: the fonts' unhinted outlines on whole-pixel baselines, through the
 /// text's matrix, each filled with the text's fill or its character's colour. Emoji become their
-/// colored shapes on top (see [`emoji_paths`]).
-pub fn to_paths(t: &Text) -> Vec<firecraft_doc::Path> {
-    let mut paths = letter_paths(t);
-    paths.extend(emoji_paths(t));
-    paths
+/// colored shapes (see [`emoji_paths`]) or pictures ([`emoji_pictures`]) over the letters; a
+/// stroke goes around them as [`stroked`] draws it, under them with Fill over Stroke, else over.
+fn converted(t: &Text) -> Vec<Element> {
+    let (letters, outlines) = (letter_paths(t), emoji_outlines(t));
+    let mut shapes = letters;
+    if t.fill_over_stroke {
+        shapes.extend(outlines.iter().cloned());
+    }
+    shapes.extend(emoji_paths(t));
+    let mut out = character_paths(t, shapes);
+    if let Some(b) = emoji_pictures(t) {
+        out.push(Element::new(ElementKind::Bitmap(b)));
+    }
+    if !t.fill_over_stroke {
+        out.extend(character_paths(t, outlines));
+    }
+    out
 }
 
 /// The text's layout as its paths are made: baselines on whole pixels.
@@ -664,8 +697,7 @@ pub fn emoji_pictures(t: &Text) -> Option<Bitmap> {
     firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i))
 }
 
-/// The text's letters (and underlines) as paths, as Convert to Paths makes them; with a stroke,
-/// also each emoji's outline, stroked and unfilled, for the stroke to go around it.
+/// The text's letters (and underlines) as paths, as Convert to Paths makes them.
 fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
     let layout = path_layout(t);
     let rgba = |c: Rgba8| Rgba::new(c.r, c.g, c.b, c.a);
@@ -696,7 +728,7 @@ fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
         order = rest;
     }
     ordered.extend(pending);
-    let mut paths: Vec<firecraft_doc::Path> = ordered
+    ordered
         .into_iter()
         .map(|(shape, (color, _))| {
             let fill = match &t.fill {
@@ -721,21 +753,20 @@ fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
                 texture_origin: None,
             }
         })
-        .collect();
-    // The stroke goes around each emoji too: its outline (the black and white glyph its font has
-    // beside the colored one), stroked, the emoji drawn over it.
+        .collect()
+}
+
+/// With a stroke, each emoji's edge as its colors draw it ([`firecraft_text::color::silhouette`])
+/// as a path, stroked and unfilled, for the stroke to go around the emoji; none without.
+fn emoji_outlines(t: &Text) -> Vec<firecraft_doc::Path> {
+    let mut paths = Vec::new();
     if t.stroke.is_some() {
+        let (layout, m) = (path_layout(t), t.matrix);
         for g in layout.visible_glyphs().filter(|g| !g.is_tab && g.is_color()) {
-            let outline = g.font.outline(g.glyph_id);
-            if outline.is_empty() {
+            let shape = firecraft_text::color::silhouette(g);
+            if shape.is_empty() {
                 continue;
             }
-            let gm = g.transform;
-            let shape: Vec<_> = outline
-                .contours
-                .iter()
-                .map(|c| firecraft_text::font::outline::to_bezier_contour(&c.iter().map(|s| s.map(|p| gm.apply(p))).collect()))
-                .collect();
             paths.push(firecraft_doc::Path {
                 contours: contours_through(&shape, &m),
                 fill: None,
@@ -1887,12 +1918,7 @@ impl DocState {
             for r in refs {
                 let Some(e) = s.element_mut(r) else { continue };
                 let ElementKind::Text(t) = &e.kind else { continue };
-                let mut children = character_paths(t, to_paths(t));
-                // Emoji that are pictures stay pictures, over the paths.
-                if let Some(b) = emoji_pictures(t) {
-                    children.push(Element::new(ElementKind::Bitmap(b)));
-                }
-                e.kind = ElementKind::Group(children);
+                e.kind = ElementKind::Group(converted(t));
                 e.raw = None;
                 e.name = None;
             }
@@ -2505,6 +2531,50 @@ mod tests {
         let point = make(true, Some((100.0, 200.0)), 2);
         assert!((at(&point, 0).0 - 100.0).abs() < 0.5, "(its advance is in whole pixels)");
         assert_eq!(point.rect, (49.0, 110.0, 115.0, 200.0));
+    }
+
+    #[test]
+    fn an_emoji_s_stroke_goes_over_it_unless_fill_over_stroke() {
+        let blue = |p: &&Rgba| p.b > 200 && p.r < 60 && p.g < 60 && p.a > 200;
+        let stroked = |over: bool| {
+            let mut t = new_text((20.0, 20.0, 21.0, 90.0), true, &ToolOptions::default());
+            t.runs[0].size = 60.0;
+            insert(&mut t, 0, "\u{1F600}", None);
+            let mut st = firecraft_doc::Stroke::from_preset(
+                Rgba::new(0, 0, 255, 255),
+                firecraft_doc::brush_presets::default_index(),
+                8.0,
+            );
+            st.placement = 1;
+            t.stroke = Some(st);
+            t.fill_over_stroke = over;
+            refresh(&mut t);
+            // No emoji font here, nothing to stroke.
+            if emoji_outlines(&t).is_empty() {
+                return None;
+            }
+            let blues = t.cached.as_ref().expect("drawn").image.pixels().iter().filter(blue).count();
+            // Converted, the outline's stroke is on top too, or under the emoji.
+            let mut d = DocState::new(firecraft_doc::Document::new(300, 200, 72.0, None));
+            d.add_element(Element::new(ElementKind::Text(t)), "Text");
+            let r = d.selection.first().copied().expect("added");
+            d.convert_text_to_paths();
+            let top_is_stroke = match &d.element(r).expect("converted").kind {
+                ElementKind::Group(c) => {
+                    matches!(c.last().map(|e| &e.kind), Some(ElementKind::Path(p)) if p.fill.is_none() && p.stroke.is_some())
+                }
+                _ => false,
+            };
+            Some((blues, top_is_stroke))
+        };
+        let (Some((under, under_top)), Some((over, over_top))) = (stroked(false), stroked(true)) else {
+            println!("no emoji font here: skipped");
+            return;
+        };
+        // An 8 px centred stroke: its inner half shows over the emoji's edge only without Fill
+        // over Stroke.
+        assert!(under > over + 100, "{under} vs {over}");
+        assert!(under_top && !over_top);
     }
 
     #[test]

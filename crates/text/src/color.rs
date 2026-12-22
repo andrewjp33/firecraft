@@ -20,7 +20,7 @@ use crate::font::Font;
 use crate::layout::PositionedGlyph;
 use crate::font::outline::to_bezier_contour;
 use crate::raster::{Affine, Edge, RASTER_TOLERANCE, push_contour, push_polygon, sample_counts};
-use crate::support::BezierContour;
+use crate::support::{BezierContour, BezierNode, Point};
 use crate::support::IRect;
 
 /// How a color glyph is drawn.
@@ -900,6 +900,178 @@ fn draw_picture(p: &Picture, m: &Affine, w: usize, h: usize) -> Vec<[f32; 4]> {
     out
 }
 
+/// The edge of glyph `g` as its colors draw it (where they're at least half opaque), in the
+/// layout's pixels like [`shapes`]: one contour around each part and each hole, for a stroke to
+/// go around the colored glyph, layers or picture. Traced from it painted 192 px or more across;
+/// empty if it isn't a color glyph.
+pub fn silhouette(g: &PositionedGlyph) -> Vec<BezierContour> {
+    let Some(cg) = g.font.color_glyph(g.glyph_id) else { return Vec::new() };
+    let [x0, x1, y0, y1] = cg.ink;
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|p| g.transform.apply(p));
+    let span = |k: usize| {
+        let (lo, hi) = corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[k]), hi.max(p[k])));
+        hi - lo
+    };
+    let size = span(0).max(span(1));
+    if !(size > 0.0 && size < 1e5) {
+        return Vec::new();
+    }
+    let k = (192.0 / size).ceil().clamp(1.0, 8.0);
+    let mut big = g.clone();
+    big.transform = g.transform.then(&Affine {
+        a: k,
+        b: 0.0,
+        c: 0.0,
+        d: k,
+        e: 0.0,
+        f: 0.0,
+    });
+    let corners = corners.map(|p| [p[0] * k, p[1] * k]);
+    let fold = |f: fn(f64, f64) -> f64, i: usize| corners.iter().map(|p| p[i]).fold(corners[0][i], f);
+    let (left, top) = (fold(f64::min, 0).floor() as i32 - 2, fold(f64::min, 1).floor() as i32 - 2);
+    let (right, bottom) = (fold(f64::max, 0).ceil() as i32 + 2, fold(f64::max, 1).ceil() as i32 + 2);
+    let bounds = IRect::new(left, top, right, bottom);
+    let (w, h) = (bounds.width() as usize, bounds.height() as usize);
+    let mut px = vec![[0.0f32; 4]; w * h];
+    paint(&big, &cg, bounds, 4, &mut px);
+    let alpha: Vec<f32> = px.iter().map(|p| p[3]).collect();
+    // Back to the layout's pixels, within a tenth of a pixel of the traced edge.
+    let at = |p: [f64; 2]| Point::new(((f64::from(left) + p[0]) / k) as f32, ((f64::from(top) + p[1]) / k) as f32);
+    trace(&alpha, w, h, 0.5)
+        .into_iter()
+        .map(|ring| simplify(&ring, 0.1 * k))
+        .filter(|ring| ring.len() > 2)
+        .map(|ring| {
+            let nodes = ring.iter().map(|&p| BezierNode::new(at(p), at(p), at(p))).collect();
+            BezierContour::new(nodes, true)
+        })
+        .collect()
+}
+
+/// Where `values` (`w`×`h`, at pixel centres) crosses `level`, as closed rings of points (marching
+/// squares; beyond the edges counts as 0): each with the inside on the same side, so holes run
+/// against the parts around them.
+fn trace(values: &[f32], w: usize, h: usize, level: f32) -> Vec<Vec<[f64; 2]>> {
+    use std::collections::HashMap;
+    // Grid point (x, y), from -1 to w and h.
+    let v = |x: i64, y: i64| -> f32 {
+        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+            return 0.0;
+        }
+        values[y as usize * w + x as usize]
+    };
+    let inside = |x: i64, y: i64| v(x, y) >= level;
+    // An edge between grid points: (x, y, across), `across` from (x, y) to (x + 1, y), else to
+    // (x, y + 1). Where `level` falls along it.
+    let point = |(x, y, across): (i64, i64, bool)| -> [f64; 2] {
+        let (x2, y2) = if across { (x + 1, y) } else { (x, y + 1) };
+        let (a, b) = (v(x, y), v(x2, y2));
+        let t = if (b - a).abs() > 1e-6 { f64::from((level - a) / (b - a)) } else { 0.5 };
+        let t = t.clamp(1e-3, 1.0 - 1e-3);
+        let (fx, fy) = (x as f64 + 0.5, y as f64 + 0.5);
+        if across { [fx + t, fy] } else { [fx, fy + t] }
+    };
+    type EdgeKey = (i64, i64, bool);
+    let mut next: HashMap<EdgeKey, EdgeKey> = HashMap::new();
+    for y in -1..h as i64 {
+        for x in -1..w as i64 {
+            let corners = [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)];
+            let ins = corners.map(|(cx, cy)| inside(cx, cy));
+            if ins.iter().all(|&i| i) || ins.iter().all(|&i| !i) {
+                continue;
+            }
+            // Top, right, bottom, left; each between corners i and i + 1.
+            let edges: [EdgeKey; 4] = [(x, y, true), (x + 1, y, false), (x, y + 1, true), (x, y, false)];
+            let crossed: Vec<usize> = (0..4).filter(|&i| ins[i] != ins[(i + 1) % 4]).collect();
+            // Pairs of crossed edges, each with the corner it cuts off.
+            let pairs: Vec<(usize, usize, usize)> = match crossed.as_slice() {
+                &[a, b] => vec![(a, b, 0)],
+                _ => {
+                    let centre = corners.iter().map(|&(cx, cy)| v(cx, cy)).sum::<f32>() / 4.0 >= level;
+                    // Corner i lies between edges i - 1 and i.
+                    if centre == ins[0] {
+                        vec![(0, 1, 1), (2, 3, 3)]
+                    } else {
+                        vec![(3, 0, 0), (1, 2, 2)]
+                    }
+                }
+            };
+            for (a, b, c) in pairs {
+                let (p, q) = (point(edges[a]), point(edges[b]));
+                let (cx, cy) = corners[c];
+                let r = [cx as f64 + 0.5, cy as f64 + 0.5];
+                let cross = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+                // The inside to the left (y down: a positive cross product).
+                if (cross > 0.0) == ins[c] {
+                    next.insert(edges[a], edges[b]);
+                } else {
+                    next.insert(edges[b], edges[a]);
+                }
+            }
+        }
+    }
+    let mut rings = Vec::new();
+    while let Some(&start) = next.keys().next() {
+        let mut ring = Vec::new();
+        let mut at = start;
+        while let Some(to) = next.remove(&at) {
+            ring.push(point(at));
+            at = to;
+        }
+        if ring.len() > 2 {
+            rings.push(ring);
+        }
+    }
+    rings
+}
+
+/// Closed ring `ring` with the points that are within `tolerance` of the line through their
+/// neighbours left out (Douglas-Peucker).
+fn simplify(ring: &[[f64; 2]], tolerance: f64) -> Vec<[f64; 2]> {
+    fn keep(pts: &[[f64; 2]], tolerance: f64, out: &mut Vec<[f64; 2]>) {
+        let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else { return };
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt();
+        let far = pts
+            .iter()
+            .enumerate()
+            .skip(1)
+            .take(pts.len().saturating_sub(2))
+            .map(|(i, p)| {
+                let d = if len > 1e-12 {
+                    ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / len
+                } else {
+                    (p[0] - a[0]).hypot(p[1] - a[1])
+                };
+                (i, d)
+            })
+            .max_by(|x, y| x.1.total_cmp(&y.1));
+        match far {
+            Some((i, d)) if d > tolerance => {
+                keep(&pts[..=i], tolerance, out);
+                keep(&pts[i..], tolerance, out);
+            }
+            _ => out.push(a),
+        }
+    }
+    let Some(&first) = ring.first() else { return Vec::new() };
+    // Split at the point farthest from the first, both halves ending where the other starts.
+    let far = ring
+        .iter()
+        .enumerate()
+        .max_by(|x, y| {
+            let d = |p: &[f64; 2]| (p[0] - first[0]).hypot(p[1] - first[1]);
+            d(x.1).total_cmp(&d(y.1))
+        })
+        .map_or(0, |(i, _)| i);
+    let mut closed = ring.to_vec();
+    closed.push(first);
+    let mut out = Vec::new();
+    keep(&closed[..=far], tolerance, &mut out);
+    keep(&closed[far..], tolerance, &mut out);
+    out
+}
+
 /// A part of a color glyph as a shape for a path: its outline, in the layout's pixels like
 /// [`crate::render::glyph_contours`], and what fills it.
 #[derive(Clone, Debug)]
@@ -1120,6 +1292,35 @@ mod tests {
         assert_eq!(extended(1.25, Extend::Repeat), 0.25);
         assert_eq!(extended(1.25, Extend::Reflect), 0.75);
         assert_eq!(extended(1.25, Extend::Pad), 1.25);
+    }
+
+    #[test]
+    fn traced_rings_go_round_parts_and_holes_opposite_ways() {
+        // A ring: 1 within 8 px of the middle of 24×24, 0 within 4 px and beyond.
+        let (w, h) = (24, 24);
+        let values: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f64 - 11.5, (i / w) as f64 - 11.5);
+                let r = x.hypot(y);
+                if (4.0..=8.0).contains(&r) { 1.0 } else { 0.0 }
+            })
+            .collect();
+        let rings = trace(&values, w, h, 0.5);
+        assert_eq!(rings.len(), 2);
+        let area = |r: &Vec<[f64; 2]>| {
+            r.iter().zip(r.iter().cycle().skip(1)).map(|(p, q)| p[0] * q[1] - q[0] * p[1]).sum::<f64>() / 2.0
+        };
+        let mut areas: Vec<f64> = rings.iter().map(area).collect();
+        areas.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        // The hole's radius between 3.5 and 4.5 px, the outside's between 7.5 and 8.5 (between the
+        // pixel centres in and out), opposite ways round.
+        let disc = |r: f64| std::f64::consts::PI * r * r;
+        assert!(areas[0] * areas[1] < 0.0, "{areas:?}");
+        assert!(areas[0].abs() > disc(3.5) && areas[0].abs() < disc(4.5), "{areas:?}");
+        assert!(areas[1].abs() > disc(7.5) && areas[1].abs() < disc(8.5), "{areas:?}");
+        // Simplified, still within a tenth of a pixel, in fewer points.
+        let fewer = simplify(&rings[0], 0.1);
+        assert!(fewer.len() > 8 && fewer.len() < rings[0].len());
     }
 
     #[test]

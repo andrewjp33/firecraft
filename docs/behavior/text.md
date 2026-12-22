@@ -501,8 +501,14 @@ after it. Decided with the user the same day: full color, emoji keep their own c
   version 1: linear, radial and sweep gradients, clips, every composite mode), and CBDT or sbix pictures (Linux's Noto Color
   Emoji, Apple Color Emoji). Painted over the letters, not part of their coverage (`render::render_parts`): the text's
   fill (gradient, pattern, dither) colors only the letters; layers that ask for the text's color get its run color.
-* **Stroke**: each emoji's black and white outline (the font's glyph beside the colored one) gets the text's stroke, the
-  emoji drawn over it. Picture emoji have no outline and no stroke.
+* **Stroke** (`color::silhouette`): the text's stroke goes around each emoji's edge as its colors draw it, traced where
+  the painted emoji is at least half opaque (painted 192 px or more across, simplified to a tenth of a pixel), so picture
+  emoji get one too. The emoji is the fill there: with Fill over Stroke it covers the stroke (an inside stroke hides, a
+  centred one shows its outer half), without it the stroke goes over its edge, as on the letters. Convert to Paths keeps
+  that order: the stroked outline under the emoji's shapes and pictures, or over them. Until 2026-12-21 the stroke went
+  around Segoe UI Emoji's black and white glyphs (their own inner details, a little larger than the colored ones),
+  always under the emoji, and picture emoji had none; the user expected the stroke over the emoji with Fill over Stroke
+  off.
 * **Convert to Paths**: a color emoji's layers become paths, bottom first, each clipped shape filled with its color, a
   linear gradient (`fc_Linear`) or a one-centred radial one (`fc_Elliptical`); sweeps, two-centred and repeating
   gradients become their average color. Picture emoji become one bitmap over the paths.
