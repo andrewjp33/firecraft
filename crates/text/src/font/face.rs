@@ -54,6 +54,8 @@ pub struct Font {
     has_color: OnceLock<bool>,
     /// The color glyphs read so far ([`Font::color_glyph`]).
     color_glyphs: Mutex<HashMap<u16, Option<Arc<crate::color::ColorGlyph>>>>,
+    /// Color glyphs as last painted ([`crate::color::PaintCache`]).
+    painted: Mutex<crate::color::PaintCache>,
 }
 
 /// Höchstzahl zwischengespeicherter gehinteter Umrisse bzw. Hinting-Instanzen je Schrift.
@@ -224,6 +226,7 @@ impl Font {
             hinters: Mutex::new(HashMap::new()),
             has_color: OnceLock::new(),
             color_glyphs: Mutex::new(HashMap::new()),
+            painted: Mutex::new(crate::color::PaintCache::default()),
             data,
         })
     }
@@ -366,6 +369,11 @@ impl Font {
         }
         let mut cache = self.color_glyphs.lock().unwrap_or_else(|e| e.into_inner());
         cache.entry(gid).or_insert_with(|| crate::color::read(self, gid).map(Arc::new)).clone()
+    }
+
+    /// The color glyphs painted so far.
+    pub(crate) fn painted(&self) -> std::sync::MutexGuard<'_, crate::color::PaintCache> {
+        self.painted.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Umriss einer Glyphe (Font-Einheiten, y nach oben), zwischengespeichert.

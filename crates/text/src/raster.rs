@@ -208,8 +208,18 @@ pub fn sample_counts(edges: &[Edge], w: usize, h: usize, n: u32) -> Vec<u16> {
             while je < wn && xs_of(je) < xb {
                 je += 1;
             }
-            for jj in j..je {
-                row[jj / n] += 1;
+            // Columns j..je counted pixel by pixel: the same counts as one at a time.
+            if je > j {
+                let (p0, p1) = (j / n, (je - 1) / n);
+                if p0 == p1 {
+                    row[p0] += (je - j) as u16;
+                } else {
+                    row[p0] += (n - j % n) as u16;
+                    for c in &mut row[p0 + 1..p1] {
+                        *c += n as u16;
+                    }
+                    row[p1] += ((je - 1) % n + 1) as u16;
+                }
             }
         }
     }

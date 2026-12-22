@@ -63,3 +63,34 @@ fn an_emoji_sequence_is_one_picture_in_its_colors() {
     assert!(colors.is_some_and(|n| n > 50), "colored pixels: {colors:?}");
     assert!(!letters.is_empty());
 }
+
+#[test]
+fn an_emoji_painted_again_matches_a_fresh_one() {
+    let (kept, fresh) = (fonts(true), fonts(true));
+    if kept.emoji_font("😀").is_none() {
+        println!("no emoji font here: skipped");
+        return;
+    }
+    let moved = |db: &FontDb, dx: f64, dy: f64| {
+        let mut l = laid_out(db, "\u{1F600}");
+        for g in &mut l.glyphs {
+            g.transform = g.transform.translated(dx, dy);
+        }
+        l
+    };
+    let l = moved(&kept, 0.0, 0.0);
+    let b = render::ink_bounds(&l).inflate(2, 2);
+    let first = render::color_layer(&l, b).map(|i| i.data().to_vec());
+    assert!(first.as_ref().is_some_and(|d| d.iter().any(|p| p[3] > 0)), "painted");
+    // Moved by whole pixels, from the kept painting and from a font that paints it anew.
+    let shifted = firecraft_text::support::IRect::new(b.left + 7, b.top - 3, b.right + 7, b.bottom - 3);
+    let again = render::color_layer(&moved(&kept, 7.0, -3.0), shifted).map(|i| i.data().to_vec());
+    let anew = render::color_layer(&moved(&fresh, 7.0, -3.0), shifted).map(|i| i.data().to_vec());
+    assert!(again == first && anew == first);
+    // A part of it is that part of the whole.
+    let half = firecraft_text::support::IRect::new(b.left, b.top, (b.left + b.right) / 2, b.bottom);
+    let part = render::color_layer(&l, half).map(|i| i.data().to_vec());
+    let (w, hw) = (b.width() as usize, half.width() as usize);
+    let expected: Option<Vec<[u8; 4]>> = first.map(|d| d.chunks(w).flat_map(|row| row.iter().take(hw).copied()).collect());
+    assert!(part == expected);
+}

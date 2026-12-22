@@ -256,12 +256,28 @@ struct Painter<'a> {
     n: u32,
     /// Paint space (font units at first) to the region's pixels.
     transforms: Vec<Affine>,
-    /// The clip in force, as coverage per pixel.
-    clips: Vec<Vec<f32>>,
+    /// The clip in force: coverage per pixel in a rectangle, none outside it.
+    clips: Vec<Clip>,
     layers: Vec<(Vec<[f32; 4]>, CompositeMode)>,
     /// The font's colors, premultiplied, and the text's (palette index 0xFFFF).
     palette: Vec<[f32; 4]>,
     foreground: [f32; 4],
+}
+
+/// A clip of [`Painter`]: the coverage of the pixels `x0..x1` × `y0..y1` of its region, row by
+/// row; the pixels outside are clipped away.
+struct Clip {
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+    cov: Vec<f32>,
+}
+
+impl Clip {
+    fn width(&self) -> usize {
+        self.x1 - self.x0
+    }
 }
 
 impl Painter<'_> {
@@ -269,16 +285,49 @@ impl Painter<'_> {
         self.transforms.last().copied().unwrap_or(Affine::IDENTITY)
     }
 
-    /// Coverage of `edges` (in region pixels) times the clip in force.
-    fn clip_with(&self, edges: &[Edge]) -> Vec<f32> {
-        let counts = sample_counts(edges, self.w, self.h, self.n);
+    /// Coverage of `edges` (in region pixels) times the clip in force, worked out only where both
+    /// can cover: layers are mostly small parts of the glyph.
+    fn clip_with(&self, edges: &[Edge]) -> Clip {
+        let none = |x0, y0| Clip { x0, y0, x1: x0, y1: y0, cov: Vec::new() };
+        let Some(prev) = self.clips.last() else { return none(0, 0) };
+        let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        for e in edges {
+            b = [b[0].min(e.x0.min(e.x1)), b[1].min(e.y0.min(e.y1)), b[2].max(e.x0.max(e.x1)), b[3].max(e.y0.max(e.y1))];
+        }
+        if !b.iter().all(|v| v.is_finite()) {
+            return none(prev.x0, prev.y0);
+        }
+        let x0 = (b[0].floor().max(0.0) as usize).max(prev.x0);
+        let y0 = (b[1].floor().max(0.0) as usize).max(prev.y0);
+        let x1 = (b[2].ceil().max(0.0) as usize).min(prev.x1);
+        let y1 = (b[3].ceil().max(0.0) as usize).min(prev.y1);
+        if x1 <= x0 || y1 <= y0 {
+            return none(prev.x0, prev.y0);
+        }
+        // Moved by whole pixels, the samples fall where they would in the whole region.
+        let (dx, dy) = (x0 as f64, y0 as f64);
+        let moved: Vec<Edge> = edges
+            .iter()
+            .map(|e| Edge {
+                x0: e.x0 - dx,
+                y0: e.y0 - dy,
+                x1: e.x1 - dx,
+                y1: e.y1 - dy,
+            })
+            .collect();
+        let (w, h) = (x1 - x0, y1 - y0);
+        let counts = sample_counts(&moved, w, h, self.n);
         let full = (self.n * self.n) as f32;
-        let prev = self.clips.last();
-        counts
+        let pw = prev.width();
+        let cov = counts
             .iter()
             .enumerate()
-            .map(|(i, &c)| (f32::from(c) / full).min(1.0) * prev.map_or(1.0, |p| p[i]))
-            .collect()
+            .map(|(i, &c)| {
+                let (x, y) = (x0 + i % w, y0 + i / w);
+                (f32::from(c) / full).min(1.0) * prev.cov[(y - prev.y0) * pw + (x - prev.x0)]
+            })
+            .collect();
+        Clip { x0, y0, x1, y1, cov }
     }
 
     fn color(&self, palette_index: u16, alpha: f32) -> [f32; 4] {
@@ -332,51 +381,93 @@ fn line_color(stops: &[(f32, [f32; 4])], t: f32) -> [f32; 4] {
     last.1
 }
 
-/// Where point `p` falls on a gradient's color line (`None`: outside a radial gradient's cone).
-fn gradient_t(brush: &Brush<'_>, p: [f64; 2]) -> Option<f32> {
-    let (x, y) = (p[0] as f32, p[1] as f32);
-    match brush {
-        Brush::LinearGradient { p0, p1, .. } => {
-            let (dx, dy) = (p1.x - p0.x, p1.y - p0.y);
-            let len = dx * dx + dy * dy;
-            Some(if len > 0.0 { ((x - p0.x) * dx + (y - p0.y) * dy) / len } else { 0.0 })
-        }
-        Brush::RadialGradient { c0, r0, c1, r1, .. } => {
-            // Two-point conical: the largest t whose circle passes through p with r(t) ≥ 0.
-            let (cdx, cdy, dr) = (c1.x - c0.x, c1.y - c0.y, r1 - r0);
-            let (pdx, pdy) = (x - c0.x, y - c0.y);
-            let a = cdx * cdx + cdy * cdy - dr * dr;
-            let b = pdx * cdx + pdy * cdy + r0 * dr;
-            let c = pdx * pdx + pdy * pdy - r0 * r0;
-            let ok = |t: f32| r0 + t * dr >= 0.0;
-            if a.abs() < 1e-6 {
-                let t = if b.abs() < 1e-12 { return None } else { c / (2.0 * b) };
-                return ok(t).then_some(t);
+/// Where pixels fall on a gradient's color line: the brush's figures worked out once.
+enum Line {
+    Linear { x0: f32, y0: f32, dx: f32, dy: f32, len: f32 },
+    Radial { x0: f32, y0: f32, r0: f32, cdx: f32, cdy: f32, dr: f32, a: f32 },
+    Sweep { x0: f32, y0: f32, start: f32, span: f32 },
+    Solid,
+}
+
+impl Line {
+    fn of(brush: &Brush<'_>) -> Line {
+        match brush {
+            Brush::LinearGradient { p0, p1, .. } => {
+                let (dx, dy) = (p1.x - p0.x, p1.y - p0.y);
+                Line::Linear {
+                    x0: p0.x,
+                    y0: p0.y,
+                    dx,
+                    dy,
+                    len: dx * dx + dy * dy,
+                }
             }
-            let disc = b * b - a * c;
-            if disc < 0.0 {
-                return None;
+            Brush::RadialGradient { c0, r0, c1, r1, .. } => {
+                let (cdx, cdy, dr) = (c1.x - c0.x, c1.y - c0.y, r1 - r0);
+                Line::Radial {
+                    x0: c0.x,
+                    y0: c0.y,
+                    r0: *r0,
+                    cdx,
+                    cdy,
+                    dr,
+                    a: cdx * cdx + cdy * cdy - dr * dr,
+                }
             }
-            let s = disc.sqrt();
-            let (t1, t2) = ((b + s) / a, (b - s) / a);
-            let (hi, lo) = (t1.max(t2), t1.min(t2));
-            if ok(hi) {
-                Some(hi)
-            } else if ok(lo) {
-                Some(lo)
-            } else {
-                None
+            Brush::SweepGradient {
+                c0, start_angle, end_angle, ..
+            } => Line::Sweep {
+                x0: c0.x,
+                y0: c0.y,
+                start: *start_angle,
+                span: end_angle - start_angle,
+            },
+            Brush::Solid { .. } => Line::Solid,
+        }
+    }
+
+    /// Where point `p` (paint space) falls on the color line (`None`: outside a radial
+    /// gradient's cone).
+    fn t(&self, p: [f64; 2]) -> Option<f32> {
+        let (x, y) = (p[0] as f32, p[1] as f32);
+        match *self {
+            Line::Linear { x0, y0, dx, dy, len } => {
+                Some(if len > 0.0 { ((x - x0) * dx + (y - y0) * dy) / len } else { 0.0 })
             }
+            Line::Radial {
+                x0, y0, r0, cdx, cdy, dr, a,
+            } => {
+                // Two-point conical: the largest t whose circle passes through p with r(t) ≥ 0.
+                let (pdx, pdy) = (x - x0, y - y0);
+                let b = pdx * cdx + pdy * cdy + r0 * dr;
+                let c = pdx * pdx + pdy * pdy - r0 * r0;
+                let ok = |t: f32| r0 + t * dr >= 0.0;
+                if a.abs() < 1e-6 {
+                    let t = if b.abs() < 1e-12 { return None } else { c / (2.0 * b) };
+                    return ok(t).then_some(t);
+                }
+                let disc = b * b - a * c;
+                if disc < 0.0 {
+                    return None;
+                }
+                let s = disc.sqrt();
+                let (t1, t2) = ((b + s) / a, (b - s) / a);
+                let (hi, lo) = (t1.max(t2), t1.min(t2));
+                if ok(hi) {
+                    Some(hi)
+                } else if ok(lo) {
+                    Some(lo)
+                } else {
+                    None
+                }
+            }
+            Line::Sweep { x0, y0, start, span } => {
+                // Clockwise degrees, as skrifa gives the angles, in the font's y-up space.
+                let angle = (-(y - y0).atan2(x - x0).to_degrees()).rem_euclid(360.0);
+                Some(if span.abs() > 0.0 { (angle - start) / span } else { 0.0 })
+            }
+            Line::Solid => Some(0.0),
         }
-        Brush::SweepGradient {
-            c0, start_angle, end_angle, ..
-        } => {
-            // Clockwise degrees, as skrifa gives the angles, in the font's y-up space.
-            let angle = (-(y - c0.y).atan2(x - c0.x).to_degrees()).rem_euclid(360.0);
-            let span = end_angle - start_angle;
-            Some(if span.abs() > 0.0 { (angle - start_angle) / span } else { 0.0 })
-        }
-        Brush::Solid { .. } => Some(0.0),
     }
 }
 
@@ -427,18 +518,22 @@ impl ColorPainter for Painter<'_> {
             | Brush::RadialGradient { color_stops, extend, .. }
             | Brush::SweepGradient { color_stops, extend, .. } => (None, self.stops(color_stops), *extend),
         };
+        let line = Line::of(&brush);
         let w = self.w;
         let Some(clip) = self.clips.last() else { return };
         let Some((layer, _)) = self.layers.last_mut() else { return };
-        for (i, (dst, &cov)) in layer.iter_mut().zip(clip).enumerate() {
+        let cw = clip.width();
+        for (i, &cov) in clip.cov.iter().enumerate() {
             if cov <= 0.0 {
                 continue;
             }
+            let (x, y) = (clip.x0 + i % cw, clip.y0 + i / cw);
+            let Some(dst) = layer.get_mut(y * w + x) else { continue };
             let src = match solid {
                 Some(c) => c,
                 None => {
-                    let p = inv.apply([(i % w) as f64 + 0.5, (i / w) as f64 + 0.5]);
-                    match gradient_t(&brush, p) {
+                    let p = inv.apply([x as f64 + 0.5, y as f64 + 0.5]);
+                    match line.t(p) {
                         Some(t) => line_color(&stops, extended(t, extend)),
                         None => continue,
                     }
@@ -602,83 +697,166 @@ fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
     if x > n { c.map(|v| (v - n) * s / (x - n)) } else { [0.0; 3] }
 }
 
+/// A color glyph painted: premultiplied pixels, `w` wide, whose top left one is (`left`, `top`)
+/// from the whole pixel the glyph's origin falls in.
+pub(crate) struct Painted {
+    left: i64,
+    top: i64,
+    w: usize,
+    px: Vec<[f32; 4]>,
+}
+
+/// What a painted glyph looks like depends on: the glyph, its transform with the origin's whole
+/// pixels taken out, the samples per pixel side and the text's color.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct PaintKey {
+    gid: u16,
+    m: [u64; 6],
+    n: u32,
+    color: [u8; 4],
+}
+
+/// A font's color glyphs as painted, so text drawn again (each key typed) paints again only the
+/// ones that changed size or moved by a fraction of a pixel: dozens of layers and gradients make
+/// an emoji many times dearer to paint than a letter.
+#[derive(Default)]
+pub(crate) struct PaintCache {
+    glyphs: std::collections::HashMap<PaintKey, Arc<Painted>>,
+    pixels: usize,
+}
+
+/// The largest glyph kept painted, in pixels; larger ones are painted where they're needed.
+const KEPT_AREA: usize = 512 * 512;
+/// The pixels a font keeps painted before it starts afresh.
+const KEPT_PIXELS: usize = 1 << 21;
+
 /// Paints glyph `g`, color glyph `cg`, into `out`: `bounds`-sized, premultiplied. Its run's color
 /// goes to the layers that take the text's color; `n` is the samples per pixel side for outlines.
 pub(crate) fn paint(g: &PositionedGlyph, cg: &ColorGlyph, bounds: IRect, n: u32, out: &mut [[f32; 4]]) {
-    let (font, gid, transform, foreground) = (&*g.font, g.glyph_id, &g.transform, g.color);
-    // The glyph's pixels within `bounds`.
-    let [x0, x1, y0, y1] = cg.ink;
-    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|p| transform.apply(p));
-    let fold = |f: fn(f64, f64) -> f64, k: usize| corners.iter().map(|p| p[k]).fold(corners[0][k], f);
-    let (left, top) = (fold(f64::min, 0).floor() as i64 - 1, fold(f64::min, 1).floor() as i64 - 1);
-    let (right, bottom) = (fold(f64::max, 0).ceil() as i64 + 1, fold(f64::max, 1).ceil() as i64 + 1);
-    let left = left.max(i64::from(bounds.left));
-    let top = top.max(i64::from(bounds.top));
-    let right = right.min(i64::from(bounds.right));
-    let bottom = bottom.min(i64::from(bounds.bottom));
-    if right <= left || bottom <= top || (right - left) * (bottom - top) > 1 << 24 {
+    let t = &g.transform;
+    if !(t.e.abs() < 1e9 && t.f.abs() < 1e9) {
         return;
     }
+    // Painted at its origin's fraction of a pixel, then put at its whole pixels: the same glyph
+    // looks the same wherever it falls on the same fraction.
+    let (ox, oy) = (t.e.floor(), t.f.floor());
+    let local = Affine {
+        e: t.e - ox,
+        f: t.f - oy,
+        ..*t
+    };
+    let (ox, oy) = (ox as i64, oy as i64);
+    let [x0, x1, y0, y1] = cg.ink;
+    let corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|p| local.apply(p));
+    let fold = |f: fn(f64, f64) -> f64, k: usize| corners.iter().map(|p| p[k]).fold(corners[0][k], f);
+    let (left, top) = (fold(f64::min, 0).floor() - 1.0, fold(f64::min, 1).floor() - 1.0);
+    let (right, bottom) = (fold(f64::max, 0).ceil() + 1.0, fold(f64::max, 1).ceil() + 1.0);
+    if !(right > left && bottom > top && (right - left) * (bottom - top) <= f64::from(1 << 24)) {
+        return;
+    }
+    let (left, top, right, bottom) = (left as i64, top as i64, right as i64, bottom as i64);
     let (w, h) = ((right - left) as usize, (bottom - top) as usize);
-    let m = transform.translated(-(left as f64), -(top as f64));
-    let region = match &cg.picture {
-        Some(p) => draw_picture(p, &m, w, h),
-        None => {
-            let f = match FontRef::from_index(font.data(), font.index()) {
-                Ok(f) => f,
-                Err(_) => return,
-            };
-            let Some(glyph) = f.color_glyphs().get(GlyphId::new(u32::from(gid))) else { return };
-            let palette = f
-                .color_palettes()
-                .get(0)
-                .map(|p| {
-                    p.colors()
-                        .iter()
-                        .map(|c| {
-                            let a = f32::from(c.alpha) / 255.0;
-                            let v = |c: u8| f32::from(c) / 255.0 * a;
-                            [v(c.red), v(c.green), v(c.blue), a]
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let fa = f32::from(foreground.a) / 255.0;
-            let fg = [foreground.r, foreground.g, foreground.b].map(|v| f32::from(v) / 255.0 * fa);
-            let mut painter = Painter {
-                font,
-                w,
-                h,
-                n: n.max(4),
-                transforms: vec![m],
-                clips: vec![vec![1.0; w * h]],
-                layers: vec![(vec![[0.0; 4]; w * h], CompositeMode::SrcOver)],
-                palette,
-                foreground: [fg[0], fg[1], fg[2], fa],
-            };
-            if glyph.paint(LocationRef::default(), &mut painter).is_err() {
-                return;
-            }
-            match painter.layers.into_iter().next() {
-                Some((layer, _)) => layer,
-                None => return,
+    // Its pixels within `bounds`.
+    let cl = (left + ox).max(i64::from(bounds.left));
+    let ct = (top + oy).max(i64::from(bounds.top));
+    let cr = (right + ox).min(i64::from(bounds.right));
+    let cb = (bottom + oy).min(i64::from(bounds.bottom));
+    if cr <= cl || cb <= ct {
+        return;
+    }
+    let painted = if w * h <= KEPT_AREA {
+        let c = g.color;
+        let key = PaintKey {
+            gid: g.glyph_id,
+            m: [local.a, local.b, local.c, local.d, local.e, local.f].map(f64::to_bits),
+            n,
+            color: [c.r, c.g, c.b, c.a],
+        };
+        let kept = g.font.painted().glyphs.get(&key).cloned();
+        match kept {
+            Some(p) => p,
+            None => {
+                let Some(px) = region(g, cg, &local.translated(-(left as f64), -(top as f64)), w, h, n) else { return };
+                let p = Arc::new(Painted { left, top, w, px });
+                let mut cache = g.font.painted();
+                if cache.pixels + w * h > KEPT_PIXELS {
+                    cache.glyphs.clear();
+                    cache.pixels = 0;
+                }
+                cache.pixels += w * h;
+                cache.glyphs.insert(key, p.clone());
+                p
             }
         }
+    } else {
+        // Only the part needed.
+        let (left, top) = (cl - ox, ct - oy);
+        let (w, h) = ((cr - cl) as usize, (cb - ct) as usize);
+        let m = local.translated(-(left as f64), -(top as f64));
+        let Some(px) = region(g, cg, &m, w, h, n) else { return };
+        Arc::new(Painted { left, top, w, px })
     };
     let bw = bounds.width() as usize;
-    for y in 0..h {
-        for x in 0..w {
-            let s = region[y * w + x];
+    let (pl, pt) = (painted.left + ox, painted.top + oy);
+    for y in ct..cb {
+        for x in cl..cr {
+            let Some(&s) = painted.px.get((y - pt) as usize * painted.w + (x - pl) as usize) else { continue };
             if s[3] <= 0.0 {
                 continue;
             }
-            let (ox, oy) = ((left - i64::from(bounds.left)) as usize + x, (top - i64::from(bounds.top)) as usize + y);
-            if let Some(d) = out.get_mut(oy * bw + ox) {
+            let (bx, by) = ((x - i64::from(bounds.left)) as usize, (y - i64::from(bounds.top)) as usize);
+            if let Some(d) = out.get_mut(by * bw + bx) {
                 let k = 1.0 - s[3];
                 *d = [0, 1, 2, 3].map(|c| s[c] + d[c] * k);
             }
         }
     }
+}
+
+/// Glyph `g`, color glyph `cg`, painted through `m` (font units to the region's pixels) in a
+/// `w`×`h` region, premultiplied.
+fn region(g: &PositionedGlyph, cg: &ColorGlyph, m: &Affine, w: usize, h: usize, n: u32) -> Option<Vec<[f32; 4]>> {
+    if let Some(p) = &cg.picture {
+        return Some(draw_picture(p, m, w, h));
+    }
+    let (font, foreground) = (&*g.font, g.color);
+    let f = FontRef::from_index(font.data(), font.index()).ok()?;
+    let glyph = f.color_glyphs().get(GlyphId::new(u32::from(g.glyph_id)))?;
+    let palette = f
+        .color_palettes()
+        .get(0)
+        .map(|p| {
+            p.colors()
+                .iter()
+                .map(|c| {
+                    let a = f32::from(c.alpha) / 255.0;
+                    let v = |c: u8| f32::from(c) / 255.0 * a;
+                    [v(c.red), v(c.green), v(c.blue), a]
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let fa = f32::from(foreground.a) / 255.0;
+    let fg = [foreground.r, foreground.g, foreground.b].map(|v| f32::from(v) / 255.0 * fa);
+    let mut painter = Painter {
+        font,
+        w,
+        h,
+        n: n.max(4),
+        transforms: vec![*m],
+        clips: vec![Clip {
+            x0: 0,
+            y0: 0,
+            x1: w,
+            y1: h,
+            cov: vec![1.0; w * h],
+        }],
+        layers: vec![(vec![[0.0; 4]; w * h], CompositeMode::SrcOver)],
+        palette,
+        foreground: [fg[0], fg[1], fg[2], fa],
+    };
+    glyph.paint(LocationRef::default(), &mut painter).ok()?;
+    painter.layers.into_iter().next().map(|(layer, _)| layer)
 }
 
 /// A bitmap glyph's pixels through `m` (font units to the region's pixels), `w`×`h`,

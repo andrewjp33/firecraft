@@ -72,6 +72,10 @@ opt-level = 3
 [profile.dev.package.firecraft-doc]
 opt-level = 3
 
+# Text too: its glyphs and emoji are drawn again with each key typed.
+[profile.dev.package.firecraft-text]
+opt-level = 3
+
 # Exporting (quantizing, dithering, encoding every frame of an animated GIF) too.
 [profile.dev.package.firecraft-io]
 opt-level = 3
@@ -98,6 +102,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.wasm-release.package.firecraft-stroke]
+opt-level = 3
+
+[profile.wasm-release.package.firecraft-text]
 opt-level = 3
 
 # The Craft suite's egui/winit fork (same pins as PhotoCraft), so craft-ui and FireCraft agree.
