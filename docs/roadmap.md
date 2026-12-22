@@ -387,6 +387,16 @@ Other items keep their numbers.
     - Measured and ready to build from (`drags/` in the probes): Arrow, Arrow Line, the three
       Rectangles, L-Shape, Smart Polygon, Spiral. Still to measure with the mouse: Connector Line,
       Doughnut, Measure Tool, Pie.
+29. **Fonts folders in the browser, the rest** (the user, 2026-12-22; Safari and Firefox, and
+    Chrome or Edge when a folder is dropped). Choosing the folder again re-imports it whole: every
+    file is stored again (826 MB for a Mac's), and one folder replaces the other.
+    - Re-import only what changed: compare each file with the kept copy (path in the folder, size,
+      modified date), store new and changed files, drop removed ones, and reuse the names already
+      read for the rest. Coming back after installing one font then stores that one file.
+    - More than one Fonts folder: add folders instead of replacing, and remove one in Preferences
+      (its kept copy goes too). Fonts installed by the user aren't in the system folder the steps
+      name: macOS puts them in `~/Library/Fonts` (`/Library/Fonts` for all users), Windows 10 and 11
+      in the user's own `AppData\Local\Microsoft\Windows\Fonts`. The steps should offer those too.
 
 ## When needed
 
