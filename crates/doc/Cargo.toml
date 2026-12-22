@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 description = "FireCraft document model: canvas, layers, frames, bitmap/vector/text elements"
 
 [lints]

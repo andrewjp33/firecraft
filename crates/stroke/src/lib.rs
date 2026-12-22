@@ -9,6 +9,11 @@
 //! rows are rasterized sequentially instead of with rayon (FirePixel's results don't depend on
 //! the thread count); see ATTRIBUTION.md.
 #![forbid(unsafe_code)]
+// The workspace's lints, except two for FirePixel's code as it was measured and verified: dab,
+// coverage and tip math indexes by sizes and loop bounds clippy::indexing_slicing can't see, so it
+// would flag nearly every line; and a few long functions (the walkers) stay as they were rather
+// than be split for clippy::cognitive_complexity.
+#![allow(clippy::indexing_slicing, clippy::cognitive_complexity)]
 
 pub mod attrs;
 pub mod brush;

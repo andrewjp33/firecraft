@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 description = "FireCraft: an open-source Fireworks-style web graphics editor"
 
 [lints]

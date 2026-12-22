@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
 description = "Pixels, masks and bitmap selection tools (magic wand, feather, delete/cut) for FireCraft"
 
 [lints]
