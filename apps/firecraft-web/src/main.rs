@@ -166,9 +166,20 @@ export async function pickFolder(kind) {
 let folderFonts = [];
 const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
 
-// One font of a file as a font file with only the tables that name it: a few kilobytes.
-async function fontFace(file, start) {
-  const bytes = (from, length) => readBytes(file.slice(from, from + length));
+// How much of each font file is read at once, from its start: the tables that name its faces are
+// mostly in there, and one read is far quicker than several small ones. Measured in Safari 17.6 on a
+// Mac's 367 fonts (tools/web-font-timing.html, the user, 2026-12-22): 0.3 s, against 1.8 s for
+// separate small reads of the header, table list and tables, 16 files at a time.
+const FIRST_READ = 1 << 18;
+// Files read at once.
+const READ_TOGETHER = 64;
+
+// One font of a file as a font file with only the tables that name it: a few kilobytes. `first`:
+// the file's start, already read; only what lies beyond it is read.
+async function fontFace(file, start, first) {
+  const bytes = (from, length) => (from + length <= first.length
+    ? Promise.resolve(first.subarray(from, from + length))
+    : readBytes(file.slice(from, from + length)));
   const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
   const head = await bytes(start, 12);
   const dir = await bytes(start + 12, 16 * view(head).getUint16(4));
@@ -196,19 +207,20 @@ async function fontFace(file, start) {
 // Every font of a file (a .ttc holds several); none if it can't be read.
 async function fontFaces(file) {
   try {
-    const head = await readBytes(file.slice(0, 12 + 4 * 64));
-    const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    if (String.fromCharCode(head[0], head[1], head[2], head[3]) !== "ttcf") return [await fontFace(file, 0)];
+    const first = await readBytes(file.slice(0, FIRST_READ));
+    const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
+    if (String.fromCharCode(first[0], first[1], first[2], first[3]) !== "ttcf") return [await fontFace(file, 0, first)];
     const faces = [];
-    for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) faces.push(await fontFace(file, view.getUint32(12 + 4 * i)));
+    for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) faces.push(await fontFace(file, view.getUint32(12 + 4 * i), first));
     return faces;
   } catch {
     return [];
   }
 }
 
-// Offer these files' fonts: for each, its faces (see fontFace). Safari took a minute or more for a
-// Mac's fonts (the user, 2026-12-22), so how far it is goes to fontsProgress.
+// Offer these files' fonts: for each, its faces (see fontFace). How far it is goes to fontsProgress:
+// reading a kept copy's files back from IndexedDB took Safari minutes for a Mac's fonts (the user,
+// 2026-12-22), where the same files from the folder took seconds.
 async function offerFonts(files) {
   const faces = [];
   let done = 0;
@@ -218,7 +230,9 @@ async function offerFonts(files) {
     return found;
   };
   fontsProgress(0, files.length);
-  for (let i = 0; i < files.length; i += 16) faces.push(...await Promise.all(files.slice(i, i + 16).map(read)));
+  for (let i = 0; i < files.length; i += READ_TOGETHER) {
+    faces.push(...await Promise.all(files.slice(i, i + READ_TOGETHER).map(read)));
+  }
   folderFonts = files;
   return faces;
 }

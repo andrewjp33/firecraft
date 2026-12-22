@@ -10,8 +10,12 @@
      the folder, and send the results.
 
      Each way reads, for every font file, what FireCraft keeps of it: the tables that name its faces
-     (name, OS/2, head, fvar). "A" is FireCraft's way (apps/firecraft-web/src/main.rs: fontFace,
-     fontFaces, offerFonts); keep it in step with that if it changes. -->
+     (name, OS/2, head, fvar). "D" is FireCraft's way (apps/firecraft-web/src/main.rs: fontFace,
+     fontFaces, offerFonts; "A" was until 2026-12-22); keep it in step with that if it changes.
+     Safari 17.6 on a Mac's 367 fonts: A 1.8 s, D 0.3 s.
+
+     The "kept" rows first copy some of the files into IndexedDB, as FireCraft keeps the folder, then
+     read them back: Safari took minutes to read a kept copy back where the folder took seconds. -->
 <style>
   body { font: 14px -apple-system, system-ui, sans-serif; margin: 24px; max-width: 900px; }
   table { border-collapse: collapse; margin-top: 12px; }
@@ -77,11 +81,11 @@ async function faces(file, readBlob, firstBytes) {
 }
 
 const WAYS = [
-  { name: "A: FireCraft's (FileReader, small reads, 16 at a time)", read: viaReader, first: 0, together: 16 },
+  { name: "A: FireCraft 0.5.3's (FileReader, small reads, 16 at a time)", read: viaReader, first: 0, together: 16 },
   { name: "B: Blob.arrayBuffer, small reads, 16 at a time", read: viaArrayBuffer, first: 0, together: 16 },
   { name: "C: one 256 KB read first, 16 at a time", read: viaReader, first: 1 << 18, together: 16 },
-  { name: "D: one 256 KB read first, 64 at a time", read: viaReader, first: 1 << 18, together: 64 },
-  { name: "E: FireCraft's, 64 at a time", read: viaReader, first: 0, together: 64 },
+  { name: "D: FireCraft's now (one 256 KB read first, 64 at a time)", read: viaReader, first: 1 << 18, together: 64 },
+  { name: "E: A's small reads, 64 at a time", read: viaReader, first: 0, together: 64 },
   { name: "A again (files now in the system's cache)", read: viaReader, first: 0, together: 16 },
 ];
 
@@ -108,12 +112,49 @@ async function time(way, files) {
     `${slowest.name} (${Math.round(slowest.ms)} ms)`, String(count)].forEach((text) => { row.insertCell().textContent = text; });
 }
 
+// The first `count` files, kept in a scratch IndexedDB database as FireCraft keeps the Fonts folder
+// (one transaction a file), and read back: the copies, and how long keeping them took.
+const KEPT = "firecraft-font-timing";
+const ask = (req) => new Promise((resolve, reject) => {
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+async function keptCopies(files) {
+  await ask(indexedDB.deleteDatabase(KEPT)).catch(() => {});
+  const open = indexedDB.open(KEPT, 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("files");
+  const db = await ask(open);
+  const start = performance.now();
+  for (let i = 0; i < files.length; i++) {
+    const tx = db.transaction("files", "readwrite");
+    tx.objectStore("files").put(files[i], i);
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  }
+  const keeping = performance.now() - start;
+  const copies = await ask(db.transaction("files").objectStore("files").getAll());
+  db.close();
+  return { copies, keeping };
+}
+
 document.getElementById("folder").onchange = async (event) => {
   const listed = performance.now();
   const files = Array.from(event.target.files).filter((f) => FONT_FILE.test(f.name));
   const size = files.reduce((s, f) => s + f.size, 0);
   log(`${navigator.userAgent}\n${files.length} font files, ${(size / 1e6).toFixed(0)} MB (of ${event.target.files.length} files)`);
   for (const way of WAYS) await time(way, files);
+  // Kept copies of every 8th file (46 of a Mac's 367): a spread of sizes, kept in a minute or so.
+  try {
+    const some = files.filter((_, i) => i % 8 === 0);
+    status(`Keeping ${some.length} files in IndexedDB...`);
+    const { copies, keeping } = await keptCopies(some);
+    log(`Keeping ${some.length} files (${(some.reduce((s, f) => s + f.size, 0) / 1e6).toFixed(0)} MB) in IndexedDB: ${(keeping / 1000).toFixed(1)} s`);
+    await time({ name: `Kept: A, ${copies.length} files read back from IndexedDB`, read: viaReader, first: 0, together: 16 }, copies);
+    await time({ name: `Kept: D, ${copies.length} files read back from IndexedDB`, read: viaReader, first: 1 << 18, together: 64 }, copies);
+    await time({ name: `Folder: A, the same ${some.length} files`, read: viaReader, first: 0, together: 16 }, some);
+  } catch (e) {
+    log(`Kept copies: ${e}`);
+  }
+  await ask(indexedDB.deleteDatabase(KEPT)).catch(() => {});
   status(`Done in ${((performance.now() - listed) / 1000).toFixed(0)} s.`);
 };
 </script>
