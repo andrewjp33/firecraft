@@ -95,8 +95,8 @@ fn find(fonts: &[String], shown: &HashMap<String, String>, typed: &str, row: usi
 pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     let help = match access {
         crate::FontAccess::Ready => return false,
-        crate::FontAccess::Loading => {
-            fonts_loading(ui);
+        crate::FontAccess::Loading { done, total } => {
+            fonts_loading(ui, done, total);
             return false;
         }
         crate::FontAccess::Ask => tl!("Asks the browser for permission to use this computer's fonts."),
@@ -105,11 +105,19 @@ pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     ui.button(tl!("Use Installed Fonts...")).on_hover_text(help).clicked()
 }
 
-/// A spinner and "Loading fonts...".
-pub fn fonts_loading(ui: &mut Ui) {
+/// A spinner and "Loading fonts...", with how many of how many font files are read when that's
+/// known (`total` > 0).
+pub fn fonts_loading(ui: &mut Ui, done: u32, total: u32) {
     ui.horizontal(|ui| {
         ui.spinner();
-        ui.weak(tl!("Loading fonts..."));
+        if total > 0 {
+            ui.weak(crate::i18n::trf(
+                "Loading fonts: {done} of {total}",
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            ));
+        } else {
+            ui.weak(tl!("Loading fonts..."));
+        }
     });
 }
 

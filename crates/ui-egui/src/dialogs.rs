@@ -977,7 +977,8 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         return;
     }
     let (path, steps, window) = own_fonts_steps(ctx.os());
-    let loading = app.platform.font_access() == crate::FontAccess::Loading;
+    let access = app.platform.font_access();
+    let loading = matches!(access, crate::FontAccess::Loading { .. });
     let (mut choose, mut close) = (false, false);
     dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
         ui.set_max_width(440.0);
@@ -1000,8 +1001,8 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.weak(tl!("Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser."));
         ui.weak(tl!("Chrome, Edge, and FireCraft for the desktop don't need these steps."));
         ui.add_space(4.0);
-        if loading {
-            crate::font_picker::fonts_loading(ui);
+        if let crate::FontAccess::Loading { done, total } = access {
+            crate::font_picker::fonts_loading(ui, done, total);
         }
         ui.horizontal(|ui| {
             choose = window && ui.add_enabled(!loading, egui::Button::new(tl!("Choose Folder..."))).clicked();

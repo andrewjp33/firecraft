@@ -1138,6 +1138,7 @@ anti-alias	Classic	Classique
 	Use global light (120°)	Utiliser l'éclairage global (120°)
 	Use Installed Fonts...	Utiliser les polices installées...
 	Loading fonts...	Chargement des polices...
+	Loading fonts: {done} of {total}	Chargement des polices : {done} sur {total}
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Utiliser la version claire ou sombre du thème (Classique ou Classique sombre, Moderne ou Moderne sombre) selon le mode sombre du système, et basculer quand il change.
 	Variation:	Variation :
 	Vector	Vectoriel

@@ -415,10 +415,12 @@ fonts; its 430 files selected instead crash Firefox when dropped, and only one a
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
 a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
 typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps work in Safari (the user, 2026-12-22).
-While fonts are being read (a chosen, dropped or pasted folder; the kept copy after every reload, about 5 seconds for a
-Mac's fonts in Safari; the browser's installed fonts) the font lists, Missing Fonts and Preferences show **Loading
-fonts...** with a spinner instead of Use Installed Fonts..., and the folder dialog stays open with it until the fonts are
-there: before, the dialog closed at once and the fonts seemed not to have come (the user, Safari, 2026-12-22).
+While fonts are being read (a chosen, dropped or pasted folder, a minute or more for a Mac's in Safari; the kept copy
+after a reload; the browser's installed fonts) the font lists, Missing Fonts and Preferences show **Loading fonts: 4 of
+141** (files read of the folder's) with a spinner instead of Use Installed Fonts..., and the folder dialog stays open
+with it until the fonts are there: before, the dialog closed at once and the fonts seemed not to have come (the user,
+Safari, 2026-12-22). The kept copy holds what was read of each file too, so a reload doesn't read every file again; a
+copy kept by 0.5.3 or before is read once more and then gains it.
 Browsers' file and folder windows are opened from a file input kept on the page until it answers: Safari loses the
 choice of one that isn't on the page when garbage is collected meanwhile, which made the first File > Open or Fonts
 folder after a reload do nothing (reproduced in WebKitGTK 2.52, 2026-12-22).
