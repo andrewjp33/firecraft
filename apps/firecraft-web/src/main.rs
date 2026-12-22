@@ -333,21 +333,15 @@ async function withFonts(name, mode, act) {
 // key: its faces }, a few MB for a Mac's fonts), so a later visit needn't read the files again (a
 // minute or more from a kept copy in Safari); then the files, one transaction each, so each is kept
 // whole or not at all. Keeping a Mac's 826 MB takes a while, and a reload meanwhile lost every font
-// (the copy counted only once complete; the user, Safari, 2026-12-22). Now the browser asks before
-// the page is left while fonts are being kept, and a later visit uses the files kept by then and
-// says how many are missing (storedFonts). Choosing another folder ends it.
+// (the copy counted only once complete; the user, Safari, 2026-12-22). Now a later visit uses the
+// files kept by then and says how many are missing (storedFonts). Choosing another folder ends it.
 const FACES = "faces"; // (no font file is called that: theirs end in .ttf, .otf or .ttc)
 // FireCraft 0.5.3 and before: there while the copy wasn't complete.
 const UNFINISHED = "unfinished";
 const keptName = (file) => file.webkitRelativePath.split("/").slice(1).join("_");
-const stayWhileKeeping = (event) => {
-  event.preventDefault();
-  event.returnValue = "";
-};
 let storing = 0;
 async function storeFonts(kind, files, faces) {
   const run = ++storing;
-  window.addEventListener("beforeunload", stayWhileKeeping);
   try {
     const read = {};
     files.forEach((file, i) => {
@@ -363,9 +357,6 @@ async function storeFonts(kind, files, faces) {
     }
   } catch (e) {
     console.warn("Could not keep the fonts in browser storage", e);
-  } finally {
-    // (a later run has the listener now)
-    if (run === storing) window.removeEventListener("beforeunload", stayWhileKeeping);
   }
   // Where FireCraft 0.5.2 kept them.
   try {

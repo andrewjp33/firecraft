@@ -421,9 +421,9 @@ after a reload; the browser's installed fonts) the font lists, Missing Fonts and
 with it until the fonts are there: before, the dialog closed at once and the fonts seemed not to have come (the user,
 Safari, 2026-12-22). The kept copy holds what was read of each file too, so a reload doesn't read every file again; a
 copy kept by 0.5.3 or before is read once more and then gains it. Keeping the files takes longer than reading them (a
-Mac's 826 MB), and a reload before it finished lost every font (the copy counted only once complete). Now the browser asks
-before the page is left while fonts are being kept, and a later visit uses the files kept by then and says how many of
-the folder's are missing (choose it again in Preferences to keep them all).
+Mac's 826 MB), and a reload before it finished lost every font (the copy counted only once complete). Now a later visit
+uses the files kept by then and says how many of the folder's are missing (choose it again in Preferences to keep them
+all). No "leave this page?" prompt: the web version has none, unsaved documents included (the user, 2026-12-22).
 Browsers' file and folder windows are opened from a file input kept on the page until it answers: Safari loses the
 choice of one that isn't on the page when garbage is collected meanwhile, which made the first File > Open or Fonts
 folder after a reload do nothing (reproduced in WebKitGTK 2.52, 2026-12-22).
