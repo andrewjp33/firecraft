@@ -115,6 +115,25 @@ def check_features(wasm: Path, features: list[str], fix: str) -> None:
         fail(f"{wasm.name} uses WebAssembly features beyond {features or 'MVP'}. {fix}\n{detail}")
 
 
+# What release builds leave out of the .wasm once wasm-bindgen and wasm-opt are done: function
+# names, the toolchain's name and version, and the features list. The wasm-release profile strips
+# only debug info (strip = "debuginfo"): with strip = true the features list went too, before
+# wasm-bindgen could read it ("the `target_features` custom section is missing"), and the names stay
+# past wasm-opt because index.html keeps debug info for debug builds (data-keep-debug).
+RELEASE_DROPS = ["name", "producers", "target_features"]
+
+
+def strip_release(wasm: Path) -> None:
+    """In a release build, `wasm` without RELEASE_DROPS. Not for the one-file build, whose page keeps
+    Trunk's preload link with the .wasm's checksum (integrity), which changing it would break."""
+    if os.environ.get("TRUNK_PROFILE") != "release" or os.environ.get("FIRECRAFT_WEB_SINGLE") == "1":
+        return
+    data = wasm.read_bytes()
+    for name in RELEASE_DROPS:
+        data = without_custom_section(data, name)
+    wasm.write_bytes(data)
+
+
 def transpile(staging: Path, files: list[Path]) -> None:
     npx = shutil.which("npx")
     if not npx:
@@ -144,6 +163,7 @@ def only_wasm(folder: Path) -> Path:
 def legacy(staging: Path) -> None:
     check_features(only_wasm(staging), [], "Build with `make web` (or `make web-debug` / `make web-serve`), "
                    "which sets the flags for it (WEB_LEGACY_ENV).")
+    strip_release(only_wasm(staging))
     # Trunk writes every page as index.html.
     glue, _, _ = trunk_loader((staging / "index.html").read_text()).groups()
     transpile(staging, [staging / glue] + sorted((staging / "snippets").rglob("*.js")))
@@ -162,6 +182,7 @@ def modern(staging: Path, source: Path) -> None:
     check_features(only_wasm(staging), MODERN_FEATURES,
                    "Has Rust started using another one by default? Add it to MODERN_FEATURES here "
                    "and to WASM_FEATURES in support.js.")
+    strip_release(only_wasm(staging))
     if os.environ.get("FIRECRAFT_WEB_SINGLE") == "1":
         return  # single_file.py takes it from here
 

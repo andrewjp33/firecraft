@@ -92,6 +92,10 @@ strip = true
 inherits = "release"
 opt-level = "z"
 lto = "fat"
+# Debug info only: strip = true (the release profile's) also dropped the section listing the
+# WebAssembly features used, before wasm-bindgen could read it. post_build.py drops that and the
+# function names once wasm-bindgen and wasm-opt are done.
+strip = "debuginfo"
 
 # ...except the pixel work (rendering, effects, strokes, compositing), optimised for speed as in
 # debug builds.
