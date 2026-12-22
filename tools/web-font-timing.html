@@ -32,6 +32,9 @@ runs in turn; the whole test can take several minutes in Safari. Nothing is uplo
 <div id="status"></div>
 <table id="results"><tr><th>Way</th><th>Total</th><th>Per file</th><th>Slowest file</th><th>Faces</th></tr></table>
 <table id="stores"><tr><th>Kept in</th><th>Keeping</th><th>Names read back</th><th>Whole files read back</th></tr></table>
+<p>The second table's last rows repeat it on a busy page: every frame then takes 40 ms of work, as FireCraft's
+drawing does while a spinner turns. A browser runs about one waiting task (a file read, a storage write) between two
+frames, so each step of the page's own work waits for a frame; a worker's doesn't.</p>
 <div id="log"></div>
 <script>
 "use strict";
@@ -202,9 +205,20 @@ const STORES = [
   },
 ];
 
-async function timeStore(store, files) {
+// A page as busy as FireCraft's while it draws every frame: 40 ms of work in each.
+let busy = false;
+function keepBusy() {
+  if (!busy) return;
+  const until = performance.now() + 40;
+  while (performance.now() < until) {
+    // (work)
+  }
+  requestAnimationFrame(keepBusy);
+}
+
+async function timeStore(store, files, label) {
   const row = document.getElementById("stores").insertRow();
-  row.insertCell().textContent = store.name;
+  row.insertCell().textContent = store.name + (label || "");
   if (!store.available()) {
     row.insertCell().textContent = "not in this browser";
     return;
@@ -242,6 +256,10 @@ document.getElementById("folder").onchange = async (event) => {
   const some = files.filter((_, i) => i % 8 === 0);
   log(`Keeping: ${some.length} files, ${(some.reduce((s, f) => s + f.size, 0) / 1e6).toFixed(0)} MB`);
   for (const store of STORES) await timeStore(store, some);
+  busy = true;
+  requestAnimationFrame(keepBusy);
+  for (const store of [STORES[0], STORES[2]]) await timeStore(store, some, ", busy page");
+  busy = false;
   status(`Done in ${((performance.now() - listed) / 1000).toFixed(0)} s.`);
 };
 </script>
