@@ -1139,7 +1139,9 @@ anti-alias	Classic	Klassisch
 	Use Installed Fonts...	Installierte Schriften verwenden...
 	Loading fonts...	Schriften werden geladen...
 	Loading fonts: {done} of {total}	Schriften werden geladen: {done} von {total}
-	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Nur {kept} der {total} Schriftdateien aus Ihrem Schriftenordner wurden in diesem Browser behalten: Die Seite wurde neu geladen oder geschlossen, bevor der Rest gespeichert war. Um alle zu behalten, wählen Sie den Ordner erneut unter Bearbeiten > Voreinstellungen (Schriftenordner).
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Nur {kept} der {total} Schriftdateien aus Ihrem Schriftenordner wurden in diesem Browser behalten: Ihr Import wurde nicht abgeschlossen. Um alle zu behalten, wählen Sie den Ordner erneut unter Bearbeiten > Voreinstellungen (Schriftenordner).
+	Keeping fonts in this browser: {done} of {total}	Schriften werden in diesem Browser gespeichert: {done} von {total}
+	This happens once: FireCraft keeps your fonts in this browser for later visits.	Dies geschieht nur einmal: FireCraft behält Ihre Schriften für spätere Besuche in diesem Browser.
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Die helle oder dunkle Version des Designs (Klassisch oder Klassisch dunkel, Modern oder Modern dunkel) passend zum Dunkelmodus des Systems verwenden und bei einer Änderung wechseln.
 	Variation:	Variation:
 	Vector	Vektor

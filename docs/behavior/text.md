@@ -415,15 +415,23 @@ fonts; its 430 files selected instead crash Firefox when dropped, and only one a
 browser keeps a copy of the files for later visits (tried with the 339 fonts, 356 MB, of a Windows 11 PC, 2026-12-19);
 a copy cut short by closing the page isn't used. On Linux the folder window's own button chooses the folder: Enter after
 typing the path cancels it (GTK's, in Chromium, 2026-12-19). The macOS steps work in Safari (the user, 2026-12-22).
-While fonts are being read (a chosen, dropped or pasted folder, a minute or more for a Mac's in Safari; the kept copy
-after a reload; the browser's installed fonts) the font lists, Missing Fonts and Preferences show **Loading fonts: 4 of
-141** (files read of the folder's) with a spinner instead of Use Installed Fonts..., and the folder dialog stays open
-with it until the fonts are there: before, the dialog closed at once and the fonts seemed not to have come (the user,
-Safari, 2026-12-22). The kept copy holds what was read of each file too, so a reload doesn't read every file again; a
-copy kept by 0.5.3 or before is read once more and then gains it. Keeping the files takes longer than reading them (a
-Mac's 826 MB), and a reload before it finished lost every font (the copy counted only once complete). Now a later visit
-uses the files kept by then and says how many of the folder's are missing (choose it again in Preferences to keep them
-all). No "leave this page?" prompt: the web version has none, unsaved documents included (the user, 2026-12-22).
+Choosing, dropping or pasting the Fonts folder **imports** it, once: the dialog stays open with **Loading fonts: 120
+of 367** while the fonts' names are read, then **Keeping fonts in this browser: 120 of 367** while the files are copied
+into the browser (IndexedDB), with a progress bar and **Cancel**; the fonts are offered when both are done. A dropped
+or pasted folder opens the dialog. Cancel offers the fonts kept by then. A later visit takes the names from the kept
+copy (they're kept with it) instead of reading every file again; a copy kept by 0.5.3 or before is read once more and
+then gains them. If an import didn't finish (Cancel, or the page closed), the next visit offers the files kept and says
+how many of the folder's are missing (choose it again in Preferences). No "leave this page?" prompt: the web version has
+none, unsaved documents included (the user, 2026-12-22). While the kept copy or the browser's installed fonts are read,
+the font lists, Missing Fonts and Preferences show **Loading fonts...** with a spinner instead of Use Installed
+Fonts....
+
+All the reading and keeping is done by a worker, not the page: the page draws FireCraft frame after frame, and the
+browser runs about one waiting task (a file read, a storage write) between two frames, so keeping a Mac's 826 MB from
+the page took minutes inside FireCraft where it takes seconds on an idle page (the user, Safari 17.6, 2026-12-22;
+`tools/web-font-timing.html`: IndexedDB keeps 132 MB/s in Safari, and from a page busy 40 ms a frame a 40th of that
+in Chromium, where a worker keeps its speed). Each font file's first 256 KB are read at once, 64 files at a time (0.3 s
+for a Mac's 367 in Safari, against 1.8 s for separate small reads).
 Browsers' file and folder windows are opened from a file input kept on the page until it answers: Safari loses the
 choice of one that isn't on the page when garbage is collected meanwhile, which made the first File > Open or Fonts
 folder after a reload do nothing (reproduced in WebKitGTK 2.52, 2026-12-22).

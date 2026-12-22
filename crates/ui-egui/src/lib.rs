@@ -105,9 +105,22 @@ pub enum FontAccess {
     /// The browser can't hand them over, but reads a folder of them (Firefox, Safari).
     Folder,
     /// Fonts are being read: the kept copy of a Fonts folder after a reload, a folder just chosen,
-    /// dropped or pasted (a minute or more for a Mac's in Safari), or the browser's list of
-    /// installed fonts. How many of how many files are done, when that's known (`total` > 0).
-    Loading { done: u32, total: u32 },
+    /// dropped or pasted (an import: its fonts read, then kept in the browser), or the browser's
+    /// list of installed fonts.
+    Loading(FontLoading),
+}
+
+/// How far [`FontAccess::Loading`] is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FontLoading {
+    /// How many of how many font files are done, when that's known (`total` > 0).
+    pub done: u32,
+    pub total: u32,
+    /// An import is keeping the files in the browser (after reading their fonts' names).
+    pub keeping: bool,
+    /// A chosen, dropped or pasted Fonts folder's import, which [`Platform::cancel_font_import`]
+    /// stops.
+    pub import: bool,
 }
 
 /// A free font for a language (see [`Cjk`]) that a browser can get from FireCraft's site.
@@ -220,6 +233,9 @@ pub trait Platform {
     fn take_fonts_cut_short(&mut self) -> Option<(u32, u32)> {
         None
     }
+    /// Cancel: stop the import of a Fonts folder under way ([`FontLoading::import`]). The fonts
+    /// kept by then are offered.
+    fn cancel_font_import(&mut self) {}
     /// The installed font families on offer (their data is loaded as needed).
     fn installed_fonts(&self) -> Vec<String> {
         Vec::new()
@@ -1068,11 +1084,17 @@ impl FireCraftApp {
             Some(Ok(_)) => self.fonts = Default::default(),
             None => {}
         }
+        // A folder dropped or pasted is imported with the dialog's progress and Cancel showing.
+        if let FontAccess::Loading(loading) = self.platform.font_access()
+            && loading.import
+        {
+            self.dialogs.fonts_folder = true;
+        }
         if let Some((kept, total)) = self.platform.take_fonts_cut_short() {
             self.dialogs.message = Some((
                 tl!("Installed Fonts").into(),
                 crate::i18n::trf(
-                    "Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).",
+                    "Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).",
                     &[("kept", &kept.to_string()), ("total", &total.to_string())],
                 ),
             ));
@@ -1126,7 +1148,7 @@ impl FireCraftApp {
     /// Use Installed Fonts...: ask the browser, or show how to choose the fonts' folder.
     pub(crate) fn get_fonts(&mut self) {
         match self.platform.font_access() {
-            FontAccess::Ready | FontAccess::Loading { .. } => {}
+            FontAccess::Ready | FontAccess::Loading(_) => {}
             FontAccess::Ask => self.platform.request_fonts(),
             FontAccess::Folder => self.dialogs.fonts_folder = true,
         }

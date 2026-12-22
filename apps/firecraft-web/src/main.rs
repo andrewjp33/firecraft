@@ -14,7 +14,9 @@ mod web {
     use std::rc::Rc;
 
     use firecraft_text::font::borrow::Cjk;
-    use firecraft_ui_egui::{ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, HostPaste, Platform, SaveStatus};
+    use firecraft_ui_egui::{
+        ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, Platform, SaveStatus,
+    };
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -160,103 +162,338 @@ export async function pickFolder(kind) {
   return { folder: direct[0].webkitRelativePath.split("/")[0], files };
 }
 
-// The Fonts folder. It can be the computer's own (C:\\Windows\\Fonts holds hundreds of megabytes), so its
-// files stay files: only the fonts' names are read, and a font's data when text needs it. Subfolders count
-// too (macOS and Linux sort their fonts into them).
-let folderFonts = [];
-const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
+// The Fonts folder. It can be the computer's own (C:\\Windows\\Fonts holds hundreds of megabytes, a
+// Mac's 826 MB), so its files stay files: only the fonts' names are read, and a font's data when text
+// needs it. Subfolders count too (macOS and Linux sort their fonts into them). It's kept in IndexedDB
+// for later visits: "folder" holds its files, and FACES the faces read from each.
+//
+// All of that is done by a worker (fontWorker), not by the page. The page draws FireCraft frame after
+// frame, and the browser runs about one waiting task (a file read, a storage write) between two
+// frames, so each step waited for a frame: keeping a Mac's fonts took minutes inside FireCraft, where
+// the same work took seconds on an idle page (the user, Safari, 2026-12-22; tools/web-font-timing.html
+// in Chromium 156: 48 MB kept in 0.1 s, in 3.8 s from a page busy 40 ms a frame, in 0.5 s by a worker).
+//
+// The worker's code: everything it needs is inside this function, which the page starts as a worker
+// from its source text (so the older browsers' build, which rewrites this file's syntax, rewrites it
+// too). Requests { id, type, data } are answered { id, result } or { id, error }, one after the other;
+// { progress: { keeping, done, total } } says how far a reading or keeping is, at most every 100 ms
+// (more would queue up behind the page's frames).
+function fontWorker() {
+  const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
+  // How much of each font file is read at once, from its start: the tables that name its faces are
+  // mostly in there, and one read is quicker than several small ones. Measured with
+  // tools/web-font-timing.html (2026-12-22), against separate small reads of the header, table list
+  // and tables 16 files at a time: Safari 17.6 on a Mac's 367 fonts (the user) 0.3 s against 1.8 s;
+  // Chromium 156 on 339 Windows 11 fonts 0.2 s against 0.6 s; Firefox 159 the same (0.1 s) both ways.
+  const FIRST_READ = 1 << 18;
+  // Files read at once.
+  const READ_TOGETHER = 64;
+  // The kept folder's entry with the faces read from its files ({ file's key: its faces }, a few MB
+  // for a Mac's fonts), so a later visit needn't read the files again. (No font file is called that:
+  // theirs end in .ttf, .otf or .ttc.)
+  const FACES = "faces";
+  // FireCraft 0.5.3 and before: there while the copy wasn't complete.
+  const UNFINISHED = "unfinished";
+  // The Fonts folder's files on offer, in the order of the faces handed out.
+  let files = [];
 
-// How much of each font file is read at once, from its start: the tables that name its faces are
-// mostly in there, and one read is quicker than several small ones. Measured with
-// tools/web-font-timing.html (2026-12-22), against separate small reads of the header, table list
-// and tables 16 files at a time: Safari 17.6 on a Mac's 367 fonts (the user) 0.3 s against 1.8 s;
-// Chromium 156 on 339 Windows 11 fonts 0.2 s against 0.6 s; Firefox 159 the same (0.1 s) both ways.
-const FIRST_READ = 1 << 18;
-// Files read at once.
-const READ_TOGETHER = 64;
-
-// One font of a file as a font file with only the tables that name it: a few kilobytes. `first`:
-// the file's start, already read; only what lies beyond it is read.
-async function fontFace(file, start, first) {
-  const bytes = (from, length) => (from + length <= first.length
-    ? Promise.resolve(first.subarray(from, from + length))
-    : readBytes(file.slice(from, from + length)));
-  const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const head = await bytes(start, 12);
-  const dir = await bytes(start + 12, 16 * view(head).getUint16(4));
-  const rows = [];
-  for (let at = 0; at + 16 <= dir.length; at += 16) {
-    const row = dir.subarray(at, at + 16);
-    if (NAME_TABLES.includes(String.fromCharCode(row[0], row[1], row[2], row[3]))) rows.push(row);
-  }
-  const tables = await Promise.all(rows.map((row) =>
-    bytes(view(row).getUint32(8), Math.min(view(row).getUint32(12), 1 << 20))));
-  let at = 12 + 16 * rows.length;
-  const face = new Uint8Array(tables.reduce((size, table) => size + table.length, at));
-  face.set(head);
-  view(face).setUint16(4, rows.length);
-  rows.forEach((row, i) => {
-    face.set(row, 12 + 16 * i);
-    view(face).setUint32(12 + 16 * i + 8, at);
-    view(face).setUint32(12 + 16 * i + 12, tables[i].length);
-    face.set(tables[i], at);
-    at += tables[i].length;
+  const readBytes = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
   });
-  return face;
-}
 
-// Every font of a file (a .ttc holds several); none if it can't be read.
-async function fontFaces(file) {
-  try {
-    const first = await readBytes(file.slice(0, FIRST_READ));
-    const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
-    if (String.fromCharCode(first[0], first[1], first[2], first[3]) !== "ttcf") return [await fontFace(file, 0, first)];
+  // One font of a file as a font file with only the tables that name it: a few kilobytes. `first`:
+  // the file's start, already read; only what lies beyond it is read.
+  async function fontFace(file, start, first) {
+    const bytes = (from, length) => (from + length <= first.length
+      ? Promise.resolve(first.subarray(from, from + length))
+      : readBytes(file.slice(from, from + length)));
+    const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const head = await bytes(start, 12);
+    const dir = await bytes(start + 12, 16 * view(head).getUint16(4));
+    const rows = [];
+    for (let at = 0; at + 16 <= dir.length; at += 16) {
+      const row = dir.subarray(at, at + 16);
+      if (NAME_TABLES.indexOf(String.fromCharCode(row[0], row[1], row[2], row[3])) >= 0) rows.push(row);
+    }
+    const tables = await Promise.all(rows.map((row) =>
+      bytes(view(row).getUint32(8), Math.min(view(row).getUint32(12), 1 << 20))));
+    let at = 12 + 16 * rows.length;
+    const face = new Uint8Array(tables.reduce((size, table) => size + table.length, at));
+    face.set(head);
+    view(face).setUint16(4, rows.length);
+    rows.forEach((row, i) => {
+      face.set(row, 12 + 16 * i);
+      view(face).setUint32(12 + 16 * i + 8, at);
+      view(face).setUint32(12 + 16 * i + 12, tables[i].length);
+      face.set(tables[i], at);
+      at += tables[i].length;
+    });
+    return face;
+  }
+
+  // Every font of a file (a .ttc holds several); none if it can't be read.
+  async function fontFaces(file) {
+    try {
+      const first = await readBytes(file.slice(0, FIRST_READ));
+      const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
+      if (String.fromCharCode(first[0], first[1], first[2], first[3]) !== "ttcf") return [await fontFace(file, 0, first)];
+      const faces = [];
+      for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) faces.push(await fontFace(file, view.getUint32(12 + 4 * i), first));
+      return faces;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  let reported = 0;
+  function progress(keeping, done, total) {
+    const now = Date.now();
+    if (done > 0 && done < total && now - reported < 100) return;
+    reported = now;
+    self.postMessage({ progress: { keeping, done, total } });
+  }
+
+  // For each file, its faces.
+  async function readFaces(list) {
     const faces = [];
-    for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) faces.push(await fontFace(file, view.getUint32(12 + 4 * i), first));
+    let done = 0;
+    const read = async (file) => {
+      const found = await fontFaces(file);
+      progress(false, ++done, list.length);
+      return found;
+    };
+    progress(false, 0, list.length);
+    for (let i = 0; i < list.length; i += READ_TOGETHER) {
+      faces.push.apply(faces, await Promise.all(list.slice(i, i + READ_TOGETHER).map(read)));
+    }
     return faces;
-  } catch {
-    return [];
   }
-}
 
-// Offer these files' fonts: for each, its faces (see fontFace). How far it is goes to fontsProgress:
-// reading a kept copy's files back from IndexedDB took Safari minutes for a Mac's fonts (the user,
-// 2026-12-22), where the same files from the folder took seconds.
-async function offerFonts(files) {
-  const faces = [];
-  let done = 0;
-  const read = async (file) => {
-    const found = await fontFaces(file);
-    fontsProgress(++done, files.length);
-    return found;
+  // (as the page's fontDb: keep the two in step)
+  function fontDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open("firecraft-fonts", 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore("folder");
+        req.result.createObjectStore("site");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  const answer = (req) => new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const finished = (tx) => new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  async function withFonts(name, mode, act) {
+    const db = await fontDb();
+    try {
+      const tx = db.transaction(name, mode);
+      const both = await Promise.all([act(tx.objectStore(name)), finished(tx)]);
+      return both[0];
+    } finally {
+      db.close();
+    }
+  }
+
+  // A chosen, dropped or pasted Fonts folder ({ kind, files, names: their keys }): its faces are
+  // read, then the folder is kept, FACES first and then the files, one transaction each, so a copy
+  // cut short (the page closed, or Cancel) still has whole files: `restore` offers those. Answers
+  // { faces }, once all is kept. A copy that can't be kept (no room) still offers the fonts until the
+  // page closes.
+  async function importFolder(data) {
+    const faces = await readFaces(data.files);
+    try {
+      const read = {};
+      data.names.forEach((name, i) => {
+        read[name] = faces[i];
+      });
+      await withFonts("folder", "readwrite", (kept) => {
+        kept.clear();
+        return answer(kept.put(read, FACES));
+      });
+      progress(true, 0, data.files.length);
+      for (let i = 0; i < data.files.length; i++) {
+        await withFonts("folder", "readwrite", (kept) => answer(kept.put(data.files[i], data.names[i])));
+        progress(true, i + 1, data.files.length);
+      }
+    } catch (e) {
+      console.warn("Could not keep the fonts in browser storage", e);
+    }
+    files = data.files;
+    try {
+      // Where FireCraft 0.5.2 kept them.
+      await (await navigator.storage.getDirectory()).removeEntry(data.kind, { recursive: true });
+    } catch (e) {
+      // Nothing there, or a browser without it.
+    }
+    return { faces };
+  }
+
+  // The fonts kept from an earlier visit: { faces, kept, total }, for the `kept` files there are of the
+  // `total` the folder had (fewer when its import didn't finish). Their faces as read when they were
+  // kept (FACES), or read now and kept for next time (fonts kept by FireCraft 0.5.3 and before).
+  async function restore(kind) {
+    const none = { faces: [], kept: 0, total: 0 };
+    let list = [];
+    let names = [];
+    let read = null;
+    try {
+      const both = await withFonts("folder", "readonly", (all) =>
+        Promise.all([answer(all.getAllKeys()), answer(all.getAll())]));
+      if (both[0].indexOf(UNFINISHED) >= 0) return none;
+      both[0].forEach((key, i) => {
+        if (key === FACES) read = both[1][i];
+        else {
+          names.push(key);
+          list.push(both[1][i]);
+        }
+      });
+      if (list.length === 0 && !read) {
+        // From FireCraft 0.5.2.
+        const entries = (await (await navigator.storage.getDirectory()).getDirectoryHandle(kind)).values();
+        for (;;) {
+          const next = await entries.next();
+          if (next.done) break;
+          list.push(await next.value.getFile());
+        }
+      }
+    } catch (e) {
+      // Nothing kept.
+    }
+    if (read) {
+      const have = [];
+      names.forEach((name, i) => {
+        if (read[name]) have.push(i);
+      });
+      files = have.map((i) => list[i]);
+      return { faces: have.map((i) => read[names[i]]), kept: have.length, total: Object.keys(read).length };
+    }
+    if (list.length === 0) return none;
+    const faces = await readFaces(list);
+    files = list;
+    if (names.length === list.length) {
+      const keep = {};
+      names.forEach((name, i) => {
+        keep[name] = faces[i];
+      });
+      try {
+        await withFonts("folder", "readwrite", (kept) => answer(kept.put(keep, FACES)));
+      } catch (e) {
+        console.warn("Could not keep the fonts' names in browser storage", e);
+      }
+    }
+    return { faces, kept: list.length, total: list.length };
+  }
+
+  // These files of the Fonts folder, whole: [{ name, bytes }].
+  async function readWhole(indices) {
+    const out = [];
+    await Promise.all(indices.filter((i) => files[i]).map(async (i) => {
+      try {
+        // (twice: a read can fail for a moment)
+        out.push({ name: i + "/" + files[i].name, bytes: await readBytes(files[i]).catch(() => readBytes(files[i])) });
+      } catch (e) {
+        console.warn("Could not read the font " + files[i].name, e);
+      }
+    }));
+    return out;
+  }
+
+  const handlers = {
+    import: importFolder,
+    restore,
+    read: readWhole,
+    // Blobs' faces (fonts the browser shares, whose names must be read).
+    faces: (blobs) => Promise.all(blobs.map(fontFaces)),
   };
-  fontsProgress(0, files.length);
-  for (let i = 0; i < files.length; i += READ_TOGETHER) {
-    faces.push(...await Promise.all(files.slice(i, i + READ_TOGETHER).map(read)));
-  }
-  folderFonts = files;
-  return faces;
+  let queue = Promise.resolve();
+  self.onmessage = (event) => {
+    const m = event.data;
+    queue = queue.then(() => handlers[m.type](m.data)).then(
+      (result) => self.postMessage({ id: m.id, result }, m.type === "read" ? result.map((f) => f.bytes.buffer) : []),
+      (e) => self.postMessage({ id: m.id, error: String((e && e.message) || e) }));
+  };
 }
 
-// Told +1 when a chosen, dropped or pasted Fonts folder starts being read and -1 when that's over,
-// and (done, total) as its files are read (set by listenForFontFolders): the app shows that fonts
-// are loading meanwhile, and how far.
-let fontsReading = () => {};
+// The page's side of the worker. Told (keeping, done, total) as it reads or keeps fonts, and +1 / -1 as
+// an import of a chosen, dropped or pasted folder starts and ends (set by listenForFontFolders).
 let fontsProgress = () => {};
+let fontsImporting = () => {};
+let fontWorkerNow = null;
+const fontCalls = new Map();
+let fontCallCount = 0;
+function stopFontWorker(reason) {
+  if (fontWorkerNow) fontWorkerNow.terminate();
+  fontWorkerNow = null;
+  for (const call of fontCalls.values()) call.reject(reason);
+  fontCalls.clear();
+}
+function askFontWorker(type, data) {
+  if (!fontWorkerNow) {
+    const source = "(" + fontWorker.toString() + ")();";
+    fontWorkerNow = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+    fontWorkerNow.onmessage = (event) => {
+      const m = event.data;
+      if (m.progress) {
+        fontsProgress(m.progress.keeping, m.progress.done, m.progress.total);
+        return;
+      }
+      const call = fontCalls.get(m.id);
+      if (!call) return;
+      fontCalls.delete(m.id);
+      if (m.error !== undefined) call.reject(new Error(m.error));
+      else call.resolve(m.result);
+    };
+    fontWorkerNow.onerror = (event) => {
+      console.warn("The fonts worker stopped", event.message);
+      stopFontWorker(new Error(event.message || "the fonts worker stopped"));
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = ++fontCallCount;
+    fontCalls.set(id, { resolve, reject });
+    fontWorkerNow.postMessage({ id, type, data });
+  });
+}
 
-// { folder, fonts }: the chosen folder's name and its fonts' faces.
+// Cancel: stops the import under way, and the worker with it. The files kept by then stay kept; the
+// app asks for the kept fonts again (storedFonts), the worker's list having gone with it.
+export function cancelFontImport() {
+  stopFontWorker({ cancelled: true });
+}
+
+// A chosen, dropped or pasted folder's key for a file: its path inside, without the folder's name.
+const keptName = (file) => file.webkitRelativePath.split("/").slice(1).join("_");
+
+// { folder, fonts }: the chosen folder's name and its fonts' faces, once they're read and kept.
 async function chooseFonts(kind, chosen) {
-  fontsReading(1);
+  const files = chosen.filter((f) => FONT_FILE.test(f.name));
+  if (files.length === 0) throw new Error("That folder has no fonts in it.");
+  fontsImporting(1);
   try {
-    const files = chosen.filter((f) => FONT_FILE.test(f.name));
-    if (files.length === 0) throw new Error("That folder has no fonts in it.");
-    const fonts = await offerFonts(files);
-    storeFonts(kind, files, fonts);
-    return { folder: files[0].webkitRelativePath.split("/")[0], fonts };
+    // (the names here: a dropped folder's paths don't go along with its files)
+    const result = await askFontWorker("import", { kind, files, names: files.map(keptName) });
+    return { folder: files[0].webkitRelativePath.split("/")[0], fonts: result.faces };
   } finally {
-    fontsReading(-1);
+    fontsImporting(-1);
   }
 }
+
+// The fonts kept from an earlier visit: { faces, kept, total } (see the worker's restore).
+export const storedFonts = (kind) => askFontWorker("restore", kind);
+
+// These files of the Fonts folder, whole: [{ name, bytes }]. All of a family's styles together: with
+// only Arial Bold there for a moment, text in Arial would become bold.
+export const readFolderFonts = (indices) => askFontWorker("read", Array.from(indices));
 
 // The files in a dropped or pasted folder, with the paths a chosen folder's files have.
 async function filesUnder(entry) {
@@ -277,9 +514,9 @@ async function filesUnder(entry) {
 
 // A folder dropped on the page or pasted is the Fonts folder: the way to Windows' own, which no
 // browser's folder window opens. onFonts gets what chooseFonts gives; other drops and pastes go on as
-// they were. onReading, onProgress: see fontsReading.
-export function listenForFontFolders(kind, onFonts, onError, onReading, onProgress) {
-  fontsReading = onReading;
+// they were. onImporting, onProgress: see fontsImporting.
+export function listenForFontFolders(kind, onFonts, onError, onImporting, onProgress) {
+  fontsImporting = onImporting;
   fontsProgress = onProgress;
   const take = (event, data) => {
     const folders = Array.from((data && data.items) || [])
@@ -300,8 +537,8 @@ export function listenForFontFolders(kind, onFonts, onError, onReading, onProgre
   }, true);
 }
 
-// Fonts kept for later visits: "folder" holds the Fonts folder's files, "site" the fonts downloaded from
-// FireCraft's site. In IndexedDB, which old browsers have too (writing files as `store` does needs Safari 26).
+// The fonts downloaded from FireCraft's site, kept in IndexedDB's "site" (the worker keeps "folder").
+// (as the worker's fontDb: keep the two in step)
 function fontDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open("firecraft-fonts", 1);
@@ -327,108 +564,6 @@ async function withFonts(name, mode, act) {
   } finally {
     db.close();
   }
-}
-
-// Keep the Fonts folder for later visits. First FACES, what offerFonts read of every file ({ file's
-// key: its faces }, a few MB for a Mac's fonts), so a later visit needn't read the files again (a
-// minute or more from a kept copy in Safari); then the files, one transaction each, so each is kept
-// whole or not at all. Keeping a Mac's 826 MB takes a while, and a reload meanwhile lost every font
-// (the copy counted only once complete; the user, Safari, 2026-12-22). Now a later visit uses the
-// files kept by then and says how many are missing (storedFonts). Choosing another folder ends it.
-const FACES = "faces"; // (no font file is called that: theirs end in .ttf, .otf or .ttc)
-// FireCraft 0.5.3 and before: there while the copy wasn't complete.
-const UNFINISHED = "unfinished";
-const keptName = (file) => file.webkitRelativePath.split("/").slice(1).join("_");
-let storing = 0;
-async function storeFonts(kind, files, faces) {
-  const run = ++storing;
-  try {
-    const read = {};
-    files.forEach((file, i) => {
-      read[keptName(file)] = faces[i];
-    });
-    await withFonts("folder", "readwrite", (kept) => {
-      kept.clear();
-      return answer(kept.put(read, FACES));
-    });
-    for (const file of files) {
-      if (run !== storing) return;
-      await withFonts("folder", "readwrite", (kept) => answer(kept.put(file, keptName(file))));
-    }
-  } catch (e) {
-    console.warn("Could not keep the fonts in browser storage", e);
-  }
-  // Where FireCraft 0.5.2 kept them.
-  try {
-    await (await navigator.storage.getDirectory()).removeEntry(kind, { recursive: true });
-  } catch {
-    // Nothing there, or a browser that never had it.
-  }
-}
-
-// The fonts kept from an earlier visit: { faces, kept, total }, `faces` as offerFonts gives them,
-// for the `kept` files there are of the `total` the folder had (fewer when the page was left before
-// all were kept). Their faces as read when they were kept (FACES), or read now and kept for next
-// time (fonts kept by FireCraft 0.5.3 and before).
-export async function storedFonts(kind) {
-  const none = { faces: [], kept: 0, total: 0 };
-  let files = [];
-  let names = [];
-  let read = null;
-  try {
-    const [keys, kept] = await withFonts("folder", "readonly", (all) =>
-      Promise.all([answer(all.getAllKeys()), answer(all.getAll())]));
-    if (keys.includes(UNFINISHED)) return none;
-    keys.forEach((key, i) => {
-      if (key === FACES) read = kept[i];
-      else {
-        names.push(key);
-        files.push(kept[i]);
-      }
-    });
-    if (files.length === 0 && !read) {
-      // From FireCraft 0.5.2.
-      for await (const handle of (await storedFolder(kind, false)).values()) files.push(await handle.getFile());
-    }
-  } catch {
-    // Nothing kept.
-  }
-  if (storing !== 0) return none;
-  if (read) {
-    const have = [];
-    names.forEach((name, i) => {
-      if (read[name]) have.push(i);
-    });
-    folderFonts = have.map((i) => files[i]);
-    return { faces: have.map((i) => read[names[i]]), kept: have.length, total: Object.keys(read).length };
-  }
-  if (files.length === 0) return none;
-  const faces = await offerFonts(files);
-  if (names.length === files.length && storing === 0) {
-    const keep = {};
-    names.forEach((name, i) => {
-      keep[name] = faces[i];
-    });
-    withFonts("folder", "readwrite", (kept) => answer(kept.put(keep, FACES)))
-      .catch((e) => console.warn("Could not keep the fonts' names in browser storage", e));
-  }
-  return { faces, kept: files.length, total: files.length };
-}
-
-// These files of the Fonts folder, whole: [{ name, bytes }]. All of a family's styles together: with
-// only Arial Bold there for a moment, text in Arial would become bold.
-export async function readFolderFonts(indices) {
-  const files = folderFonts;
-  const read = await Promise.all(Array.from(indices).filter((i) => files[i]).map(async (i) => {
-    try {
-      // (twice: a read can fail for a moment)
-      return { name: `${i}/${files[i].name}`, bytes: await readBytes(files[i]).catch(() => readBytes(files[i])) };
-    } catch (e) {
-      console.warn(`Could not read the font ${files[i].name}`, e);
-      return null;
-    }
-  }));
-  return read.filter((file) => file);
 }
 
 // The free fonts FireCraft's site offers (fetch_fonts.py): kept in the browser once downloaded.
@@ -488,7 +623,8 @@ export async function queryLocalFontNames() {
   if (localFonts.length === 0) throw new Error("The browser didn't share any fonts. Check the site's font permission.");
   const unclear = [];
   for (const [family, fonts] of unclearFamilies(localFonts)) {
-    const faces = await Promise.all(fonts.map((f) => f.blob().then(fontFaces).catch(() => [])));
+    const blobs = (await Promise.all(fonts.map((f) => f.blob().catch(() => null)))).filter((b) => b);
+    const faces = await askFontWorker("faces", blobs).catch(() => []);
     unclear.push({ family, faces: faces.flat() });
   }
   return {
@@ -738,9 +874,11 @@ export async function writeTo(handle, bytes) {
             kind: &str,
             on_fonts: &Closure<dyn Fn(JsValue)>,
             on_error: &Closure<dyn Fn(JsValue)>,
-            on_reading: &Closure<dyn Fn(i32)>,
-            on_progress: &Closure<dyn Fn(u32, u32)>,
+            on_importing: &Closure<dyn Fn(i32)>,
+            on_progress: &Closure<dyn Fn(bool, u32, u32)>,
         );
+        #[wasm_bindgen(js_name = cancelFontImport)]
+        fn cancel_font_import();
         #[wasm_bindgen(js_name = siteFontKept)]
         fn site_font_kept(file: &str) -> Promise;
         #[wasm_bindgen(js_name = keptSiteFont)]
@@ -852,6 +990,12 @@ export async function writeTo(handle, bytes) {
         /// How many readings of fonts are under way (`FontAccess::Loading`): the kept Fonts
         /// folder, one chosen, dropped or pasted, the browser's installed fonts.
         fonts_loading: Cell<i32>,
+        /// How many imports of a chosen, dropped or pasted Fonts folder are under way (one).
+        fonts_importing: Cell<i32>,
+        /// Whether the import under way is keeping the files (else reading their names).
+        fonts_keeping: Cell<bool>,
+        /// An import was cancelled: the restore after it says nothing about the files not kept.
+        import_cancelled: Cell<bool>,
         /// How many of how many font files the reading under way has read (0, 0: not known).
         fonts_progress: Cell<(u32, u32)>,
         /// The kept Fonts folder lacked files (kept, of total): the page was left before all were
@@ -888,7 +1032,7 @@ export async function writeTo(handle, bytes) {
             self.ctx.request_repaint();
         }
 
-        /// The Fonts folder's fonts, from the faces the script read (`offerFonts`).
+        /// The Fonts folder's fonts, from the faces the script's worker read (`readFaces`).
         fn set_folder_fonts(&self, files: &JsValue) {
             let names = |file: JsValue| -> FolderFont {
                 let mut font = FolderFont::default();
@@ -1013,10 +1157,51 @@ export async function writeTo(handle, bytes) {
         /// Fonts started (+1) or stopped (-1) being read.
         fn fonts_reading(&self, change: i32) {
             self.fonts_loading.set((self.fonts_loading.get() + change).max(0));
-            if self.fonts_loading.get() == 0 {
+            self.progress_done();
+        }
+
+        /// An import of a chosen, dropped or pasted Fonts folder started (+1) or ended (-1).
+        fn fonts_importing(&self, change: i32) {
+            self.fonts_importing.set((self.fonts_importing.get() + change).max(0));
+            self.progress_done();
+        }
+
+        /// No reading or import under way: no progress to show.
+        fn progress_done(&self) {
+            if self.fonts_loading.get() == 0 && self.fonts_importing.get() == 0 {
                 self.fonts_progress.set((0, 0));
+                self.fonts_keeping.set(false);
             }
             self.ctx.request_repaint();
+        }
+
+        /// The Fonts folder kept on an earlier visit (or by an import cancelled just now), offered
+        /// again. Fast: the faces read from its files are kept with them.
+        async fn restore_fonts(&self) {
+            self.fonts_reading(1);
+            if let Ok(found) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await {
+                let faces = field(&found, "faces");
+                if js_sys::Array::from(&faces).length() > 0 {
+                    self.set_folder_fonts(&faces);
+                }
+                let count = |name| field(&found, name).as_f64().unwrap_or(0.0) as u32;
+                let (kept, total) = (count("kept"), count("total"));
+                if kept < total && !self.import_cancelled.get() {
+                    self.fonts_cut_short.set(Some((kept, total)));
+                }
+            }
+            self.import_cancelled.set(false);
+            self.fonts_reading(-1);
+        }
+
+        /// An import of the Fonts folder failed, or (Cancel) stopped: say why, or offer what's kept.
+        fn import_failed(self: &Rc<Self>, e: &JsValue) {
+            if field(e, "cancelled").is_truthy() {
+                let shared = self.clone();
+                spawn_local(async move { shared.restore_fonts().await });
+            } else {
+                self.finish_folder(FolderKind::Fonts, Err(error_text(e)));
+            }
         }
 
         /// Find out which fonts are on offer, keeping the outcome for the app.
@@ -1114,6 +1299,9 @@ export async function writeTo(handle, bytes) {
                     site_fonts: RefCell::default(),
                     fonts_status: RefCell::default(),
                     fonts_loading: Cell::new(0),
+                    fonts_importing: Cell::new(0),
+                    fonts_keeping: Cell::new(false),
+                    import_cancelled: Cell::new(false),
                     fonts_progress: Cell::new((0, 0)),
                     fonts_cut_short: Cell::new(None),
                     accepts_pictures: Cell::new(false),
@@ -1151,13 +1339,12 @@ export async function writeTo(handle, bytes) {
                 let shared = browser.shared.clone();
                 let on_fonts = Closure::<dyn Fn(JsValue)>::new(move |picked: JsValue| shared.finish_fonts(&picked));
                 let shared = browser.shared.clone();
-                let on_error = Closure::<dyn Fn(JsValue)>::new(move |e: JsValue| {
-                    shared.finish_folder(FolderKind::Fonts, Err(error_text(&e)));
-                });
+                let on_error = Closure::<dyn Fn(JsValue)>::new(move |e: JsValue| shared.import_failed(&e));
                 let shared = browser.shared.clone();
-                let on_reading = Closure::<dyn Fn(i32)>::new(move |change: i32| shared.fonts_reading(change));
+                let on_importing = Closure::<dyn Fn(i32)>::new(move |change: i32| shared.fonts_importing(change));
                 let shared = browser.shared.clone();
-                let on_progress = Closure::<dyn Fn(u32, u32)>::new(move |done: u32, total: u32| {
+                let on_progress = Closure::<dyn Fn(bool, u32, u32)>::new(move |keeping: bool, done: u32, total: u32| {
+                    shared.fonts_keeping.set(keeping);
                     shared.fonts_progress.set((done, total));
                     shared.ctx.request_repaint();
                 });
@@ -1165,12 +1352,12 @@ export async function writeTo(handle, bytes) {
                     storage_name(FolderKind::Fonts),
                     &on_fonts,
                     &on_error,
-                    &on_reading,
+                    &on_importing,
                     &on_progress,
                 );
                 on_fonts.forget();
                 on_error.forget();
-                on_reading.forget();
+                on_importing.forget();
                 on_progress.forget();
             }
             // Permission given on an earlier visit: no need to ask again.
@@ -1183,25 +1370,10 @@ export async function writeTo(handle, bytes) {
                     }
                 });
             }
-            // Folders chosen in earlier visits. Reading a kept Fonts folder's names takes seconds
-            // (about 5 for a Mac's); the font lists say so meanwhile instead of offering to get fonts.
+            // Folders chosen in earlier visits.
             {
                 let shared = browser.shared.clone();
-                shared.fonts_reading(1);
-                spawn_local(async move {
-                    if let Ok(found) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await {
-                        let faces = field(&found, "faces");
-                        if js_sys::Array::from(&faces).length() > 0 {
-                            shared.set_folder_fonts(&faces);
-                        }
-                        let count = |name| field(&found, name).as_f64().unwrap_or(0.0) as u32;
-                        let (kept, total) = (count("kept"), count("total"));
-                        if kept < total {
-                            shared.fonts_cut_short.set(Some((kept, total)));
-                        }
-                    }
-                    shared.fonts_reading(-1);
-                });
+                spawn_local(async move { shared.restore_fonts().await });
             }
             for kind in [FolderKind::Textures, FolderKind::Patterns] {
                 let shared = browser.shared.clone();
@@ -1393,6 +1565,7 @@ export async function writeTo(handle, bytes) {
                         shared.set_folder(kind, folder_entries(&field(&picked, "files")));
                         shared.finish_folder(kind, Ok(text_field(&picked, "folder")));
                     }
+                    Err(e) if kind == FolderKind::Fonts => shared.import_failed(&e),
                     Err(e) => shared.finish_folder(kind, Err(error_text(&e))),
                 }
             });
@@ -1427,9 +1600,10 @@ export async function writeTo(handle, bytes) {
         }
 
         fn font_access(&self) -> FontAccess {
-            if self.shared.fonts_loading.get() > 0 {
+            let import = self.shared.fonts_importing.get() > 0;
+            if import || self.shared.fonts_loading.get() > 0 {
                 let (done, total) = self.shared.fonts_progress.get();
-                FontAccess::Loading { done, total }
+                FontAccess::Loading(FontLoading { done, total, keeping: self.shared.fonts_keeping.get(), import })
             } else if !self.shared.local_families.borrow().is_empty() || !self.shared.folder_fonts.borrow().is_empty() {
                 FontAccess::Ready
             } else if can_use_local_fonts() {
@@ -1450,6 +1624,13 @@ export async function writeTo(handle, bytes) {
 
         fn take_fonts_cut_short(&mut self) -> Option<(u32, u32)> {
             self.shared.fonts_cut_short.take()
+        }
+
+        fn cancel_font_import(&mut self) {
+            if self.shared.fonts_importing.get() > 0 {
+                self.shared.import_cancelled.set(true);
+                cancel_font_import();
+            }
         }
 
         fn installed_fonts(&self) -> Vec<String> {

@@ -976,9 +976,15 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.dialogs.fonts_folder = false;
         return;
     }
-    let (path, steps, window) = own_fonts_steps(ctx.os());
     let access = app.platform.font_access();
-    let loading = matches!(access, crate::FontAccess::Loading { .. });
+    if let crate::FontAccess::Loading(loading) = access
+        && loading.import
+    {
+        font_import(app, ctx, loading);
+        return;
+    }
+    let (path, steps, window) = own_fonts_steps(ctx.os());
+    let loading = matches!(access, crate::FontAccess::Loading(_));
     let (mut choose, mut close) = (false, false);
     dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
         ui.set_max_width(440.0);
@@ -1001,8 +1007,8 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.weak(tl!("Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser."));
         ui.weak(tl!("Chrome, Edge, and FireCraft for the desktop don't need these steps."));
         ui.add_space(4.0);
-        if let crate::FontAccess::Loading { done, total } = access {
-            crate::font_picker::fonts_loading(ui, done, total);
+        if let crate::FontAccess::Loading(loading) = access {
+            crate::font_picker::fonts_loading(ui, loading);
         }
         ui.horizontal(|ui| {
             choose = window && ui.add_enabled(!loading, egui::Button::new(tl!("Choose Folder..."))).clicked();
@@ -1017,6 +1023,28 @@ fn fonts_folder(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.prefs.fonts_dir = dir;
     }
     if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.dialogs.fonts_folder = false;
+    }
+}
+
+/// The import of a chosen, dropped or pasted Fonts folder: its fonts read, then kept in the browser,
+/// with how far it is and Cancel (the user, 2026-12-22: waiting once with progress, rather than the
+/// copy going on unseen and a reload meanwhile losing fonts). Cancel offers the fonts kept by then.
+fn font_import(app: &mut FireCraftApp, ctx: &egui::Context, loading: crate::FontLoading) {
+    let mut cancel = false;
+    dialog(tl!("Use Your Own Fonts")).show(ctx, |ui| {
+        ui.set_max_width(440.0);
+        crate::font_picker::fonts_loading(ui, loading);
+        if loading.total > 0 {
+            ui.add(egui::ProgressBar::new(loading.done as f32 / loading.total as f32).desired_width(420.0));
+        }
+        ui.add_space(4.0);
+        ui.weak(tl!("This happens once: FireCraft keeps your fonts in this browser for later visits."));
+        ui.add_space(4.0);
+        cancel = ui.button(tl!("Cancel")).clicked();
+    });
+    if cancel || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.platform.cancel_font_import();
         app.dialogs.fonts_folder = false;
     }
 }

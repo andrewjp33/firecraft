@@ -1136,7 +1136,9 @@ anti-alias	Classic	Классическое
 	Use Installed Fonts...	Использовать установленные шрифты...
 	Loading fonts...	Загрузка шрифтов...
 	Loading fonts: {done} of {total}	Загрузка шрифтов: {done} из {total}
-	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	В этом браузере сохранено только {kept} из {total} файлов шрифтов из вашей папки шрифтов: страница была перезагружена или закрыта до того, как сохранились остальные. Чтобы сохранить все, снова выберите папку в меню Редактирование > Настройки (Папка шрифтов).
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	В этом браузере сохранено только {kept} из {total} файлов шрифтов из вашей папки шрифтов: их импорт не завершился. Чтобы сохранить все, снова выберите папку в меню Редактирование > Настройки (Папка шрифтов).
+	Keeping fonts in this browser: {done} of {total}	Сохранение шрифтов в этом браузере: {done} из {total}
+	This happens once: FireCraft keeps your fonts in this browser for later visits.	Это нужно только один раз: FireCraft сохраняет ваши шрифты в этом браузере для следующих посещений.
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Использовать светлую или тёмную версию темы (Классическая или Классическая тёмная, Современная или Современная тёмная) в зависимости от тёмного режима системы, переключаясь при его изменении.
 	Variation:	Вариация:
 	Vector	Вектор

@@ -95,8 +95,8 @@ fn find(fonts: &[String], shown: &HashMap<String, String>, typed: &str, row: usi
 pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     let help = match access {
         crate::FontAccess::Ready => return false,
-        crate::FontAccess::Loading { done, total } => {
-            fonts_loading(ui, done, total);
+        crate::FontAccess::Loading(loading) => {
+            fonts_loading(ui, loading);
             return false;
         }
         crate::FontAccess::Ask => tl!("Asks the browser for permission to use this computer's fonts."),
@@ -105,18 +105,19 @@ pub fn get_fonts_button(ui: &mut Ui, access: crate::FontAccess) -> bool {
     ui.button(tl!("Use Installed Fonts...")).on_hover_text(help).clicked()
 }
 
-/// A spinner and "Loading fonts...", with how many of how many font files are read when that's
-/// known (`total` > 0).
-pub fn fonts_loading(ui: &mut Ui, done: u32, total: u32) {
+/// A spinner and "Loading fonts...", with how many of how many font files are read (or kept in the
+/// browser) when that's known.
+pub fn fonts_loading(ui: &mut Ui, loading: crate::FontLoading) {
+    let (done, total) = (loading.done.to_string(), loading.total.to_string());
+    let args = [("done", done.as_str()), ("total", total.as_str())];
     ui.horizontal(|ui| {
         ui.spinner();
-        if total > 0 {
-            ui.weak(crate::i18n::trf(
-                "Loading fonts: {done} of {total}",
-                &[("done", &done.to_string()), ("total", &total.to_string())],
-            ));
-        } else {
+        if loading.total == 0 {
             ui.weak(tl!("Loading fonts..."));
+        } else if loading.keeping {
+            ui.weak(crate::i18n::trf("Keeping fonts in this browser: {done} of {total}", &args));
+        } else {
+            ui.weak(crate::i18n::trf("Loading fonts: {done} of {total}", &args));
         }
     });
 }
