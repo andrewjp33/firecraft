@@ -26,6 +26,7 @@ pub mod effects;
 pub mod params;
 pub mod export;
 pub mod names;
+pub mod pathops;
 mod nine_classic;
 pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, PaletteSort, Transparency};
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};

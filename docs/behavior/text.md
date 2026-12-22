@@ -501,9 +501,13 @@ after it. Decided with the user the same day: full color, emoji keep their own c
   version 1: linear, radial and sweep gradients, clips, every composite mode), and CBDT or sbix pictures (Linux's Noto Color
   Emoji, Apple Color Emoji). Painted over the letters, not part of their coverage (`render::render_parts`): the text's
   fill (gradient, pattern, dither) colors only the letters; layers that ask for the text's color get its run color.
-* **Stroke** (`color::silhouette`): the text's stroke goes around each emoji's edge as its colors draw it, traced where
-  the painted emoji is at least half opaque (painted 192 px or more across, simplified to a tenth of a pixel), so picture
-  emoji get one too. The emoji is the fill there: with Fill over Stroke it covers the stroke (an inside stroke hides, a
+* **Stroke** (`emoji_outline` in `crates/engine/src/text.rs`): the text's stroke goes around each emoji's outline. For
+  a color (COLR) emoji that's the union of its layers' shapes (those with any color to show) in the font's own curves
+  (`firecraft_doc::pathops`, adapted from FirePixel): Segoe UI Emoji's woman with red hair 43 nodes, the heart 28, the
+  smiley 16. Uniting them takes about a third of a second for the woman (2,072 segments), once per emoji and size; the
+  outline is kept. A picture emoji has no shapes: its edge is traced where the painted emoji is at least half opaque
+  (`color::silhouette`; painted 192 px or more across, simplified to a tenth of a pixel; 120 to 145 straight nodes for
+  Noto's). The emoji is the fill there: with Fill over Stroke it covers the stroke (an inside stroke hides, a
   centred one shows its outer half), without it the stroke goes over its edge, as on the letters. Convert to Paths keeps
   that order: the stroked outline under the emoji's shapes and pictures, or over them. Until 2026-12-21 the stroke went
   around Segoe UI Emoji's black and white glyphs (their own inner details, a little larger than the colored ones),

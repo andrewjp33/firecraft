@@ -756,14 +756,14 @@ fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
         .collect()
 }
 
-/// With a stroke, each emoji's edge as its colors draw it ([`firecraft_text::color::silhouette`])
-/// as a path, stroked and unfilled, for the stroke to go around the emoji; none without.
+/// With a stroke, each emoji's outline as a path, stroked and unfilled, for the stroke to go
+/// around the emoji; none without. See [`emoji_outline`].
 fn emoji_outlines(t: &Text) -> Vec<firecraft_doc::Path> {
     let mut paths = Vec::new();
     if t.stroke.is_some() {
         let (layout, m) = (path_layout(t), t.matrix);
         for g in layout.visible_glyphs().filter(|g| !g.is_tab && g.is_color()) {
-            let shape = firecraft_text::color::silhouette(g);
+            let shape = emoji_outline(g);
             if shape.is_empty() {
                 continue;
             }
@@ -778,6 +778,64 @@ fn emoji_outlines(t: &Text) -> Vec<firecraft_doc::Path> {
         }
     }
     paths
+}
+
+/// The emoji outlines worked out so far ([`emoji_outline`]), by font, glyph and size (at the
+/// origin): uniting an emoji's layers takes a while (a third of a second for Segoe UI Emoji's
+/// woman with red hair), and text is drawn again with each key typed. Each entry keeps its font,
+/// so the font's address stays its own.
+type OutlineKey = (usize, u16, [u64; 4]);
+type KeptOutline = (std::sync::Arc<firecraft_text::Font>, std::sync::Arc<Vec<firecraft_doc::pathops::Contour>>);
+static EMOJI_OUTLINES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<OutlineKey, KeptOutline>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Emoji `g`'s outline, in the layout's pixels: the union of its layers' shapes (those with any
+/// color to show), in the font's own curves; for a picture emoji, its edge traced from its
+/// pixels ([`firecraft_text::color::silhouette`]).
+fn emoji_outline(g: &firecraft_text::PositionedGlyph) -> Vec<firecraft_text::support::BezierContour> {
+    use firecraft_doc::pathops::{Contour, FillRule, GRID, Node, union_all};
+    use firecraft_text::color::{ColorKind, ShapeFill};
+    if g.font.color_glyph(g.glyph_id).is_none_or(|c| c.kind != ColorKind::Layers) {
+        return firecraft_text::color::silhouette(g);
+    }
+    let tm = g.transform;
+    let key: OutlineKey = (
+        std::sync::Arc::as_ptr(&g.font) as usize,
+        g.glyph_id,
+        [tm.a, tm.b, tm.c, tm.d].map(f64::to_bits),
+    );
+    let kept = EMOJI_OUTLINES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).map(|(_, o)| o.clone());
+    let outline = kept.unwrap_or_else(|| {
+        let mut at_origin = g.clone();
+        (at_origin.transform.e, at_origin.transform.f) = (0.0, 0.0);
+        let shows = |f: &ShapeFill| match f {
+            ShapeFill::Solid(c) => c[3] > 0,
+            ShapeFill::Linear { stops, .. } | ShapeFill::Radial { stops, .. } => stops.iter().any(|(_, c)| c[3] > 0),
+        };
+        let shapes: Vec<(Vec<Contour>, FillRule)> = firecraft_text::color::shapes(&at_origin)
+            .iter()
+            .filter(|s| shows(&s.fill))
+            .map(|s| (s.contours.iter().map(Contour::from_bezier).collect(), FillRule::NonZero))
+            .collect();
+        let united = std::sync::Arc::new(union_all(shapes, GRID));
+        let mut cache = EMOJI_OUTLINES.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(key, (g.font.clone(), united.clone()));
+        united
+    });
+    if outline.is_empty() {
+        return firecraft_text::color::silhouette(g);
+    }
+    let d = firecraft_stroke::support::geom::Vec2::new(tm.e, tm.f);
+    outline
+        .iter()
+        .map(|c| {
+            let moved = c.nodes.iter().map(|n| Node::new(n.anchor + d, n.ctrl_in + d, n.ctrl_out + d)).collect();
+            Contour::new(moved, c.closed).to_bezier()
+        })
+        .collect()
 }
 
 /// Paint a gradient, pattern or web dither fill through the text's coverage in `b`, sampled at

@@ -28,6 +28,9 @@ Adapted:
 - `crates/doc/src/auto_shape.rs`: the Auto Shapes' geometry started from FirePixel's
   `crates/fp-script/src/autoshape/shapes`, checked and corrected against Fireworks CS6.
 - `crates/text`: fonts, layout and rasterising, adapted from FirePixel's `fp-text` crate.
+- `crates/doc/src/pathops`: boolean operations on Bezier paths (union, intersection, difference),
+  from FirePixel's `crates/fp-vector/src/pathops/boolean.rs` and `geom.rs` and `CubicBez` from
+  `crates/fp-geom/src/bezier.rs` (v0.2.24), comments translated to English.
 - `crates/doc/src/brush_presets.rs`: Fireworks' stroke presets with their brush settings, from
   FirePixel's `fp-engine/src/commands/panel.rs` (`BRUSH_PRESETS`) and the English names from its
   `fp-i18n` en locale (FireCraft added the sensitivities it lacked, read back from Fireworks MX).
