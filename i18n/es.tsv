@@ -1139,6 +1139,7 @@ anti-alias	Classic	Clásico
 	Use Installed Fonts...	Usar fuentes instaladas...
 	Loading fonts...	Cargando fuentes...
 	Loading fonts: {done} of {total}	Cargando fuentes: {done} de {total}
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Solo se conservaron en este navegador {kept} de los {total} archivos de fuentes de su carpeta de fuentes: la página se recargó o se cerró antes de guardar el resto. Para conservarlos todos, vuelva a elegir la carpeta en Edición > Preferencias (Carpeta de fuentes).
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Usar la versión clara u oscura del tema (Clásico o Clásico oscuro, Moderno o Moderno oscuro) según el modo oscuro del sistema, y cambiar cuando cambie.
 	Variation:	Variación:
 	Vector	Vectorial

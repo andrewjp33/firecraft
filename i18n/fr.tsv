@@ -1139,6 +1139,7 @@ anti-alias	Classic	Classique
 	Use Installed Fonts...	Utiliser les polices installées...
 	Loading fonts...	Chargement des polices...
 	Loading fonts: {done} of {total}	Chargement des polices : {done} sur {total}
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Seuls {kept} des {total} fichiers de polices de votre dossier des polices ont été conservés dans ce navigateur : la page a été rechargée ou fermée avant que les autres le soient. Pour tous les conserver, choisissez à nouveau le dossier dans Édition > Préférences (Dossier des polices).
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Utiliser la version claire ou sombre du thème (Classique ou Classique sombre, Moderne ou Moderne sombre) selon le mode sombre du système, et basculer quand il change.
 	Variation:	Variation :
 	Vector	Vectoriel

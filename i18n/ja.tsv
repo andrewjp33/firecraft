@@ -1139,6 +1139,7 @@ anti-alias	Classic	クラシック
 	Use Installed Fonts...	インストール済みフォントを使用...
 	Loading fonts...	フォントを読み込んでいます...
 	Loading fonts: {done} of {total}	フォントを読み込んでいます: {done} / {total}
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	フォントフォルダーの {total} 個のフォントファイルのうち、このブラウザーに保存されたのは {kept} 個だけです: 残りを保存する前にページが再読み込みされたか閉じられました。すべてを保存するには、編集 > 環境設定 (フォントフォルダー) でフォルダーをもう一度選択してください。
 	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	システムのダークモード設定に合わせてテーマのライト版またはダーク版（Classic または Classic Dark、Modern または Modern Dark）を使用し、設定が変わったら切り替えます。
 	Variation:	バリエーション:
 	Vector	ベクター

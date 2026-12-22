@@ -215,6 +215,11 @@ pub trait Platform {
     fn take_fonts_status(&mut self) -> Option<Result<usize, String>> {
         None
     }
+    /// The browser's copy of the Fonts folder lacked files at the start of this visit (kept, of
+    /// total): the page was left before all were kept. Told once.
+    fn take_fonts_cut_short(&mut self) -> Option<(u32, u32)> {
+        None
+    }
     /// The installed font families on offer (their data is loaded as needed).
     fn installed_fonts(&self) -> Vec<String> {
         Vec::new()
@@ -1062,6 +1067,15 @@ impl FireCraftApp {
             Some(Err(message)) => self.dialogs.message = Some((tl!("Installed Fonts").into(), message)),
             Some(Ok(_)) => self.fonts = Default::default(),
             None => {}
+        }
+        if let Some((kept, total)) = self.platform.take_fonts_cut_short() {
+            self.dialogs.message = Some((
+                tl!("Installed Fonts").into(),
+                crate::i18n::trf(
+                    "Only {kept} of the {total} font files in your Fonts folder were kept in this browser: the page was reloaded or closed before the rest were. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).",
+                    &[("kept", &kept.to_string()), ("total", &total.to_string())],
+                ),
+            ));
         }
         let Some(d) = self.session.active_doc() else {
             return;

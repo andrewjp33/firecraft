@@ -329,34 +329,43 @@ async function withFonts(name, mode, act) {
   }
 }
 
-// Keep the Fonts folder, file by file while the fonts can be used already. Choosing another folder
-// ends it. Until the last file is there, so is the entry UNFINISHED: a copy cut short (the page was
-// closed) isn't used, or fonts would be missing without a word. The entry FACES keeps what
-// offerFonts read of each file ({ file's key: its faces }, a few MB for a Mac's fonts), so a later
-// visit needn't read every file again: that took a minute or more in Safari.
-const UNFINISHED = "unfinished";
+// Keep the Fonts folder for later visits. First FACES, what offerFonts read of every file ({ file's
+// key: its faces }, a few MB for a Mac's fonts), so a later visit needn't read the files again (a
+// minute or more from a kept copy in Safari); then the files, one transaction each, so each is kept
+// whole or not at all. Keeping a Mac's 826 MB takes a while, and a reload meanwhile lost every font
+// (the copy counted only once complete; the user, Safari, 2026-12-22). Now the browser asks before
+// the page is left while fonts are being kept, and a later visit uses the files kept by then and
+// says how many are missing (storedFonts). Choosing another folder ends it.
 const FACES = "faces"; // (no font file is called that: theirs end in .ttf, .otf or .ttc)
+// FireCraft 0.5.3 and before: there while the copy wasn't complete.
+const UNFINISHED = "unfinished";
 const keptName = (file) => file.webkitRelativePath.split("/").slice(1).join("_");
+const stayWhileKeeping = (event) => {
+  event.preventDefault();
+  event.returnValue = "";
+};
 let storing = 0;
 async function storeFonts(kind, files, faces) {
   const run = ++storing;
+  window.addEventListener("beforeunload", stayWhileKeeping);
   try {
+    const read = {};
+    files.forEach((file, i) => {
+      read[keptName(file)] = faces[i];
+    });
     await withFonts("folder", "readwrite", (kept) => {
       kept.clear();
-      return answer(kept.put("", UNFINISHED));
+      return answer(kept.put(read, FACES));
     });
-    const read = {};
-    for (let i = 0; i < files.length; i++) {
+    for (const file of files) {
       if (run !== storing) return;
-      const name = keptName(files[i]);
-      read[name] = faces[i];
-      await withFonts("folder", "readwrite", (kept) => answer(kept.put(files[i], name)));
+      await withFonts("folder", "readwrite", (kept) => answer(kept.put(file, keptName(file))));
     }
-    if (run !== storing) return;
-    await withFonts("folder", "readwrite", (kept) => answer(kept.put(read, FACES)));
-    await withFonts("folder", "readwrite", (kept) => answer(kept.delete(UNFINISHED)));
   } catch (e) {
     console.warn("Could not keep the fonts in browser storage", e);
+  } finally {
+    // (a later run has the listener now)
+    if (run === storing) window.removeEventListener("beforeunload", stayWhileKeeping);
   }
   // Where FireCraft 0.5.2 kept them.
   try {
@@ -366,17 +375,19 @@ async function storeFonts(kind, files, faces) {
   }
 }
 
-// The fonts kept from an earlier visit, as offerFonts gives them; empty if there are none. Their
-// faces as read when they were kept (FACES), or read now and kept for next time (fonts kept by
-// FireCraft 0.5.3 and before).
+// The fonts kept from an earlier visit: { faces, kept, total }, `faces` as offerFonts gives them,
+// for the `kept` files there are of the `total` the folder had (fewer when the page was left before
+// all were kept). Their faces as read when they were kept (FACES), or read now and kept for next
+// time (fonts kept by FireCraft 0.5.3 and before).
 export async function storedFonts(kind) {
+  const none = { faces: [], kept: 0, total: 0 };
   let files = [];
   let names = [];
   let read = null;
   try {
     const [keys, kept] = await withFonts("folder", "readonly", (all) =>
       Promise.all([answer(all.getAllKeys()), answer(all.getAll())]));
-    if (keys.includes(UNFINISHED)) return [];
+    if (keys.includes(UNFINISHED)) return none;
     keys.forEach((key, i) => {
       if (key === FACES) read = kept[i];
       else {
@@ -384,19 +395,23 @@ export async function storedFonts(kind) {
         files.push(kept[i]);
       }
     });
-    if (files.length === 0) {
+    if (files.length === 0 && !read) {
       // From FireCraft 0.5.2.
-      names = [];
       for await (const handle of (await storedFolder(kind, false)).values()) files.push(await handle.getFile());
     }
   } catch {
     // Nothing kept.
   }
-  if (storing !== 0 || files.length === 0) return [];
-  if (read && names.length === files.length && names.every((name) => read[name])) {
-    folderFonts = files;
-    return names.map((name) => read[name]);
+  if (storing !== 0) return none;
+  if (read) {
+    const have = [];
+    names.forEach((name, i) => {
+      if (read[name]) have.push(i);
+    });
+    folderFonts = have.map((i) => files[i]);
+    return { faces: have.map((i) => read[names[i]]), kept: have.length, total: Object.keys(read).length };
   }
+  if (files.length === 0) return none;
   const faces = await offerFonts(files);
   if (names.length === files.length && storing === 0) {
     const keep = {};
@@ -406,7 +421,7 @@ export async function storedFonts(kind) {
     withFonts("folder", "readwrite", (kept) => answer(kept.put(keep, FACES)))
       .catch((e) => console.warn("Could not keep the fonts' names in browser storage", e));
   }
-  return faces;
+  return { faces, kept: files.length, total: files.length };
 }
 
 // These files of the Fonts folder, whole: [{ name, bytes }]. All of a family's styles together: with
@@ -848,6 +863,9 @@ export async function writeTo(handle, bytes) {
         fonts_loading: Cell<i32>,
         /// How many of how many font files the reading under way has read (0, 0: not known).
         fonts_progress: Cell<(u32, u32)>,
+        /// The kept Fonts folder lacked files (kept, of total): the page was left before all were
+        /// kept. Told once.
+        fonts_cut_short: Cell<Option<(u32, u32)>>,
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
         pasted: RefCell<Vec<HostPaste>>,
@@ -1106,6 +1124,7 @@ export async function writeTo(handle, bytes) {
                     fonts_status: RefCell::default(),
                     fonts_loading: Cell::new(0),
                     fonts_progress: Cell::new((0, 0)),
+                    fonts_cut_short: Cell::new(None),
                     accepts_pictures: Cell::new(false),
                     pasted: RefCell::default(),
                 }),
@@ -1179,10 +1198,16 @@ export async function writeTo(handle, bytes) {
                 let shared = browser.shared.clone();
                 shared.fonts_reading(1);
                 spawn_local(async move {
-                    if let Ok(fonts) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await
-                        && js_sys::Array::from(&fonts).length() > 0
-                    {
-                        shared.set_folder_fonts(&fonts);
+                    if let Ok(found) = JsFuture::from(stored_fonts(storage_name(FolderKind::Fonts))).await {
+                        let faces = field(&found, "faces");
+                        if js_sys::Array::from(&faces).length() > 0 {
+                            shared.set_folder_fonts(&faces);
+                        }
+                        let count = |name| field(&found, name).as_f64().unwrap_or(0.0) as u32;
+                        let (kept, total) = (count("kept"), count("total"));
+                        if kept < total {
+                            shared.fonts_cut_short.set(Some((kept, total)));
+                        }
                     }
                     shared.fonts_reading(-1);
                 });
@@ -1430,6 +1455,10 @@ export async function writeTo(handle, bytes) {
 
         fn take_fonts_status(&mut self) -> Option<Result<usize, String>> {
             self.shared.fonts_status.borrow_mut().take()
+        }
+
+        fn take_fonts_cut_short(&mut self) -> Option<(u32, u32)> {
+            self.shared.fonts_cut_short.take()
         }
 
         fn installed_fonts(&self) -> Vec<String> {
