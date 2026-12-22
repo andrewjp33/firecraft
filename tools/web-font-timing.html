@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FireCraft: font folder reading times</title>
+<!-- A diagnostic, not part of FireCraft. Safari on a Mac took minutes to read the system Fonts
+     folder's names in FireCraft's web version, where WebKitGTK on Linux reads 339 Windows fonts in
+     under a second (2026-12-22). This page times ways of reading them, to choose the fastest from
+     real numbers. Serve it from any web server (python3 -m http.server) or open it as a file, choose
+     the folder, and send the results.
+
+     Each way reads, for every font file, what FireCraft keeps of it: the tables that name its faces
+     (name, OS/2, head, fvar). "A" is FireCraft's way (apps/firecraft-web/src/main.rs: fontFace,
+     fontFaces, offerFonts); keep it in step with that if it changes. -->
+<style>
+  body { font: 14px -apple-system, system-ui, sans-serif; margin: 24px; max-width: 900px; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+  #log { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>Font folder reading times</h1>
+<p>Choose the fonts folder (on a Mac: <b>/System/Library/Fonts</b>; Cmd+Shift+G types a path). Every way below then
+runs in turn; the whole test can take several minutes in Safari. Nothing is uploaded.</p>
+<input id="folder" type="file" webkitdirectory>
+<div id="status"></div>
+<table id="results"><tr><th>Way</th><th>Total</th><th>Per file</th><th>Slowest file</th><th>Faces</th></tr></table>
+<div id="log"></div>
+<script>
+"use strict";
+const NAME_TABLES = ["name", "OS/2", "head", "fvar"];
+const FONT_FILE = /\.(ttf|otf|ttc)$/i;
+
+const viaReader = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(new Uint8Array(reader.result));
+  reader.onerror = () => reject(reader.error);
+  reader.readAsArrayBuffer(blob);
+});
+const viaArrayBuffer = async (blob) => new Uint8Array(await blob.arrayBuffer());
+
+// One face, as FireCraft reads it. `first`: bytes already read from the file's start, used where
+// they reach.
+async function face(file, start, readBlob, first) {
+  const bytes = (from, length) => (first && from + length <= first.length
+    ? Promise.resolve(first.subarray(from, from + length))
+    : readBlob(file.slice(from, from + length)));
+  const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const head = await bytes(start, 12);
+  const dir = await bytes(start + 12, 16 * view(head).getUint16(4));
+  const rows = [];
+  for (let at = 0; at + 16 <= dir.length; at += 16) {
+    const row = dir.subarray(at, at + 16);
+    if (NAME_TABLES.includes(String.fromCharCode(row[0], row[1], row[2], row[3]))) rows.push(row);
+  }
+  const tables = await Promise.all(rows.map((row) =>
+    bytes(view(row).getUint32(8), Math.min(view(row).getUint32(12), 1 << 20))));
+  return tables.reduce((size, table) => size + table.length, 12 + 16 * rows.length);
+}
+
+// A file's faces: their sizes. `firstBytes`: how much to read at once from the start (0: FireCraft's
+// small reads only).
+async function faces(file, readBlob, firstBytes) {
+  try {
+    const first = await readBlob(file.slice(0, firstBytes || 12 + 4 * 64));
+    const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
+    const reuse = firstBytes ? first : null;
+    if (String.fromCharCode(first[0], first[1], first[2], first[3]) !== "ttcf") return [await face(file, 0, readBlob, reuse)];
+    const all = [];
+    for (let i = 0; i < Math.min(view.getUint32(8), 64); i++) all.push(await face(file, view.getUint32(12 + 4 * i), readBlob, reuse));
+    return all;
+  } catch (e) {
+    log(`${file.name}: ${e}`);
+    return [];
+  }
+}
+
+const WAYS = [
+  { name: "A: FireCraft's (FileReader, small reads, 16 at a time)", read: viaReader, first: 0, together: 16 },
+  { name: "B: Blob.arrayBuffer, small reads, 16 at a time", read: viaArrayBuffer, first: 0, together: 16 },
+  { name: "C: one 256 KB read first, 16 at a time", read: viaReader, first: 1 << 18, together: 16 },
+  { name: "D: one 256 KB read first, 64 at a time", read: viaReader, first: 1 << 18, together: 64 },
+  { name: "E: FireCraft's, 64 at a time", read: viaReader, first: 0, together: 64 },
+  { name: "A again (files now in the system's cache)", read: viaReader, first: 0, together: 16 },
+];
+
+const status = (text) => { document.getElementById("status").textContent = text; };
+const log = (text) => { document.getElementById("log").textContent += text + "\n"; };
+
+async function time(way, files) {
+  const start = performance.now();
+  let done = 0;
+  let slowest = { ms: 0, name: "" };
+  let count = 0;
+  const one = async (file) => {
+    const t = performance.now();
+    const found = (await faces(file, way.read, way.first)).length;
+    count += found;
+    const ms = performance.now() - t;
+    if (ms > slowest.ms) slowest = { ms, name: file.name };
+    status(`${way.name}: ${++done} of ${files.length}`);
+  };
+  for (let i = 0; i < files.length; i += way.together) await Promise.all(files.slice(i, i + way.together).map(one));
+  const total = performance.now() - start;
+  const row = document.getElementById("results").insertRow();
+  [way.name, `${(total / 1000).toFixed(1)} s`, `${Math.round(total / files.length)} ms`,
+    `${slowest.name} (${Math.round(slowest.ms)} ms)`, String(count)].forEach((text) => { row.insertCell().textContent = text; });
+}
+
+document.getElementById("folder").onchange = async (event) => {
+  const listed = performance.now();
+  const files = Array.from(event.target.files).filter((f) => FONT_FILE.test(f.name));
+  const size = files.reduce((s, f) => s + f.size, 0);
+  log(`${navigator.userAgent}\n${files.length} font files, ${(size / 1e6).toFixed(0)} MB (of ${event.target.files.length} files)`);
+  for (const way of WAYS) await time(way, files);
+  status(`Done in ${((performance.now() - listed) / 1000).toFixed(0)} s.`);
+};
+</script>
+</body>
+</html>

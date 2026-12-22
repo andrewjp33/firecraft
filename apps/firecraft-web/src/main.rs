@@ -211,11 +211,14 @@ async function fontFaces(file) {
 // Mac's fonts (the user, 2026-12-22), so how far it is goes to fontsProgress.
 async function offerFonts(files) {
   const faces = [];
+  let done = 0;
+  const read = async (file) => {
+    const found = await fontFaces(file);
+    fontsProgress(++done, files.length);
+    return found;
+  };
   fontsProgress(0, files.length);
-  for (let i = 0; i < files.length; i += 16) {
-    faces.push(...await Promise.all(files.slice(i, i + 16).map(fontFaces)));
-    fontsProgress(faces.length, files.length);
-  }
+  for (let i = 0; i < files.length; i += 16) faces.push(...await Promise.all(files.slice(i, i + 16).map(read)));
   folderFonts = files;
   return faces;
 }
