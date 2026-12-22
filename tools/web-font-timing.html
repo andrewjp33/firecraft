@@ -14,8 +14,9 @@
      fontFaces, offerFonts; "A" was until 2026-12-22); keep it in step with that if it changes.
      Safari 17.6 on a Mac's 367 fonts: A 1.8 s, D 0.3 s.
 
-     The "kept" rows first copy some of the files into IndexedDB, as FireCraft keeps the folder, then
-     read them back: Safari took minutes to read a kept copy back where the folder took seconds. -->
+     The second table keeps some of the files in each place a page can keep them (IndexedDB, as
+     FireCraft does; OPFS, from the page or from a worker) and reads them back: to choose where
+     FireCraft keeps a Fonts folder, by how fast each is in Safari. -->
 <style>
   body { font: 14px -apple-system, system-ui, sans-serif; margin: 24px; max-width: 900px; }
   table { border-collapse: collapse; margin-top: 12px; }
@@ -30,6 +31,7 @@ runs in turn; the whole test can take several minutes in Safari. Nothing is uplo
 <input id="folder" type="file" webkitdirectory>
 <div id="status"></div>
 <table id="results"><tr><th>Way</th><th>Total</th><th>Per file</th><th>Slowest file</th><th>Faces</th></tr></table>
+<table id="stores"><tr><th>Kept in</th><th>Keeping</th><th>Names read back</th><th>Whole files read back</th></tr></table>
 <div id="log"></div>
 <script>
 "use strict";
@@ -112,28 +114,119 @@ async function time(way, files) {
     `${slowest.name} (${Math.round(slowest.ms)} ms)`, String(count)].forEach((text) => { row.insertCell().textContent = text; });
 }
 
-// The first `count` files, kept in a scratch IndexedDB database as FireCraft keeps the Fonts folder
-// (one transaction a file), and read back: the copies, and how long keeping them took.
+// Ways to keep the files for later visits, each timed on the same files: keeping them, then reading
+// back their names (as D) and their whole data (as FireCraft does when text needs a font).
 const KEPT = "firecraft-font-timing";
 const ask = (req) => new Promise((resolve, reject) => {
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 });
-async function keptCopies(files) {
-  await ask(indexedDB.deleteDatabase(KEPT)).catch(() => {});
-  const open = indexedDB.open(KEPT, 1);
-  open.onupgradeneeded = () => open.result.createObjectStore("files");
-  const db = await ask(open);
-  const start = performance.now();
-  for (let i = 0; i < files.length; i++) {
-    const tx = db.transaction("files", "readwrite");
-    tx.objectStore("files").put(files[i], i);
-    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+const STORES = [
+  {
+    name: "IndexedDB (FireCraft's now: one transaction a file)",
+    available: () => !!window.indexedDB,
+    async keep(files) {
+      await ask(indexedDB.deleteDatabase(KEPT)).catch(() => {});
+      const open = indexedDB.open(KEPT, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("files");
+      const db = await ask(open);
+      for (let i = 0; i < files.length; i++) {
+        const tx = db.transaction("files", "readwrite");
+        tx.objectStore("files").put(files[i], i);
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+        status(`IndexedDB: kept ${i + 1} of ${files.length}`);
+      }
+      const copies = await ask(db.transaction("files").objectStore("files").getAll());
+      db.close();
+      return copies;
+    },
+    clear: () => ask(indexedDB.deleteDatabase(KEPT)).catch(() => {}),
+  },
+  {
+    name: "OPFS, createWritable (FireCraft 0.5.2's; Safari 26+)",
+    available: () => !!(navigator.storage && navigator.storage.getDirectory && window.FileSystemFileHandle &&
+      FileSystemFileHandle.prototype.createWritable),
+    async keep(files) {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(KEPT, { create: true });
+      for (let i = 0; i < files.length; i++) {
+        const out = await (await dir.getFileHandle(String(i), { create: true })).createWritable();
+        await out.write(files[i]);
+        await out.close();
+        status(`OPFS (createWritable): kept ${i + 1} of ${files.length}`);
+      }
+      return Promise.all(files.map(async (_, i) => (await dir.getFileHandle(String(i))).getFile()));
+    },
+    clear: async () => (await navigator.storage.getDirectory()).removeEntry(KEPT, { recursive: true }).catch(() => {}),
+  },
+  {
+    name: "OPFS, written by a worker (createSyncAccessHandle)",
+    available: () => !!(navigator.storage && navigator.storage.getDirectory && window.Worker &&
+      window.FileSystemFileHandle && "createSyncAccessHandle" in FileSystemFileHandle.prototype),
+    async keep(files) {
+      const code = `onmessage = async (event) => {
+        try {
+          const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(KEPT)}, { create: true });
+          const files = event.data;
+          for (let i = 0; i < files.length; i++) {
+            const handle = await (await dir.getFileHandle(String(i), { create: true })).createSyncAccessHandle();
+            const bytes = new Uint8Array(await files[i].arrayBuffer());
+            handle.truncate(0);
+            handle.write(bytes, { at: 0 });
+            handle.flush();
+            handle.close();
+            postMessage({ done: i + 1 });
+          }
+          postMessage({ finished: true });
+        } catch (e) {
+          postMessage({ error: String(e) });
+        }
+      };`;
+      const worker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+      await new Promise((resolve, reject) => {
+        worker.onmessage = (event) => {
+          if (event.data.error) reject(new Error(event.data.error));
+          else if (event.data.finished) resolve();
+          else status(`OPFS (worker): kept ${event.data.done} of ${files.length}`);
+        };
+        worker.onerror = (event) => reject(new Error(event.message));
+        worker.postMessage(files);
+      });
+      worker.terminate();
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(KEPT);
+      return Promise.all(files.map(async (_, i) => (await dir.getFileHandle(String(i))).getFile()));
+    },
+    clear: async () => (await navigator.storage.getDirectory()).removeEntry(KEPT, { recursive: true }).catch(() => {}),
+  },
+];
+
+async function timeStore(store, files) {
+  const row = document.getElementById("stores").insertRow();
+  row.insertCell().textContent = store.name;
+  if (!store.available()) {
+    row.insertCell().textContent = "not in this browser";
+    return;
   }
-  const keeping = performance.now() - start;
-  const copies = await ask(db.transaction("files").objectStore("files").getAll());
-  db.close();
-  return { copies, keeping };
+  const mb = files.reduce((s, f) => s + f.size, 0) / 1e6;
+  try {
+    await store.clear();
+    let start = performance.now();
+    const copies = await store.keep(files);
+    const keeping = (performance.now() - start) / 1000;
+    row.insertCell().textContent = `${keeping.toFixed(1)} s (${(mb / keeping).toFixed(0)} MB/s)`;
+    start = performance.now();
+    await Promise.all(copies.map((copy) => faces(copy, viaReader, 1 << 18)));
+    row.insertCell().textContent = `${((performance.now() - start) / 1000).toFixed(2)} s`;
+    start = performance.now();
+    for (let i = 0; i < copies.length; i++) {
+      await viaReader(copies[i]);
+      status(`${store.name}: read back ${i + 1} of ${copies.length}`);
+    }
+    const whole = (performance.now() - start) / 1000;
+    row.insertCell().textContent = `${whole.toFixed(1)} s (${(mb / whole).toFixed(0)} MB/s)`;
+  } catch (e) {
+    row.insertCell().textContent = String(e);
+  }
+  await store.clear();
 }
 
 document.getElementById("folder").onchange = async (event) => {
@@ -142,19 +235,10 @@ document.getElementById("folder").onchange = async (event) => {
   const size = files.reduce((s, f) => s + f.size, 0);
   log(`${navigator.userAgent}\n${files.length} font files, ${(size / 1e6).toFixed(0)} MB (of ${event.target.files.length} files)`);
   for (const way of WAYS) await time(way, files);
-  // Kept copies of every 8th file (46 of a Mac's 367): a spread of sizes, kept in a minute or so.
-  try {
-    const some = files.filter((_, i) => i % 8 === 0);
-    status(`Keeping ${some.length} files in IndexedDB...`);
-    const { copies, keeping } = await keptCopies(some);
-    log(`Keeping ${some.length} files (${(some.reduce((s, f) => s + f.size, 0) / 1e6).toFixed(0)} MB) in IndexedDB: ${(keeping / 1000).toFixed(1)} s`);
-    await time({ name: `Kept: A, ${copies.length} files read back from IndexedDB`, read: viaReader, first: 0, together: 16 }, copies);
-    await time({ name: `Kept: D, ${copies.length} files read back from IndexedDB`, read: viaReader, first: 1 << 18, together: 64 }, copies);
-    await time({ name: `Folder: A, the same ${some.length} files`, read: viaReader, first: 0, together: 16 }, some);
-  } catch (e) {
-    log(`Kept copies: ${e}`);
-  }
-  await ask(indexedDB.deleteDatabase(KEPT)).catch(() => {});
+  // Every 8th file (46 of a Mac's 367): a spread of sizes.
+  const some = files.filter((_, i) => i % 8 === 0);
+  log(`Keeping: ${some.length} files, ${(some.reduce((s, f) => s + f.size, 0) / 1e6).toFixed(0)} MB`);
+  for (const store of STORES) await timeStore(store, some);
   status(`Done in ${((performance.now() - listed) / 1000).toFixed(0)} s.`);
 };
 </script>
