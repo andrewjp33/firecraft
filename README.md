@@ -45,28 +45,30 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
 are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 121 Fireworks reference files, scored against Fireworks' own render of each
-file (19 December 2026): 77 match 100%, 18 more are above 99%, 15 are between 90% and 99%, and 11
-are below 90%. The average is 97.0%. Every file survives the lossless round trip and a FireCraft
+**Rendering parity** on 126 Fireworks reference files, scored against Fireworks' own render of each
+file (22 December 2026): 82 match 100%, 19 more are above 99%, 17 are between 90% and 99%, and 8
+are below 90%. The average is 97.6%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
-- **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and Japanese
-  (Help > Language), starting in the system's or browser's language.
-- **Fallback fonts**: characters a font lacks (such as Japanese characters typed in Arial) are drawn
-  with another system fallback font, as MX does on Windows, instead of as boxes.
-- **Fonts in other web browsers**: your own fonts in Firefox too, by handing over the Fonts folder once,
-  and optional Japanese, Korean, and Chinese fonts to download when a document needs them.
-- **Text from CS6**: font weights (Black, Light...) survive opening, editing and saving,
-  and CS6 opens FireCraft's texts, vertical and on a path too, without asking to update them.
-- **Text commands**: UPPERCASE, lowercase and Title Case (Commands > Text).
-- **Scaling with the object**: Live Effects and strokes scale as their object does, textures too if
-  you like (Preferences, Numeric Transform).
-- **High-resolution screens**: the canvas, cursors and splash screen follow the display's scaling,
-  and zooming keeps the middle of the view in place.
+- **Pages and sublayers** (from Fireworks CS): a Pages panel with thumbnails, a master page,
+  layers shared between pages, and each page exported; sublayers in the Layers panel. Fireworks CS
+  files keep all their pages and sublayers when saved.
+- **Auto Shapes**: Fireworks CS's 13 shapes from the Rectangle tool's flyout (Star, Arrow, Pie,
+  Spiral, the Measure Tool...), with their handles.
+- **Fills from the tools**: the Paint Bucket and the Gradient tool fill with gradients, patterns and
+  textures, selected text too; Gradient and Pattern in the Property inspector's color picker.
+- **Emoji and typing in any language**: color emoji, also in perspective and with strokes; input
+  methods (Japanese, Korean, Chinese...) right on the canvas; fonts listed by their names in your
+  language.
+- **Subselection** of points in several paths at once, a selection box that reaches into groups,
+  and Alt+drag to copy.
+- **Fade Image** (Commands > Creative), Fireworks CS's Auto Vector Mask.
+- **Fonts in Safari and Firefox**: handing over the Fonts folder shows its progress and can be
+  cancelled; the fonts are kept for later visits.
 
 ### Only in FireCraft
 
@@ -137,7 +139,7 @@ Things no version of Fireworks has:
   ([docs/behavior/opening-files.md](docs/behavior/opening-files.md)).
 - **Masks**: vector and bitmap masks render as in Fireworks MX and can be made and edited with all
   of Fireworks MX's mask commands, from the Layers panel and the Property inspector
-  ([docs/behavior/masks.md](docs/behavior/masks.md)).
+  ([docs/behavior/masks.md](docs/behavior/masks.md)); Commands > Creative > Fade Image.
 - **Rendering**:
   - Blend modes and all 11 MX gradient types.
   - Masks, symbol instances (with perspective), animation symbols and animation frames.
@@ -161,34 +163,43 @@ Things no version of Fireworks has:
   - Gradient, pattern and texture fills, and strokes on text, with *Draw fill over stroke*;
     Convert to Paths.
   - Characters placed exactly where Fireworks MX places them (its kerning and rounding).
+  - Characters a font lacks drawn with a system fallback font, as Fireworks MX does on Windows;
+    color emoji; input methods on the canvas; font names in the interface's language.
+  - Font weights and texts kept as Fireworks CS6 writes them: CS6 opens FireCraft's texts,
+    vertical and on a path too, without asking to update them.
   - Missing fonts can keep Fireworks' saved appearance.
 - **Fills** ([docs/behavior/gradients.md](docs/behavior/gradients.md)): gradient editing with stops,
-  opacity and presets, handles on the canvas, the Gradient tool; Pattern and Web Dither fills;
-  fill textures; Hard, Anti-Alias and Feather edges.
+  opacity and presets, handles on the canvas; the Gradient tool and the Paint Bucket fill with
+  gradients, patterns and textures; Pattern and Web Dither fills; fill textures; Hard, Anti-Alias
+  and Feather edges.
 - **Strokes** ([docs/behavior/strokes.md](docs/behavior/strokes.md)): Fireworks' own brush engine
   with its 54 presets (random multi-tip brushes included), stroke textures, placement, the Edit
   Stroke dialog, and Fireworks CS-style stroke controls.
 - **Workspace** in the style of Fireworks MX:
   - Menus, a sectioned Tools panel with press-and-hold flyouts, the Property inspector, Layers,
-    Frames/History and the Library.
+    Pages, Frames, and History, and the Library.
   - Document windows (move, resize from any edge, minimize/maximize, Cascade/Tile), or
     **documents in tabs**.
   - The Tools panel's color boxes follow the selection, text included; fields with mixed values
     across the selection show blank, as in Fireworks MX.
   - Cursors for every tool, drawn like Fireworks MX's; tool options and each effect's settings
     kept between sessions.
+  - The canvas, cursors and splash screen follow the display's scaling (high-resolution screens).
+  - **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and
+    Japanese (Help > Language), starting in the system's or browser's language.
 - **Tools** ([docs/behavior/paths.md](docs/behavior/paths.md)):
   - Selection: Pointer (click a symbol's stroke or glow; drag a band on empty canvas; Alt+drag
-    duplicates), Select Behind, **Subselection** (points of paths, members inside groups, masks;
-    double-click opens a symbol or edits text).
+    duplicates), Select Behind, **Subselection** (points of one or several paths, members inside
+    groups, masks; double-click opens a symbol or edits text).
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
   - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
     Paint Bucket, Gradient, with Fireworks' brush tips and sensitivities
     ([docs/behavior/painting.md](docs/behavior/painting.md)).
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
-    rectangle primitives with roundness), Ellipse, **Text**; Fireworks' Shift and Alt handle
-    controls in the Pen and Subselection tools.
+    rectangle primitives with roundness), Ellipse, **Text**, and Fireworks CS's 13 **Auto Shapes**
+    ([docs/behavior/auto-shapes.md](docs/behavior/auto-shapes.md)); Fireworks' Shift and Alt
+    handle controls in the Pen and Subselection tools.
   - Holding Ctrl gives the Pointer temporarily.
   - Eyedropper, Hand, Zoom; tool keys as in Fireworks (G, E, Y...).
 - **Bitmap editing** ([docs/behavior/selection.md](docs/behavior/selection.md)): bitmap mode
@@ -222,7 +233,10 @@ Things no version of Fireworks has:
 - **Edit and document**:
   - Select All, Deselect, Canvas Size (anchors, units), Image Size, Canvas Color, Crop Document
     and Crop Selected Bitmap.
-  - Layers: new, delete, show/hide, lock, Share Across Frames, Merge Down, Flatten Layers.
+  - Layers: new, delete, duplicate, show/hide, lock, Share Across Frames, Merge Down, Flatten
+    Layers; **sublayers**, and layers dragged into others and back out.
+  - **Pages** (Fireworks CS): thumbnails, a master page, layers shared between pages, Canvas and
+    Image Size for the current page only, and export by page.
   - Undo/redo (100 steps by default, up to 999 in Preferences) with a History panel; every drag
     is one undo step, recorded on mouse up, as in Fireworks MX.
   - Animation playback with first/previous/next/last frame and a frame number to type into;
@@ -239,7 +253,8 @@ Things no version of Fireworks has:
   - Scale strokes and effects (on), Scale textures (off) with their objects.
   - Fonts, Textures and Patterns folders.
 - **Web version** (back to Safari 13): real file pickers for Open, Save and Export; Fonts, Textures and Patterns
-  folders; the computer's fonts, with permission (Chrome, Edge) or from their folder (Firefox, Safari);
+  folders; the computer's fonts, with permission (Chrome, Edge) or from their folder (Firefox, Safari),
+  kept in the browser for later visits;
   free Japanese, Korean and Chinese fonts to download where there are none;
   copy and paste through the system clipboard (editable objects between FireCraft tabs
   and the desktop app, tested in Chromium and Firefox); Ctrl+Alt+N/W/T alternatives for shortcuts

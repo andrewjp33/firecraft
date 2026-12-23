@@ -69,6 +69,13 @@ round trip and save checks. A FireCraft save re-saved in Fireworks (`*_fc*_cs5`,
 Fireworks opens it right) has Fireworks' render again and counts. Since 2026-11-24, so earlier
 runs' averages include FireCraft's own saves (95.9% then, 95.2% without them).
 
+As of 2026-12-22 (v0.6.0): 126 Fireworks-saved reference files average 97.6%: 82 match 100%, 19
+more are above 99%, 17 are between 90% and 99% and 8 are below 90%; all 180 files round-trip
+losslessly and re-open to the same render after a FireCraft save. Of v0.5.3's files three score
+better, all much (9-slice symbols in Classic drawn as Fireworks CS draws them: 9slicesymbol.png
+63.0 to 99.5%, 9slicesymbol_flat.png 72.9 to 90.6%, its CS5 re-save 72.9 to 90.6%) and none worse;
+the five new files (three with pages, one with 500 layers, a CS6 Auto Shape) match 100%.
+
 As of 2026-12-19 (v0.5.3): 121 Fireworks-saved reference files average 97.0%: 77 match 100%, 18
 more are above 99%, 15 are between 90% and 99% and 11 are below 90%; all 166 files round-trip
 losslessly and re-open to the same render after a FireCraft save. Of v0.5.2's files four score
