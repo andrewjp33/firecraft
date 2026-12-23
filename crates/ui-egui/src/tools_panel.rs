@@ -41,16 +41,6 @@ const SECTIONS: &[(&str, &[Tool])] = &[
     (tm!("Web"), &[Tool::Hotspot, Tool::Slice]),
 ];
 
-/// Every tool of the panel, flyout alternatives included (for the catalog test).
-#[cfg(test)]
-pub(crate) fn all_tools() -> Vec<Tool> {
-    let mut out: Vec<Tool> = SECTIONS.iter().flat_map(|(_, t)| t.iter().copied()).collect();
-    let alts: Vec<Tool> = out.iter().flat_map(|t| slot_alternatives(*t).iter().copied()).collect();
-    out.extend(alts);
-    out.extend([Tool::Hand, Tool::Zoom]);
-    out
-}
-
 /// The Rectangle's flyout: the Ellipse, then the Auto Shapes by name (Fireworks CS6).
 // Evaluated at compile time: an index out of range fails the build.
 #[allow(clippy::indexing_slicing)]
