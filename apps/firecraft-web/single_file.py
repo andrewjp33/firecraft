@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the sources
-from post_build import ESBUILD, TRUNK_LOADER, only_wasm
+from post_build import ESBUILD, only_wasm, trunk_loader
 
 SUPPORT = re.compile(r'<script src="\./(support-[^"]+\.js)"[^>]*></script>')
 PRELOADS = re.compile(r'<link rel="(?:modulepreload|preload)" href="\./[^"]*"[^>]*>')
@@ -96,16 +96,14 @@ def main() -> None:
 
     if (build / "legacy").exists():
         fail(f"{build} has a legacy/ folder: build it with `make web-debug-single`")
-    loader = TRUNK_LOADER.search(html)
-    if not loader:
-        fail("Trunk's loader script isn't the expected shape (has Trunk changed?); update post_build.py")
-    glue, wasm_name, rest = loader.groups()
+    loader = trunk_loader(html)
+    glue, wasm_name, rest = loader.glue, loader.wasm, loader.rest
     wasm = build / wasm_name
     if wasm != only_wasm(build):
         fail(f"the page loads {wasm_name}, which isn't the build's one .wasm")
 
     module = inline_safe(bundle(build, glue, rest), "the bundled JavaScript")
-    html = html[:loader.start()] + f'<script type="module">\n{module}</script>' + html[loader.end():]
+    html = html[:loader.start] + f'<script type="module">\n{module}</script>' + html[loader.end:]
 
     support = SUPPORT.search(html)
     if not support:
