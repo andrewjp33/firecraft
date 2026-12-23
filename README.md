@@ -54,21 +54,21 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 
 Highlights of recent work (the full list is in the release notes):
 
-- **Pages and sublayers** (from Fireworks CS): a Pages panel with thumbnails, a master page,
-  layers shared between pages, and each page exported; sublayers in the Layers panel. Fireworks CS
-  files keep all their pages and sublayers when saved.
-- **Auto Shapes**: Fireworks CS's 13 shapes from the Rectangle tool's flyout (Star, Arrow, Pie,
+- **Pages and sublayers** (like CS6): added a Pages panel with thumbnails, a master page,
+  layers shared between pages, and export for each page. Also added sublayers in the Layers panel.
+  Documents created in CS6 keep all their pages and sublayers when saved.
+- **Auto Shapes**: the 13 shapes from the Rectangle tool's flyout (Star, Arrow, Pie,
   Spiral, the Measure Tool...), with their handles.
-- **Fills from the tools**: the Paint Bucket and the Gradient tool fill with gradients, patterns and
-  textures, selected text too; Gradient and Pattern in the Property inspector's color picker.
-- **Emoji and typing in any language**: color emoji, also in perspective and with strokes; input
-  methods (Japanese, Korean, Chinese...) right on the canvas; fonts listed by their names in your
-  language.
-- **Subselection** of points in several paths at once, a selection box that reaches into groups,
-  and Alt+drag to copy.
-- **Fade Image** (Commands > Creative), Fireworks CS's Auto Vector Mask.
-- **Fonts in Safari and Firefox**: handing over the Fonts folder shows its progress and can be
-  cancelled; the fonts are kept for later visits.
+- **Emoji and typing in any language**: added support for color emoji, also in perspective and with
+  strokes; input methods (Japanese, Korean, Chinese...) right on the canvas; fonts listed by their names
+  in your language.
+- **Fade Image command** (Commands > Creative), easy masking, similar to Auto Vector Mask.
+- **Fonts in Safari and Firefox**: handing over the Fonts folder now shows its progress and can be cancelled,
+  and the fonts are kept for later visits.
+- **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and Japanese
+  (Help > Language), starting in the system's or browser's language.
+- **Fallback fonts**: characters a font lacks (such as Japanese characters typed in Arial) are drawn
+  with another system fallback font, as MX does on Windows, instead of as boxes.
 
 ### Only in FireCraft
 
