@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 ESBUILD = "esbuild@0.25.0"
 # Oldest browsers the legacy build's JavaScript must parse in.
@@ -40,11 +41,27 @@ MODERN_FEATURES = ["sign-ext", "nontrapping-float-to-int", "bulk-memory", "multi
 # Where `make web` puts the legacy build (relative to this folder); FIRECRAFT_WEB_LEGACY overrides.
 LEGACY_DIST = "../../target/web-legacy"
 
-# Trunk's loader: import the glue, then `const wasm = await init(...)` and the rest.
+# Trunk's loader: a module script that imports the glue, calls its init with the .wasm, assigns
+# the bindings to a global and fires TrunkApplicationStarted.
 TRUNK_LOADER = re.compile(
-    r"<script type=\"module\">\s*import init, \* as bindings from '\./([^']+)';\s*"
-    r"const wasm = await init\(\{ module_or_path: '\./([^']+)' \}\);(.*?)</script>",
+    r"<script type=\"module\">\s*import init, \* as bindings from '\./([^']+)';(.*?)</script>", re.S)
+# Its call to init: `const wasm = await init(...);` up to Trunk 0.22.2. From 0.22.3 it is
+# `let wasm; try { wasm = await init(...); } catch (error) { ... throw error; }`, after the
+# bindings are assigned, and the catch fires TrunkApplicationStartupFailed (FireCraft's loader
+# reports a failure with window.firecraftFailed instead).
+TRUNK_INIT = re.compile(
+    r"const wasm = await init\(\{ module_or_path: '\./([^']+)' \}\);"
+    r"|let wasm;\s*try \{\s*wasm = await init\(\{ module_or_path: '\./([^']+)' \}\);\s*\}"
+    r"\s*catch \(error\) \{.*?throw error;\s*\}",
     re.S)
+
+
+class Loader(NamedTuple):
+    start: int  # where the script starts and ends in the page
+    end: int
+    glue: str   # the glue's file name
+    wasm: str   # the .wasm's file name
+    rest: str   # the script's other statements: they use `bindings` and `wasm`
 
 
 def fail(message: str) -> None:
@@ -146,11 +163,14 @@ def transpile(staging: Path, files: list[Path]) -> None:
         fail("esbuild couldn't rewrite the JavaScript for older browsers")
 
 
-def trunk_loader(html: str) -> re.Match:
+def trunk_loader(html: str) -> Loader:
     loader = TRUNK_LOADER.search(html)
-    if not loader:
+    body = loader.group(2) if loader else ""
+    init = TRUNK_INIT.search(body)
+    if not loader or not init:
         fail("Trunk's loader script isn't the expected shape (has Trunk changed?); update post_build.py")
-    return loader
+    rest = "\n".join(part.strip() for part in (body[:init.start()], body[init.end():]) if part.strip())
+    return Loader(loader.start(), loader.end(), loader.group(1), init.group(1) or init.group(2), rest)
 
 
 def only_wasm(folder: Path) -> Path:
@@ -165,7 +185,7 @@ def legacy(staging: Path) -> None:
                    "which sets the flags for it (WEB_LEGACY_ENV).")
     strip_release(only_wasm(staging))
     # Trunk writes every page as index.html.
-    glue, _, _ = trunk_loader((staging / "index.html").read_text()).groups()
+    glue = trunk_loader((staging / "index.html").read_text()).glue
     transpile(staging, [staging / glue] + sorted((staging / "snippets").rglob("*.js")))
 
 
@@ -191,7 +211,8 @@ def modern(staging: Path, source: Path) -> None:
     if not (built / "index.html").is_file():
         fail(f"no legacy build in {built}: build with `make web` (or web-debug / web-serve), "
              "which makes it first")
-    legacy_glue, legacy_wasm, _ = trunk_loader((built / "index.html").read_text()).groups()
+    built_loader = trunk_loader((built / "index.html").read_text())
+    legacy_glue, legacy_wasm = built_loader.glue, built_loader.wasm
     out = staging / "legacy"
     out.mkdir()
     for name in (legacy_glue, legacy_wasm):
@@ -201,18 +222,19 @@ def modern(staging: Path, source: Path) -> None:
     html_path = staging / "index.html"
     html = html_path.read_text()
     loader = trunk_loader(html)
-    glue, wasm, rest = loader.groups()
+    glue, wasm, rest = loader.glue, loader.wasm, loader.rest
     new_loader = f"""<script type="module">
 // The build support.js chose (modern, or legacy/ for older browsers).
 const legacy = window.firecraftWasmBuild === "legacy";
 const dir = legacy ? "./legacy/" : "./";
 const wasmFile = fetch(dir + (legacy ? "{legacy_wasm}" : "{wasm}"));
 import(dir + (legacy ? "{legacy_glue}" : "{glue}"))
-  .then((bindings) => bindings.default({{ module_or_path: wasmFile }}).then((wasm) => {{{rest.rstrip()}
+  .then((bindings) => bindings.default({{ module_or_path: wasmFile }}).then((wasm) => {{
+{rest}
 }}))
   .catch((e) => {{ if (window.firecraftFailed) window.firecraftFailed(e); else throw e; }});
 </script>"""
-    html = html[:loader.start()] + new_loader + html[loader.end():]
+    html = html[:loader.start] + new_loader + html[loader.end:]
     # Preloads of the modern build's files (older browsers would fetch them for nothing).
     html, count = re.subn(r'<link rel="(?:modulepreload|preload)" href="\./[^"]*"[^>]*>', "", html)
     if count == 0:
