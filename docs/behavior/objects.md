@@ -292,8 +292,9 @@ Fireworks MX):
 * **Ctrl while dragging with the Pointer** moves by the exact offset instead of whole pixels,
   live and at the release; what Ctrl says at each moment counts (pressed mid-drag it goes exact,
   let go it snaps back to whole pixels), as Alt does for duplicating, and Ctrl+Alt+drag
-  duplicates sub-pixel. Only with the Pointer chosen: Ctrl held with another tool gives the
-  temporary Pointer, whose Ctrl is taken (whole pixels).
+  duplicates sub-pixel. The Subselection tool's Ctrl does the same for objects (the user's request,
+  2026-12-24; path points always move exactly). Only with the tool itself chosen: Ctrl held with
+  another tool gives the temporary Pointer or Subselection tool, whose Ctrl is taken (whole pixels).
 * **Ctrl+Alt+arrow keys** move the selection (with the Subselection and Pen tools, the selected
   path points) one **screen** pixel: at 400%, a quarter of a canvas pixel; zoomed out, never more
   than one canvas pixel, as a plain arrow key. Shift: ten screen pixels, at most ten canvas
@@ -325,8 +326,8 @@ With objects selected the Property inspector shows their box: W, H, X and Y, as 
 pixels it covers (see below; several objects: the box around them all, as in Fireworks MX; an animation symbol: its
 whole motion, see [symbols.md](symbols.md)). W and H scale the objects keeping the box's left
 side or top; X and Y move them. Fireworks MX records all four as **"Transform"**, for paths and
-bitmaps alike (the user checked, 2026-11-24). X and Y move by whole pixels from the shown,
-rounded position, so an object at a sub-pixel place (from an earlier Ctrl transform) keeps its
+bitmaps alike (the user checked, 2026-11-24). A whole number in X or Y moves by whole pixels from
+the shown, rounded position, so an object at a sub-pixel place (from an earlier Ctrl transform) keeps its
 soft edges as a Pointer drag does instead of snapping onto the grid. An animation's W and H stay
 greyed: they cover the motion, which scaling the instance doesn't map onto. Typed values apply on
 Enter or on leaving the field; dragging a field changes the objects as it goes, each step scaling
@@ -356,6 +357,9 @@ A FireCraft feature the user relies on (chosen 2026-11-24; `firecraft_engine::co
 | x 10.5, w 20 | X 10, W 21 | X 11 | x 11.5 | X 11, W 21 | same look, moved 1 |
 
 Typed values apply on Enter; dragging a field changes by whole pixels.
+
+A typed fraction shows in **bitmaps and symbols** too, resampled as with Ctrl (below). X and Y typed
+for a bitmap were rounded to whole pixels until 2026-12-24 (the user's report); W and H never were.
 
 **Fill edges come in quarter pixels.** Path fills are anti-aliased with 4 x 4 samples per pixel
 (`firecraft_raster::path::fill_polygons`, unchanged since FireCraft's first version and not

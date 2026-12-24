@@ -7,6 +7,7 @@ use firecraft_raster::mask::Combine;
 
 use instant::Instant;
 
+use crate::live_move::LiveMove;
 use crate::{FireCraftApp, View, Viewport, theme};
 
 pub fn workspace(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -1516,6 +1517,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     // The Pen and Subselection tools too.
     if matches!(tool, Tool::Pen | Tool::Subselect) {
+        // The Subselection tool chosen (not Ctrl's temporary one, whose Ctrl is taken): Ctrl moves
+        // objects exactly, as with the Pointer.
+        app.path_edit.exact = tool == Tool::Subselect
+            && app.held_tool.is_none()
+            && ctx.input(|i| i.modifiers.ctrl || i.modifiers.command);
         crate::path_tool::canvas(
             &mut app.path_edit,
             d,
@@ -1609,7 +1615,6 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // user's request, 2026-11-28; as Ctrl with the Scale tool). What Ctrl says now counts, live
     // and at the release, as with Alt.
     let exact = pointer_chosen && (mods.ctrl || mods.command);
-    let fraction = |(x, y): (f64, f64)| x.fract() != 0.0 || y.fract() != 0.0;
     // Moving objects with Shift held: along one of eight directions (Fireworks MX).
     let constrain = mods.shift;
     let offset = |a: (f64, f64), b: (f64, f64)| {
@@ -1683,7 +1688,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 view.live_dup = mods.alt;
                 d.begin_drag(mods.alt);
                 view.live_move = Some((0.0, 0.0));
-                view.move_originals = d.selected_elements();
+                view.mover = LiveMove::of(d);
             }
         }
     }
@@ -1703,38 +1708,15 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     {
         view.live_dup = mods.alt;
         d.switch_drag(mods.alt, &view.drag_originals, 0.0, 0.0);
-        view.move_originals = d.selected_elements();
-        view.move_pictures = None;
-        d.move_from_live(&view.move_originals, dx, dy);
+        view.mover = LiveMove::of(d);
+        view.mover.follow(d, (0.0, 0.0), (dx, dy));
         ctx.request_repaint();
     }
-    // Live move: follow the pointer in whole pixels (Ctrl: exactly). A fraction is applied to
-    // the objects as the drag found them, so a bitmap is resampled once, not once per move.
+    // Live move: follow the pointer in whole pixels (Ctrl: exactly).
     if let (Some(applied), Some(a), Some(b)) = (view.live_move, view.drag_start, drag_now.or(hover)) {
         let target = offset(vp.to_doc(a), vp.to_doc(b));
         if target != applied {
-            // Once pictures stand in, they do until the release, whole steps too (going back to
-            // the objects on every whole step redrew bolBadge.png's badge each time: at 200%,
-            // every other 3-pixel mouse step is a whole canvas pixel).
-            let picturing = matches!(view.move_pictures, Some(Some(_)));
-            if fraction(target) || picturing {
-                // Objects slow to render (effects) move as pictures of themselves until the
-                // release, as with the Scale tool.
-                let pictures = view.move_pictures.get_or_insert_with(|| {
-                    crate::transform_tool::picture_preview(d, &view.move_originals, "Ctrl move")
-                });
-                match pictures {
-                    Some(baked) => d.preview_transform(
-                        baked,
-                        &firecraft_raster::transform::Affine::translate(target.0, target.1),
-                    ),
-                    None => d.move_from_live(&view.move_originals, target.0, target.1),
-                }
-            } else if fraction(applied) {
-                d.move_from_live(&view.move_originals, target.0, target.1);
-            } else {
-                d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
-            }
+            view.mover.follow(d, applied, target);
             view.live_move = Some(target);
             // The canvas texture was drawn earlier this frame: show the move in the next one.
             ctx.request_repaint();
@@ -1756,9 +1738,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         d.cancel_live_edit();
                         d.selection = std::mem::take(&mut view.drag_originals);
                     } else {
-                        // Pictures stood in for slow objects: put the real ones in place.
-                        if let (Some((dx, dy)), Some(Some(_))) = (view.live_move, &view.move_pictures) {
-                            d.move_from_live(&view.move_originals, dx, dy);
+                        if let Some(at) = view.live_move {
+                            view.mover.settle(d, at);
                         }
                         d.commit_live_edit();
                     }
@@ -1847,8 +1828,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         view.live_move = None;
         view.live_dup = false;
         view.drag_originals.clear();
-        view.move_originals.clear();
-        view.move_pictures = None;
+        view.mover = LiveMove::default();
         view.marquee_drag = false;
         view.band = false;
     }

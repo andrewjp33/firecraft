@@ -35,6 +35,7 @@ mod gradient_ui;
 mod icons;
 mod inspector;
 mod lasso_tool;
+mod live_move;
 mod library;
 mod menus;
 mod nine;
@@ -783,11 +784,8 @@ struct View {
     /// The live move duplicates (Alt held, Fireworks MX), and the objects it started with.
     live_dup: bool,
     drag_originals: Vec<firecraft_engine::ElementRef>,
-    /// The moving objects as the live drag began (after Alt's copies), for Ctrl's exact moves.
-    move_originals: Vec<(firecraft_engine::ElementRef, firecraft_doc::Element)>,
-    /// How a Ctrl move shows sub-pixel offsets, decided the first time it has one: `Some(None)`
-    /// the objects redrawn, `Some(Some(..))` pictures of them (slow to render) until the release.
-    move_pictures: Option<Option<Vec<transform_tool::Baked>>>,
+    /// The objects the live move takes along.
+    mover: live_move::LiveMove,
     /// The drag in progress uses the secondary (right) button.
     drag_secondary: bool,
     /// The drag in progress moves the marquee (a marquee tool or the Magic Wand pressed inside

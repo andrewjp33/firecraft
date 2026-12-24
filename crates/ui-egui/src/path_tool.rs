@@ -16,6 +16,7 @@
 //! under the pointer), and dragging its body moves it (Alt: a copy). Delete removes the
 //! selected points, arrow keys nudge them.
 
+use crate::live_move::LiveMove;
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use firecraft_doc::{BezierPoint, Path};
 use firecraft_engine::paths::{self, PointRef};
@@ -48,6 +49,8 @@ pub struct PathEdit {
     scale: f32,
     /// The Pen's last press: when and where (double-clicks).
     last_press: Option<(f64, Pos2)>,
+    /// Objects move by exactly the drag, sub-pixel, rather than whole pixels (Ctrl now).
+    pub exact: bool,
 }
 
 /// What a press on an existing point does if the mouse isn't dragged.
@@ -106,6 +109,7 @@ enum Drag {
         /// says at the release decides. The objects the drag started with.
         copies: bool,
         originals: Vec<ElementRef>,
+        mover: LiveMove,
     },
     /// Subselection on empty canvas: a box selecting points.
     Marquee { start: Pt },
@@ -575,20 +579,23 @@ fn drag_to(edit: &mut PathEdit, d: &mut DocState, cur: Pt, mods: egui::Modifiers
             applied,
             copies,
             originals,
+            mover,
             ..
         }) => {
             // Alt pressed or let go: the drag so far is redone the other way.
             if mods.alt != *copies {
                 *copies = mods.alt;
-                d.switch_drag(mods.alt, originals, applied.0, applied.1);
+                d.switch_drag(mods.alt, originals, 0.0, 0.0);
                 follow_copies(&mut edit.target, &mut edit.points, d);
+                *mover = LiveMove::of(d);
+                mover.follow(d, (0.0, 0.0), *applied);
             }
             let (dx, dy) = (cur.0 - start.0, cur.1 - start.1);
             // Shift: one of eight directions, as with the Pointer.
             let (dx, dy) = if mods.shift { crate::canvas::constrain_move(dx, dy) } else { (dx, dy) };
-            let target = (dx.round(), dy.round());
+            let target = if edit.exact { (dx, dy) } else { (dx.round(), dy.round()) };
             if target != *applied {
-                d.move_selection_live(target.0 - applied.0, target.1 - applied.1);
+                mover.follow(d, *applied, target);
                 *applied = target;
             }
         }
@@ -623,6 +630,7 @@ fn release(
                 click_select(edit, d, hit, mods.shift);
             }
         }
+        Drag::Object { applied, mover, .. } => mover.settle(d, applied),
         Drag::Pull {
             moved: false,
             on_click,
@@ -993,6 +1001,7 @@ fn begin_object_drag(edit: &mut PathEdit, d: &mut DocState, at: Pt, on_click: Op
         on_click,
         copies,
         originals,
+        mover: LiveMove::of(d),
     });
 }
 
@@ -1842,5 +1851,45 @@ mod tests {
         assert_eq!(s.d.history.labels().count(), steps, "nothing recorded on press");
         s.up((100.0, 30.0), NONE);
         assert_eq!(s.d.history.labels().count(), steps + 1);
+    }
+
+    /// Ctrl with the Subselection tool moves an object by a fraction, as with the Pointer: once
+    /// from where it began, however many steps; without Ctrl by whole pixels.
+    #[test]
+    fn ctrl_moves_an_object_sub_pixel() {
+        use firecraft_raster::{Rgba, RgbaImage};
+        let sim = || {
+            let mut img = RgbaImage::new(60, 40, Rgba::TRANSPARENT);
+            (10..30).for_each(|y| (10..40).for_each(|x| img.set(x, y, Rgba::new(200, 30, 0, 255))));
+            let mut s = Sim::new();
+            s.d = DocState::new(Document::from_image(img, None));
+            s
+        };
+        let mut want = sim();
+        want.d.selection = vec![ElementRef::new(0, 0)];
+        want.d.move_selection_exact(5.5, 2.25, "Move");
+        let far = |_: Pt| true;
+        let go = |exact: bool, alt: egui::Modifiers| {
+            let mut s = sim();
+            s.press(Tool::Subselect, (20.0, 20.0), NONE);
+            s.edit.exact = exact;
+            for to in [(22.3, 20.7), (27.0, 21.0), (25.5, 22.25)] {
+                drag_to(&mut s.edit, &mut s.d, to, alt, &far);
+            }
+            s.up((25.5, 22.25), alt);
+            s
+        };
+        let s = go(true, NONE);
+        assert!(s.d.doc.render(0) == want.d.doc.render(0));
+        assert_eq!(s.d.history.next_undo(), Some("Move"));
+        // Without Ctrl: whole pixels, crisp edges.
+        let mut whole = sim();
+        whole.d.selection = vec![ElementRef::new(0, 0)];
+        whole.d.move_selection_exact(6.0, 2.0, "Move");
+        assert!(go(false, NONE).d.doc.render(0) == whole.d.doc.render(0));
+        // With Alt too, a copy goes there and the original stays.
+        let s = go(true, ALT);
+        assert_eq!(s.d.doc.layers[0].elements(0).len(), 2);
+        assert_eq!(s.d.doc.layers[0].elements(0)[1].kind, want.d.doc.layers[0].elements(0)[0].kind);
     }
 }

@@ -804,25 +804,26 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
                 Geom::X => {
                     let resp = ui.add(DragValue::new(&mut nx).update_while_editing(false));
-                    moved.push((from_shown(x, sx, nx) - x, 0.0, resp));
+                    moved.push((nx - sx, 0.0, resp));
                 }
                 Geom::Y => {
                     let resp = ui.add(DragValue::new(&mut ny).update_while_editing(false));
-                    moved.push((0.0, from_shown(y, sy, ny) - y, resp));
+                    moved.push((0.0, ny - sy, resp));
                 }
             });
         }
     });
     if let Some(d) = app.session.active_doc_mut() {
         // X and Y change by the typed amount from the shown position (see
-        // `from_shown`): a sub-pixel place keeps its look. Fireworks MX names the step
+        // `from_shown`): a sub-pixel place keeps its look, and a typed fraction moves by it, in
+        // bitmaps and symbols too. Fireworks MX names the step
         // "Transform", as for W and H.
         for (dx, dy, resp) in &moved {
             value_drag(d, resp, tm!("Transform"), |d, live| {
                 if live {
                     d.move_selection_live(*dx, *dy);
                 } else {
-                    d.move_selection(*dx, *dy, tm!("Transform"));
+                    d.move_selection_exact(*dx, *dy, tm!("Transform"));
                 }
             });
         }
