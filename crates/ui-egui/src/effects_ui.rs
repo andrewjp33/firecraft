@@ -203,6 +203,14 @@ const BUTTONS: &[(&str, &str)] = &[
     ("2", "Inset"),
     ("3", "Inverted"),
 ];
+/// The name of a setting's stored value. A file from Fireworks CS6 can have a blend mode that
+/// Color Fill's list leaves out: it keeps its own name (and its number, until another is picked).
+fn choice_label(options: &[(&'static str, &'static str)], key: &str, raw: &str) -> Option<&'static str> {
+    let listed = options.iter().find(|(v, _)| *v == raw.trim()).map(|(_, l)| *l);
+    let mode = || firecraft_raster::BlendMode::from_key(raw).map(firecraft_raster::BlendMode::label);
+    listed.or_else(|| if key == "Blendmode" { mode() } else { None })
+}
+
 /// Color Fill's blend modes (`BlendMode::key` and label), without the ones Fireworks CS6 fills with
 /// as Normal.
 const BLENDS: &[(&str, &str)] = &[
@@ -986,11 +994,7 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
             }
         }
         Kind::Choice(options) => {
-            let current = options
-                .iter()
-                .find(|(v, _)| *v == raw.trim())
-                .map_or(raw.as_str(), |(_, l)| tl!(*l))
-                .to_owned();
+            let current = choice_label(options, f.key, &raw).map_or(raw.as_str(), |l| tl!(l)).to_owned();
             crate::theme::combo(("fx_choice", f.key))
                 .selected_text(current)
                 .show_ui(ui, |ui| {
@@ -1668,6 +1672,10 @@ mod tests {
             assert_eq!((mode.key().as_str(), mode.label()), (*key, *label));
         }
         assert_eq!(BLENDS.len(), BlendMode::ALL.len() - 5);
+        // One left out, from a CS6 file.
+        assert_eq!(choice_label(BLENDS, "Blendmode", "19"), Some("Vivid Light"));
+        assert_eq!(choice_label(BLENDS, "Blendmode", "13c"), Some("Color (classic)"));
+        assert_eq!(choice_label(SLOPES, "SlopeType", "99"), None);
     }
 
     #[test]
