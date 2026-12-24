@@ -532,7 +532,7 @@ fn reach(grid: &[Near], around: [Option<usize>; 8], limit: i32) -> Option<Near> 
     let mut angle = fw_angle(to.0, to.1).rem_euclid(360);
     let d = f64::from(d2).sqrt();
     // Two as near, within a right angle: the direction between them, at the same distance.
-    if ties == 2 && f64::from(sum.0 * sum.0 + sum.1 * sum.1).sqrt() >= CORNER * d {
+    if ties == 2 && sum.0 * sum.0 + sum.1 * sum.1 >= 2 * d2 {
         angle = fw_angle(sum.0, sum.1).rem_euclid(360);
         let (sin, cos) = f64::from(angle).to_radians().sin_cos();
         to = ((cos * d).round() as i32, (sin * d).round() as i32);
@@ -544,10 +544,6 @@ fn reach(grid: &[Near], around: [Option<usize>; 8], limit: i32) -> Option<Near> 
         angle,
     })
 }
-
-/// How long the sum of two offsets must be, over their own length, to be taken instead: the square
-/// root of 2 (a right angle between them), a hair less.
-const CORNER: f64 = 1.414_213_56;
 
 /// The bands' anti-aliased end: coverage = clamp(width + EDGE_AA - d, 0, 1).
 const EDGE_AA: f64 = 1.0;
