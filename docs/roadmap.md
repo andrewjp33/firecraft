@@ -415,6 +415,15 @@ Other items keep their numbers.
   ([fireworks-png.md](fireworks-png.md#firecraft-extensions)); for now it is set only from the
   preference, at save.
 
+- **Real blends for the modes Color Fill draws as Normal** (the user's idea, 2026-12-24; not for
+  now): Linear Dodge, Vivid Light, Linear Light, Pin Light and Hard Mix fill as Normal in
+  Fireworks CS6, and FireCraft copies that ([behavior/effects.md](behavior/effects.md)). An
+  option could draw them (or further modes) properly without changing how CS6's files look: off
+  unless chosen, never turned on by opening a file, and marked with a FireCraft key in the effect
+  like `firecraft_blend`. CS6 would still draw such a fill as Normal, and MX and CS6 are expected
+  to drop the mark when they save, as they do `firecraft_blend`. The formulas are there already
+  (`BlendMode`, used for objects).
+
 - **Editing in Preview as Fireworks MX allows it** (the user's report, 2026-12-11: they kept
   working in Preview after using the Optimize panel and took the missing marching ants for a
   bug). FireCraft lets every tool work in Preview, unseen. Fireworks MX, measured 2026-12-11
