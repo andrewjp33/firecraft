@@ -12,13 +12,20 @@ light angle, colour and softness).
 
 ## Algorithm
 
-1. **Band.** Inner: object pixels (alpha >= 128) at Euclidean distance `d` <= width from the
-   nearest outside pixel (`d` = 1 for the edge pixel). Outer/Emboss: outside pixels within
-   width of the object, anti-aliased: coverage = clamp(width + 1 - d, 0, 1).
-2. **Normal.** The outward direction to/from the nearest edge pixel, as Fireworks' integer
-   atan2 in degrees (y down; rounded via a 16-segment table). Where two edges are equally near
-   (mitred corners) and within 90 degrees of each other (|sum| >= sqrt(2) d), the sum of both
-   vectors is used.
+1. **Band.** Inner: the object's pixels (alpha > 0) within `width` of the nearest pixel outside it
+   (`d` = 1 for the edge pixel). Outer/Emboss: the pixels that aren't fully opaque (alpha < 255),
+   within width of the nearest opaque one, so the object's anti-aliased rim is part of the band.
+   All are anti-aliased at their far end: coverage = clamp(width + 1 - d, 0, 1).
+2. **Offset to the edge** (`0x5d9d10`, `0x5d9990`). Spread from the edge ring by ring (a ring is
+   one whole pixel of distance), each in reading order. A pixel looks at the neighbors reached
+   before it, clockwise from the upper left, and takes the shortest of their offsets plus the step
+   to them; the first wins a tie. If exactly two are as near and at most 90 degrees apart (|sum| >=
+   sqrt(2) d), it takes the direction of their sum at the same length, rounded to whole pixels. So
+   along a staircase the outcome hangs on the order: below left of an object the pixels between two
+   steps face between them, above left the step in the same row wins.
+   The **normal** is the direction out of the object along that offset: Fireworks' integer atan2 in
+   whole degrees 0..359 (y down), put on a byte (`degrees * 255 / 359`, rounded down) of 256 to the
+   circle. That turns straight edges by over a degree (the top edge acts like -91.4 degrees).
 3. **Edge shape** `s` at `t = d / width` (Outer: `1 - d / width`):
 
    | SlopeType | Name | profile(t) |
@@ -39,28 +46,28 @@ light angle, colour and softness).
    - shadow = round(255 * max(0, |a|/120 - 1/2)); Embosses: round(255 * max(0, |a|/90 - 1))
    - each multiplied by |s| * BevelContrast/100 and truncated. Highlight and shadow overlap for
      60 < |a| < 90.
-5. **Compositing.** Inner: ShadowColor then HiliteColor over the object's band pixels (object
-   alpha kept). Outer: a band of OuterBevelColor under the object, then shaded. Emboss: shading
-   over a transparent band; the object shows EmbossFaceColor (default transparent) unless
-   ShowObject.
+5. **Compositing.** Inner: ShadowColor then HiliteColor over the object's band pixels. Outer:
+   the same over a band of OuterBevelColor. Both go over the pixel as it is, translucent or not,
+   and its alpha is put back afterwards, so translucent pixels take more of the shading. Emboss:
+   the shading alone. In Outer and Emboss the object then goes on top (it shows at its anti-aliased
+   rim); an Emboss without ShowObject takes out what the object covers and shows EmbossFaceColor
+   (default transparent) there.
 6. **Button states** (`ButtonState`): 1 Over = HitBlendColor (`#ffffff3f`) over the result,
    2 Down = DownBlendColor (`#0000003f`), 3 Over While Down = HitBlendColor; 2 and 3 also invert.
-7. **AngleSoftness** (capped at 10) averages each band pixel's direction with its neighbours' in a window of
-   that radius (weights falling off from the centre, ignoring neighbours facing away by more than 90 degrees),
-   so a stair-stepped edge reads as a straight one. Inner and Outer Bevel then soften the highlight and shadow
-   maps with a triangle filter of half that radius. (FirePixel's measurement; see `fp-effects/src/bevel.rs`.)
+7. **AngleSoftness** (capped at 10; `0x5d9f90`) replaces every pixel's normal by the direction of a
+   sum over the band pixels within that radius `r`, so a stair-stepped edge reads as a straight one.
+   Pixels whose normal is over 90 degrees away are left out. The offsets of step 2 go in at their
+   full length, times `r + 1 - |max(dx, dy)|`, with `dx`, `dy` the place in the window: not the
+   same all round, so the result leans a little to one side. Inner and Outer Bevel then soften the
+   highlight and shadow maps with a triangle filter of half that radius.
 
 ## Accuracy
 
-Softness 0: every tested case is within 2-8 levels of Fireworks (all types, shapes, buttons,
-colours, contrast, light angles 0/45/90/100/135).
+Measured on an oval, a rectangle turned 20 degrees, and an oval turned 35 degrees, all kinds, widths
+2-10, softness 0, 3 and 8 (`probes/bevel_curves_mx`, 2026-12-24): within 8 levels everywhere, embosses
+within 2, but for a few pixels with almost no alpha. Round a single pixel the normals are exact in
+every direction, with softness and without. Earlier grids of squares cover the edge shapes, buttons,
+colors, contrast, and light angles.
 
-Known differences:
-
-- Fireworks tilts horizontal/vertical normals by ~1-2 degrees (e.g. the top edge acts like -88.3
-  degrees), worth up to ~5 levels on those edges; its source (in the distance-vector passes)
-  isn't identified yet.
-- With softness > 0, mitred corners differ: Fireworks keeps more strength along the lit diagonal
-  and is nearly neutral on the cross-lit one. Matching it needs the smoothing pass `0x5d9f90`
-  read exactly. Straight edges match.
-- `EdgeThreshold`, `MaskSoftness`, `LightDistance` are not used yet (no visible effect found).
+`EdgeThreshold`, `MaskSoftness`, `LightDistance` are not used yet (no visible effect found for the
+last two; Fireworks saves an `EdgeThreshold` of 0 with its bevels).

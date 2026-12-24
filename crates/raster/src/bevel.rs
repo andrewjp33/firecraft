@@ -4,16 +4,17 @@
 //! Fireworks MX's routines (addresses for reference), fitted and checked against Fireworks renders
 //! (docs/behavior/bevel.md):
 //!
-//! - every pixel in the band (inside the object for Inner Bevel, outside it otherwise) at
-//!   Euclidean distance `d` <= width from the edge gets the outward normal angle `n` of its
-//!   nearest edge pixel (integer atan2 with Fireworks' table, `0x5649f0`);
+//! - every pixel in the band (inside the object for Inner Bevel, outside it otherwise) gets the
+//!   offset to its nearest edge pixel, spread outwards ring by ring (`0x5d9d10`), and its direction
+//!   (integer atan2 with Fireworks' table, `0x5649f0`), put on a byte;
 //! - edge shape (`0x5dcad0`): `s = profile(t) * SlopeMultiplier`, `t = d / width` (Outer:
 //!   `1 - d / width`); |s| > 1 becomes 1/s; Inset Emboss and the Down button states negate it;
 //! - lighting (`0x5dcbc0`): `a = LightAngle + n` (minus 180 when s < 0) in (-180, 180];
 //!   highlight = 255 * max(0, 1 - |a|/90), shadow = 255 * max(0, |a|/120 - 1/2) (Emboss:
 //!   max(0, |a|/90 - 1)), each rounded and then scaled by |s| * contrast (truncated);
-//! - AngleSoftness (capped at 10) averages each pixel's direction over a window of that radius
-//!   and softens the highlight and shadow maps by a triangle filter of half that radius; shadow colour then highlight colour are composited over the band;
+//! - AngleSoftness (capped at 10) sums the offsets in a window of that radius (`0x5d9f90`) and
+//!   softens the highlight and shadow maps by a triangle filter of half that radius; the shadow
+//!   color then the highlight color are composited over the band;
 //! - button states: Over adds HitBlendColor over the result, Down inverts and adds
 //!   DownBlendColor, Over While Down inverts and adds HitBlendColor.
 
@@ -21,7 +22,8 @@
 // clippy::indexing_slicing can't see, so it would flag nearly every line.
 #![allow(clippy::indexing_slicing)]
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 
 use crate::image::{Rgba, RgbaImage};
 
@@ -205,7 +207,10 @@ impl Bevel {
         if w == 0 || h == 0 || self.width <= 0.0 {
             return;
         }
-        let inside: Vec<bool> = img.pixels().iter().map(|p| p.a >= 128).collect();
+        // An Inner Bevel starts where the object's last visible pixels end, the others from its
+        // fully opaque pixels (measured on anti-aliased curves).
+        let least = if self.kind == BevelKind::Inner { 1 } else { 255 };
+        let inside: Vec<bool> = img.pixels().iter().map(|p| p.a >= least).collect();
         if !inside.iter().any(|&b| b) {
             return;
         }
@@ -216,7 +221,6 @@ impl Bevel {
             let px = BandPixel {
                 orig: src.pixels().get(i).copied().unwrap_or_default(),
                 in_band: band.on.get(i).copied().unwrap_or(false),
-                inside: inside.get(i).copied().unwrap_or(false),
                 cover: band.cover.get(i).copied().unwrap_or(1.0),
                 hi: hi.get(i).copied().unwrap_or(0.0),
                 sh: sh.get(i).copied().unwrap_or(0.0),
@@ -227,157 +231,67 @@ impl Bevel {
 
     /// Band pixels with their distance, coverage and outward normal.
     fn band(&self, inside: &[bool], w: usize, h: usize) -> Band {
-        // Inner: distance to the nearest outside pixel; otherwise to the nearest object pixel.
         let inner = self.kind == BevelKind::Inner;
-        let seeds: Vec<bool> = if inner {
-            inside.iter().map(|&b| !b).collect()
-        } else {
-            inside.to_vec()
-        };
-        let near = nearest_seed(&seeds, w, h, inner);
-        let width = self.width as f64;
         let mut b = Band {
             on: vec![false; w * h],
             dist: vec![0.0; w * h],
             cover: vec![0.0; w * h],
             normal: vec![0; w * h],
+            away: vec![(0, 0); w * h],
         };
-        for i in 0..w * h {
-            let (Some(&(dx, dy)), Some(&ins)) = (near.get(i), inside.get(i)) else {
-                continue;
-            };
-            if ins != inner || (dx, dy) == (0, 0) {
-                continue;
-            }
-            let d = ((dx * dx + dy * dy) as f64).sqrt();
-            // Outside bands are anti-aliased at their outer edge (rounded corners).
-            let c = if inner {
-                if d > width { 0.0 } else { 1.0 }
-            } else {
-                (width + EDGE_AA - d).clamp(0.0, 1.0)
-            };
-            if c <= 0.0 {
-                continue;
-            }
-            let v = tie_vector(&near, w, h, i, (dx, dy), d);
-            // Outward normal: towards the outside for Inner, away from the object otherwise.
-            let n = if inner {
-                fw_angle(v.0, v.1)
-            } else {
-                fw_angle(-v.0, -v.1)
-            };
-            if let (Some(on), Some(dd), Some(cv), Some(nn)) = (
-                b.on.get_mut(i),
-                b.dist.get_mut(i),
-                b.cover.get_mut(i),
-                b.normal.get_mut(i),
-            ) {
-                *on = true;
-                *dd = d;
-                *cv = c as f32;
-                *nn = n;
+        // One pixel more all round: beyond the image there is no object.
+        let (gw, gh) = (w + 2, h + 2);
+        let mut object = vec![false; gw * gh];
+        for y in 0..h {
+            object[(y + 1) * gw + 1..][..w].copy_from_slice(&inside[y * w..][..w]);
+        }
+        let near = spread(&object, gw, gh, !inner, self.width.ceil() as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let (i, n) = (y * w + x, &near[(y + 1) * gw + x + 1]);
+                if n.state != State::Filled {
+                    continue;
+                }
+                let d = f64::from(n.d2).sqrt();
+                // Anti-aliased at the end away from the edge (it shows in rounded corners).
+                let c = (f64::from(self.width) + EDGE_AA - d).clamp(0.0, 1.0);
+                // The way out of the object: towards the nearest edge for Inner, away from it
+                // otherwise.
+                let (away, normal) = if inner {
+                    (n.to, n.angle)
+                } else {
+                    ((-n.to.0, -n.to.1), n.angle + 180)
+                };
+                b.on[i] = c > 0.0;
+                b.dist[i] = d;
+                b.cover[i] = c as f32;
+                b.away[i] = away;
+                b.normal[i] = normal.rem_euclid(360);
             }
         }
         b
     }
 
-    /// Highlight and shadow alpha maps. The tilt field is s * unit normal (a negative edge
-    /// shape faces the other way). AngleSoftness (capped at 10) averages each pixel's direction
-    /// with its neighbours', so a stair-stepped edge reads as a straight one (FirePixel's
-    /// measurement, `fp-effects/src/bevel.rs`).
+    /// Highlight and shadow alpha maps.
     fn shading(&self, b: &Band, w: usize, h: usize, math: crate::ColorMath) -> (Vec<f32>, Vec<f32>) {
-        let (mut vx, mut vy) = (vec![0f64; w * h], vec![0f64; w * h]);
-        for i in 0..w * h {
-            if b.on.get(i).copied().unwrap_or(false) {
-                let s = self.slope_at(b.dist.get(i).copied().unwrap_or(0.0));
-                let r = (b.normal.get(i).copied().unwrap_or(0) as f64).to_radians();
-                if let (Some(x), Some(y)) = (vx.get_mut(i), vy.get_mut(i)) {
-                    *x = s * r.cos();
-                    *y = s * r.sin();
-                }
-            }
-        }
         let soft = self.softness.min(10.0);
-        let window = soft > 0.0;
-        if window {
-            // FirePixel's measured form: the directions of nearby band pixels, averaged with
-            // weights falling off from the centre, ignoring those facing away by over 90 degrees.
-            let r = soft.round() as i64;
-            let (wi, hi_) = (w as i64, h as i64);
-            // Worked out once per pixel: trigonometry per neighbour would cost far more than
-            // the averaging, and plain slices stay quick in unoptimised builds.
-            let on: &[bool] = &b.on;
-            let dist: &[f64] = &b.dist;
-            let mut unit = vec![(0.0f64, 0.0f64); w * h];
-            for i in 0..w * h {
-                if on[i] {
-                    let (sin, cos) = (f64::from(b.normal[i])).to_radians().sin_cos();
-                    unit[i] = (cos, sin);
-                }
-            }
-            let unit: &[(f64, f64)] = &unit;
-            let mut y = 0i64;
-            while y < hi_ {
-                let mut x = 0i64;
-                while x < wi {
-                    let i = (y * wi + x) as usize;
-                    x += 1;
-                    if !on[i] {
-                        continue;
-                    }
-                    let (ox, oy) = unit[i];
-                    let (mut sx, mut sy) = (0.0f64, 0.0f64);
-                    let (dy0, dy1) = ((-r).max(-y), r.min(hi_ - 1 - y));
-                    let cx = x - 1;
-                    let (dx0, dx1) = ((-r).max(-cx), r.min(wi - 1 - cx));
-                    let mut dy = dy0;
-                    while dy <= dy1 {
-                        let row = (y + dy) * wi + cx;
-                        let mut dx = dx0;
-                        while dx <= dx1 {
-                            let k = (row + dx) as usize;
-                            if on[k] {
-                                let (nx, ny) = unit[k];
-                                if nx * ox + ny * oy >= 0.0 {
-                                    let weight = (r + 1 - dx.max(dy).abs()) as f64 * dist[k];
-                                    sx += nx * weight;
-                                    sy += ny * weight;
-                                }
-                            }
-                            dx += 1;
-                        }
-                        dy += 1;
-                    }
-                    let len = sx.hypot(sy).max(1e-9);
-                    let tilt = self.slope_at(dist[i]);
-                    vx[i] = tilt * sx / len;
-                    vy[i] = tilt * sy / len;
-                }
-                y += 1;
-            }
-        }
+        let smoothed;
+        let normal = if soft > 0.0 {
+            smoothed = smooth_normals(b, w, h, soft.round() as i64);
+            &smoothed
+        } else {
+            &b.normal
+        };
         let mut hi = vec![0f32; w * h];
         let mut sh = vec![0f32; w * h];
         for i in 0..w * h {
-            if !b.on.get(i).copied().unwrap_or(false) {
+            if !b.on[i] {
                 continue;
             }
-            let (x, y) = (
-                vx.get(i).copied().unwrap_or(0.0),
-                vy.get(i).copied().unwrap_or(0.0),
-            );
-            // Without softness use the integer normal exactly (the vector would round it).
-            let n = if soft > 0.0 {
-                y.atan2(x).to_degrees()
-            } else {
-                let flip = self.slope_at(b.dist.get(i).copied().unwrap_or(0.0)) < 0.0;
-                b.normal.get(i).copied().unwrap_or(0) as f64 + if flip { 180.0 } else { 0.0 }
-            };
-            let (a, c) = self.light(n, x.hypot(y));
-            if let (Some(hh), Some(ss)) = (hi.get_mut(i), sh.get_mut(i)) {
-                *hh = a;
-                *ss = c;
-            }
+            let s = self.slope_at(b.dist[i]);
+            // A negative edge shape faces the other way.
+            let n = byte_direction(normal[i]) + if s < 0.0 { 180.0 } else { 0.0 };
+            (hi[i], sh[i]) = self.light(n, s.abs());
         }
         // Bevels also soften their highlight and shadow by half the softness.
         if matches!(self.kind, BevelKind::Inner | BevelKind::Outer) {
@@ -388,52 +302,68 @@ impl Bevel {
         (hi, sh)
     }
 
-    /// One output pixel: band colour, shading, then the button overlay.
+    /// One output pixel. Inner Bevel shades the object; the others shade their band and put the
+    /// object (or an Emboss's face in its place) on top, which shows at its anti-aliased edge.
     fn composite(&self, p: &BandPixel) -> Rgba {
-        let over = |base: Rgba, c: Rgba, alpha: f32| -> Rgba {
-            let a = (alpha.clamp(0.0, 255.0) * c.a as f32 / 255.0).round() as u8;
-            base.over(Rgba { a: 255, ..c }, a)
-        };
         let orig = p.orig;
-        let mut out = match self.kind {
-            BevelKind::Inner => orig,
-            BevelKind::Outer if p.in_band => Rgba {
-                a: (p.cover * self.outer_color.a as f32).round() as u8,
-                ..self.outer_color
-            }
-            .over(orig, 255),
-            BevelKind::Outer => orig,
-            _ if p.inside && !self.show_object => Rgba {
-                a: (self.face.a as u32 * orig.a as u32 / 255) as u8,
-                ..self.face
-            },
-            _ => orig,
+        // The shading over a color: the shadow, then the highlight.
+        let shaded = |base: Rgba, scale: f32| -> Rgba {
+            [(self.shadow, p.sh), (self.hilite, p.hi)]
+                .into_iter()
+                .fold(base, |base, (c, level)| {
+                    let a = (level * scale).clamp(0.0, 255.0) * f32::from(c.a) / 255.0;
+                    base.over(Rgba { a: 255, ..c }, a.round() as u8)
+                })
         };
-        if p.in_band {
-            let c = if self.kind.emboss() { p.cover } else { 1.0 };
-            let (a_hi, a_sh) = (p.hi * c, p.sh * c);
-            if self.kind.emboss() {
-                // Shading over a transparent band.
-                out = out.over(
-                    self.shadow,
-                    (a_sh.clamp(0.0, 255.0) * self.shadow.a as f32 / 255.0).round() as u8,
-                );
-                out = out.over(
-                    self.hilite,
-                    (a_hi.clamp(0.0, 255.0) * self.hilite.a as f32 / 255.0).round() as u8,
-                );
-            } else {
-                let alpha = out.a;
-                out = over(over(out, self.shadow, a_sh), self.hilite, a_hi);
-                out.a = alpha;
+        let mut out = match self.kind {
+            BevelKind::Inner | BevelKind::Outer if !p.in_band => orig,
+            // Translucent pixels take more of the shading (it goes over what is there), but keep
+            // their alpha.
+            BevelKind::Inner => Rgba {
+                a: orig.a,
+                ..shaded(orig, p.cover)
+            },
+            BevelKind::Outer => {
+                let band = Rgba {
+                    a: (p.cover * f32::from(self.outer_color.a)).round() as u8,
+                    ..self.outer_color
+                };
+                Rgba {
+                    a: band.a,
+                    ..shaded(band, 1.0)
+                }
+                .over(orig, 255)
             }
-        }
+            BevelKind::RaisedEmboss | BevelKind::InsetEmboss => {
+                // The shading itself, over nothing.
+                let band = if p.in_band {
+                    shaded(Rgba::TRANSPARENT, p.cover)
+                } else {
+                    Rgba::TRANSPARENT
+                };
+                if self.show_object {
+                    band.over(orig, 255)
+                } else {
+                    // What the object covers is taken out, and its face put there.
+                    let part = |a: u8, of: u8| (u32::from(a) * u32::from(of) / 255) as u8;
+                    let left = Rgba {
+                        a: part(band.a, 255 - orig.a),
+                        ..band
+                    };
+                    let face = Rgba {
+                        a: part(self.face.a, orig.a),
+                        ..self.face
+                    };
+                    left.over(face, 255)
+                }
+            }
+        };
         let overlay = match self.button {
             1 | 3 => Some(self.hit_color),
             2 => Some(self.down_color),
             _ => None,
         };
-        if let (Some(c), true) = (overlay, out.a > 0 && (p.in_band || p.inside)) {
+        if let (Some(c), true) = (overlay, out.a > 0) {
             let alpha = out.a;
             out = Rgba { a: 255, ..out }.over(Rgba { a: 255, ..c }, c.a);
             out.a = alpha;
@@ -446,54 +376,188 @@ struct Band {
     on: Vec<bool>,
     dist: Vec<f64>,
     cover: Vec<f32>,
+    /// The outward normal in whole degrees, 0..=359, y down.
     normal: Vec<i32>,
+    /// The offset from the nearest pixel across the edge.
+    away: Vec<(i32, i32)>,
+}
+
+/// AngleSoftness: every normal becomes the sum of those within `r` pixels that face its way (within
+/// 90 degrees), so a stair-stepped edge reads as a straight one. The offsets go in at their full
+/// length, so the pixels further from the edge count for more, times a weight that isn't the same
+/// all round: `r + 1 - |max(dx, dy)|` (`0x5d9f90`; docs/behavior/bevel.md).
+fn smooth_normals(b: &Band, w: usize, h: usize, r: i64) -> Vec<i32> {
+    let (on, away, normal) = (&b.on[..], &b.away[..], &b.normal[..]);
+    let (wi, hi) = (w as i64, h as i64);
+    let mut out = vec![0; w * h];
+    // Plain loops stay quick in unoptimized builds.
+    let mut i = 0usize;
+    while i < w * h {
+        if on[i] {
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            let own = normal[i];
+            let (mut sx, mut sy) = (0i64, 0i64);
+            let mut dy = (-r).max(-y);
+            while dy <= r.min(hi - 1 - y) {
+                let row = (y + dy) * wi + x;
+                let mut dx = (-r).max(-x);
+                while dx <= r.min(wi - 1 - x) {
+                    let k = (row + dx) as usize;
+                    if on[k] {
+                        let turn = (own - normal[k]).abs();
+                        if turn <= 90 || turn >= 270 {
+                            let weight = r + 1 - dx.max(dy).abs();
+                            sx += i64::from(away[k].0) * weight;
+                            sy += i64::from(away[k].1) * weight;
+                        }
+                    }
+                    dx += 1;
+                }
+                dy += 1;
+            }
+            out[i] = fw_angle(sx as i32, sy as i32).rem_euclid(360);
+        }
+        i += 1;
+    }
+    out
 }
 
 struct BandPixel {
     orig: Rgba,
     in_band: bool,
-    inside: bool,
     cover: f32,
     hi: f32,
     sh: f32,
 }
 
-/// Two equally near edges (a mitred corner): Fireworks lights along their sum when they are
-/// within 90 degrees of each other (|sum| >= sqrt(2) d). Otherwise the nearest-edge vector.
-fn tie_vector(near: &[(i32, i32)], w: usize, h: usize, i: usize, v: (i32, i32), d: f64) -> (i32, i32) {
-    let (x, y) = ((i % w) as i32, (i / w) as i32);
-    let d2 = v.0 * v.0 + v.1 * v.1;
-    for (ox, oy) in [
-        (-1, 0),
-        (1, 0),
-        (0, -1),
-        (0, 1),
-        (-1, -1),
-        (1, -1),
-        (-1, 1),
-        (1, 1),
-    ] {
-        let (nx, ny) = (x + ox, y + oy);
-        if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
-            continue;
-        }
-        let Some(&(cx, cy)) = near.get(ny as usize * w + nx as usize) else {
-            continue;
-        };
-        let c = (cx + ox, cy + oy);
-        if c != v && c.0 * c.0 + c.1 * c.1 == d2 {
-            let sum = (v.0 + c.0, v.1 + c.1);
-            if ((sum.0 * sum.0 + sum.1 * sum.1) as f64).sqrt() + 1e-9 >= std::f64::consts::SQRT_2 * d {
-                return sum;
-            }
-            break;
-        }
-    }
-    v
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// Not reached (yet).
+    Empty,
+    /// In the band: `to` leads to the nearest edge pixel.
+    Filled,
+    /// On the other side of the edge, right at it: what the band spreads from.
+    Edge,
+    /// On the other side, further in: never looked at.
+    Beyond,
 }
 
-/// Outside bands' anti-aliased edge: coverage = clamp(width + EDGE_AA - d, 0, 1).
+#[derive(Clone, Copy)]
+struct Near {
+    state: State,
+    /// Squared distance to the nearest edge pixel.
+    d2: i32,
+    /// Offset to it.
+    to: (i32, i32),
+    /// Its direction in whole degrees.
+    angle: i32,
+}
+
+/// The eight neighbors in the order Fireworks looks at them.
+const AROUND: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
+
+/// Fireworks' offsets to the nearest edge pixel (`0x5d9d10`), up to `width` rings away: outside the
+/// object if `out`, else inside it. The band grows ring by ring (whole pixels of distance), each in
+/// reading order, and each pixel goes by the neighbors reached before it. So which of two edge
+/// pixels as near wins, or whether they are averaged, hangs on that order.
+fn spread(object: &[bool], w: usize, h: usize, out: bool, width: usize) -> Vec<Near> {
+    let near = |i: usize, (dx, dy): (i32, i32)| -> Option<usize> {
+        let (x, y) = ((i % w) as i32 + dx, (i / w) as i32 + dy);
+        (x >= 0 && y >= 0 && x < w as i32 && y < h as i32).then(|| y as usize * w + x as usize)
+    };
+    let mut grid: Vec<Near> = (0..w * h)
+        .map(|i| {
+            let state = if object[i] != out {
+                State::Empty
+            } else if AROUND.iter().any(|&d| near(i, d).is_some_and(|k| object[k] != out)) {
+                State::Edge
+            } else {
+                State::Beyond
+            };
+            Near {
+                state,
+                d2: 0,
+                to: (0, 0),
+                angle: 0,
+            }
+        })
+        .collect();
+    let mut rings: Vec<BinaryHeap<Reverse<usize>>> = vec![BinaryHeap::new(); width + 2];
+    if let Some(first) = rings.first_mut() {
+        first.extend((0..w * h).filter(|&i| grid[i].state == State::Edge).map(Reverse));
+    }
+    for ring in 0..width {
+        while let Some(Reverse(i)) = rings[ring].pop() {
+            for d in AROUND {
+                let Some(k) = near(i, d).filter(|&k| grid[k].state == State::Empty) else {
+                    continue;
+                };
+                let Some(n) = reach(&grid, AROUND.map(|d| near(k, d)), ring as i32 + 2) else {
+                    continue;
+                };
+                grid[k] = n;
+                let r = f64::from(n.d2).sqrt() as usize;
+                // Fireworks goes over the image once a ring: one behind is passed over.
+                if r > ring || (r == ring && k > i) {
+                    rings[r].push(Reverse(k));
+                }
+            }
+        }
+    }
+    grid
+}
+
+/// A pixel's offset to the edge by its neighbors' (`0x5d9990`), if it is nearer than `limit`.
+fn reach(grid: &[Near], around: [Option<usize>; 8], limit: i32) -> Option<Near> {
+    let (mut d2, mut to, mut sum, mut ties) = (i32::MAX, (0, 0), (0, 0), 0);
+    for (k, (dx, dy)) in around.into_iter().zip(AROUND) {
+        let Some(n) = k
+            .map(|k| &grid[k])
+            .filter(|n| matches!(n.state, State::Filled | State::Edge))
+        else {
+            continue;
+        };
+        let v = (n.to.0 + dx, n.to.1 + dy);
+        let l2 = v.0 * v.0 + v.1 * v.1;
+        if l2 < d2 {
+            (d2, to, sum, ties) = (l2, v, v, 1);
+        } else if l2 == d2 {
+            sum = (sum.0 + v.0, sum.1 + v.1);
+            ties += 1;
+        }
+    }
+    if ties == 0 || d2 >= limit * limit {
+        return None;
+    }
+    let mut angle = fw_angle(to.0, to.1).rem_euclid(360);
+    let d = f64::from(d2).sqrt();
+    // Two as near, within a right angle: the direction between them, at the same distance.
+    if ties == 2 && f64::from(sum.0 * sum.0 + sum.1 * sum.1).sqrt() >= CORNER * d {
+        angle = fw_angle(sum.0, sum.1).rem_euclid(360);
+        let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+        to = ((cos * d).round() as i32, (sin * d).round() as i32);
+    }
+    Some(Near {
+        state: State::Filled,
+        d2,
+        to,
+        angle,
+    })
+}
+
+/// How long the sum of two offsets must be, over their own length, to be taken instead: the square
+/// root of 2 (a right angle between them), a hair less.
+const CORNER: f64 = 1.414_213_56;
+
+/// The bands' anti-aliased end: coverage = clamp(width + EDGE_AA - d, 0, 1).
 const EDGE_AA: f64 = 1.0;
+
+/// The direction Fireworks lights a normal by, in degrees: its whole degrees, 0..=359, put on a
+/// byte, rounded down, of 256 to the circle (45 is 31 of them, 43.6 degrees; exact in every direction
+/// round a single pixel, docs/behavior/bevel.md). That tilts straight edges by over a degree.
+fn byte_direction(degrees: i32) -> f64 {
+    f64::from(degrees * 255 / 359) * 360.0 / 256.0
+}
 
 /// Fireworks' integer atan2 in degrees for a y-down vector (`0x5649f0`): 0 = right, 90 = down;
 /// a 16-segment linear table with rounding to whole degrees.
@@ -545,105 +609,6 @@ pub fn fw_angle(dx: i32, dy: i32) -> i32 {
     a
 }
 
-/// For every pixel, the offset (dx, dy) to the nearest seed pixel (exact Euclidean, Felzenszwalb
-/// with argmin tracking). With `edge_is_seed`, the area outside the image counts as seeds.
-pub(crate) fn nearest_seed(seeds: &[bool], w: usize, h: usize, edge_is_seed: bool) -> Vec<(i32, i32)> {
-    const INF: i64 = 1 << 40;
-    // Column pass: nearest seed row in each column.
-    let mut col_row = vec![-1i64; w * h];
-    for x in 0..w {
-        let mut last: i64 = if edge_is_seed { -1 } else { -INF };
-        for y in 0..h {
-            if seeds.get(y * w + x).copied().unwrap_or(false) {
-                last = y as i64;
-            }
-            if let Some(c) = col_row.get_mut(y * w + x) {
-                *c = last;
-            }
-        }
-        let mut next: i64 = if edge_is_seed { h as i64 } else { INF };
-        for y in (0..h).rev() {
-            if seeds.get(y * w + x).copied().unwrap_or(false) {
-                next = y as i64;
-            }
-            if let Some(c) = col_row.get_mut(y * w + x) {
-                let yy = y as i64;
-                if (next - yy).abs() < (yy - *c).abs() {
-                    *c = next;
-                }
-            }
-        }
-    }
-    // Row pass: lower envelope of parabolas x' -> (x - x')^2 + vy(x')^2, tracking x'.
-    let mut out = vec![(0i32, 0i32); w * h];
-    let mut f = vec![0f64; w];
-    for y in 0..h {
-        let rows = col_row.get(y * w..(y + 1) * w).unwrap_or(&[]);
-        for (fx, &r) in f.iter_mut().zip(rows) {
-            let dy = (r - y as i64).abs() as f64;
-            *fx = dy * dy;
-        }
-        for (x, sx) in lower_envelope(&f).into_iter().enumerate() {
-            let r = rows.get(sx).copied().unwrap_or(-INF);
-            if let Some(o) = out.get_mut(y * w + x) {
-                *o = (
-                    (sx as i64 - x as i64) as i32,
-                    (r - y as i64).clamp(-(1 << 30), 1 << 30) as i32,
-                );
-            }
-        }
-    }
-    // The image edge as seeds (Inner Bevel on an object touching the buffer's edge).
-    if edge_is_seed {
-        for y in 0..h {
-            for x in 0..w {
-                if let Some(o) = out.get_mut(y * w + x) {
-                    let d2 = |p: (i32, i32)| (p.0 as i64).pow(2) + (p.1 as i64).pow(2);
-                    for e in [(-(x as i32) - 1, 0), ((w - x) as i32, 0)] {
-                        if d2(e) < d2(*o) {
-                            *o = e;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
-
-/// For each x, the x' minimizing (x - x')^2 + f[x'] (Felzenszwalb & Huttenlocher).
-fn lower_envelope(f: &[f64]) -> Vec<usize> {
-    let n = f.len();
-    let mut v: Vec<usize> = Vec::with_capacity(n);
-    let mut z: Vec<f64> = Vec::with_capacity(n + 1);
-    let fv = |i: usize| f.get(i).copied().unwrap_or(f64::MAX) + (i * i) as f64;
-    for q in 0..n {
-        let mut s = f64::NEG_INFINITY;
-        while let (Some(&vk), Some(&zk)) = (v.last(), z.last()) {
-            s = (fv(q) - fv(vk)) / (2.0 * (q as f64 - vk as f64));
-            if s <= zk {
-                v.pop();
-                z.pop();
-                s = f64::NEG_INFINITY;
-            } else {
-                break;
-            }
-        }
-        v.push(q);
-        z.push(s);
-    }
-    let mut out = Vec::with_capacity(n);
-    let mut k = 0usize;
-    for x in 0..n {
-        while z.get(k + 1).is_some_and(|&b| b < x as f64) {
-            k += 1;
-        }
-        out.push(v.get(k).copied().unwrap_or(x));
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,36 +631,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn nearest_seed_is_exact() {
-        let (w, h) = (9, 7);
-        let mut seeds = vec![false; w * h];
-        seeds[2 * w + 3] = true;
-        seeds[5 * w + 8] = true;
-        let near = nearest_seed(&seeds, w, h, false);
-        for y in 0..h {
-            for x in 0..w {
-                let (dx, dy) = near[y * w + x];
-                let d = dx * dx + dy * dy;
-                let best = [(3, 2), (8, 5)]
-                    .iter()
-                    .map(|&(sx, sy)| (sx - x as i32).pow(2) + (sy - y as i32).pow(2))
-                    .min()
-                    .unwrap();
-                assert_eq!(d, best, "({x},{y})");
-                assert!(seeds[((y as i32 + dy) as usize) * w + (x as i32 + dx) as usize]);
-            }
-        }
-    }
-
-    fn square_bevel(kind: BevelKind, light: f32) -> RgbaImage {
-        let mut img = RgbaImage::new(80, 80, Rgba::TRANSPARENT);
-        for y in 10..70 {
-            for x in 10..70 {
-                img.set(x, y, Rgba::new(128, 128, 128, 255));
-            }
-        }
-        let b = Bevel {
+    fn plain(kind: BevelKind, light: f32) -> Bevel {
+        Bevel {
             kind,
             width: 10.0,
             contrast: 100.0,
@@ -711,9 +648,92 @@ mod tests {
             show_object: false,
             hit_color: Rgba::new(255, 255, 255, 0x3f),
             down_color: Rgba::new(0, 0, 0, 0x3f),
-        };
-        b.apply(&mut img);
+        }
+    }
+
+    fn square_bevel(kind: BevelKind, light: f32) -> RgbaImage {
+        let mut img = RgbaImage::new(80, 80, Rgba::TRANSPARENT);
+        for y in 10..70 {
+            for x in 10..70 {
+                img.set(x, y, Rgba::new(128, 128, 128, 255));
+            }
+        }
+        plain(kind, light).apply(&mut img);
         img
+    }
+
+    /// Fireworks MX (bevel_angle_mx): a Raised Emboss 12 wide round one opaque pixel, lit from the
+    /// right. Positive is highlight alpha, negative shadow alpha.
+    #[test]
+    fn normals_round_one_pixel_match_fireworks() {
+        let shade = |softness: f32, x: i32, y: i32| {
+            let mut img = RgbaImage::new(31, 31, Rgba::TRANSPARENT);
+            img.set(15, 15, Rgba::BLACK);
+            let b = Bevel {
+                width: 12.0,
+                softness,
+                ..plain(BevelKind::RaisedEmboss, 0.0)
+            };
+            b.apply(&mut img);
+            let p = img.get(i64::from(15 + x), i64::from(15 + y)).unwrap();
+            if p.r > 127 { i32::from(p.a) } else { -i32::from(p.a) }
+        };
+        for (x, y, sharp, soft) in [
+            (5, 0, 255, 240),
+            (5, 5, 131, 131),
+            (2, 1, 179, 195),
+            (1, 0, 255, 212),
+            (-1, 0, -251, -227),
+            (0, 1, 3, -40),
+            (0, -1, -4, -35),
+        ] {
+            for (softness, want) in [(0.0, sharp), (3.0, soft)] {
+                let got = shade(softness, x, y);
+                assert!((got - want).abs() <= 3, "({x},{y}) softness {softness}: {got}, not {want}");
+            }
+        }
+    }
+
+    /// Fireworks MX (bevel_curves_mx): along a 45 degree staircase below left of an object, every
+    /// other pixel is as near to two steps and faces between them; above left of one, the step in
+    /// its own row wins.
+    #[test]
+    fn a_staircase_takes_the_steps_as_fireworks_does() {
+        let n = 30;
+        let below: Vec<bool> = (0..n * n).map(|i| i % n >= i / n && i % n > 2).collect();
+        let above: Vec<bool> = (0..n * n).map(|i| i % n + i / n >= n && i % n < n - 2).collect();
+        let (below, above) = (spread(&below, n, n, true, 6), spread(&above, n, n, true, 6));
+        let at = |g: &[Near], x: usize, y: usize| (g[y * n + x].d2, g[y * n + x].angle);
+        assert_eq!(at(&below, 14, 15), (1, 315));
+        assert_eq!(at(&below, 13, 16), (5, 315));
+        assert_eq!(at(&above, 14, 15), (1, 0));
+        assert_eq!(at(&above, 13, 14), (5, 27));
+    }
+
+    /// Fireworks MX (bevel_curves_mx): translucent pixels take more of the shading and keep
+    /// their alpha.
+    #[test]
+    fn shading_goes_over_translucent_pixels() {
+        let px = BandPixel {
+            orig: Rgba::new(51, 102, 204, 95),
+            in_band: true,
+            cover: 1.0,
+            hi: 93.0,
+            sh: 0.0,
+        };
+        let near = |p: Rgba, q: [u8; 4]| {
+            [p.r, p.g, p.b, p.a].iter().zip(q).all(|(a, b)| a.abs_diff(b) <= 2)
+        };
+        let p = plain(BevelKind::Inner, 0.0).composite(&px);
+        assert!(near(p, [175, 195, 235, 95]), "{p:?}");
+        let px = BandPixel {
+            orig: Rgba::TRANSPARENT,
+            cover: 0.343,
+            hi: 188.0,
+            ..px
+        };
+        let p = plain(BevelKind::Outer, 0.0).composite(&px);
+        assert!(near(p, [251, 227, 227, 87]), "{p:?}");
     }
 
     /// Fireworks MX (oracle_bevel2): flat Inner Bevel, contrast 100, softness 0, #808080.
