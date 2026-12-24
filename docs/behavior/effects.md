@@ -38,7 +38,7 @@ softness 0 and 12, saved by Fireworks MX and compared pixel by pixel. That file 
 floor shadow, which glows in Fireworks) and gym, gym2, gym3 and circles_hi now match at 100.0%.
 
 **Glow with an offset** (2026-12-24, `crates/io/examples/glow_probe.rs`, `probes/glow_offset_mx`: a shape with
-opaque, half-transparent and faint parts and a hole, 7 widths and softnesses at offsets -50 to 10). With
+opaque, half-transparent and faint parts and a hole, 7 widths and softnesses at offsets -50 to 10; Fireworks CS6 draws the same, pixel for pixel). With
 d the Euclidean distance to the object:
 
 - The object is every visible pixel of alpha `EdgeThreshold - 1` or more. Fireworks stores 1 with a Glow, so
