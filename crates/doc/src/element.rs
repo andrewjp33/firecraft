@@ -2239,7 +2239,8 @@ impl Element {
         // output area grown by the effect margin, and give the object that margin of padding.
         // (What negative glows cut is cut from the object's edge, not from this area's.)
         let cut = active.iter().map(|e| e.cut()).sum::<f32>().min(500.0).ceil() as i64;
-        let m = active.iter().map(|e| e.margin()).max().unwrap_or(0) as i64 + cut;
+        // Each effect draws around what the ones before it left, so their margins add up.
+        let m = i64::from(active.iter().map(|e| e.margin()).sum::<u32>()) + cut;
         let (ew, eh) = (w as i64 + 2 * m, h as i64 + 2 * m);
         if ew * eh > 1 << 28 {
             return None;
@@ -2299,6 +2300,13 @@ impl Element {
         let whole = whole.map(|(x, y, w, h)| (x - left, y - top, w, h));
         let mut picture = union_rects(&mut whole.into_iter().chain(seen(&buf))).map_or((0.0, 0.0, 0.0, 0.0), corners);
         let own = picture;
+        // The picture all the effects need together, where a blur's window ends.
+        let mut frame = picture;
+        active.iter().fold(picture, |p, e| {
+            let p = e.extent(p);
+            frame = (frame.0.min(p.0), frame.1.min(p.1), frame.2.max(p.2), frame.3.max(p.3));
+            p
+        });
         for e in &active {
             let visible = firecraft_raster::filters::alpha_bounds(&buf);
             let r = match (region, visible) {
@@ -2315,6 +2323,7 @@ impl Element {
                 now.2 + (now.2 - own.2).max(0.0),
                 now.3 + (now.3 - own.3).max(0.0),
             );
+            let keep = if matches!(e, Effect::GaussianBlur { .. }) { frame } else { keep };
             e.apply_at(&mut buf, ctx.math, r, origin, keep);
             picture = match e {
                 Effect::Shadow { .. } | Effect::Glow { .. } | Effect::Bevel(_) | Effect::GaussianBlur { .. } => now,
@@ -2345,14 +2354,10 @@ impl Element {
         }
     }
 
-    /// How far the object's effects reach beyond it.
+    /// How far the object's effects reach beyond it together: each draws around what the ones
+    /// before it left.
     pub fn effect_margin(&self) -> i64 {
-        self.effects
-            .iter()
-            .filter_map(|e| e.active())
-            .map(|e| e.margin())
-            .max()
-            .unwrap_or(0) as i64
+        i64::from(self.effects.iter().filter_map(|e| e.active()).map(|e| e.margin()).sum::<u32>())
     }
 
     /// The area to render the whole object in: its bounds grown by its stroke and effects,

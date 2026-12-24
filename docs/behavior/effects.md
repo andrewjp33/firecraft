@@ -7,7 +7,7 @@ the object's raw node, so saving never loses an effect.
 
 | Effect | Status |
 |---|---|
-| Gaussian Blur | **exact** (FirePixel's reconstruction, adapted, Apache-2.0): sigma = `gaussian_blur_radius` (0.1-70; above 70 as 70); separable kernel to ceil(3 sigma), `f32` weights, horizontal then vertical pass each rounding down to 8 bits; colour averaged over pixels with alpha > 0 (not alpha-weighted); output ceil(2.5 sigma) beyond the object. Above 200: no blur; the object's pixel rectangle (bounds of its pixels with alpha > 0) is filled fully opaque with the plain average of every pixel in it, transparent ones counting as white (FirePixel's rule; verified in Fireworks MX with circleBlur.png: a red circle becomes a (255, 53, 53) square. An earlier FireCraft measurement used a rectangle, whose shape can't change, and wrongly concluded the shape is kept) |
+| Gaussian Blur | **exact** (FirePixel's reconstruction, adapted, Apache-2.0): sigma = `gaussian_blur_radius` (0.1-70; above 70 as 70); separable kernel to ceil(3 sigma), `f32` weights, horizontal then vertical pass each rounding down to 8 bits; colour averaged over pixels with alpha > 0 (not alpha-weighted); output ceil(2.5 sigma) beyond the object. Arithmetic and window as in Fireworks MX since 2026-12-24 ("Gaussian Blur's arithmetic", below). Above 200: no blur; the object's pixel rectangle (bounds of its pixels with alpha > 0) is filled fully opaque with the plain average of every pixel in it, transparent ones counting as white (FirePixel's rule; verified in Fireworks MX with circleBlur.png: a red circle becomes a (255, 53, 53) square. An earlier FireCraft measurement used a rectangle, whose shape can't change, and wrongly concluded the shape is kept) |
 | Drop Shadow | **measured**: offset = trunc(distance x (cos a, -sin a)), hard edges at softness 0; softness = triangle filter of radius `ShadowBlur` (see below). **Knock Out** is `ShadowType` 1 (Inner Shadow is an effect of its own, not `ShadowType` 1, as FireCraft had read it): only the shadow, cut out where the object is (its alpha taken from the shadow's). Inner Shadow's Knock Out, also `ShadowType` 1: only the inner shadow, inside the object's alpha, the object's colours gone. Measured 2026-12-06 with `crates/ui-egui/examples/knockout_doc.rs` (soft-edged gradient discs): both within 1 level of Fireworks MX; Pocket_PC.png's buttons (the user found them) 96.2% to 100% |
 | Hue/Saturation | **bit-exact** (Fireworks MX's routine `0x7d7433`, verified on 48 renders): byte HSL; hue byte -> whole degrees (x360/256), + `hue_amount`, back (x256/360, wraps); saturation/lightness move by (255-x)*k for k>0, x*k for k<0 (k = amount/100), truncated. Colorize is still approximate |
 | Brightness/Contrast | **measured, bit-exact** (`contrast_probe.rs`: every contrast −100..100, 81 brightness/contrast pairs, 54 averages): brightness is added and clamped first; contrast then scales around the object's **average lightness**, not around 128 (below) |
@@ -49,7 +49,9 @@ d the Euclidean distance to the object:
   up to `offset + width + 1`, put through the triangle filter and faded out at its reach with
   `clamp(offset + width + softness + 1 - d, 0, 1)`.
 - Only at offset 0 are the visible pixels filled too, whatever the threshold (the glow shows through
-  semi-transparent ones). A width of 0 follows the same rules: with no offset it turns faint pixels solid
+  semi-transparent ones). Those too faint to be the object (threshold above 1, or 0) are filled from
+  `d >= width + softness + 1` on, so a softened glow dips between its band and them (`blur_probe`, `SET=3`:
+  softness 2, 4 and 8 leave 1, 3 and 7 px unfilled before the triangle filter). A width of 0 follows the same rules: with no offset it turns faint pixels solid
   (a soft shadow inside a glowing symbol becomes a hard shape, mechscene3.png's robots; the faintest pixels
   of a scaled symbol show, [symbols.md](symbols.md)), and with one it leaves a dotted outline round curves.
 - The offset can be negative (typed: the slider starts at 0). The picture is the object's rectangle grown
@@ -61,6 +63,22 @@ d the Euclidean distance to the object:
   rectangle by their full reach whether or not that shows (a shadow of 10 and 4 at 315 degrees by 11 to the right
   and down). Where the cut still leaves some of that reach outside the object, Fireworks MX keeps twice as much
   of it (7 px less 6 keeps 2). FireCraft does all this too.
+
+**Gaussian Blur's arithmetic** (2026-12-24, `crates/io/examples/blur_probe.rs`, `probes/blur_flat_mx`: a flat
+opaque square at 80 radii and a detailed picture at 40; read from Fireworks MX's code, `0x7d503c` and
+`0x7d5f00`). Found through emoji4_p2_mx.png, a blur of 1.2 under a Glow of threshold 0.
+
+- The weights are `f32` (with 6.28318 for 2 pi), but the sums are double precision, so **an opaque area stays
+  opaque** at every radius. FireCraft summed in single precision and left alpha 254 at 176 of 300 radii. A Glow
+  of threshold 0 starts from alpha 255 only, so it found no object: its width did nothing, and an offset made
+  it disappear.
+- Green and blue are divided by the weight rounded to `f32`, red by the unrounded one, so green and blue lose a
+  level per pass at some radii. All 80 flat squares are exact, red, green, blue and alpha.
+- The blur's window is cut at the edge of the picture and its weights renormalized. The picture is what all of
+  the object's effects need together: with the blur alone, the object and ceil(2.5 sigma) around it. A larger
+  one makes the blur's rim fainter by up to 3 levels, so a Glow after a blur changes the rim slightly.
+- Open: at some radii Fireworks MX leaves out the outermost row or column of the rim (alpha 1-2) on some sides.
+  A Glow of threshold 1 starts from those pixels, so there it can be a pixel larger in FireCraft.
 
 **Inner Glow with an offset** (same probe, `SET=3`). It starts from every visible pixel. A width below 2
 draws as 2. With no offset the softened glow doesn't fade towards the edge. A negative offset moves the

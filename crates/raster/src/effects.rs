@@ -370,8 +370,9 @@ impl Effect {
 
     /// [`apply_in`](Self::apply_in) with the object's own image's top-left in `img`, which can
     /// lie outside it when the buffer is cut to the output (plug-ins that anchor patterns to the
-    /// object's image, as Splat's Edges does), and the rectangle (x0, y0, x1, y1) a Glow keeps
-    /// of the picture, which a negative offset makes smaller than the object.
+    /// object's image, as Splat's Edges does), and a rectangle (x0, y0, x1, y1) of the picture: what a
+    /// Glow keeps, which a negative offset makes smaller than the object, or where a Gaussian blur
+    /// ends, which is the picture of all the object's effects.
     pub fn apply_at(
         &self,
         img: &mut RgbaImage,
@@ -486,7 +487,7 @@ impl Effect {
             }
             Effect::ColorFill { color, opacity, mode } => color_fill(img, *color, *opacity, *mode, math),
             Effect::GaussianBlur { radius } => match gaussian_sigma(*radius) {
-                Some(sigma) => gaussian_blur(img, sigma),
+                Some(sigma) => gaussian_blur_in(img, keep, sigma),
                 // Above 200 Fireworks fills the object's rectangle with its average colour.
                 None if *radius > 200.0 => average_colour(img),
                 None => {}
@@ -625,7 +626,7 @@ impl Effect {
     pub fn reach(&self) -> f32 {
         match self {
             // Fireworks' blurred output reaches ceil(2.5 sigma) beyond the object.
-            Effect::GaussianBlur { radius } => gaussian_sigma(*radius).map_or(0.0, |s| (s * 2.5).ceil()),
+            Effect::GaussianBlur { radius } => gaussian_sigma(*radius).map_or(0.0, gaussian_reach),
             Effect::MotionBlur { distance, .. } => *distance,
             Effect::Shadow {
                 distance, softness, ..
@@ -1043,51 +1044,82 @@ pub fn gaussian_sigma(radius: f32) -> Option<f32> {
     Some(radius.clamp(0.1, 70.0))
 }
 
-/// Fireworks' Gaussian blur (adapted from FirePixel's `gaussian_blur_raw`, single precision,
+/// How far a Gaussian blur draws beyond the object: ceil(2.5 sigma). (Rounded in single precision:
+/// 0.8 reaches 2 px, though the nearest `f32` to 0.8 is a little more.)
+fn gaussian_reach(sigma: f32) -> f32 {
+    (sigma * 2.5).ceil()
+}
+
+/// [`gaussian_blur`] in the picture `frame` (x0, y0, x1, y1) alone, where Fireworks MX cuts the
+/// blur's window (measured with `blur_probe`; a larger picture makes the rim fainter by up to 3
+/// levels).
+fn gaussian_blur_in(img: &mut RgbaImage, frame: (f64, f64, f64, f64), sigma: f32) {
+    let (x0, y0) = (frame.0.floor().max(0.0) as i64, frame.1.floor().max(0.0) as i64);
+    let x1 = (frame.2.ceil() as i64).min(i64::from(img.width()));
+    let y1 = (frame.3.ceil() as i64).min(i64::from(img.height()));
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let mut part = RgbaImage::new((x1 - x0) as u32, (y1 - y0) as u32, Rgba::TRANSPARENT);
+    part.copy_from(img, -x0, -y0);
+    gaussian_blur(&mut part, sigma);
+    img.copy_from(&part, x0, y0);
+}
+
+/// Fireworks MX's Gaussian blur, exact (arithmetic read from its code and checked with
+/// `blur_probe`, 2026-12-24; the structure was adapted from FirePixel's `gaussian_blur_raw`,
 /// Apache-2.0): a separable kernel of half-width ceil(3 sigma), weights
-/// exp(-x^2 / 2 sigma^2) / sqrt(2 pi sigma) computed in `f32`; horizontal pass, then vertical,
+/// exp(-x^2 / 2 sigma^2) / sqrt(6.28318 sigma) in single precision; horizontal pass, then vertical,
 /// each rounding down to 8 bits. Per output pixel the window is cut at the image edge (weights
 /// renormalized); alpha is the weighted mean over the window, colour the weighted mean over
-/// the window's pixels with alpha above 0 (not alpha-weighted).
+/// the window's pixels with alpha above 0 (not alpha-weighted). The sums are double precision, so
+/// an opaque area stays opaque; green and blue are divided by a weight rounded to single
+/// precision, which costs them a level at some radii.
 pub fn gaussian_blur(img: &mut RgbaImage, sigma: f32) {
+    /// 2 pi as Fireworks writes it.
+    #[allow(clippy::approx_constant, reason = "Fireworks MX's own rounded value, needed to match it")]
+    const TWO_PI: f64 = 6.28318;
     let (w, h) = (img.width() as usize, img.height() as usize);
     if w == 0 || h == 0 || sigma.is_nan() || sigma <= 0.0 {
         return;
     }
-    let s = sigma as f64;
-    let f = |v: f64| v as f32 as f64;
+    let s = f64::from(sigma);
     let n = (s * 3.0).ceil().max(0.0) as usize;
-    let two = f(f(s + s) * s);
-    let inv = f(1.0 / f(s * std::f64::consts::TAU));
-    let norm = inv.powf(0.5);
-    let mut kernel: Vec<f32> = (0..=n)
+    let two = s * s + s * s;
+    let norm = f64::from((1.0 / (s * TWO_PI)).sqrt() as f32);
+    let mut kernel: Vec<f64> = (0..=n)
         .map(|i| {
-            let x = i as i64 - n as i64;
-            ((f(-((x * x) as f64)) / two).exp() * norm) as f32
+            let x = i as f64 - n as f64;
+            f64::from(((-(x * x) / two).exp() * norm) as f32)
         })
         .collect();
-    let tail: Vec<f32> = kernel.iter().rev().skip(1).copied().collect();
+    let tail: Vec<f64> = kernel.iter().rev().skip(1).copied().collect();
     kernel.extend(tail);
     let pass = |src: &[[u8; 4]], dst: &mut [[u8; 4]]| {
         let len = src.len();
         for (t, d) in dst.iter_mut().enumerate() {
             let (lo, hi) = (t.saturating_sub(n), (len - 1).min(t + n));
-            let (mut sw, mut sa, mut swc) = (0.0f32, 0.0f32, 0.0f32);
-            let mut sc = [0.0f32; 3];
+            let (mut sw, mut sa, mut swc) = (0.0f64, 0.0f64, 0.0f64);
+            let mut sc = [0.0f64; 3];
             for (j, p) in src.iter().enumerate().take(hi + 1).skip(lo) {
                 let k = kernel.get(j + n - t).copied().unwrap_or(0.0);
                 if p[3] != 0 {
                     for (c, acc) in sc.iter_mut().enumerate() {
-                        *acc += p[c] as f32 * k;
+                        *acc += f64::from(p[c]) * k;
                     }
                     swc += k;
                 }
-                sa += p[3] as f32 * k;
+                sa += f64::from(p[3]) * k;
                 sw += k;
             }
-            let fl = |v: f32| v.floor().clamp(0.0, 255.0) as u8;
-            let col = |c: usize| if swc != 0.0 { fl(sc[c] / swc) } else { 0 };
-            *d = [col(0), col(1), col(2), if sw != 0.0 { fl(sa / sw) } else { 0 }];
+            let fl = |v: f64| v.clamp(0.0, 255.0) as u8;
+            let [r, g, b] = if swc == 0.0 {
+                [0; 3]
+            } else {
+                let rounded = f64::from(swc as f32);
+                [fl(f64::from((sc[0] / swc) as f32)), fl(sc[1] / rounded), fl(sc[2] / rounded)]
+            };
+            *d = [r, g, b, if sw != 0.0 { fl(sa / sw) } else { 0 }];
         }
     };
     let src: Vec<[u8; 4]> = img.pixels().iter().map(|p| [p.r, p.g, p.b, p.a]).collect();
@@ -1280,14 +1312,17 @@ impl GlowShape {
 
     /// Glow: coverage by the Euclidean distance d to the object. Hard, its band is anti-aliased,
     /// clamp(offset + width + 1 - d, 0, 1); softened, it is a hard band one pixel wider. With no
-    /// offset every visible pixel is filled too, whatever the threshold: that keeps the softened
-    /// glow's strength at the edge, and shows through a semi-transparent object. A width of 0
-    /// is no exception to any of this.
+    /// offset the visible pixels are filled too, whatever the threshold: that keeps the softened
+    /// glow's strength at the edge, and shows through a semi-transparent object. Pixels too faint
+    /// to be the object are filled from the glow's reach on, softness included, so a softened glow
+    /// dips between its band and them (`blur_probe`, `SET=3`). A width of 0 is no exception to
+    /// any of this.
     fn outside(&self, img: &RgbaImage, math: crate::ColorMath) -> Vec<f32> {
         let (w, h) = (img.width(), img.height());
         let object: Vec<bool> = img.pixels().iter().map(|p| self.is_object(p.a)).collect();
         let soft = self.softness > 0.0;
         let end = self.offset + self.width.max(0.0) + 1.0;
+        let reach = end + self.softness.max(0.0);
         let distance = distance_to(&object, w, h);
         let band: Vec<f32> = distance
             .iter()
@@ -1305,15 +1340,14 @@ impl GlowShape {
                     (end - d).clamp(0.0, 1.0)
                 };
                 // The band's anti-aliased rim stays where it crosses faint pixels.
-                if filled && cover == 0.0 { 255.0 } else { cover * 255.0 }
+                if filled && cover == 0.0 && d >= reach { 255.0 } else { cover * 255.0 }
             })
             .collect();
         let mut plane = tent_plane(&band, w, h, self.softness.round().max(0.0) as usize, math);
         if soft {
             // Softened, it fades out at its reach as a hard one does.
-            let reach = end + self.softness;
             for ((v, &d), p) in plane.iter_mut().zip(&distance).zip(img.pixels()) {
-                if d > reach - 1.0 && !(self.offset == 0.0 && p.a > 0) {
+                if d > reach - 1.0 && !(self.offset == 0.0 && p.a > 0 && d >= reach) {
                     *v *= (reach - d).clamp(0.0, 1.0);
                 }
             }
@@ -1736,6 +1770,57 @@ mod tests {
         // Less than nothing left: the object is cut on each side, in the end down to nothing.
         assert_eq!(glow_row(0.0, 0.0, -3.0, 20, 5), [0, 0, 0, 255, 255]);
         assert!(glow_row(0.0, 0.0, -30.0, 0, 60).iter().all(|a| *a == 0));
+    }
+
+    /// A blurred opaque area stays opaque at every radius, as in Fireworks MX; a sum in single
+    /// precision left alpha 254 at most of them.
+    #[test]
+    fn a_gaussian_blur_keeps_an_opaque_area_opaque() {
+        for tenths in 1..=80 {
+            let mut img = RgbaImage::new(60, 60, Rgba::new(200, 100, 255, 255));
+            gaussian_blur(&mut img, tenths as f32 / 10.0);
+            let c = img.get(30, 30).unwrap_or(Rgba::TRANSPARENT);
+            assert_eq!((c.r, c.a), (200, 255), "radius {tenths} / 10");
+        }
+    }
+
+    /// A Glow of threshold 0 starts from opaque pixels only: after a blur of 1.2 its width and
+    /// offset must still count (emoji4_p2_mx.png).
+    #[test]
+    fn a_glow_after_a_blur_follows_its_width_and_offset() {
+        // The glow's columns left of a block that starts at 40, in the row through its middle.
+        let glowing = |width: f32, offset: f32| -> Vec<i64> {
+            let mut img = RgbaImage::new(120, 120, Rgba::TRANSPARENT);
+            for y in 40..80 {
+                for x in 40..80 {
+                    img.set(x, y, Rgba::new(0, 0, 0, 255));
+                }
+            }
+            Effect::GaussianBlur { radius: 1.2 }.apply(&mut img);
+            let white = Rgba::new(255, 255, 255, 255);
+            Effect::Glow { color: white, width, opacity: 1.0, softness: 0.0, offset, threshold: 0.0, inner: false }.apply(&mut img);
+            (0..60).filter(|x| img.get(*x, 60).is_some_and(|p| p.a == 255 && p.r > 128)).collect()
+        };
+        // The blur leaves alpha 255 from column 44 on; its fainter rim, 37 to 43, is filled at offset 0.
+        assert_eq!(glowing(8.0, 0.0).first(), Some(&36));
+        assert_eq!(glowing(14.0, 0.0).first(), Some(&30));
+        assert_eq!(glowing(5.0, 8.0), [31, 32, 33, 34, 35]);
+    }
+
+    /// Softened, a Glow of threshold 0 dips between its band and the faint pixels filled at offset
+    /// 0 (measured, `blur_probe` `SET=3`: alpha 8 beside a solid block, softness 4, width 5).
+    #[test]
+    fn a_softened_glow_dips_before_faint_pixels() {
+        let shape = GlowShape { width: 5.0, softness: 4.0, offset: 0.0, threshold: 0.0 };
+        let mut img = RgbaImage::new(60, 40, Rgba::new(200, 160, 60, 8));
+        for y in 0..40 {
+            for x in 0..14 {
+                img.set(x, y, Rgba::new(200, 160, 60, 255));
+            }
+        }
+        let plane = shape.outside(&img, crate::ColorMath::Classic);
+        let row: Vec<i32> = plane.iter().skip(20 * 60 + 14).take(14).map(|v| v.round() as i32).collect();
+        assert_eq!(row, [255, 255, 244, 224, 193, 163, 132, 122, 132, 163, 193, 224, 244, 255]);
     }
 
     /// `EdgeThreshold` decides which alphas a Glow starts from; Fireworks stores 1.
