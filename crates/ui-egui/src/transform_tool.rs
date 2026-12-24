@@ -184,7 +184,9 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
         let single = match d.selection.as_slice() {
             [r] if d.motion_refs() == d.selection => d.instance_quad(*r).and_then(|(q, content)| {
                 let mut e = d.element(*r)?.clone();
-                if let firecraft_doc::ElementKind::Instance { matrix, bounds, .. } = &mut e.kind {
+                if let firecraft_doc::ElementKind::Instance { matrix, bounds, on_grid, .. } = &mut e.kind {
+                    // (Ctrl's sub-pixel moves count from where it is.)
+                    on_grid.get_or_insert(*matrix);
                     *matrix = Affine::IDENTITY;
                     *bounds = Some(content);
                 }

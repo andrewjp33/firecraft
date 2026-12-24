@@ -349,6 +349,11 @@ fn read_instance(n: &Node, ctx: &Ctx) -> ElementKind {
         anim: read_animation(n),
         // FireCraft's own (Fireworks writes none): how the instance was drawn when saved.
         interpolation: n.int_of("FCI").and_then(firecraft_raster::transform::Resample::from_fw_code),
+        on_grid: {
+            let off = |tag| n.float_of(tag).filter(|v| v.is_finite());
+            (off("FCX").is_some() || off("FCY").is_some())
+                .then(|| Affine::translate(-off("FCX").unwrap_or(0.0), -off("FCY").unwrap_or(0.0)).then(&matrix))
+        },
     }
 }
 

@@ -566,6 +566,7 @@ mod cs_compat_tests {
                 bounds: None,
                 anim: firecraft_doc::Animation::default(),
                 interpolation: None,
+                on_grid: None,
             })
         };
         let rotated = Affine {

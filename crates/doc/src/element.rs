@@ -201,9 +201,20 @@ fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
     }
 }
 
+/// [`map_instance_child`] for an instance the user moved off whole pixels by `nudge`: its bitmaps
+/// are scaled on whole pixels as without it (Fireworks MX's way), and the result moved by it.
+fn map_nudged_child(e: &mut Element, matrix: &Affine, nudge: (f64, f64), method: Resample) {
+    // Any other way of drawing takes the matrix's exact place already.
+    if nudge == (0.0, 0.0) || method != Resample::Bicubic || !matrix.is_affine() || matrix.b != 0.0 || matrix.c != 0.0 {
+        return map_instance_child(e, matrix, method);
+    }
+    map_instance_child(e, &Affine::translate(-nudge.0, -nudge.1).then(matrix), method);
+    e.transform_attrs(&Affine::translate(nudge.0, nudge.1), method, Attributes::SCALE);
+}
+
 /// Where `c`, a member of an instance's symbol, reaches once mapped onto the canvas by
 /// `matrix` (affine): its strokes and effects at canvas size. A bitmap reaches its mapped box
-/// (its resampled pixels stay inside it) and its effects' margin; a group without effects, its
+/// (its pixels at most two beyond it, put on whole ones) and its effects' margin; a group without effects, its
 /// members'; anything else is mapped as drawing it would map it.
 fn mapped_reach(c: &Element, matrix: &Affine, inner: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
     match &c.kind {
@@ -213,7 +224,7 @@ fn mapped_reach(c: &Element, matrix: &Affine, inner: &RenderCtx) -> Option<(f64,
             // Its effects as the instance draws them (a copy shares the pixels).
             let mut drawn = c.clone();
             crate::effects::scale_fireworks_effects(&mut drawn.effects, matrix);
-            let m = drawn.effect_margin() as f64 + 1.0;
+            let m = drawn.effect_margin() as f64 + 2.0;
             Some((x - m, y - m, w + 2.0 * m, h + 2.0 * m))
         }
         ElementKind::Group(children) if c.effects.iter().all(|e| !e.visible()) => {
@@ -906,6 +917,25 @@ pub fn plain_move(m: &Affine) -> Option<(f64, f64)> {
     plain.then_some((m.e, m.f))
 }
 
+/// Whether two instance matrices differ in place only.
+fn same_but_place(p: &Affine, q: &Affine) -> bool {
+    p.is_affine()
+        && q.is_affine()
+        && [p.a - q.a, p.b - q.b, p.c - q.c, p.d - q.d, p.i - q.i].iter().all(|v| v.abs() < 1e-9)
+}
+
+/// How far the user moved an instance off whole pixels, -0.5 to 0.5 each way: from `on_grid` to
+/// `matrix`, without the whole pixels. Resized or turned since, it is back on them.
+pub fn off_grid(matrix: &Affine, on_grid: Option<&Affine>) -> (f64, f64) {
+    let Some(g) = on_grid.filter(|g| same_but_place(matrix, g)) else { return (0.0, 0.0) };
+    let rest = |v: f64| {
+        let r = v - v.round();
+        // (Ten steps of a tenth are a whole one.)
+        if r.is_finite() && r.abs() > 1e-6 { r } else { 0.0 }
+    };
+    (rest(matrix.e - g.e), rest(matrix.f - g.f))
+}
+
 /// Move where Fireworks CS placed an instance (`ATMv` in its node `raw`, in the same coordinates as
 /// its matrix). It goes along when the instance is moved and stays through every other transform
 /// (Fireworks CS6, 2026-12-20); how CS6 stretches a 9-slice symbol's bitmaps depends on it.
@@ -1031,6 +1061,11 @@ pub enum ElementKind {
         /// follows the enclosing instance's, else the document's (Preferences > Interpolation),
         /// as Fireworks draws them.
         interpolation: Option<Resample>,
+        /// `matrix` as it was before the user moved the instance off whole pixels (Ctrl's sub-pixel
+        /// moves): the fraction moved since shows in its bitmaps ([`off_grid`]). Fireworks' files
+        /// have fractions in their matrices too, from scaling, but it draws an instance's bitmaps
+        /// on whole pixels. Saved as FireCraft's own `FCXf` and `FCYf`, the fraction itself.
+        on_grid: Option<Affine>,
     },
     /// Slices, hotspots and anything not yet modelled.
     Other {
@@ -1365,8 +1400,9 @@ impl Element {
                     c.translate(dx, dy);
                 }
             }
-            ElementKind::Instance { matrix, bounds, .. } => {
+            ElementKind::Instance { matrix, bounds, on_grid, .. } => {
                 *matrix = Affine::translate(dx, dy).then(matrix);
+                *on_grid = on_grid.map(|g| Affine::translate(dx, dy).then(&g));
                 if let Some(b) = bounds {
                     b.0 += dx;
                     b.1 += dy;
@@ -1526,7 +1562,13 @@ impl Element {
                     c.transform_attrs(m, method, attrs);
                 }
             }
-            ElementKind::Instance { matrix, bounds, .. } => {
+            ElementKind::Instance { matrix, bounds, on_grid, .. } => {
+                if attrs.effects == EffectValues::Fireworks {
+                    // Drawn through an enclosing instance.
+                    *on_grid = on_grid.map(|g| m.then(&g));
+                } else if plain_move(m).is_some() && on_grid.is_none_or(|g| !same_but_place(matrix, &g)) {
+                    *on_grid = Some(*matrix);
+                }
                 *matrix = m.then(matrix);
                 if let Some(b) = bounds {
                     *b = m.map_rect(b.0, b.1, b.2, b.3);
@@ -1609,7 +1651,7 @@ impl Element {
     }
 
     fn instance_elements(&self, ctx: &RenderCtx) -> Option<Vec<Element>> {
-        let ElementKind::Instance { matrix, .. } = &self.kind else {
+        let ElementKind::Instance { matrix, on_grid, .. } = &self.kind else {
             return None;
         };
         let mut out = self.symbol_elements(ctx)?;
@@ -1630,7 +1672,8 @@ impl Element {
             return Some(out);
         }
         let method = ctx.deeper(self).interpolation;
-        out.iter_mut().for_each(|e| map_instance_child(e, matrix, method));
+        let nudge = off_grid(matrix, on_grid.as_ref());
+        out.iter_mut().for_each(|e| map_nudged_child(e, matrix, nudge, method));
         Some(out)
     }
 

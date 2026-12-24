@@ -300,7 +300,8 @@ Fireworks MX):
   pixels. Fireworks MX's Ctrl+Left/Right stay Subselect/Superselect. The crop box and the marquee
   move by whole pixels only, so these keys leave them be. Each press is a "Move" undo step.
 * A fraction **resamples bitmaps** (their pixels sit on the grid) with the Interpolation
-  preference, as Ctrl with the Scale tool does; paths, text and symbol instances just move.
+  preference, as Ctrl with the Scale tool does; paths and text just move. So do symbol instances,
+  and the bitmaps in them show the fraction ([symbols.md](symbols.md)).
   Whole steps copy pixels exactly. A drag resamples once from where the drag began, but each key
   press resamples again, so many fine nudges soften a bitmap more than one move would. Objects
   slow to render (heavy effects) move as pictures of themselves during a Ctrl drag, as with the

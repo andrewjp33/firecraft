@@ -3,6 +3,7 @@
 //! half upright, lower half level), whose drawn profile is the kernel itself; and S, an opaque
 //! shape with straight and slanted edges on nothing, for the rim's alpha. Each is placed at
 //! several scales and sub-pixel places on a transparent canvas; the matrices are printed.
+//! NUDGED=1 marks them as moved a quarter pixel by the user (`FCXf`), which Fireworks should ignore.
 //! Re-save it in Fireworks MX (tools/fwmx-oracle/run_jsf.sh) and read the profiles.
 use firecraft_doc::{Bitmap, Document, Element, ElementKind, SymbolKind};
 use firecraft_engine::{DocState, ElementRef};
@@ -38,6 +39,7 @@ fn shape() -> RgbaImage {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(1).ok_or("usage: shrink_probe <out.png>")?;
     let mut d = DocState::new(Document::new(900, 620, 72.0, None));
+    let nudged = std::env::var_os("NUDGED").is_some();
     let mut ids = Vec::new();
     for (i, (name, image)) in [("L", lines()), ("S", shape())].into_iter().enumerate() {
         d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 110 * i as i64, y: 0, image })), "Bitmap");
@@ -60,6 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{} {s} {} {} {content:?}", if k == 0 { 'L' } else { 'S' }, matrix.e, matrix.f);
             let el = Element::new(ElementKind::Instance {
                 symbol: id, name: def.name.clone(), matrix, bounds, anim: Default::default(), interpolation: None,
+                on_grid: nudged.then(|| Affine::translate(-0.25, 0.0).then(&matrix)),
             });
             d.add_element(el, "Insert Instance");
         }

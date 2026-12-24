@@ -114,8 +114,16 @@ alpha 1-6 off slanted edges. Hardly visible, until a Glow of width 0 made those 
 black specks around the robots of mechscene2_loop2.png.
 
 Only instances: a bitmap moved or scaled itself keeps the exact place and size asked for (Ctrl's
-[sub-pixel moves](objects.md)). An instance keeps a fraction of its position too, but its bitmaps
-are drawn on whole pixels.
+[sub-pixel moves](objects.md)).
+
+**An instance the user moved off whole pixels** (the same Ctrl moves; the user's request,
+2026-12-24) shows the fraction in its bitmaps: they are scaled as above, then the result is moved by
+the fraction. The fraction in an instance's matrix can't tell: of 420 instances in the reference
+files 98 have one, nearly all from scaling (134.95 for a robot at 90%), and Fireworks MX draws all of
+them on whole pixels. So FireCraft remembers the matrix from before such a move (`on_grid`, `off_grid`
+in crates/doc/src/element.rs) and saves the fraction as its own `FCXf` / `FCYf`. Fireworks never
+writes those, so its files are drawn its way. Moves that add up to whole pixels are crisp again;
+resizing or turning the instance puts it back on whole pixels.
 
 Not measured: turned or skewed instances (the same kernel, placed by the matrix), the other
 Interpolation settings, and bitmaps scaled themselves.

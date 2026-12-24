@@ -3728,6 +3728,66 @@ mod tests {
         assert_eq!(d.element(r).cloned(), quarter);
     }
 
+    /// A symbol scaled to a fractional place, as Fireworks saves them: drawn on whole pixels, but a
+    /// sub-pixel move shows in its bitmap, until it adds up to whole pixels.
+    #[test]
+    fn exact_moves_show_in_symbols_bitmaps() {
+        use firecraft_raster::transform::Affine;
+        let (mut d, r) = flat_red_and_blue();
+        d.selection = vec![r];
+        d.convert_to_symbol("S", firecraft_doc::SymbolKind::Graphic).expect("a symbol");
+        let r = d.selection[0];
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *matrix = Affine { a: 0.7, d: 0.7, e: matrix.e + 0.13, ..*matrix };
+        }
+        let mut cache = firecraft_doc::RenderCache::new();
+        let mut shown = |d: &DocState| {
+            let img = d.doc.render_cached(0, &mut cache);
+            assert_eq!(img, d.doc.render(0), "the cache agrees");
+            img
+        };
+        let shifted = |a: &RgbaImage, b: &RgbaImage| {
+            let (w, h) = (i64::from(a.width()), i64::from(a.height()));
+            (0..h).all(|y| (1..w).all(|x| a.get(x - 1, y) == b.get(x, y)))
+        };
+        let start = shown(&d);
+        // Whole pixels: the same picture elsewhere.
+        d.move_selection_exact(1.0, 0.0, "Move");
+        let one = shown(&d);
+        assert!(shifted(&start, &one));
+        d.undo();
+        // A quarter: soft edges, not a jump. Four of them: whole again, crisp.
+        d.move_selection_exact(0.25, 0.0, "Move");
+        let quarter = shown(&d);
+        assert_ne!(quarter, start);
+        assert_ne!(quarter, one);
+        // Saved and opened, it looks the same.
+        let back = firecraft_io::open(&firecraft_io::save_fireworks_png(&d.doc).expect("saved"), None).expect("opened");
+        assert_eq!(back.render(0), quarter);
+        // The transform tools rebuild an instance's matrix from its symbol: the same move from there.
+        let mut own = d.element(r).cloned().expect("an instance");
+        let mut to = Affine::IDENTITY;
+        if let ElementKind::Instance { matrix, on_grid, .. } = &mut own.kind {
+            on_grid.get_or_insert(*matrix);
+            to = Affine::translate(0.5, 0.0).then(matrix);
+            *matrix = Affine::IDENTITY;
+        }
+        d.transform_from(&[(r, own)], &to, "Move");
+        let rebuilt = shown(&d);
+        d.undo();
+        d.move_selection_exact(0.5, 0.0, "Move");
+        assert_eq!(rebuilt, shown(&d));
+        d.move_selection_exact(0.25, 0.0, "Move");
+        assert_eq!(shown(&d), one);
+        // Resized, it is on whole pixels again, as Fireworks draws it.
+        d.undo();
+        let m = Affine { a: 0.9, d: 0.9, ..Affine::IDENTITY };
+        let from = d.selected_elements();
+        d.transform_from(&from, &m, "Scale");
+        let ElementKind::Instance { matrix, on_grid, .. } = &d.element(r).expect("an instance").kind else { panic!() };
+        assert_eq!(firecraft_doc::off_grid(matrix, on_grid.as_ref()), (0.0, 0.0));
+    }
+
     #[test]
     fn vector_tools_exit_bitmap_mode_deselecting() {
         // Fireworks MX (2026-12-06): a bitmap double-clicked, then the Rectangle tool chosen:

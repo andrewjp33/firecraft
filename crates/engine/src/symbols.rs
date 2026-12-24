@@ -250,6 +250,7 @@ impl DocState {
                 bounds: Some((x, y, w, h)),
                 anim: firecraft_doc::Animation::default(),
                 interpolation: None,
+                on_grid: None,
             });
             if let Some(m) = mask {
                 if let Some(e) = s.element_mut(m) {
@@ -506,6 +507,7 @@ impl DocState {
             bounds,
             anim,
             interpolation: None,
+            on_grid: None,
         });
         self.add_element(el, "Insert Instance");
     }

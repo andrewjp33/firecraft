@@ -34,7 +34,7 @@ pub use pages::{Page, PageContent, Pages, SharedLayer};
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
-pub use element::{shift_placing, 
+pub use element::{off_grid, shift_placing, 
     Animation, Attributes, BezierPoint, Bitmap, Contour, Element, ElementKind, Fill, MaskFlags, MaskMode, Path, PolyLine, PolyPoint, RectShape,
     StoredPolyline, Stroke, Text, TextPath, TextRun, Texture, mask_cache, mask_strength, remap_tiles, tile_refs,
 };
@@ -596,6 +596,7 @@ mod animation_tests {
             bounds: Some((0.0, 0.0, 10.0, 10.0)),
             anim: anim(frames),
             interpolation: None,
+            on_grid: None,
         })
     }
 
@@ -731,6 +732,7 @@ mod tests {
                         bounds: None,
                         anim: Animation::default(),
                         interpolation: None,
+                        on_grid: None,
                     }));
                 }
             }
@@ -756,6 +758,7 @@ mod tests {
                 bounds: None,
                 anim: Animation::default(),
                 interpolation: None,
+                on_grid: None,
             }));
         }
         let t = std::time::Instant::now();
@@ -824,6 +827,7 @@ mod tests {
                 bounds: None,
                 anim: Animation::default(),
                 interpolation: None,
+                on_grid: None,
             })
         };
         let bitmap = Element::new(ElementKind::Bitmap(Bitmap {
@@ -874,6 +878,7 @@ mod tests {
             bounds: None,
             anim: Animation::default(),
             interpolation: None,
+            on_grid: None,
         });
         inst.effects.push(effects::EffectEntry::from_pairs(&[
             ("EffectMoaID", "{3439b08c-1921-11d3-9bde00e02910d580}"),

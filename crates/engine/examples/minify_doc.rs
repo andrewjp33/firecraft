@@ -96,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             bounds,
             anim: Default::default(),
             interpolation: None,
+            on_grid: None,
         });
         el.name = Some(name);
         d.add_element(el, "Insert Instance");
