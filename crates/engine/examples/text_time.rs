@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let by = f64::from(k) * 0.3;
                 let quad = [(x, y), (x + w, y + h * by), (x + w * (1.0 - by), y + h), (x, y + h)];
                 let Some(m) = firecraft_raster::transform::Affine::rect_to_quad((x, y, w, h), quad) else { continue };
-                let step = ms(&mut || d.transform_from_live(&originals, &m));
+                let step = ms(&mut || d.transform_from_live(&originals, &m, false));
                 let size = d.element(r).and_then(|e| e.bounds()).map(|b| (b.2, b.3));
                 let end = ms(&mut || d.transform_from(&originals, &m, "Distort"));
                 println!("  distorted by {by:.1}: step {step:.1} ms {size:?}, let go {end:.1} ms");

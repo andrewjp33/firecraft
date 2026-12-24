@@ -663,7 +663,7 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             matrix,
             anim,
             interpolation,
-            on_grid,
+            placing,
             ..
         } => {
             let mut raw = el.raw.clone();
@@ -710,13 +710,19 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             put(&mut n, Node::int("FCI", interpolation.unwrap_or(w.interpolation).fw_code()));
             // How far the user moved it off whole pixels, if at all: its bitmaps show that.
             // (Fireworks ignores these too.)
-            let (nx, ny) = firecraft_doc::off_grid(matrix, on_grid.as_ref());
+            let (nx, ny) = placing.off_grid(matrix);
             for (tag, v) in [("FCX", nx), ("FCY", ny)] {
                 if v == 0.0 {
                     n.children.retain(|c| !c.is(tag));
                 } else {
                     put(&mut n, Node::float(tag, v));
                 }
+            }
+            // Or that they show its exact place and size.
+            if *placing == firecraft_doc::Placing::Exact {
+                put(&mut n, Node::bool("FCE", true));
+            } else {
+                n.children.retain(|c| !c.is("FCE"));
             }
             n
         }
@@ -2467,7 +2473,7 @@ mod animation_write_tests {
             bounds: None,
             anim,
             interpolation: None,
-            on_grid: None,
+            placing: Default::default(),
         }));
         let (root, _) = super::fireworks_tree(&doc);
         let als = find(&root, "ALS").expect("an instance");
@@ -2510,7 +2516,7 @@ mod animation_write_tests {
                 bounds: None,
                 anim: Animation::default(),
                 interpolation,
-                on_grid: None,
+                placing: Default::default(),
             })
         };
         let mut doc = Document::new(200, 150, 72.0, None);

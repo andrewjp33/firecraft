@@ -1832,12 +1832,14 @@ impl DocState {
     }
 
     /// [`transform_from`](Self::transform_from) as part of a live edit (no undo step of its own).
+    /// `exact`: see [`transform_from_exact`](Self::transform_from_exact).
     pub fn transform_from_live(
         &mut self,
         originals: &[(ElementRef, Element)],
         m: &firecraft_raster::transform::Affine,
+        exact: bool,
     ) {
-        let (method, attrs) = (self.interpolation, self.transform_attributes());
+        let (method, attrs) = (self.interpolation, self.transform_attributes().with_exact(exact));
         for (r, orig) in originals {
             if let Some(e) = self.element_mut(*r) {
                 // Text in perspective is drawn afresh: bending its picture took up to 20 times as
@@ -1933,6 +1935,18 @@ impl DocState {
         label: &str,
     ) {
         self.transform_from_attrs(originals, m, label, self.transform_attributes());
+    }
+
+    /// [`transform_from`](Self::transform_from) to a sub-pixel size the user asked for (Ctrl with
+    /// the Scale tool) if `exact`: symbol instances show it in their bitmaps too.
+    pub fn transform_from_exact(
+        &mut self,
+        originals: &[(ElementRef, Element)],
+        m: &firecraft_raster::transform::Affine,
+        label: &str,
+        exact: bool,
+    ) {
+        self.transform_from_attrs(originals, m, label, self.transform_attributes().with_exact(exact));
     }
 
     /// [`transform_from`](Self::transform_from), with what happens to strokes, fills and
@@ -3767,8 +3781,8 @@ mod tests {
         // The transform tools rebuild an instance's matrix from its symbol: the same move from there.
         let mut own = d.element(r).cloned().expect("an instance");
         let mut to = Affine::IDENTITY;
-        if let ElementKind::Instance { matrix, on_grid, .. } = &mut own.kind {
-            on_grid.get_or_insert(*matrix);
+        if let ElementKind::Instance { matrix, placing, .. } = &mut own.kind {
+            *placing = placing.from_here(matrix);
             to = Affine::translate(0.5, 0.0).then(matrix);
             *matrix = Affine::IDENTITY;
         }
@@ -3779,13 +3793,71 @@ mod tests {
         assert_eq!(rebuilt, shown(&d));
         d.move_selection_exact(0.25, 0.0, "Move");
         assert_eq!(shown(&d), one);
-        // Resized, it is on whole pixels again, as Fireworks draws it.
+        // Resized, a sub-pixel place keeps its look; one on whole pixels stays there.
         d.undo();
         let m = Affine { a: 0.9, d: 0.9, ..Affine::IDENTITY };
+        let placing = |d: &DocState| match &d.element(r).expect("an object").kind {
+            ElementKind::Instance { placing, .. } => *placing,
+            _ => panic!("an instance"),
+        };
         let from = d.selected_elements();
         d.transform_from(&from, &m, "Scale");
-        let ElementKind::Instance { matrix, on_grid, .. } = &d.element(r).expect("an instance").kind else { panic!() };
-        assert_eq!(firecraft_doc::off_grid(matrix, on_grid.as_ref()), (0.0, 0.0));
+        assert_eq!(placing(&d), firecraft_doc::Placing::Exact);
+        while d.history.next_undo() == Some("Move") || d.history.next_undo() == Some("Scale") {
+            d.undo();
+        }
+        assert_eq!(shown(&d), start);
+        let from = d.selected_elements();
+        d.transform_from(&from, &m, "Scale");
+        assert_eq!(placing(&d), firecraft_doc::Placing::Grid);
+    }
+
+    /// Ctrl with the Scale tool: a symbol's bitmap gets the exact size a bitmap itself would.
+    #[test]
+    fn exact_sizes_show_in_symbols_bitmaps() {
+        use firecraft_doc::Placing;
+        use firecraft_raster::transform::Affine;
+        let (mut d, r) = flat_red_and_blue();
+        d.selection = vec![r];
+        let (x, y, w, h) = d.selection_bounds().expect("bounds");
+        let from = (x, y, w, h);
+        let to = |w2: f64| Affine::rect_to_quad(from, [(x, y), (x + w2, y), (x + w2, y + h), (x, y + h)]).expect("a map");
+        let mut cache = firecraft_doc::RenderCache::new();
+        let mut shown = |d: &DocState| {
+            let img = d.doc.render_cached(0, &mut cache);
+            assert_eq!(img, d.doc.render(0), "the cache agrees");
+            img
+        };
+        // The bitmap itself.
+        let start = d.selected_elements();
+        d.transform_from_exact(&start, &to(w - 9.6), "Scale", true);
+        let bitmap = shown(&d);
+        d.undo();
+        // The same in a symbol.
+        d.convert_to_symbol("S", firecraft_doc::SymbolKind::Graphic).expect("a symbol");
+        let r = d.selection[0];
+        let start = d.selected_elements();
+        d.transform_from(&start, &to(w - 9.6), "Scale");
+        let whole = shown(&d);
+        assert_ne!(whole, bitmap, "on whole pixels without Ctrl");
+        d.undo();
+        d.transform_from_exact(&start, &to(w - 9.6), "Scale", true);
+        assert_eq!(shown(&d), bitmap);
+        let back = firecraft_io::open(&firecraft_io::save_fireworks_png(&d.doc).expect("saved"), None).expect("opened");
+        assert_eq!(back.render(0), bitmap);
+        // It stays so when moved.
+        d.move_selection(3.0, 0.0, "Move");
+        let ElementKind::Instance { placing, .. } = &d.element(r).expect("an object").kind else { panic!() };
+        assert_eq!(*placing, Placing::Exact);
+        d.undo();
+        d.undo();
+        // A typed fraction does the same, a typed whole number doesn't.
+        d.resize_from(&start, from, (w - 9.6, h), false);
+        assert_eq!(shown(&d), bitmap);
+        d.undo();
+        d.resize_from(&start, from, (w - 9.0, h), false);
+        let ElementKind::Instance { placing, .. } = &d.element(r).expect("an object").kind else { panic!() };
+        assert_eq!(*placing, Placing::Grid);
     }
 
     #[test]

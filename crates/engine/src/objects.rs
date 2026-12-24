@@ -918,10 +918,13 @@ impl DocState {
         let Some(m) = Affine::rect_to_quad(from, quad) else {
             return;
         };
+        // (A typed fraction is a sub-pixel size asked for.)
+        let part = |v: f64| (v - v.round()).abs() > 1e-6;
+        let exact = part(w - w0) || part(h - h0);
         if live {
-            self.transform_from_live(originals, &m);
+            self.transform_from_live(originals, &m, exact);
         } else {
-            self.transform_from(originals, &m, "Transform");
+            self.transform_from_exact(originals, &m, "Transform", exact);
         }
     }
 

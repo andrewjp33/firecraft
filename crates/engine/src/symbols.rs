@@ -250,7 +250,7 @@ impl DocState {
                 bounds: Some((x, y, w, h)),
                 anim: firecraft_doc::Animation::default(),
                 interpolation: None,
-                on_grid: None,
+                placing: Default::default(),
             });
             if let Some(m) = mask {
                 if let Some(e) = s.element_mut(m) {
@@ -507,7 +507,7 @@ impl DocState {
             bounds,
             anim,
             interpolation: None,
-            on_grid: None,
+            placing: Default::default(),
         });
         self.add_element(el, "Insert Instance");
     }
@@ -1601,7 +1601,7 @@ mod tests {
             assert_eq!(look(&d), (Some(width), shadow.clone(), gradient));
             // The live preview of a drag shows the same.
             let mut d = make(on);
-            d.transform_from_live(&originals, &half);
+            d.transform_from_live(&originals, &half, false);
             assert_eq!(look(&d), (Some(width), shadow, gradient));
             let mut d = make(on);
             d.turn(crate::Turn::Rotate90Cw);

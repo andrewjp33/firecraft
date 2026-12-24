@@ -120,10 +120,18 @@ Only instances: a bitmap moved or scaled itself keeps the exact place and size a
 2026-12-24) shows the fraction in its bitmaps: they are scaled as above, then the result is moved by
 the fraction. The fraction in an instance's matrix can't tell: of 420 instances in the reference
 files 98 have one, nearly all from scaling (134.95 for a robot at 90%), and Fireworks MX draws all of
-them on whole pixels. So FireCraft remembers the matrix from before such a move (`on_grid`, `off_grid`
-in crates/doc/src/element.rs) and saves the fraction as its own `FCXf` / `FCYf`. Fireworks never
-writes those, so its files are drawn its way. Moves that add up to whole pixels are crisp again;
-resizing or turning the instance puts it back on whole pixels.
+them on whole pixels. So FireCraft remembers the matrix from before such a move (`Placing::Moved` in
+crates/doc/src/element.rs) and saves the fraction as its own `FCXf` / `FCYf`. Moves that add up to
+whole pixels are crisp again.
+
+**An instance the user gave a sub-pixel size** (Ctrl on a Scale tool handle, or a W or H typed with a
+fraction; the user's request, 2026-12-24) draws its bitmaps at exactly the matrix's place and size,
+pixel for pixel as a bitmap resized the same way (`Placing::Exact`, saved as `FCEb`). It stays so when
+moved or resized later, and so does one resized while at a sub-pixel place: an ordinary resize goes
+by whole pixels and keeps a sub-pixel edge's look, as for other objects. A bitmap that ends up
+covering whole pixels only is drawn Fireworks' way.
+
+Fireworks writes none of these fields, so its files are drawn its way.
 
 Not measured: turned or skewed instances (the same kernel, placed by the matrix), the other
 Interpolation settings, and bitmaps scaled themselves.

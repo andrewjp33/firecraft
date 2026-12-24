@@ -294,7 +294,7 @@ pub(crate) mod sources {
         ("edit_gradient", 0), ("edit_stroke", 0), ("edit_text_path", 0), ("fill_area", 0),
         ("flatten_refs", 1), ("format_selected_text", 0), ("move_selection", 2),
         ("move_selection_exact", 2), ("path_edit", 1), ("select_step", 0), ("set_colors", 0),
-        ("set_effects", 1), ("set_param_marks", 1), ("transform_from", 2), ("history.push", 0),
+        ("set_effects", 1), ("set_param_marks", 1), ("transform_from", 2), ("transform_from_exact", 2), ("history.push", 0),
     ];
 
     /// The interface's English: marked in the interface crate (`tl!`, `tm!`, `trf`, `trn`),

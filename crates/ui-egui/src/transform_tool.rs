@@ -126,6 +126,12 @@ pub struct TransformEdit {
     preview: Option<Preview>,
     /// The box is a symbol instance's own outline (drawn dotted, as Fireworks does).
     instance: bool,
+    /// A finished drag gave it a sub-pixel size (Ctrl on a handle); `dragged_exact`: the one going
+    /// on does.
+    exact: bool,
+    dragged_exact: bool,
+    /// The instance is at a sub-pixel place, whose look a resize keeps.
+    sub_pixel: bool,
 }
 
 /// How a transform is previewed while dragging.
@@ -183,19 +189,21 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
         // (Not when a linked mask moves with it: then everything transforms on the canvas.)
         let single = match d.selection.as_slice() {
             [r] if d.motion_refs() == d.selection => d.instance_quad(*r).and_then(|(q, content)| {
+                let mut sub_pixel = false;
                 let mut e = d.element(*r)?.clone();
-                if let firecraft_doc::ElementKind::Instance { matrix, bounds, on_grid, .. } = &mut e.kind {
+                if let firecraft_doc::ElementKind::Instance { matrix, bounds, placing, .. } = &mut e.kind {
+                    sub_pixel = placing.sub_pixel(matrix);
                     // (Ctrl's sub-pixel moves count from where it is.)
-                    on_grid.get_or_insert(*matrix);
+                    *placing = placing.from_here(matrix);
                     *matrix = Affine::IDENTITY;
                     *bounds = Some(content);
                 }
-                Some((q, content, vec![(*r, e)]))
+                Some((q, content, vec![(*r, e)], sub_pixel))
             }),
             _ => None,
         };
         // (A symbol that is a straight line: as it is on the canvas.)
-        let single = single.filter(|(_, (_, _, w, h), _)| w.abs() >= 1e-6 && h.abs() >= 1e-6);
+        let single = single.filter(|(_, (_, _, w, h), ..)| w.abs() >= 1e-6 && h.abs() >= 1e-6);
         let is_instance = d.selection.iter().any(|r| d.instance_quad(*r).is_some());
         // A single text: the box turns and slants with it too (Fireworks MX), also once the file
         // has been saved and opened again. The text itself stays as it is, so its effects and
@@ -205,8 +213,9 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             _ => None,
         };
         let from = text.map(|(q, _)| q);
+        let sub_pixel = single.as_ref().is_some_and(|s| s.3);
         let (quad, rect, originals) = match (single, text) {
-            (Some((q, content, originals)), _) => (q, content, originals),
+            (Some((q, content, originals, _)), _) => (q, content, originals),
             (None, Some((q, content))) => (q, content, d.selected_elements()),
             (None, None) => (corners(rect), rect, d.selected_elements()),
         };
@@ -223,6 +232,9 @@ fn sync<'a>(edit: &'a mut Option<TransformEdit>, d: &DocState) -> Option<&'a mut
             drag: None,
             preview: None,
             instance: is_instance,
+            exact: false,
+            dragged_exact: false,
+            sub_pixel,
         });
     }
     edit.as_mut()
@@ -764,15 +776,19 @@ fn drag_to(
     }
     let mut quad = dragged(tool, &drag, at, mods.shift, mods.alt);
     // Whole pixels unless Ctrl is held (as for the pivot: Ctrl = precise).
-    if !(mods.ctrl || mods.command) {
+    let precise = mods.ctrl || mods.command;
+    if !precise {
         quad = snap_to_pixels(tool, drag.handle, &drag.start_quad, quad);
     }
+    // Precisely resized, a symbol's bitmaps show the sub-pixel size, as a bitmap itself does.
+    let resizing = tool == Tool::Scale && matches!(drag.handle, Handle::Corner(_) | Handle::Edge(_));
+    let exact = edit.exact || resizing && (precise || edit.sub_pixel);
     let mut changed = false;
-    if quad != edit.quad
+    if (quad != edit.quad || exact != edit.dragged_exact)
         && let (Some(preview), Some(m)) = (&edit.preview, transform_to(edit, quad))
     {
         match preview {
-            Preview::Exact => d.transform_from_live(&edit.originals, &m),
+            Preview::Exact => d.transform_from_live(&edit.originals, &m, exact),
             Preview::Warp(baked) => d.preview_transform(baked, &m),
         }
         // Our own change: keep this edit going.
@@ -780,6 +796,7 @@ fn drag_to(
         changed = true;
     }
     edit.quad = quad;
+    edit.dragged_exact = exact;
     changed
 }
 
@@ -801,7 +818,8 @@ fn finish_drag(edit: &mut TransformEdit, d: &mut DocState, tool: Tool, drag: Dra
         && let Some(m) = transform_to(edit, edit.quad)
     {
         let originals = edit.originals.clone();
-        d.transform_from(&originals, &m, label);
+        d.transform_from_exact(&originals, &m, label, edit.dragged_exact);
+        edit.exact = edit.dragged_exact;
         edit.revision = d.revision;
     }
 }
@@ -947,6 +965,77 @@ mod tests {
             pivot: centre(&q),
             start,
         }
+    }
+
+    /// Ctrl on a Scale handle gives a symbol the size it gives a bitmap, pixel for pixel, live and at
+    /// the release; without Ctrl it stays on whole pixels, as Fireworks draws it.
+    #[test]
+    fn ctrl_resizes_a_symbol_like_a_bitmap() {
+        use firecraft_doc::{Document, ElementKind, Placing, SymbolKind};
+        use firecraft_raster::{Rgba, RgbaImage};
+        let ctrl = egui::Modifiers { ctrl: true, ..Default::default() };
+        let none = egui::Modifiers::default();
+        let doc = |symbol: bool| {
+            let mut img = RgbaImage::new(80, 60, Rgba::TRANSPARENT);
+            for y in 10..50 {
+                for x in 10..70 {
+                    img.set(x, y, Rgba::new((x * 3) as u8, (y * 4) as u8, if (x / 5) % 2 == 0 { 250 } else { 20 }, 255));
+                }
+            }
+            let mut d = DocState::new(Document::from_image(img, None));
+            d.selection = vec![ElementRef::new(0, 0)];
+            if symbol {
+                d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+            }
+            d
+        };
+        // Drags `handle` through `stops`, Ctrl or not at each; the canvas while dragging and after.
+        let pull = |d: &mut DocState, edit: &mut Option<TransformEdit>, handle: Handle, stops: &[(Pt, egui::Modifiers)]| {
+            let e = sync(edit, d).expect("a box");
+            let start = match handle {
+                Handle::Edge(1) => mid(e.quad[1], e.quad[2]),
+                _ => centre(&e.quad),
+            };
+            let held = drag(handle, e.quad, start);
+            e.preview = Some(Preview::Exact);
+            d.begin_live_edit("Transform");
+            for (by, mods) in stops {
+                drag_to(e, d, Tool::Scale, held, add(start, *by), *mods, Viewport::IDENTITY);
+            }
+            let live = d.doc.render(0);
+            finish_drag(e, d, Tool::Scale, held);
+            (live, d.doc.render(0))
+        };
+        let placing = |d: &DocState| match &d.element(d.selection[0]).expect("an object").kind {
+            ElementKind::Instance { placing, .. } => *placing,
+            _ => panic!("an instance"),
+        };
+        let (mut bitmap, mut symbol) = (doc(false), doc(true));
+        assert_eq!(bitmap.doc.render(0), symbol.doc.render(0));
+        let (mut e1, mut e2) = (None, None);
+        let by = (-20.4, 0.0);
+        let want = pull(&mut bitmap, &mut e1, Handle::Edge(1), &[(by, ctrl)]);
+        let got = pull(&mut symbol, &mut e2, Handle::Edge(1), &[(by, ctrl)]);
+        assert!(got == want && got.0 == got.1, "the same as a bitmap, while dragging and after");
+        // Moved then in the same edit, it keeps its size and look.
+        let (_, moved) = pull(&mut symbol, &mut e2, Handle::Move, &[((3.0, 0.0), none)]);
+        assert_eq!(placing(&symbol), Placing::Exact);
+        assert!((0..60).all(|y| (3..80).all(|x| moved.get(x, y) == got.1.get(x - 3, y))));
+        // Ctrl let go before the end: whole pixels.
+        let mut symbol = doc(true);
+        let (_, released) = pull(&mut symbol, &mut None, Handle::Edge(1), &[(by, ctrl), (by, none)]);
+        assert_ne!(placing(&symbol), Placing::Exact);
+        assert_ne!(released, got.1);
+        // Ctrl on the whole box: a sub-pixel move, not another size.
+        let mut symbol = doc(true);
+        pull(&mut symbol, &mut None, Handle::Move, &[((0.25, 0.0), ctrl)]);
+        assert!(matches!(placing(&symbol), Placing::Moved(_)));
+        let r = symbol.selection[0];
+        let ElementKind::Instance { matrix, placing: p, .. } = &symbol.element(r).expect("an object").kind else { panic!() };
+        assert_eq!(p.off_grid(matrix), (0.25, 0.0));
+        // Resized without Ctrl from there, the sub-pixel place keeps its look.
+        pull(&mut symbol, &mut None, Handle::Edge(1), &[((-10.0, 0.0), none)]);
+        assert_eq!(placing(&symbol), Placing::Exact);
     }
 
     /// A document with a straight line 4 pixels thick, after one drag of its box.
@@ -1190,6 +1279,9 @@ mod tests {
             drag: None,
             preview: None,
             instance: false,
+            exact: false,
+            dragged_exact: false,
+            sub_pixel: false,
         };
         let vp = Viewport::IDENTITY;
         // 3 px from the top-right corner: snaps there.

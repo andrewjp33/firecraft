@@ -821,11 +821,11 @@ fn hash_shown(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx, h: &
             }
         }
         ElementKind::Instance {
-            symbol, matrix, interpolation, on_grid, ..
+            symbol, matrix, interpolation, placing, ..
         } => {
             symbol.hash(h);
-            let (nx, ny) = crate::element::off_grid(matrix, on_grid.as_ref());
-            (nx.to_bits(), ny.to_bits()).hash(h);
+            let (nx, ny) = placing.off_grid(matrix);
+            (nx.to_bits(), ny.to_bits(), *placing == crate::Placing::Exact).hash(h);
             interpolation.map(firecraft_raster::transform::Resample::key).hash(h);
             (ctx.mx_perspective && !matrix.is_affine()).hash(h);
             el.nine_key(ctx).hash(h);
@@ -917,7 +917,7 @@ mod tests {
                 bounds: Some((10.0, 10.0, 20.0, 20.0)),
                 anim: Animation::default(),
                 interpolation: None,
-                on_grid: None,
+                placing: Default::default(),
             }));
         }
         doc
