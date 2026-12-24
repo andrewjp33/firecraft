@@ -215,6 +215,11 @@ fn choice_label(options: &[(&'static str, &'static str)], key: &str, raw: &str) 
     listed.or_else(|| if key == "Blendmode" { mode() } else { None })
 }
 
+/// [`BLENDS`] as modes, for the list in the groups the Properties panel shows.
+fn color_fill_modes() -> Vec<firecraft_raster::BlendMode> {
+    BLENDS.iter().filter_map(|(key, _)| firecraft_raster::BlendMode::from_key(key)).collect()
+}
+
 /// Color Fill's blend modes (`BlendMode::key` and label), without the ones Fireworks CS6 fills with
 /// as Normal.
 const BLENDS: &[(&str, &str)] = &[
@@ -999,15 +1004,20 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
         }
         Kind::Choice(options) => {
             let current = choice_label(options, f.key, &raw).map_or(raw.as_str(), |l| tl!(l)).to_owned();
-            crate::theme::combo(("fx_choice", f.key))
-                .selected_text(current)
-                .show_ui(ui, |ui| {
+            let combo = crate::theme::combo(("fx_choice", f.key)).selected_text(current);
+            if f.key == "Blendmode" {
+                let modes = color_fill_modes();
+                let now = modes.iter().copied().find(|m| m.key() == raw.trim());
+                out = crate::inspector::blend_list(ui, combo, "fx_blend", now, &modes).map(|m| m.key());
+            } else {
+                combo.show_ui(ui, |ui| {
                     for (v, l) in options {
                         if ui.selectable_label(raw.trim() == *v, tl!(*l)).clicked() {
                             out = Some((*v).to_owned());
                         }
                     }
                 });
+            }
         }
         Kind::PluginPixels { min, max } => {
             // Read as f64: through f32, 2.30 is 2.2999999523, which the slider rounds to 2.3
@@ -1675,6 +1685,11 @@ mod tests {
             let mode = BlendMode::from_key(key).expect("a mode");
             assert_eq!((mode.key().as_str(), mode.label()), (*key, *label));
         }
+        // In the Properties panel's order, each of its groups with its divider.
+        let modes = color_fill_modes();
+        assert_eq!(modes, BlendMode::ALL.into_iter().filter(|m| modes.contains(m)).collect::<Vec<_>>());
+        let groups = |m: &[BlendMode]| m.iter().filter(|m| m.starts_group()).count();
+        assert_eq!(groups(&modes), groups(&BlendMode::ALL));
         // Five fill as Normal, and Tint has one version here.
         assert_eq!(BLENDS.len(), BlendMode::ALL.len() - 6);
         // One left out, from a CS6 file.

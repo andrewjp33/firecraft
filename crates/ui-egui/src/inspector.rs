@@ -208,12 +208,23 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 /// The list of blend modes, opening at the `current` one: another one if it was picked.
 fn blend_combo(ui: &mut egui::Ui, id: &str, current: firecraft_raster::BlendMode) -> Option<firecraft_raster::BlendMode> {
+    let combo = crate::theme::combo(id).width(90.0).selected_text(crate::i18n::tr_any(current.label()));
+    blend_list(ui, combo, id, Some(current), &firecraft_raster::BlendMode::ALL)
+}
+
+/// The blend modes `modes` in `combo`, in their groups: the Properties panel's list, and Color
+/// Fill's.
+pub(crate) fn blend_list(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    id: &str,
+    current: Option<firecraft_raster::BlendMode>,
+    modes: &[firecraft_raster::BlendMode],
+) -> Option<firecraft_raster::BlendMode> {
     let mut chosen = None;
-    crate::theme::combo(id)
-        .width(90.0)
+    combo
         // Fifty modes: as much of them as fits, not egui's usual dozen lines.
         .height(480.0)
-        .selected_text(crate::i18n::tr_any(current.label()))
         .show_ui(ui, |ui| {
             // Show the current mode when the list opens (its first pass only measures), then leave
             // the scrolling to the user: (pass it opened in, pass it was last shown in).
@@ -226,15 +237,15 @@ fn blend_combo(ui: &mut egui::Ui, id: &str, current: firecraft_raster::BlendMode
                 d.insert_temp(key, (since, now));
                 now <= since + 1
             });
-            for m in firecraft_raster::BlendMode::ALL {
+            for &m in modes {
                 if m.starts_group() {
                     ui.separator();
                 }
-                let row = ui.selectable_label(m == current, crate::i18n::tr_any(m.label()));
-                if m == current && opened {
+                let row = ui.selectable_label(Some(m) == current, crate::i18n::tr_any(m.label()));
+                if Some(m) == current && opened {
                     row.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
                 }
-                if row.clicked() && m != current {
+                if row.clicked() && Some(m) != current {
                     chosen = Some(m);
                 }
             }
