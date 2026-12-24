@@ -69,6 +69,12 @@ round trip and save checks. A FireCraft save re-saved in Fireworks (`*_fc*_cs5`,
 Fireworks opens it right) has Fireworks' render again and counts. Since 2026-11-24, so earlier
 runs' averages include FireCraft's own saves (95.9% then, 95.2% without them).
 
+Themes.png (2002, a sample that came with Fireworks MX) has an empty stored image; until 2026-12-24 it
+counted as a 33.7% match. The report now marks such files "STORED IMAGE IS EMPTY" and leaves them out.
+Re-saved in MX (`probes/stale_refs/mx_Themes.png`, with Trebuchet MS found through a fontconfig file)
+it matches 98.1%; the rest is on the round ends of its bevels. circles_hi_mask2.png and mechscene3.png
+aren't stale: MX draws them again exactly as stored.
+
 As of 2026-12-22 (v0.6.0): 126 Fireworks-saved reference files average 97.6%: 82 match 100%, 19
 more are above 99%, 17 are between 90% and 99% and 8 are below 90%; all 180 files round-trip
 losslessly and re-open to the same render after a FireCraft save. Of v0.5.3's files three score

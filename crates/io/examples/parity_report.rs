@@ -220,6 +220,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if let Some(by) = &not_fireworks {
             notes += &format!("SAVED BY {by} (its stored image isn't a Fireworks render; not a parity test); ");
         }
+        // Themes.png, a sample from Fireworks MX's own tutorials, was saved without its picture.
+        let blank = fw.pixels().iter().all(|p| p.a == 0) && ours.pixels().iter().any(|p| p.a != 0);
+        if blank {
+            notes += "STORED IMAGE IS EMPTY (re-save it in Fireworks to compare; not a parity test); ";
+        }
         if (fw.width(), fw.height()) != (ours.width(), ours.height()) {
             notes += &format!(
                 "size fw {}x{} vs ours {}x{}; ",
@@ -258,7 +263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             matched,
             mean,
             save_ok,
-            plain: frame_ref.is_none() && (doc.raw.is_none() || not_fireworks.is_some()),
+            plain: blank || (frame_ref.is_none() && (doc.raw.is_none() || not_fireworks.is_some())),
             failed: false,
             notes,
         });
@@ -356,7 +361,7 @@ struct Row {
     mean: f64,
     save_ok: bool,
     /// Not a parity test, only listed: a plain PNG (no Fireworks data), or a file another
-    /// program saved (its stored image is that program's render, not Fireworks').
+    /// program saved (its stored image is that program's render, not Fireworks'), or an empty one.
     plain: bool,
     failed: bool,
     notes: String,
