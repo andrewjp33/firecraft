@@ -214,7 +214,7 @@ pub struct TextLayout {
     pub antialias: AntiAlias,
     /// Hinting beim Rastern ([`LayoutOptions::hinting`]).
     pub hinting: bool,
-    /// Laid out and drawn by Fireworks MX's rules rather than Fireworks CS's.
+    /// Drawn by Fireworks MX's rules rather than Fireworks CS's.
     pub fireworks_mx: bool,
     /// The glyphs' transforms include a matrix the text is drawn through (scaled, turned).
     pub transformed: bool,

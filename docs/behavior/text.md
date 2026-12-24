@@ -185,6 +185,17 @@ over unhinted letters, close but not exact: 225 of 1039 pixels differ in Arial 3
 Open: the underline's depth. CS6 varies it by font (0.17 to 0.3 of the size below the baseline), by none of the font's
 own values found; FireCraft adds 0.1 to the font's.
 
+**FireCraft's own text** is drawn by these rules when the document's Text setting is Modern and by Fireworks MX's when it
+is Legacy (user's decision, 2026-12-24); its layout is Fireworks MX's in both (`FMLb`). That covers Strong, transformed and
+stroked text, underlines, and Convert to Paths. The setting counts when a text is drawn (`Text::cs_drawing`, not saved:
+it follows the document): changing it redraws the texts FireCraft drew, pasted texts take the new document's from their next
+edit on, and Fireworks' stored pictures stay until edited. Checked against CS6 laying out a FireCraft file again
+(`probes/text_modern_cs6`, underlined Arial 30, three modes, typed, at 150%, and turned): closer than by Fireworks MX's
+rules in all nine cells, by a third to nearly two thirds of the difference. The rest is mostly CS6's letter spacing.
+
+Don't measure Courier in CS6 under Wine: the prefix has no Courier fonts, so Wine's own `coure.fon`/`courier.ttf` stand
+in, and it looks corrupted (reported by the user, 2026-12-24).
+
 ### Letters wider or narrower than their height
 
 With a horizontal scale (or a stretched CS text), letters are hinted across at the size of their width and up and down
@@ -405,7 +416,8 @@ CS4, and FireCraft's saved before the setting existed) saves text exactly as Fir
 bold DejaVu Sans opens with no Missing Fonts dialog and draws as FireCraft) and Fireworks CS asks to update the text, as
 for any Fireworks MX file. The tooltip says which to choose: Modern for Fireworks CS4 and later and FireCraft, Legacy for
 files still opened in older versions. FireCraft's own texts (`FMLb`) are written in full at every save, so a change of
-the setting reaches texts that weren't edited. In code the setting is `Document::mx_text` (Legacy = `true`).
+the setting reaches texts that weren't edited. The setting also decides whose
+rules draw FireCraft's texts ("In Fireworks CS" above). In code the setting is `Document::mx_text` (Legacy = `true`).
 
 ## Fireworks CS's legacy text
 

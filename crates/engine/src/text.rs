@@ -110,6 +110,7 @@ pub fn text_block(t: &Text) -> TextBlock {
         kind: if path.is_some() { FrameKind::OnPath } else { kind },
         path,
         em_box_lines: !t.cs_layout,
+        cs_drawing: t.cs_drawing,
         column_wrap: t.anchor.is_none() && (t.cs_layout || !t.auto_width) && matches!(t.orientation, 1 | 3),
         flat_columns: false,
     }
@@ -181,7 +182,7 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
     let moved_only = |v: f64, to: f64| (v / m.i - to).abs() < 1e-9;
     let as_typed = moved_only(m.a, 1.0) && moved_only(m.b, 0.0) && moved_only(m.c, 0.0) && moved_only(m.d, 1.0);
     let layout = placed_layout(t);
-    if t.stroke.is_some() || !(as_typed || t.cs_layout) {
+    if t.stroke.is_some() || !(as_typed || t.drawn_as_cs()) {
         let b = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
         let emoji = firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i));
         return stroked(t, letter_paths(t), emoji_outlines(t), emoji, None);
@@ -600,7 +601,7 @@ fn path_layout(t: &Text) -> TextLayout {
     for g in &mut layout.glyphs {
         if g.transform.b == 0.0 && g.transform.c == 0.0 {
             g.transform.f = g.transform.f.round();
-            if !t.cs_layout {
+            if !t.drawn_as_cs() {
                 g.transform.e = g.transform.e.round();
             }
         }
@@ -734,7 +735,7 @@ fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
         .collect();
     let glyphs = info.len() - layout.decorations.len();
     let m = t.matrix;
-    let contours = if t.cs_layout {
+    let contours = if t.drawn_as_cs() {
         firecraft_text::render::glyph_contours(&layout)
     } else {
         firecraft_text::render::fireworks_glyph_contours(&layout)
@@ -1025,6 +1026,28 @@ fn made_up(r: &TextRun) -> (bool, bool) {
     FontDb::shared()
         .postscript_name(&r.font, r.bold, r.italic)
         .map_or((r.bold, r.italic), |(_, b, i)| (b, i))
+}
+
+/// Whether the document's Text setting changes how a text is drawn: Strong, transformed, stroked, and
+/// underlined text have rules of their own in Fireworks CS.
+fn drawn_by_setting(t: &Text) -> bool {
+    t.anti_alias == 2
+        || t.stroke.is_some()
+        || firecraft_doc::element::plain_move(&t.matrix).is_none()
+        || t.runs.iter().any(|r| r.underline)
+}
+
+/// Set how a pasted object's texts are drawn when they're drawn again ([`Text::cs_drawing`]).
+pub(crate) fn set_cs_drawing(e: &mut Element, cs: bool) {
+    match &mut e.kind {
+        ElementKind::Text(t) => t.cs_drawing = cs,
+        ElementKind::Group(c) => c.iter_mut().for_each(|x| set_cs_drawing(x, cs)),
+        ElementKind::Masked { content, mask, .. } => {
+            content.iter_mut().for_each(|x| set_cs_drawing(x, cs));
+            set_cs_drawing(mask, cs);
+        }
+        _ => {}
+    }
 }
 
 /// Turn bold and italic a family has no face for into Fireworks CS's, made up on top of the face
@@ -1447,6 +1470,7 @@ pub fn new_text(rect: (f64, f64, f64, f64), auto: bool, opts: &ToolOptions) -> T
         anti_alias: opts.text_anti_alias,
         auto_width: auto,
         cs_layout: false,
+        cs_drawing: false,
         matrix: Affine::IDENTITY,
         fill: None,
         stroke: None,
@@ -1604,6 +1628,7 @@ impl DocState {
         } else {
             as_fireworks_cs_styles(&mut t);
         }
+        t.cs_drawing = !self.doc.mx_text;
         let layer = self.writable_layer();
         let new = self.push_new(layer, vec![Element::new(ElementKind::Text(t))]).pop();
         let r = new.unwrap_or(ElementRef::new(layer, 0));
@@ -1615,6 +1640,7 @@ impl DocState {
 
     /// Change a text object during editing and redraw it.
     pub fn change_text(&mut self, r: ElementRef, f: impl FnOnce(&mut Text)) {
+        let cs = !self.doc.mx_text;
         if let Some(Element {
             kind: ElementKind::Text(t),
             ..
@@ -1622,6 +1648,7 @@ impl DocState {
         {
             let before = t.clone();
             f(t);
+            t.cs_drawing = cs;
             if !recolor_stored_image(&before, t) {
                 refresh(t);
             }
@@ -1629,11 +1656,16 @@ impl DocState {
         self.mark_changed();
     }
 
-    /// Call `f` on every text object in the document and its symbols.
-    fn for_each_text(&mut self, f: &mut dyn FnMut(&mut Text)) {
-        fn visit(e: &mut Element, f: &mut dyn FnMut(&mut Text)) {
+    /// Call `f` on every text object in the document and its symbols; `true`: FireCraft drew it
+    /// (edited here, or saved by FireCraft), so it isn't a picture of Fireworks' to be kept.
+    fn for_each_text(&mut self, f: &mut dyn FnMut(&mut Text, bool)) {
+        fn visit(e: &mut Element, f: &mut dyn FnMut(&mut Text, bool)) {
+            let ours = e.raw.as_ref().is_none_or(|n| n.child("FML").is_some());
             match &mut e.kind {
-                ElementKind::Text(t) => f(t),
+                ElementKind::Text(t) => {
+                    let ours = ours || t.edited;
+                    f(t, ours);
+                }
                 ElementKind::Group(c) => c.iter_mut().for_each(|x| visit(x, f)),
                 ElementKind::Masked { content, .. } => content.iter_mut().for_each(|x| visit(x, f)),
                 _ => {}
@@ -1661,11 +1693,14 @@ impl DocState {
 
     /// The document's Text setting changed: bold and italic become what the new one means by them.
     /// Set to Fireworks MX, texts with them made up on top of their face take the family's own
-    /// faces instead.
+    /// faces instead. Texts FireCraft drew are drawn again by the new one's rules where those differ.
     pub(crate) fn match_text_setting(&mut self) {
         let mx = self.doc.mx_text;
-        self.for_each_text(&mut |t| {
-            if if mx { as_fireworks_mx_styles(t) } else { t.edited && as_fireworks_cs_styles(t) } {
+        self.for_each_text(&mut |t, ours| {
+            let restyled = if mx { as_fireworks_mx_styles(t) } else { t.edited && as_fireworks_cs_styles(t) };
+            let changes = t.cs_drawing == mx && !t.cs_layout && !t.text.is_empty() && drawn_by_setting(t);
+            t.cs_drawing = !mx;
+            if restyled || (changes && ours && (t.edited || !fonts_missing(t))) {
                 refresh(t);
             }
         });
@@ -1673,7 +1708,7 @@ impl DocState {
 
     /// Use other fonts in place of missing ones throughout the document: (missing, replacement).
     pub fn replace_fonts(&mut self, map: &[(String, String)]) {
-        self.for_each_text(&mut |t| {
+        self.for_each_text(&mut |t, _| {
             let mut changed = false;
             for run in &mut t.runs {
                 if let Some((_, to)) = map.iter().find(|(from, _)| *from == run.font) {
@@ -1692,7 +1727,7 @@ impl DocState {
     /// FireCraft draws only that): laid out where the file puts them, in a replacement font where
     /// theirs is missing. Not an edit; the document doesn't count as changed.
     pub(crate) fn draw_unstored_text(&mut self) {
-        self.for_each_text(&mut |t| {
+        self.for_each_text(&mut |t, _| {
             if t.cached.is_none() && !t.text.is_empty() {
                 t.cached = rasterize(t);
             }
@@ -1703,7 +1738,7 @@ impl DocState {
     /// its stored image, and the document doesn't count as changed.
     pub fn redraw_edited_text(&mut self) {
         let mut any = false;
-        self.for_each_text(&mut |t| {
+        self.for_each_text(&mut |t, _| {
             if t.edited && !t.text.is_empty() {
                 refresh(t);
                 any = true;
@@ -2303,6 +2338,41 @@ mod tests {
         let big = with(1.5, 0.0, 0.0, 1.5);
         let strong = Text { anti_alias: 2, ..big.clone() };
         assert!(drawn(&big) != drawn(&strong));
+    }
+
+    /// Modern documents' own text is drawn as Fireworks CS6 draws it, Legacy ones' as Fireworks MX does;
+    /// its layout stays Fireworks MX's in both (the user's decisions, 2026-12-14 and 2026-12-24).
+    #[test]
+    fn the_text_setting_picks_whose_rules_draw_a_text() {
+        let mut d = DocState::new(firecraft_doc::Document::new(500, 400, 72.0, None));
+        let r = d.start_new_text(new_text((20.0, 60.0, 21.0, 80.0), true, &ToolOptions::default()));
+        d.change_text(r, |t| {
+            insert(t, 0, "Hamogi", None);
+            t.matrix = Affine { a: 1.5, d: 1.5, ..Affine::IDENTITY };
+        });
+        d.commit_live_edit();
+        let drawn = |d: &DocState| d.text_at(r).and_then(|t| t.cached.clone()).expect("a picture").image;
+        let with_mode = |d: &mut DocState, mode: u8| {
+            d.change_text(r, |t| t.anti_alias = mode);
+            drawn(d)
+        };
+        let (smooth, strong) = (with_mode(&mut d, 0), with_mode(&mut d, 2));
+        assert!(smooth != strong, "Modern: transformed text keeps its anti-alias mode");
+        let at = |d: &DocState| d.text_at(r).map(|t| layout_of(t).glyphs.iter().map(|g| (g.x, g.y)).collect::<Vec<_>>());
+        let places = at(&d);
+        d.set_mx_text(true);
+        let legacy = drawn(&d);
+        assert!(legacy != strong, "switched to Legacy, it's drawn again");
+        assert!(legacy == with_mode(&mut d, 0), "where the mode makes no difference");
+        assert_eq!(at(&d), places, "in the same places");
+        d.change_text(r, |t| t.anti_alias = 2);
+        d.set_mx_text(false);
+        assert!(drawn(&d) == strong, "and back");
+        // A text pasted from a Legacy document follows this one's setting.
+        let mut e = d.element(r).cloned().expect("the text");
+        set_cs_drawing(&mut e, false);
+        d.paste(&crate::Clipboard { elements: vec![e], ..Default::default() });
+        assert!(d.selection.iter().all(|r| d.text_at(*r).is_some_and(|t| t.cs_drawing)));
     }
 
     #[test]

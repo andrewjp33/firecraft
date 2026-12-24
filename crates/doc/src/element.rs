@@ -819,6 +819,9 @@ pub struct Text {
     pub anti_alias: u8,
     /// Laid out by Fireworks CS's rules (its record's block) rather than Fireworks MX's.
     pub cs_layout: bool,
+    /// Drawn by Fireworks CS's rules (Strong, transformed letters, underlines) whatever the layout:
+    /// the document's Text setting is Modern. Takes effect when the text is drawn again.
+    pub cs_drawing: bool,
     /// How the block is drawn on the canvas, as Fireworks MX keeps it (`MTXv`): scaled, rotated,
     /// skewed or distorted text keeps its block and formatting and is drawn through this.
     pub matrix: Affine,
@@ -862,6 +865,11 @@ pub struct Text {
 }
 
 impl Text {
+    /// Whether the letters are drawn by Fireworks CS's rules rather than Fireworks MX's.
+    pub fn drawn_as_cs(&self) -> bool {
+        self.cs_layout || self.cs_drawing
+    }
+
     /// The textures' part of a transform by `m` (moves are [`shift`](Self::shift)'s): scaled and
     /// turned with the text (`reshaped`), else a placed one only moves. The fill's texture is
     /// tiled from the canvas corner, the stroke's from each character's.

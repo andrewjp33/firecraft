@@ -232,6 +232,7 @@ mod tests {
                 auto_kern: false,
                 anti_alias: 0,
                 cs_layout: true,
+                cs_drawing: true,
                 matrix: firecraft_raster::transform::Affine::IDENTITY,
                 fill: None,
                 stroke: None,

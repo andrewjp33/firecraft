@@ -535,6 +535,7 @@ fn new_label(color: firecraft_raster::Rgba) -> crate::Text {
         auto_kern: true,
         anti_alias: 0,
         cs_layout: false,
+        cs_drawing: false,
         matrix: Affine::IDENTITY,
         fill: None,
         stroke: None,

@@ -3111,12 +3111,15 @@ mod primitive_tests {
         assert_eq!(first.as_deref(), Some("TRN"), "the text alone, as Fireworks MX writes it");
         let back = round_trip(&doc);
         assert!(back.mx_text, "reopens set to Fireworks MX");
+        let as_cs = |d: &Document| matches!(&d.layers[0].elements(0)[0].kind, ElementKind::Text(t) if t.cs_drawing);
+        assert!(!as_cs(&back), "and is drawn so");
         // Switched to Fireworks CS: FireCraft's text gets CS's block at the next save, edited or not.
         let mut cs = back.clone();
         cs.mx_text = false;
         let n = written_text(&cs);
         assert_eq!(n.int_of("TFT"), Some(0));
-        assert!(!round_trip(&cs).mx_text);
+        let cs = round_trip(&cs);
+        assert!(!cs.mx_text && as_cs(&cs));
     }
 
     #[test]

@@ -367,6 +367,11 @@ impl DocState {
         }
         // Copies of objects still here don't share their parameters; a Cut's objects keep them.
         crate::params::drop_taken_marks(&self.doc, &mut clip.elements, &mut clip.symbols);
+        // Their texts follow this document's Text setting from now on.
+        let layers = clip.symbols.iter_mut().flat_map(|s| s.layers.iter_mut());
+        for e in clip.elements.iter_mut().chain(layers.flat_map(|l| l.cells.iter_mut().flatten())) {
+            crate::text::set_cs_drawing(e, !self.doc.mx_text);
+        }
         clip
     }
 

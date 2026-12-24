@@ -33,6 +33,8 @@ struct Ctx<'a> {
     cs: bool,
     /// Symbol id -> (name, content bounds in symbol space), for instances.
     symbols: HashMap<u32, (String, Option<Bounds>)>,
+    /// The document's Text setting is Legacy ([`Document::mx_text`]).
+    mx_text: bool,
 }
 
 pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
@@ -47,6 +49,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         origin: (0.0, 0.0),
         cs: root.child("VRS").is_some(),
         symbols: HashMap::new(),
+        mx_text: legacy_text(&root),
     };
     let mut symbols: Vec<Symbol> = root
         .child("MSL")
@@ -70,6 +73,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
         ),
         cs: root.child("VRS").is_some(),
         symbols: symbol_info,
+        mx_text: legacy_text(&root),
     };
 
     let mut doc = Document::new(1, 1, 72.0, None);
@@ -83,7 +87,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     // Text is saved as Fireworks MX writes it for files from Fireworks MX (and FireCraft's before
     // 2026-12-14), as Fireworks CS writes it for CS's files and FireCraft's marked so (FCTi).
     // With several pages the file stays Fireworks CS's, so FireCraft writes the choice out (FCTi 0).
-    doc.mx_text = root.int_of("FCT").map_or(root.child("VRS").is_none(), |v| v != 1);
+    doc.mx_text = legacy_text(&root);
     let layers = root
         .child("LYL")
         .map(|lyl| {
@@ -101,6 +105,11 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     doc.pages = crate::pages::read(fw.pages()?, &root, &mut doc.layers).map(std::sync::Arc::new);
     doc.raw_tiles = std::sync::Arc::new(tiles.clone());
     Ok(doc)
+}
+
+/// Whether a file's Text setting is Legacy ([`Document::mx_text`]).
+fn legacy_text(root: &Node) -> bool {
+    root.int_of("FCT").map_or(root.child("VRS").is_none(), |v| v != 1)
 }
 
 /// A page from its own fields in `root` (`MKBv`, or a page's `PDCv`), and its `layers`.
@@ -150,6 +159,7 @@ pub(crate) fn read_page_layers(doc: &Document, root: &Node, nodes: &[Node]) -> V
         // Only Fireworks CS's files have pages.
         cs: true,
         symbols: doc.symbols.iter().map(|s| (s.id, (s.name.clone(), symbol_bounds(s)))).collect(),
+        mx_text: doc.mx_text,
     };
     nodes.iter().map(|n| read_layer(n, &ctx)).collect()
 }
@@ -1023,6 +1033,7 @@ fn read_text(n: &Node, ctx: &Ctx) -> Text {
         // it was known (files until 0.5.2). Fireworks CS sets the flag on all its point text.
         auto_width: n.int_of("FAW") == Some(1) || (!cs && anchor.is_none() && n.bool_of("ATE") == Some(true)),
         cs_layout: cs,
+        cs_drawing: !ctx.mx_text,
         matrix: text_matrix(n, ctx),
         stroke: read_stroke(n, ctx),
         orientation: n.int_of("ORI").unwrap_or(0).clamp(0, 3) as u8,
@@ -1051,6 +1062,7 @@ pub(crate) fn text_from_node(n: &Node) -> Text {
             origin: (0.0, 0.0),
             cs: false,
             symbols: HashMap::new(),
+            mx_text: true,
         },
     )
 }
@@ -1079,6 +1091,7 @@ mod tests {
             origin: (0.0, 0.0),
             cs: false,
             symbols: HashMap::new(),
+            mx_text: true,
         };
         let n = Node::vector(
             "IMG",
@@ -1116,6 +1129,7 @@ mod tests {
             origin: (0.0, 0.0),
             cs: false,
             symbols: HashMap::new(),
+            mx_text: true,
         };
         let n = Node::vector(
             "IMG",

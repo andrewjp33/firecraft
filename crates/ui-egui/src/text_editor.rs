@@ -67,6 +67,7 @@ pub fn open(app: &mut FireCraftApp) {
     };
     engine::refresh(&mut text);
     let mut work = DocState::new(Document::new(4000, 4000, 72.0, None));
+    work.doc.mx_text = d.doc.mx_text;
     let r0 = work.start_new_text(text);
     work.commit_live_edit();
     let mut tool = TextTool::default();

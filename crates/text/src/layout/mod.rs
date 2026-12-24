@@ -1188,7 +1188,7 @@ impl<'a> Builder<'a> {
             decorations,
             antialias: b.antialias,
             hinting: self.opts.hinting,
-            fireworks_mx: self.block.em_box_lines,
+            fireworks_mx: self.block.drawn_as_mx(),
             transformed: false,
             missing_fonts: std::mem::take(&mut self.missing),
             char_count: n_chars,
@@ -1541,7 +1541,7 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
         let mut j = i + 1;
         // Fireworks MX underlines each stretch of one colour on its own, in that colour.
         let same = |h: &PositionedGlyph| {
-            if block.em_box_lines {
+            if block.drawn_as_mx() {
                 h.color == g.color && h.y == g.y
             } else {
                 Arc::ptr_eq(&h.line_font, &g.line_font) && h.size == g.size && h.y == g.y
@@ -1559,7 +1559,7 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
             .unwrap_or((-upm / 10.0, upm / 20.0));
         let last = &glyphs[j - 1];
         let (x0, x1) = (g.x, last.x + last.advance - last.tracking);
-        let (top, bottom) = if block.em_box_lines {
+        let (top, bottom) = if block.drawn_as_mx() {
             // Fireworks MX: whole pixels, by the text's size alone, not the font's own underline
             // (measured on Windows in 8 faces and under Wine at 97 sizes from 8 to 150).
             let top = g.y.round() + (FIREWORKS_UNDERLINE_DEPTH * g.size).round();
@@ -1569,7 +1569,7 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
             let h = (th * k).max(0.0) / 2.0;
             (c - h, c + h)
         };
-        let (x0, x1) = if block.em_box_lines {
+        let (x0, x1) = if block.drawn_as_mx() {
             (x0.round(), x1.round())
         } else {
             (x0, x1)

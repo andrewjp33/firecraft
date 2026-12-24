@@ -5,11 +5,13 @@ use firecraft_doc::auto_shape::{self, Handle, Keys, ShapeKind, Tip};
 
 use crate::{DocState, ElementRef, ToolOptions};
 
-/// An Auto Shape's texts (the Measure Tool's length) laid out and drawn again; always `true`.
-fn redraw_labels(e: &mut firecraft_doc::Element) -> bool {
+/// An Auto Shape's texts (the Measure Tool's length) laid out and drawn again, by
+/// Fireworks CS's rules (`cs`) or Fireworks MX's; always `true`.
+fn redraw_labels(e: &mut firecraft_doc::Element, cs: bool) -> bool {
     if let firecraft_doc::ElementKind::Group(children) = &mut e.kind {
         for c in children {
             if let firecraft_doc::ElementKind::Text(t) = &mut c.kind {
+                t.cs_drawing = cs;
                 crate::text::refresh(t);
             }
         }
@@ -32,11 +34,12 @@ impl DocState {
         }
         refs.sort();
         refs.dedup();
+        let cs = !self.doc.mx_text;
         for r in refs {
             if let Some(e) = self.element_mut(r)
                 && auto_shape::repaint_members(e)
             {
-                redraw_labels(e);
+                redraw_labels(e, cs);
             }
         }
     }
@@ -46,7 +49,7 @@ impl DocState {
     pub fn add_auto_shape(&mut self, kind: ShapeKind, from: (f64, f64), to: (f64, f64), keys: Keys, opts: &ToolOptions) {
         let stroke = opts.stroke.map(|color| opts.new_stroke(color));
         let mut shape = auto_shape::create(kind, from, to, keys, |bounds| opts.new_fill(bounds), stroke);
-        redraw_labels(&mut shape);
+        redraw_labels(&mut shape, !self.doc.mx_text);
         self.add_element(shape, kind.name());
     }
 
@@ -72,7 +75,8 @@ impl DocState {
     /// Control point `index` of the Auto Shape `r` dragged to `to`, within a live edit; whether
     /// the shape takes such a drag.
     pub fn drag_shape_handle(&mut self, r: ElementRef, index: usize, to: (f64, f64), keys: Keys) -> bool {
-        let done = self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys) && redraw_labels(e));
+        let cs = !self.doc.mx_text;
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::drag(e, index, to, keys) && redraw_labels(e, cs));
         if done {
             self.mark_changed();
         }
@@ -92,12 +96,13 @@ impl DocState {
         to: (f64, f64),
         keys: Keys,
     ) -> bool {
+        let cs = !self.doc.mx_text;
         let Some(e) = self.element_mut(r) else { return false };
         let mut moved = original.clone();
         if !auto_shape::drag_from(&mut moved, index, from, to, keys) {
             return false;
         }
-        redraw_labels(&mut moved);
+        redraw_labels(&mut moved, cs);
         *e = moved;
         self.mark_changed();
         true
@@ -106,7 +111,8 @@ impl DocState {
     /// Control point `index` of the Auto Shape `r` clicked, within a live edit; whether that did
     /// anything.
     pub fn click_shape_handle(&mut self, r: ElementRef, index: usize, keys: Keys) -> bool {
-        let done = self.element_mut(r).is_some_and(|e| auto_shape::click(e, index, keys) && redraw_labels(e));
+        let cs = !self.doc.mx_text;
+        let done = self.element_mut(r).is_some_and(|e| auto_shape::click(e, index, keys) && redraw_labels(e, cs));
         if done {
             self.mark_changed();
         }
