@@ -151,7 +151,7 @@ jobs:
       # After Package, so only the Pages site counts visits, not the web download.
       - name: Add the visit counter (Pages only)
         if: matrix.kind == 'web'
-        run: python3 scripts/add-visit-counter.py dist/web/index.html
+        run: python3 scripts/pages-visit-counter.py dist/web/index.html
 
       - name: Keep the web build for Pages
         if: matrix.kind == 'web'

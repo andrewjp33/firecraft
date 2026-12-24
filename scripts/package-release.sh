@@ -35,7 +35,7 @@ for f in "${files[@]}"; do
     [ -e "$f" ] || { echo "missing build: $f" >&2; exit 1; }
 done
 
-# The visit counter is only for the GitHub Pages site (scripts/add-visit-counter.py).
+# The visit counter is only for the GitHub Pages site (scripts/pages-visit-counter.py).
 if [ "$kind" = web ] && grep -qi goatcounter "$dist/web/index.html"; then
     echo "$dist/web/index.html has the visit counter: package a fresh build" >&2
     exit 1
