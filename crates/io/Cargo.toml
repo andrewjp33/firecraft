@@ -39,3 +39,7 @@ oxipng = { version = "10.2", default-features = false, features = ["zopfli", "pa
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 jxl-oxide = { version = "0.12", default-features = false, features = ["moxcms"] }
+
+# The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
+[dev-dependencies]
+firecraft-engine = { workspace = true }

@@ -8,6 +8,7 @@
 //! otherwise the path flattened the way Fireworks does it.
 
 use firecraft_fwpng::Node;
+use firecraft_raster::transform::Affine;
 use firecraft_raster::{Rgba, RgbaImage};
 use firecraft_stroke::attrs::{
     BrushParams, BrushType, Feedback, PathContour, PointDynamics, Stroke as FwStroke, StrokePlacement,
@@ -74,6 +75,25 @@ fn put(parent: &mut Node, node: Node) {
     match parent.children.iter_mut().find(|c| c.tag == node.tag) {
         Some(slot) => *slot = node,
         None => parent.children.push(node),
+    }
+}
+
+/// Turn a stroke's brush tip with its path (`m` affine): the tip's angle is a direction and goes
+/// through the matrix as one, to whole degrees; its aspect stays (measured in Fireworks MX on turns,
+/// flips, and stretches: docs/behavior/strokes.md).
+pub(crate) fn turn_tip(stroke: &mut Stroke, m: &Affine) {
+    let old = stroke.brush.as_ref().and_then(|b| b.int_of("BAN")).unwrap_or(0).rem_euclid(360);
+    let (sin, cos) = (old as f64).to_radians().sin_cos();
+    let (zero, end) = (m.apply(0.0, 0.0), m.apply(cos, sin));
+    let angle = (end.1 - zero.1).atan2(end.0 - zero.0).to_degrees().round();
+    if !angle.is_finite() {
+        return;
+    }
+    let angle = (angle as i64).rem_euclid(360);
+    if angle != old {
+        let mut brush = stroke.brush.take().unwrap_or_else(|| pencil_preset(stroke));
+        put(&mut brush, Node::int("BAN", angle));
+        stroke.brush = Some(brush);
     }
 }
 
@@ -526,5 +546,34 @@ mod tests {
         assert_eq!(first(&e), Vec2::new(60.0, 60.0));
         e.transform(&firecraft_raster::transform::Affine::translate(1.0, 0.0));
         assert_eq!(first(&e), Vec2::new(61.0, 60.0));
+    }
+
+    /// Fireworks MX's own values (brush_angle_mx): brush angle after a transform.
+    #[test]
+    fn a_tip_turns_with_its_path() {
+        let turn = |d: f64| {
+            let (s, c) = d.to_radians().sin_cos();
+            Affine { a: c, b: s, c: -s, d: c, e: 7.0, f: -3.0, ..Affine::IDENTITY }
+        };
+        let scale = |x: f64, y: f64| Affine { a: x, d: y, ..Affine::IDENTITY };
+        for (from, m, want) in [
+            (0, turn(30.0), 30),
+            (0, turn(-30.0), 330),
+            (0, turn(30.6), 31),
+            (20, turn(200.0), 220),
+            (0, scale(-1.0, 1.0), 180),
+            (20, scale(-1.0, 1.0), 160),
+            (20, scale(1.0, -1.0), 340),
+            (20, scale(1.5, 1.0), 14),
+            (350, scale(1.0, 1.5), 345),
+            (20, scale(1.5, 1.5), 20),
+        ] {
+            let mut s = Stroke::from_preset(Rgba::BLACK, 0, 8.0);
+            let mut b = pencil_preset(&s);
+            put(&mut b, Node::int("BAN", from));
+            s.brush = Some(b);
+            turn_tip(&mut s, &m);
+            assert_eq!(s.brush.as_ref().and_then(|b| b.int_of("BAN")), Some(want), "{from} {m:?}");
+        }
     }
 }

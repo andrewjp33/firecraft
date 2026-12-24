@@ -76,6 +76,25 @@ textures (Grain, Burlap, Hatch 1, Line-Diag 2, Waffle) and with a made-up one.
 * Fireworks keeps a texture on every path (default "Grain") even at 0%; FireCraft keeps the one
   read, and new strokes get the tool's texture.
 
+### Turned tips
+
+The brush's angle (`BANi`, whole degrees) is a direction, and Fireworks MX puts it through every
+transform with the path, in an object as in a symbol instance: a turn adds to it, a horizontal flip
+makes it 180 - a, a vertical one -a, stretching tilts it (20 degrees at 150% width is 14), all rounded.
+The aspect stays, and the width grows by the square root of the area's scale. A round tip isn't quite round
+in pixels, so this shows on plain pencils too: turned, their edge is a little softer. Tips under 4 px ignore
+angle and aspect.
+
+* A tip shifted by a fraction of a pixel loses what would go past its own mask. It shows only on turned tips,
+  which fill theirs to the end.
+* A simple brush's path is flattened anew when an instance scales it; one with pen data, or a natural brush
+  (whose stamps go by the points' random seeds), keeps its stored points.
+
+Measured 2026-12-24 (`probes/brush_tip_mx`, `brush_angle_mx`, `sym_stroke_text_mx`): 192 single stamps (3 to 20 px,
+round and square, angles, aspects, softness), 64 lines, and 78 turned, flipped, and stretched objects and instances
+all come out the same, within 8 levels. Before, FireCraft drew full-size simple tips unturned, and up to 57 levels
+off along the edges.
+
 ### Scaled textures
 
 A FireCraft addition (`crates/doc/src/texture.rs`; Preferences > Scale textures, Numeric Transform >

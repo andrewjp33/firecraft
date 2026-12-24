@@ -19,7 +19,7 @@
 //! 7. **Farbe**: Strichfarbe `BCLi`, Puffer-Alpha × Farb-Alpha.
 
 use crate::attrs::{BrushType, Feedback, Stroke, StrokePlacement, VectorPath};
-use crate::brush::{Dash, SimpleStep, Tip, shift_tip, tip_mask, walk_simple_steps};
+use crate::brush::{Dash, SimpleStep, Tip, shift_tip, walk_simple_steps};
 use crate::coverage::{Coverage, fill_coverage};
 use crate::paint::mul;
 use crate::support::geom::IRect;
@@ -386,7 +386,16 @@ fn simple_run<'a>(
     } = crate::tipcache::take(tip_key);
     let tip = stages
         .entry(0)
-        .or_insert_with(|| tip_mask(dp, round, b.softness, b.bell_curve))
+        .or_insert_with(|| {
+            // At full size too the tip is turned and flattened (measured on a pencil 8 wide, turned).
+            let t = TipTransform {
+                aspect_permille: b.aspect,
+                angle_deg: b.angle,
+                size_stage: None,
+                angle_stage: None,
+            };
+            transformed_tip(dp, round, b.softness, b.bell_curve, &t)
+        })
         .clone();
     let n_tip = tip.n as i64 - 1;
     let o_base =

@@ -474,6 +474,11 @@ pub struct Stroke {
 }
 
 impl Stroke {
+    /// Drawn with a simple brush, whose stamps are all alike (a natural one's vary by chance).
+    fn simple_tip(&self) -> bool {
+        self.brush.as_ref().is_none_or(|b| b.int_of("BRT") != Some(0))
+    }
+
     /// A centred stroke of preset `index` (see [`crate::brush_presets`]) with `diameter`.
     pub fn from_preset(color: Rgba, index: usize, diameter: f64) -> Stroke {
         let p = crate::brush_presets::BRUSH_PRESETS
@@ -616,6 +621,13 @@ pub struct StoredPolyline {
 }
 
 impl StoredPolyline {
+    /// Whether it holds nothing but the outline: every point drawn alike, as without a pen.
+    fn without_pen(&self) -> bool {
+        let mut points = self.lines.iter().flat_map(|l| &l.points);
+        let Some(first) = points.next() else { return true };
+        points.all(|q| q.pressure == first.pressure && q.velocity == first.velocity)
+    }
+
     /// Move it with its path.
     fn map(&mut self, f: impl Fn(f64, f64) -> (f64, f64)) {
         for q in self.lines.iter_mut().flat_map(|l| l.points.iter_mut()) {
@@ -1570,6 +1582,16 @@ impl Element {
                         t.matrix = m.then(&t.matrix).tidied();
                     }
                 }
+                // In a scaled or turned instance Fireworks MX draws the characters again rather than
+                // resample their picture.
+                if attrs.effects == EffectValues::Fireworks
+                    && m.is_affine()
+                    && plain_move(m).is_none()
+                    && let Some(b) = crate::text_draw::draw(t)
+                {
+                    t.cached = Some(b);
+                    t.baked_effects = false;
+                }
             }
             ElementKind::Bitmap(b) => map_bitmap(b),
             ElementKind::Path(p) => {
@@ -1604,6 +1626,7 @@ impl Element {
                     if d.is_finite() {
                         s.diameter = d.clamp(0.1, 1000.0);
                     }
+                    crate::stroke_fw::turn_tip(s, m);
                 }
                 // A rectangle primitive stays one under transforms, perspective included (as in
                 // Fireworks: rotated, skewed, or distorted rectangles remain rectangles).
@@ -1612,6 +1635,15 @@ impl Element {
                 }
                 // Fireworks transforms its stored polyline with the path (keeping pen data),
                 // when it still described the path (else it went above).
+                // An instance's scaled path is flattened anew at its size.
+                if attrs.effects == EffectValues::Fireworks
+                    && m.is_affine()
+                    && (m.scale() - 1.0).abs() > 1e-6
+                    && p.stroke.as_ref().is_none_or(Stroke::simple_tip)
+                    && p.pcl.as_ref().is_some_and(StoredPolyline::without_pen)
+                {
+                    p.pcl = None;
+                }
                 if let Some(pcl) = &mut p.pcl {
                     pcl.map(|x, y| m.apply(x, y));
                     pcl.source.clone_from(&p.contours);

@@ -5,6 +5,7 @@
 use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    firecraft_engine::text::install();
     let a: Vec<String> = std::env::args().skip(1).collect();
     let [input, out, rest @ ..] = a.as_slice() else {
         return Err("usage: export_file <in> <out> [settings]".into());

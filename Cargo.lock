@@ -1265,6 +1265,7 @@ name = "firecraft-io"
 version = "0.6.0"
 dependencies = [
  "firecraft-doc",
+ "firecraft-engine",
  "firecraft-fwpng",
  "firecraft-raster",
  "firecraft-text",

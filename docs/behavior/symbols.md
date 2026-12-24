@@ -228,6 +228,14 @@ turned themselves.
   (confirmed in CS5), and FireCraft reads the guides back. If CS5 re-saves the file the guides
   are lost; enabling 9-slice again in FireCraft puts them at the thirds.
 
+**Text in scaled and turned instances** is drawn again through the instance's matrix, as in Fireworks MX, so it
+is sharp at any size; before, its stored picture was resampled (blurred at 150%). When one of its fonts isn't here
+the picture is still used, and so it is for an instance that is only moved. Measured 2026-12-24
+(`probes/sym_stroke_text_mx`, Arial 30): turned letters are within 0.05 px of Fireworks MX's on average, the same as
+FireCraft's ordinary turned text. Open: Fireworks MX draws transformed letters with the font's hinting (under Wine,
+whose hinting isn't Windows'), FireCraft without, up to 128 levels on edge pixels, and at 150% single letters
+sit up to 1 px apart.
+
 **Perspective instances.** A per-document setting, *Perspective symbols* in the Property inspector and in
 Preferences for new documents, like Color math: *Pixel correct* or *Classic* (as Fireworks MX draws them). Files
 from Fireworks open as Classic, so they look as saved; FireCraft files keep what they were saved with (`FCPi` 1 =

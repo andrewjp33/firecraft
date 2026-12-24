@@ -622,6 +622,7 @@ struct LiveEdit {
 
 impl DocState {
     pub fn new(doc: Document) -> Self {
+        text::install();
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut d = Self {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),

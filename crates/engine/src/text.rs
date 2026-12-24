@@ -189,6 +189,16 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
     over(drawn, emoji.and_then(|i| to_bitmap(&i)))
 }
 
+/// Lend the text engine to the document crate, for texts in scaled and turned symbol instances.
+pub fn install() {
+    firecraft_doc::set_text_drawer(|t| {
+        if t.on_path || t.text.is_empty() || (!t.edited && fonts_missing(t)) {
+            return None;
+        }
+        rasterize(t)
+    });
+}
+
 /// The text's layout through its (affine) matrix, as it's drawn on the canvas.
 fn placed_layout(t: &Text) -> TextLayout {
     let m = t.matrix;

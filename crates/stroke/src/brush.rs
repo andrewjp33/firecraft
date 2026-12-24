@@ -309,7 +309,9 @@ pub fn transformed_tip(dp: f64, round: bool, soft_permille: u32, bell: bool, t: 
     Tip::new(n, data)
 }
 
-/// Bilineare Verschiebung um `(fx/16, fy/16)` px; Ergebnis `(n+1) × (n+1)`.
+/// The tip moved by `(fx/16, fy/16)` px, bilinear; the result is `(n+1) × (n+1)`. What would fall in
+/// its last row and column is lost, as in Fireworks MX: it shows on tips that reach the end of their
+/// own mask, turned ones (measured on lines in 8 directions, tips 3-20 wide).
 pub fn shift_tip(tip: &Tip, fx: usize, fy: usize) -> Tip {
     let (a, b) = (WSHIFT[fx & 15], WSHIFT[fy & 15]);
     let c00 = mul255(255 - a, 255 - b);
@@ -319,20 +321,20 @@ pub fn shift_tip(tip: &Tip, fx: usize, fy: usize) -> Tip {
     let n = tip.n as i64;
     let nn = tip.n + 1;
     let mut data = vec![0u8; nn * nn];
-    for y in 0..nn as i64 {
-        for x in 0..nn as i64 {
+    for y in 0..n {
+        for x in 0..n {
             let s00 = tip.at(x, y) as u32;
-            let s10 = if x > 0 && x <= n {
+            let s10 = if x > 0 {
                 tip.at(x - 1, y) as u32
             } else {
                 0
             };
-            let s01 = if y > 0 && y <= n {
+            let s01 = if y > 0 {
                 tip.at(x, y - 1) as u32
             } else {
                 0
             };
-            let s11 = if x > 0 && x <= n && y > 0 && y <= n {
+            let s11 = if x > 0 && y > 0 {
                 tip.at(x - 1, y - 1) as u32
             } else {
                 0
@@ -677,6 +679,19 @@ mod tests {
         let sq = tip_mask(4.0, false, 0, true);
         assert_eq!(sq.n, 7); // 4 + ceil(1,657)=2 → 6, +1
         assert_eq!(bell_table()[0], 255);
+    }
+
+    /// Fireworks MX (brush_tip_mx): a turned tip fills its mask to the end, but loses what a shift
+    /// would put past it.
+    #[test]
+    fn a_shifted_tip_loses_what_goes_past_its_mask() {
+        let full = Tip::new(3, vec![255; 9]);
+        let s = shift_tip(&full, 8, 8);
+        assert_eq!(s.n, 4);
+        for i in 0..4 {
+            assert_eq!((s.at(3, i), s.at(i, 3)), (0, 0));
+        }
+        assert!(s.at(2, 2) >= 254);
     }
 
     #[test]

@@ -106,6 +106,7 @@ fn interpolation_matters(doc: &firecraft_doc::Document) -> bool {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    firecraft_engine::text::install();
     let mut args = std::env::args().skip(1);
     let out = std::path::PathBuf::from(args.next().ok_or("out dir")?);
     std::fs::create_dir_all(&out)?;
