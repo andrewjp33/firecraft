@@ -363,18 +363,22 @@ impl Effect {
     /// Apply the effect, `region` being the object's pixel rectangle in `img`: the classic
     /// filters (Blur, Sharpen, Find Edges, Unsharp Mask) work within it and repeat its edges.
     pub fn apply_in(&self, img: &mut RgbaImage, math: crate::ColorMath, region: crate::filters::Region) {
-        self.apply_at(img, math, region, (region.0 as i64, region.1 as i64));
+        let (x, y) = (f64::from(region.0), f64::from(region.1));
+        let picture = (x, y, x + f64::from(region.2), y + f64::from(region.3));
+        self.apply_at(img, math, region, (region.0 as i64, region.1 as i64), self.extent(picture));
     }
 
     /// [`apply_in`](Self::apply_in) with the object's own image's top-left in `img`, which can
     /// lie outside it when the buffer is cut to the output (plug-ins that anchor patterns to the
-    /// object's image, as Splat's Edges does).
+    /// object's image, as Splat's Edges does), and the rectangle (x0, y0, x1, y1) a Glow keeps
+    /// of the picture, which a negative offset makes smaller than the object.
     pub fn apply_at(
         &self,
         img: &mut RgbaImage,
         math: crate::ColorMath,
         region: crate::filters::Region,
         origin: (i64, i64),
+        keep: (f64, f64, f64, f64),
     ) {
         match self {
             Effect::HueSaturation {
@@ -543,7 +547,7 @@ impl Effect {
                     paint_inside(img, &plane, c, false);
                 } else {
                     paint_under(img, &plane, c, false);
-                    crop_to(img, region, glow.growth());
+                    crop_to(img, keep);
                 }
             }
         }
@@ -588,6 +592,14 @@ impl Effect {
             }
             Effect::Bevel(b) => grow(f64::from(b.reach())),
             _ => grow(f64::from(self.reach().clamp(0.0, 500.0))),
+        }
+    }
+
+    /// How far a Glow with a negative offset cuts into the object's picture (0 for others).
+    pub fn cut(&self) -> f32 {
+        match self {
+            Effect::Glow { width, softness, offset, inner: false, .. } => (-(offset + width.max(0.0) + softness.max(0.0))).max(0.0),
+            _ => 0.0,
         }
     }
 
@@ -1259,12 +1271,6 @@ struct GlowShape {
 }
 
 impl GlowShape {
-    /// How far the glow grows the object's picture on each side; Fireworks MX cuts the picture
-    /// there, into the object itself when a negative offset makes it less than nothing.
-    fn growth(&self) -> i64 {
-        (self.offset + self.width.max(0.0) + self.softness.max(0.0)).ceil() as i64
-    }
-
     /// Whether a pixel of alpha `a` is part of the object a Glow starts from: visible, and at
     /// least the threshold less 1, a byte (so 0 leaves only fully opaque pixels).
     fn is_object(&self, a: u8) -> bool {
@@ -1369,14 +1375,13 @@ fn with_opacity(mut plane: Vec<f32>, opacity: f32, inner: bool, math: crate::Col
     plane
 }
 
-/// Clears `img` beyond `region` grown by `by` pixels on each side (cut, when negative).
-fn crop_to(img: &mut RgbaImage, region: crate::filters::Region, by: i64) {
-    let (x0, y0) = (i64::from(region.0) - by, i64::from(region.1) - by);
-    let x1 = i64::from(region.0) + i64::from(region.2) + by;
-    let y1 = i64::from(region.1) + i64::from(region.3) + by;
+/// Clears `img` outside (x0, y0, x1, y1), widened to whole pixels; all of it when that is empty.
+fn crop_to(img: &mut RgbaImage, (x0, y0, x1, y1): (f64, f64, f64, f64)) {
+    let empty = x1 <= x0 || y1 <= y0;
+    let (xs, ys) = (x0.floor() as i64..x1.ceil() as i64, y0.floor() as i64..y1.ceil() as i64);
     let w = i64::from(img.width()).max(1);
     for (i, p) in (0_i64..).zip(img.pixels_mut()) {
-        if !((x0..x1).contains(&(i % w)) && (y0..y1).contains(&(i / w))) {
+        if empty || !(xs.contains(&(i % w)) && ys.contains(&(i / w))) {
             *p = Rgba::TRANSPARENT;
         }
     }

@@ -1532,6 +1532,63 @@ mod tests {
         assert!(instance.doc.render(0).pixels() == picture.pixels(), "the instance draws as the rectangle alone");
     }
 
+    /// What a Glow with a negative offset cuts, as Fireworks MX does it (docs/behavior/effects.md):
+    /// from a symbol's turned bitmap's whole square, empty corners included, and past the reach of
+    /// a shadow before it.
+    #[test]
+    fn a_negative_glow_cuts_the_whole_picture() {
+        use firecraft_doc::effects::EffectEntry;
+        let glow = |offset: &str| {
+            EffectEntry::from_pairs(&[
+                ("EffectIsVisible", "true"),
+                ("EffectMoaID", "{7fe61102-6ce2-11d1-8c76000502701850}"),
+                ("BevelType", "4"),
+                ("BevelContrast", "100"),
+                ("EdgeThreshold", "1"),
+                ("GlowStartDistance", offset),
+                ("GlowWidth", "0"),
+                ("MaskSoftness", "0"),
+            ])
+        };
+        let shadow = EffectEntry::from_pairs(&[
+            ("EffectIsVisible", "true"),
+            ("EffectMoaID", "{a7944db8-6ce2-11d1-8c76000502701850}"),
+            ("ShadowAngle", "315"),
+            ("ShadowDistance", "10"),
+            ("ShadowBlur", "0"),
+            ("ShadowColor", "#000000ff"),
+        ]);
+        // A disc in a square of its size, 50..90 on the canvas.
+        let doc = |effects: Vec<EffectEntry>, symbol: bool, turn: f64| {
+            let mut img = firecraft_raster::RgbaImage::new(40, 40, Rgba::TRANSPARENT);
+            for y in 0..40_i64 {
+                for x in 0..40_i64 {
+                    if symbol && (2 * x - 39).pow(2) + (2 * y - 39).pow(2) > 1600 {
+                        continue;
+                    }
+                    img.set(x, y, Rgba::new(200, 50, 50, 255));
+                }
+            }
+            let mut d = DocState::new(Document::new(140, 140, 72.0, None));
+            d.add_element(Element::new(ElementKind::Bitmap(firecraft_doc::Bitmap { x: 50, y: 50, image: img })), "Bitmap");
+            d.selection = vec![ElementRef::new(0, 0)];
+            if symbol {
+                d.convert_to_symbol("disc", SymbolKind::Graphic).expect("a symbol");
+                d.numeric_transform(1.0, 1.0, turn, true, false);
+            }
+            d.element_mut(ElementRef::new(0, 0)).expect("the object").effects = effects;
+            let out = d.doc.render(0);
+            let seen = |x: i64| (0..140).any(|y| out.get(x, y).is_some_and(|p| p.a > 100));
+            ((0..140).find(|x| seen(*x)), (0..140).rev().find(|x| seen(*x)))
+        };
+        let whole = doc(Vec::new(), true, 45.0);
+        assert_eq!(doc(vec![glow("-6")], true, 45.0), whole, "only the turned square's corners go");
+        assert_eq!(doc(vec![glow("-6")], true, 0.0), (Some(56), Some(83)));
+        // The shadow reaches 7 px out; cut by 6, twice the 1 px left stays; cut by 15, 8 px go.
+        assert_eq!(doc(vec![shadow.clone(), glow("-6")], false, 0.0), (Some(56), Some(91)));
+        assert_eq!(doc(vec![shadow, glow("-15")], false, 0.0), (Some(65), Some(81)));
+    }
+
     /// Numeric Transform without Scale Attributes, as Fireworks MX does it: a 50% scale or a
     /// 90° turn keeps the 8 px stroke, the gradient's handles where they were on the canvas and
     /// the 10 px shadow at 315°.

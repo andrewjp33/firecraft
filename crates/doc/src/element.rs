@@ -2197,7 +2197,9 @@ impl Element {
         // Effects can draw outside the object (shadows, glows, blurs) and are affected by the
         // object's pixels beyond the output's edge (a blur near the canvas edge): rasterize the
         // output area grown by the effect margin, and give the object that margin of padding.
-        let m = active.iter().map(|e| e.margin()).max().unwrap_or(0) as i64;
+        // (What negative glows cut is cut from the object's edge, not from this area's.)
+        let cut = active.iter().map(|e| e.cut()).sum::<f32>().min(500.0).ceil() as i64;
+        let m = active.iter().map(|e| e.margin()).max().unwrap_or(0) as i64 + cut;
         let (ew, eh) = (w as i64 + 2 * m, h as i64 + 2 * m);
         if ew * eh > 1 << 28 {
             return None;
@@ -2243,6 +2245,20 @@ impl Element {
             Some(_) => (dx, dy),
             None => firecraft_raster::filters::alpha_bounds(&buf).map_or((dx, dy), |b| (b.0 as i64 - 1, b.1 as i64 - 1)),
         };
+        // The object's picture as Fireworks MX sizes it, which a negative glow cuts (measured,
+        // docs/behavior/effects.md): what shows, with a symbol's or group's bitmaps whole, then
+        // grown (or cut) by each effect whether or not that shows.
+        let corners = |(x, y, w, h): (f64, f64, f64, f64)| (x, y, x + w, y + h);
+        let seen = |buf: &RgbaImage| {
+            let (x, y, w, h) = firecraft_raster::filters::alpha_bounds(buf)?;
+            Some((f64::from(x), f64::from(y), f64::from(w), f64::from(h)))
+        };
+        // (Without a cut, a glow ends by itself before the picture does.)
+        let whole = if cut > 0 { self.drawn_bitmaps(ctx) } else { None };
+        let (left, top) = ((ox - m + bx) as f64, (oy - m + by) as f64);
+        let whole = whole.map(|(x, y, w, h)| (x - left, y - top, w, h));
+        let mut picture = union_rects(&mut whole.into_iter().chain(seen(&buf))).map_or((0.0, 0.0, 0.0, 0.0), corners);
+        let own = picture;
         for e in &active {
             let visible = firecraft_raster::filters::alpha_bounds(&buf);
             let r = match (region, visible) {
@@ -2250,9 +2266,43 @@ impl Element {
                 (a, b) => a.or(b).unwrap_or((0, 0, 0, 0)),
             };
             region = Some(r);
-            e.apply_at(&mut buf, ctx.math, r, origin);
+            // Outside the object's own picture Fireworks MX keeps twice as much as the glow leaves
+            // of an earlier effect's reach (a shadow reaching 7 px, then an offset of -6: 2 px).
+            let now = e.extent(picture);
+            let keep = (
+                now.0 - (own.0 - now.0).max(0.0),
+                now.1 - (own.1 - now.1).max(0.0),
+                now.2 + (now.2 - own.2).max(0.0),
+                now.3 + (now.3 - own.3).max(0.0),
+            );
+            e.apply_at(&mut buf, ctx.math, r, origin, keep);
+            picture = match e {
+                Effect::Shadow { .. } | Effect::Glow { .. } | Effect::Bevel(_) | Effect::GaussianBlur { .. } => now,
+                _ => seen(&buf).map(corners).map_or(picture, |s| {
+                    (picture.0.min(s.0), picture.1.min(s.1), picture.2.max(s.2), picture.3.max(s.3))
+                }),
+            };
         }
         Some((buf, bx - m, by - m))
+    }
+
+    /// The rectangle around the bitmaps this draws, as drawn (whole, turned ones with their empty
+    /// corners), itself, in a group or in a symbol. Those with effects of their own count only by
+    /// what shows of them (measured with a shadow in a group).
+    fn drawn_bitmaps(&self, ctx: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
+        let plain = |c: &Element| c.visible && c.effects.iter().all(|e| e.active().is_none());
+        match &self.kind {
+            ElementKind::Bitmap(b) => Some((b.x as f64, b.y as f64, f64::from(b.image.width()), f64::from(b.image.height()))),
+            ElementKind::Group(children) => {
+                union_rects(&mut children.iter().filter(|c| plain(c)).filter_map(|c| c.drawn_bitmaps(ctx)))
+            }
+            ElementKind::Instance { matrix, .. } if matrix.is_affine() => {
+                let inner = ctx.deeper(self);
+                let children = self.instance_elements(ctx)?;
+                union_rects(&mut children.iter().filter(|c| plain(c)).filter_map(|c| c.drawn_bitmaps(&inner)))
+            }
+            _ => None,
+        }
     }
 
     /// How far the object's effects reach beyond it.

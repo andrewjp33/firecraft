@@ -55,6 +55,12 @@ d the Euclidean distance to the object:
 - The offset can be negative (typed: the slider starts at 0). The picture is the object's rectangle grown
   by offset + width + softness, and **when that is negative the object itself is cut** by so much on each
   side. Fireworks MX can't save a document in which nothing is left; FireCraft draws nothing there.
+- That rectangle (measured on 20 kinds of objects, `probes/glow_crop_mx`) is what shows of a path, text, group
+  or symbol, but bitmaps count whole, also inside a group or symbol: a symbol of a bitmap turned 45 degrees
+  is cut from its square's empty corners, so often nothing visible goes. Effects before the glow grow the
+  rectangle by their full reach whether or not that shows (a shadow of 10 and 4 at 315 degrees by 11 to the right
+  and down). Where the cut still leaves some of that reach outside the object, Fireworks MX keeps twice as much
+  of it (7 px less 6 keeps 2). FireCraft does all this too.
 
 **Inner Glow with an offset** (same probe, `SET=3`). It starts from every visible pixel. A width below 2
 draws as 2. With no offset the softened glow doesn't fade towards the edge. A negative offset moves the
