@@ -314,7 +314,7 @@ fn subject_key(subject: &Subject, page: &Page) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for e in subject.elements {
         firecraft_doc::element_key(e, &page.ctx).hash(&mut h);
-        (e.opacity.to_bits(), e.blend.fw_code()).hash(&mut h);
+        (e.opacity.to_bits(), e.blend).hash(&mut h);
     }
     format!("{:?}", subject.mask).hash(&mut h);
     (page.width, page.height, page.ctx.frame).hash(&mut h);

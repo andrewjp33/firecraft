@@ -1372,3 +1372,28 @@ anti-alias	Classic	Clásico
 	Outer roundness	Redondez exterior
 	Inner roundness	Redondez interior
 	Points: {n}	Puntas: {n}
+	Average	Promedio
+	Dissolve	Disolver
+	Inverse Color Burn	Subexponer color inverso
+	Soft Burn	Subexposición suave
+	Inverse Color Dodge	Sobreexponer color inverso
+	Soft Dodge	Sobreexposición suave
+	Fuzzy Light	Luz difusa
+	Vivid Light	Luz intensa
+	Linear Light	Luz lineal
+	Pin Light	Luz focal
+	Hard Mix	Mezcla dura
+	Negation	Negación
+	Hue (classic)	Tono (clásico)
+	Saturation (classic)	Saturación (clásica)
+	Color (classic)	Color (clásico)
+	Luminosity (classic)	Luminosidad (clásica)
+	Reflect	Reflejar
+	Freeze	Congelar
+	Heat	Calentar
+	Additive	Aditivo
+	Subtractive	Sustractivo
+	Subtract	Restar
+	Interpolation	Interpolación
+	Stamp	Sello
+	XOR	XOR

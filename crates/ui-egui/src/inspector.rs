@@ -206,22 +206,50 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
+/// The list of blend modes, opening at the `current` one: another one if it was picked.
+fn blend_combo(ui: &mut egui::Ui, id: &str, current: firecraft_raster::BlendMode) -> Option<firecraft_raster::BlendMode> {
+    let mut chosen = None;
+    crate::theme::combo(id)
+        .width(90.0)
+        // Fifty modes: as much of them as fits, not egui's usual dozen lines.
+        .height(480.0)
+        .selected_text(crate::i18n::tr_any(current.label()))
+        .show_ui(ui, |ui| {
+            // Show the current mode when the list opens (its first pass only measures), then leave
+            // the scrolling to the user: (pass it opened in, pass it was last shown in).
+            let (now, key) = (ui.ctx().cumulative_pass_nr(), egui::Id::unique((id, "blend_list_shown")));
+            let opened = ui.data_mut(|d| {
+                let since = match d.get_temp::<(u64, u64)>(key) {
+                    Some((since, last)) if last + 1 >= now => since,
+                    _ => now,
+                };
+                d.insert_temp(key, (since, now));
+                now <= since + 1
+            });
+            for m in firecraft_raster::BlendMode::ALL {
+                if m.starts_group() {
+                    ui.separator();
+                }
+                let row = ui.selectable_label(m == current, crate::i18n::tr_any(m.label()));
+                if m == current && opened {
+                    row.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                }
+                if row.clicked() && m != current {
+                    chosen = Some(m);
+                }
+            }
+        });
+    chosen
+}
+
 /// Opacity, blend mode and Preserve Transparency, shared by the painting tools.
 fn paint_mix(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
-            crate::theme::combo("paint_blend")
-                .width(90.0)
-                .selected_text(crate::i18n::tr_any(o.blend.label()))
-                .show_ui(ui, |ui| {
-                    for m in firecraft_raster::BlendMode::ALL {
-                        if m.starts_group() {
-                            ui.separator();
-                        }
-                        ui.selectable_value(&mut o.blend, m, crate::i18n::tr_any(m.label()));
-                    }
-                });
+            if let Some(m) = blend_combo(ui, "paint_blend", o.blend) {
+                o.blend = m;
+            }
         });
         ui.checkbox(&mut o.preserve_transparency, tl!("Preserve Transparency"));
     });
@@ -1011,20 +1039,7 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 value_drag(d, &resp, tm!("Opacity"), |d, live| d.set_opacity(opacity, live));
             }
             let current = first.as_ref().map(|e| e.blend).unwrap_or_default();
-            let mut chosen = None;
-            crate::theme::combo("blend")
-                .width(90.0)
-                .selected_text(crate::i18n::tr_any(current.label()))
-                .show_ui(ui, |ui| {
-                    for m in firecraft_raster::BlendMode::ALL {
-                        if m.starts_group() {
-                            ui.separator();
-                        }
-                        if ui.selectable_label(m == current, crate::i18n::tr_any(m.label())).clicked() && m != current {
-                            chosen = Some(m);
-                        }
-                    }
-                });
+            let chosen = blend_combo(ui, "blend", current);
             if let (Some(m), Some(d)) = (chosen, app.session.active_doc_mut()) {
                 d.set_blend(m);
             }

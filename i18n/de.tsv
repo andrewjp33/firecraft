@@ -1373,3 +1373,28 @@ anti-alias	Classic	Klassisch
 	Outer roundness	Äußere Rundung
 	Inner roundness	Innere Rundung
 	Points: {n}	Zacken: {n}
+	Average	Durchschnitt
+	Dissolve	Sprenkeln
+	Inverse Color Burn	Umgekehrt farbig nachbelichten
+	Soft Burn	Weich nachbelichten
+	Inverse Color Dodge	Umgekehrt farbig abwedeln
+	Soft Dodge	Weich abwedeln
+	Fuzzy Light	Diffuses Licht
+	Vivid Light	Strahlendes Licht
+	Linear Light	Lineares Licht
+	Pin Light	Punktuelles Licht
+	Hard Mix	Harte Mischung
+	Negation	Negation
+	Hue (classic)	Farbton (klassisch)
+	Saturation (classic)	Sättigung (klassisch)
+	Color (classic)	Farbe (klassisch)
+	Luminosity (classic)	Luminanz (klassisch)
+	Reflect	Reflektieren
+	Freeze	Einfrieren
+	Heat	Erhitzen
+	Additive	Additiv
+	Subtractive	Subtraktiv
+	Subtract	Subtrahieren
+	Interpolation	Interpolation
+	Stamp	Stempel
+	XOR	XOR

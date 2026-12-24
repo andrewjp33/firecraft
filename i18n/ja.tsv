@@ -1373,3 +1373,28 @@ anti-alias	Classic	クラシック
 	Outer roundness	外側の丸み
 	Inner roundness	内側の丸み
 	Points: {n}	頂点: {n}
+	Average	平均
+	Dissolve	ディザ合成
+	Inverse Color Burn	焼き込みカラー (反転)
+	Soft Burn	焼き込み (ソフト)
+	Inverse Color Dodge	覆い焼きカラー (反転)
+	Soft Dodge	覆い焼き (ソフト)
+	Fuzzy Light	ファジーライト
+	Vivid Light	ビビッドライト
+	Linear Light	リニアライト
+	Pin Light	ピンライト
+	Hard Mix	ハードミックス
+	Negation	ネゲーション
+	Hue (classic)	色相 (クラシック)
+	Saturation (classic)	彩度 (クラシック)
+	Color (classic)	色 (クラシック)
+	Luminosity (classic)	輝度 (クラシック)
+	Reflect	反射
+	Freeze	フリーズ
+	Heat	ヒート
+	Additive	加法
+	Subtractive	減法
+	Subtract	減算
+	Interpolation	補間
+	Stamp	スタンプ
+	XOR	XOR

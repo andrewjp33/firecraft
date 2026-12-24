@@ -418,7 +418,7 @@ impl LivePaint {
                 }
             }
         }
-        out.draw_blend_with(&layer, 0, 0, self.opacity, self.blend, math);
+        out.draw_blend_at(&layer, (l, t), (l, t), self.opacity, self.blend, math);
         if let Some(before) = before {
             for (px, old) in out.pixels_mut().iter_mut().zip(before.pixels()) {
                 *px = kept_alpha(*px, *old);
@@ -1037,7 +1037,8 @@ fn fill_masked(
         if m == 0 {
             continue;
         }
-        let color = shade(ox + (i % w.max(1)) as f64, oy + (i / w.max(1)) as f64);
+        let (x, y) = (i % w.max(1), i / w.max(1));
+        let color = shade(ox + x as f64, oy + y as f64);
         let src = Rgba::new(
             color.r,
             color.g,
@@ -1048,7 +1049,7 @@ fn fill_masked(
         *px = if blend == BlendMode::Normal {
             old.over(src, opacity)
         } else {
-            blend.composite_with(old, src, opacity, math)
+            blend.composite_at(old, src, opacity, math, (x as i64, y as i64))
         };
         if keep_alpha {
             *px = kept_alpha(*px, old);

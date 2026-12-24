@@ -1,4 +1,9 @@
-# Blend modes (Fireworks MX, measured)
+# Blend modes (Fireworks MX and CS6, measured)
+
+FireCraft has Fireworks CS6's modes, in its list's order, and Fireworks MX's version of the four
+modes CS changed as "(classic)" ones ([below](#two-versions-of-four-modes)).
+
+## Fireworks MX's modes
 
 Measured with a scripted Fireworks MX document: 6 base x 6 blend colours per mode, rendered and
 saved by Fireworks (`setBlendMode`). The Tint formula and the luma weights were then pinned down exactly
@@ -12,18 +17,20 @@ function (Tint `0x56d6b0`, Luminosity `0x56d580`, Hue `0x56d270`, Color `0x56d48
 | Difference | 3 | abs(b-s) | 0 |
 | Screen | 5 | 255-(255-b)(255-s)/255 | 0 |
 | Darken / Lighten | 9 / 10 | min / max | 0 |
-| Hue | 11 | byte HSL: (h_s, l_b, s_b) | 0 |
-| Saturation | 12 | integer HSV: (h_b, s_s, v_b); grey base unchanged | 0 |
-| Color | 13 | integer HSV: (h_s, s_s, v_b) | 0 |
-| Luminosity | 14 | integer HSV: (h_b, s_b, luma(s)) | 0 |
-| Invert | 17 | 255-b | 0 |
+| Hue (classic) | 11 | byte HSL: (h_s, l_b, s_b) | 0 |
+| Saturation (classic) | 12 | integer HSV: (h_b, s_s, v_b); grey base unchanged | 0 |
+| Color (classic) | 13 | integer HSV: (h_s, s_s, v_b) | 0 |
+| Luminosity (classic) | 14 | integer HSV: (h_b, s_b, luma(s)) | 0 |
+| Invert | 17 | 255-b, as strongly as the base is there (source alpha x base alpha): nothing over transparency | 0 |
 | Erase | 25 | removes the base where the object is | 0 |
 | Tint | 29 | b + (s-b)*(255-luma(b))/255, integer, /255 rounding as Fireworks | 0 |
 
 `luma(c) = (109 R + 366 G + 37 B) >> 9`: Rec. 709 weights 0.2125/0.7154/0.0721 scaled by 512,
 computed once at startup in Fireworks.
 
-Mode value 4 has a blend function in Fireworks MX (`0x56cc80`) but no menu entry.
+Mode value 4 has a blend function in Fireworks MX (`0x56cc80`) but no menu entry. Scripts call it
+`overlay`, but it isn't CS6's Overlay: it draws `b + (1 - 2b) * s(1 - s)` (values 0..1). FireCraft
+always draws value 4 as CS6's.
 
 All modes are bit-exact on the measured grid. Fireworks has two colour models, both ported in
 `crates/raster/src/fwhsl.rs`:
@@ -64,21 +71,72 @@ their result. tm.png (93.0%, unchanged since at least 2026-12-07) differs in its
 and along the arrows' edges, not in rounding. No oracle probe has tested effect compositing
 directly; the parity results make truncation there very unlikely.
 
-## Fireworks CS6 differs (measured 2026-11-14)
+## Two versions of four modes
 
-CS6 keeps the blend mode of MX files (it reads `color` etc. and saves it back) but renders Hue,
-Saturation, Color and Luminosity with the Photoshop/W3C non-separable formulas instead of MX's
-HSL/HSV: Rec. 601 `Lum = 0.3 R + 0.59 G + 0.11 B`, `SetLum` + `ClipColor`, `SetSat`. Probe: four
-bases (white, grey 128, peach (255,208,176), navy (32,64,128)) under an orange (224,96,16) rectangle,
-`tools/fwcs6-oracle`; CS6 matches those formulas within 2 levels:
+Fireworks CS changed what Hue, Saturation, Color and Luminosity do and kept their numbers (`BLDi`
+11-14). CS6 draws them with the luminosity model of the W3C formulas, MX with HSL/HSV: a white base
+under Color stays white in CS6 and takes the color in MX (circles_hi.png looks washed out in CS6).
+Each program applies its own to every file.
 
-| Base | MX/FireCraft Color (HSV, approx.) | CS6 Color |
+FireCraft has both: **Color** is CS6's, **Color (classic)** below it is MX's, and so on.
+
+* A file from Fireworks MX opens with the classic ones, a file from CS (`VRSi` in the root) with
+  CS's. Files FireCraft saved before it had both have no mark, so they open as they looked.
+* Saving writes the same number for both. Where the file's own Fireworks would draw the other
+  version, FireCraft adds a mark for itself (`FCBi`, [fireworks-png.md](../fireworks-png.md)).
+* So Fireworks MX shows either version as MX's, CS6 either as CS6's. A file re-saved by one of them
+  loses the marks and opens in FireCraft as that program shows it.
+* Color Fill has the same two versions (`Blendmode`, marked by a `firecraft_blend` key).
+
+## Fireworks CS6's modes
+
+Measured 2026-12-24 in Fireworks CS6 (`crates/io/examples/blend_mode_probe.rs`, files in
+`probes/cs6_blend`): all 65,536 gray pairs, 32,768 random color pairs and 24,576
+semi-transparent pixels per mode. Names and order are those of its Layers panel. `b` base, `s` blend color, 0..255;
+`/` cuts to whole numbers, results are clamped; a zero divisor gives full.
+
+| Mode | `BLDi` | Formula |
 |---|---|---|
-| (255,255,255) | (255,109,18) | (255,255,255) |
-| (128,128,128) | (128,55,9) | (226,98,18) |
-| (255,208,176) | (255,109,18) | (255,209,180) |
+| Average | 30 | (b+s)/2 |
+| Dissolve | 7 | see below |
+| Color Burn / Inverse Color Burn | 37 / 39 | 255 - 256(255-b)/s / the same with b and s swapped |
+| Soft Burn | 41 | Soft Dodge with b and s swapped |
+| Linear Burn | 8 | b+s-255 |
+| Color Dodge / Inverse Color Dodge | 36 / 38 | 256b/(255-s) / swapped |
+| Soft Dodge | 40 | b+s < 256: 128b/(255-s), else 255 - 128(255-s)/b |
+| Linear Dodge, Additive | 18, 46 | b+s |
+| Overlay | 4 | b < 128: 2·round(bs/255), else 255 - 2·round((255-b)(255-s)/255) |
+| Soft Light | 34 | 0..1, s < 0.5: 2bs + b²(1-2s), else 2b(1-s) + sqrt(b)(2s-1) |
+| Fuzzy Light | 35 | 0..1: 2bs + b²(1-2s) for every s |
+| Hard Light | 33 | s < 128: bs/128, else 255 - (255-b)(255-s)/128 |
+| Vivid Light | 19 | s < 128: Color Burn with 2s, s > 128: Color Dodge with 2s-255, s = 128: 128 |
+| Linear Light | 20 | b+2s-255 |
+| Pin Light | 21 | s < 128: min(b, 2s), else max(b, 2s-256) |
+| Hard Mix | 22 | b+s < 255: 0, else 255 |
+| Exclusion | 32 | b+s - bs/128 |
+| Negation | 31 | 255 - abs(255-b-s) |
+| Hue, Saturation, Color, Luminosity | 11-14 | W3C non-separable, see below |
+| Red, Green, Blue | 51, 52, 53 | that channel from s, the others from b |
+| Reflect / Glow | 42 / 43 | b²/(255-s) / swapped |
+| Freeze / Heat | 44 / 45 | 255 - (255-b)²/s / swapped |
+| Subtractive | 47 | b+s-256 |
+| Subtract | 54 | b-s (new in CS6; not in CS5) |
+| Interpolation | 48 | round(64-64cos(πb/255)) + round(64-64cos(πs/255)) |
+| Stamp | 49 | b+2s-256 |
+| XOR | 50 | b xor s |
 
-A white base under Color stays white in CS6 but takes the colour in MX, so circles_hi.png (a
-Color-blended gradient over light circles) looks washed out in CS6. Nothing in the file selects
-the math: CS6 applies its own to MX files. FireCraft keeps the MX math; CS6-made files using these
-four modes therefore look different in FireCraft. The separable modes weren't compared.
+MX's modes CS kept (Multiply, Screen, Darken, Lighten, Difference, Invert, Tint, Erase) give the
+same pixels in both (Tint within 1 in 0.2%).
+
+* **Hue, Saturation, Color, Luminosity**: `Lum = (4915 R + 9667 G + 1802 B + 8192) >> 14` (0.30, 0.59,
+  0.11), `SetSat`, `SetLum` and the clipping of the W3C formulas; each division rounds by adding a
+  half and cutting towards zero, so a channel clipped to black ends at 1, not 0.
+* **Match**: every opaque pair exact, but for Fuzzy Light (0.2%) and the four above (0.05%), which
+  differ by 1. Over or under semi-transparent pixels the results differ by up to 4 levels, for the
+  modes from MX too (Normal more on nearly invisible pixels): CS6's rounding there isn't matched.
+* **Dissolve** shows a pixel by chance, as often as alpha x opacity says, and draws the ones that
+  show as Normal with their own alpha. CS6 draws lots again at every redraw; FireCraft's pattern
+  belongs to the place on the canvas, so it holds still and every save is the same.
+* **High precision** color math uses the same formulas in `f64`, rounded once, without the shortcuts
+  (256 for 255, Vivid Light's 128, the clipped 1).
+* Fireworks MX draws a mode it doesn't have as Normal, and keeps its number when it saves.

@@ -32,6 +32,8 @@ struct Writer<'a> {
     math: ColorMath,
     /// Text saved exactly as Fireworks MX writes it (`Document::mx_text`).
     mx_text: bool,
+    /// The file stays Fireworks CS's (`VRSi`): it has several pages.
+    cs_file: bool,
     /// How instances resample bitmaps (the document's Interpolation).
     interpolation: firecraft_raster::transform::Resample,
     /// The document's symbols (mask caches are drawn with them).
@@ -81,6 +83,7 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
         texture_tiles: Vec::new(),
         math: doc.color_math,
         mx_text: doc.mx_text,
+        cs_file: with_page,
         interpolation: doc.interpolation,
         symbols: &doc.symbols,
         outline_mask: None,
@@ -741,11 +744,23 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
         }
         None => n.children.retain(|c| !c.is("OBN")),
     }
-    write_effect_list(&mut n, &el.effects);
+    write_effect_list(&mut n, &el.effects, w.cs_file);
     mirror_effects_into_rect(&mut n);
+    put_blend(&mut n, el.blend, w.cs_file);
+    if el.opacity < 100.0 || n.child("OPA").is_some() {
+        // Fireworks keeps opacity as a byte and saves floor(byte * 1000 / 255) (50% -> 501).
+        let byte = (el.opacity.clamp(0.0, 100.0) as f64 * 255.0 / 100.0).round() as i64;
+        put(&mut n, Node::int("OPA", byte * 1000 / 255));
+    }
+    mx_order(&mut n);
+    n
+}
+
+/// An object's blend mode, in a file of Fireworks CS's (`cs_file`) or MX's.
+fn put_blend(n: &mut Node, blend: firecraft_raster::BlendMode, cs_file: bool) {
     // Blend mode: Normal is written as an absent tag (as Fireworks does).
-    if el.blend != firecraft_raster::BlendMode::Normal {
-        let bld = Node::int("BLD", el.blend.fw_code());
+    if blend != firecraft_raster::BlendMode::Normal {
+        let bld = Node::int("BLD", blend.fw_code());
         match n.children.iter_mut().find(|c| c.is("BLD")) {
             Some(c) => *c = bld,
             // Fireworks writes BLDi just before the effect list.
@@ -757,13 +772,13 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
     } else {
         n.children.retain(|c| !c.is("BLD"));
     }
-    if el.opacity < 100.0 || n.child("OPA").is_some() {
-        // Fireworks keeps opacity as a byte and saves floor(byte * 1000 / 255) (50% -> 501).
-        let byte = (el.opacity.clamp(0.0, 100.0) as f64 * 255.0 / 100.0).round() as i64;
-        put(&mut n, Node::int("OPA", byte * 1000 / 255));
+    // FireCraft extension: which version of a mode that Fireworks MX and CS draw differently
+    // (FCBi 1 = CS's, 0 = MX's, "classic"). Absent = as the file's own Fireworks draws it.
+    n.children.retain(|c| !c.is("FCB"));
+    if blend.has_two_versions() && blend.is_classic() == cs_file {
+        let at = n.children.iter().position(|c| c.is("BLD")).map_or(n.children.len(), |i| i + 1);
+        n.children.insert(at, Node::int("FCB", i64::from(!blend.is_classic())));
     }
-    mx_order(&mut n);
-    n
 }
 
 /// A rectangle primitive's record (`PRIv`) carries its own copy of the effect list, between
@@ -2214,7 +2229,7 @@ mod tests {
 /// Live Effects: `EFLv` rebuilt from the object's list (parameters as stored, so an unchanged
 /// list comes out identical). New lists go where Fireworks puts them: after `PATv` (paths),
 /// before `ELMv` (groups), else last.
-fn write_effect_list(n: &mut Node, list: &[firecraft_doc::EffectEntry]) {
+fn write_effect_list(n: &mut Node, list: &[firecraft_doc::EffectEntry], cs: bool) {
     let at = n.children.iter().position(|c| c.is("EFL"));
     match (list.is_empty(), at) {
         (true, Some(i)) => {
@@ -2227,11 +2242,11 @@ fn write_effect_list(n: &mut Node, list: &[firecraft_doc::EffectEntry]) {
         (false, Some(i)) => {
             if let Some(slot) = n.children.get_mut(i) {
                 let prev = slot.clone();
-                *slot = firecraft_doc::effects::write_list(list, Some(&prev));
+                *slot = firecraft_doc::effects::write_list(list, Some(&prev), cs);
             }
         }
         (false, None) => {
-            let efl = firecraft_doc::effects::write_list(list, None);
+            let efl = firecraft_doc::effects::write_list(list, None, cs);
             if let Some(i) = n.children.iter().position(|c| c.is("PAT")) {
                 n.children.insert(i + 1, efl);
             } else if let Some(i) = n.children.iter().position(|c| c.is("ELM")) {
@@ -2953,6 +2968,49 @@ mod primitive_tests {
         };
         assert!(with(true));
         assert!(!with(false));
+    }
+
+    /// One number in the file for two versions of a blend mode: the file's own Fireworks decides
+    /// which it is, unless FireCraft marked the object.
+    #[test]
+    fn blend_modes_two_fireworks_draw_differently_keep_their_version() {
+        use firecraft_raster::BlendMode;
+        let with = |modes: &[BlendMode]| {
+            let mut doc = Document::new(20, 20, 72.0, None);
+            let cell = doc.layers[0].elements_mut(0).expect("cell");
+            for &blend in modes {
+                let image = firecraft_raster::RgbaImage::new(5, 5, Rgba::BLACK);
+                let mut e = Element::new(ElementKind::Bitmap(firecraft_doc::Bitmap { x: 0, y: 0, image }));
+                e.blend = blend;
+                cell.push(e);
+            }
+            doc
+        };
+        let modes = |d: &Document| d.layers.iter().flat_map(|l| l.elements(0)).map(|e| e.blend).collect::<Vec<_>>();
+        let back = round_trip(&with(&BlendMode::ALL));
+        assert_eq!(modes(&back), BlendMode::ALL);
+        assert_eq!(modes(&round_trip(&back)), BlendMode::ALL, "saved again");
+        // A file from Fireworks MX: no mark needed, none written.
+        let (tree, _) = super::fireworks_tree(&with(&[BlendMode::ColorClassic]));
+        assert!(!format!("{tree:?}").contains("FCB"));
+        // The same objects as Fireworks writes them, by MX and by CS (VRSi).
+        let bytes = crate::save_fireworks_png(&with(&[BlendMode::ColorClassic])).expect("saves");
+        for cs in [false, true] {
+            let mut fw = firecraft_fwpng::FwPng::read(&bytes).expect("reads");
+            let mut tree = fw.tree().expect("tree").expect("a document");
+            if cs {
+                tree.children.push(Node::int("VRS", 10));
+            }
+            let rebuilt = firecraft_fwpng::FwPng::assemble(&bytes, &tree, &[], None, &[], &[]).expect("assembles");
+            fw.chunks.retain(|c| !c.is(b"mkTS"));
+            if let Some(ts) = rebuilt.chunks.into_iter().rev().find(|c| c.is(b"mkTS")) {
+                let at = fw.chunks.iter().position(|c| c.is(b"mkBF")).map_or(1, |i| i + 1);
+                fw.chunks.insert(at, ts);
+            }
+            let opened = crate::open(&fw.to_bytes(), None).expect("opens");
+            let want = if cs { BlendMode::Color } else { BlendMode::ColorClassic };
+            assert_eq!(modes(&opened), [want]);
+        }
     }
 
     #[test]

@@ -1370,3 +1370,28 @@ anti-alias	Classic	Классическое
 	Outer roundness	Внешнее скругление
 	Inner roundness	Внутреннее скругление
 	Points: {n}	Лучей: {n}
+	Average	Среднее
+	Dissolve	Растворение
+	Inverse Color Burn	Обратное затемнение основы
+	Soft Burn	Мягкое затемнение
+	Inverse Color Dodge	Обратное осветление основы
+	Soft Dodge	Мягкое осветление
+	Fuzzy Light	Рассеянный свет
+	Vivid Light	Яркий свет
+	Linear Light	Линейный свет
+	Pin Light	Точечный свет
+	Hard Mix	Жёсткое смешение
+	Negation	Отрицание
+	Hue (classic)	Оттенок (классический)
+	Saturation (classic)	Насыщенность (классическая)
+	Color (classic)	Цвет (классический)
+	Luminosity (classic)	Яркость (классическая)
+	Reflect	Отражение
+	Freeze	Заморозка
+	Heat	Нагрев
+	Additive	Аддитивный
+	Subtractive	Субтрактивный
+	Subtract	Вычитание
+	Interpolation	Интерполяция
+	Stamp	Штамп
+	XOR	XOR

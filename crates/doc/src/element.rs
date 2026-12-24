@@ -2368,7 +2368,8 @@ impl Element {
             at_origin.pixels(rx, ry, rw, rh, ctx).map(|(img, x, y)| (img, rx + x, ry + y))
         });
         if let Some(k) = kept {
-            out.draw_blend_with(&k.image, k.x - dx - ox, k.y - dy - oy, self.opacity_byte(), self.blend, ctx.math);
+            let at = (k.x - dx, k.y - dy);
+            out.draw_blend_at(&k.image, at, (ox, oy), self.opacity_byte(), self.blend, ctx.math);
         }
     }
 
@@ -2397,7 +2398,7 @@ impl Element {
             None => self.pixels(ox, oy, out.width(), out.height(), ctx),
         };
         if let Some((img, x, y)) = rendered {
-            out.draw_blend_with(&img, x, y, self.opacity_byte(), self.blend, ctx.math);
+            out.draw_blend_at(&img, (x + ox, y + oy), (ox, oy), self.opacity_byte(), self.blend, ctx.math);
         }
     }
 }

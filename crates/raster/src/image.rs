@@ -326,11 +326,40 @@ impl RgbaImage {
         mode: crate::blend::BlendMode,
         math: crate::ColorMath,
     ) {
-        if mode == crate::blend::BlendMode::Normal {
+        self.draw_blend_at(src, (dx, dy), (0, 0), opacity, mode, math);
+    }
+
+    /// Composite `src`, placed at canvas (`x`, `y`), onto this image, whose top-left is canvas
+    /// (`ox`, `oy`). Dissolve's pattern belongs to the canvas, so it stays put however the canvas
+    /// is cut up for drawing.
+    pub fn draw_blend_at(
+        &mut self,
+        src: &RgbaImage,
+        (x, y): (i64, i64),
+        (ox, oy): (i64, i64),
+        opacity: u8,
+        mode: crate::blend::BlendMode,
+        math: crate::ColorMath,
+    ) {
+        use crate::blend::{BlendMode, dissolve_shows};
+        let (dx, dy) = (x - ox, y - oy);
+        if mode == BlendMode::Normal {
             return self.draw(src, dx, dy, opacity);
         }
         if opacity == 0 {
             return;
+        }
+        if mode == BlendMode::Dissolve {
+            // The pixels that show, each with its own alpha.
+            let mut shown = src.clone();
+            let w = i64::from(src.width()).max(1);
+            for (i, p) in shown.pixels_mut().iter_mut().enumerate() {
+                let i = i as i64;
+                if p.a != 0 && !dissolve_shows(x + i % w, y + i / w, p.a, opacity) {
+                    *p = Rgba::TRANSPARENT;
+                }
+            }
+            return self.draw(&shown, dx, dy, 255);
         }
         self.blend_rows(src, dx, dy, |d, s| {
             if s.a != 0 {

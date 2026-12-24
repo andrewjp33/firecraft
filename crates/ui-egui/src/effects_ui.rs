@@ -203,17 +203,51 @@ const BUTTONS: &[(&str, &str)] = &[
     ("2", "Inset"),
     ("3", "Inverted"),
 ];
+/// Color Fill's blend modes (`BlendMode::key` and label), without the ones Fireworks CS6 fills with
+/// as Normal.
 const BLENDS: &[(&str, &str)] = &[
     ("0", "Normal"),
-    ("2", "Multiply"),
-    ("5", "Screen"),
+    ("30", "Average"),
+    ("7", "Dissolve"),
     ("9", "Darken"),
+    ("2", "Multiply"),
+    ("37", "Color Burn"),
+    ("39", "Inverse Color Burn"),
+    ("41", "Soft Burn"),
+    ("8", "Linear Burn"),
     ("10", "Lighten"),
+    ("5", "Screen"),
+    ("36", "Color Dodge"),
+    ("38", "Inverse Color Dodge"),
+    ("40", "Soft Dodge"),
+    ("4", "Overlay"),
+    ("34", "Soft Light"),
+    ("35", "Fuzzy Light"),
+    ("33", "Hard Light"),
     ("3", "Difference"),
+    ("32", "Exclusion"),
+    ("31", "Negation"),
     ("11", "Hue"),
+    ("11c", "Hue (classic)"),
     ("12", "Saturation"),
+    ("12c", "Saturation (classic)"),
     ("13", "Color"),
+    ("13c", "Color (classic)"),
     ("14", "Luminosity"),
+    ("14c", "Luminosity (classic)"),
+    ("51", "Red"),
+    ("52", "Green"),
+    ("53", "Blue"),
+    ("42", "Reflect"),
+    ("43", "Glow"),
+    ("44", "Freeze"),
+    ("45", "Heat"),
+    ("46", "Additive"),
+    ("47", "Subtractive"),
+    ("54", "Subtract"),
+    ("48", "Interpolation"),
+    ("49", "Stamp"),
+    ("50", "XOR"),
     ("17", "Invert"),
     ("29", "Tint"),
     ("25", "Erase"),
@@ -1625,6 +1659,16 @@ pub(crate) fn translatable() -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn color_fill_lists_the_blend_modes_by_their_names() {
+        use firecraft_raster::BlendMode;
+        for (key, label) in BLENDS {
+            let mode = BlendMode::from_key(key).expect("a mode");
+            assert_eq!((mode.key().as_str(), mode.label()), (*key, *label));
+        }
+        assert_eq!(BLENDS.len(), BlendMode::ALL.len() - 5);
+    }
 
     #[test]
     fn new_effects_render_and_round_trip() {

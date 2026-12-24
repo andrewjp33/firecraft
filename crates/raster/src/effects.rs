@@ -120,7 +120,7 @@ const FIND_EDGES: &str = "{fc7093f1-f95c-11d0-8be200a024cdc039}";
 const GAUSSIAN: &str = "{d04ef8c0-71b3-11d1-8c8200a024cdc039}";
 const MOTION_BLUR: &str = "{538016b6-ffd6-418f-a10c590e6ee841ae}";
 const RADIAL_BLUR: &str = "{d1c33142-2ad8-4215-a39fc5d934c8fc0c}";
-const COLOR_FILL: &str = "{dd54adc0-a279-11d3-b92a000502f3fdbe}";
+pub const COLOR_FILL: &str = "{dd54adc0-a279-11d3-b92a000502f3fdbe}";
 const DROP_SHADOW: &str = "{a7944db8-6ce2-11d1-8c76000502701850}";
 const BEVEL_GLOW: &str = "{7fe61102-6ce2-11d1-8c76000502701850}";
 const INNER_GLOW: &str = "{2ba87123-8220-11d3-baad0000861f4d01}";
@@ -272,7 +272,15 @@ impl Effect {
             COLOR_FILL => Effect::ColorFill {
                 color: color("Color", Rgba::BLACK),
                 opacity: num("Opacity", 100.0) / 100.0,
-                mode: BlendMode::from_fw_code(num("Blendmode", 0.0) as i64),
+                mode: match p.get("Blendmode").and_then(|v| BlendMode::from_key(v)).unwrap_or_default() {
+                    // Fireworks CS6 fills with these as Normal (measured 2026-12-24).
+                    BlendMode::LinearDodge
+                    | BlendMode::VividLight
+                    | BlendMode::LinearLight
+                    | BlendMode::PinLight
+                    | BlendMode::HardMix => BlendMode::Normal,
+                    m => m,
+                },
             },
             DROP_SHADOW => Effect::Shadow {
                 color: color("ShadowColor", Rgba::new(0, 0, 0, 165)),
@@ -462,42 +470,7 @@ impl Effect {
                     };
                 }
             }
-            Effect::ColorFill { color, opacity, mode } => {
-                let op = (opacity.clamp(0.0, 1.0) * 255.0) as u8;
-                for p in img.pixels_mut() {
-                    if p.a == 0 {
-                        continue;
-                    }
-                    // Measured (fill_probe, every mode at 100% and 50% on alpha 5..255): the fill
-                    // is composited onto the pixel with the pixel's own alpha, so it shows through
-                    // unblended where the pixel is faint (W3C compositing), and the pixel keeps
-                    // its alpha. Invert and Tint instead draw their blended result over the
-                    // pixel (at 100% alpha doesn't matter); Erase fills as Normal.
-                    if math == crate::ColorMath::Precise {
-                        *p = color_fill_precise(*p, *color, *opacity as f64, *mode);
-                        continue;
-                    }
-                    // Classic, in bytes: the opacity as a byte (50% is 127), the blend rounded
-                    // before it is mixed in.
-                    let c = match mode {
-                        BlendMode::Invert | BlendMode::Tint => {
-                            let opaque = Rgba { a: 255, ..*p };
-                            p.over(mode.composite_with(opaque, *color, 255, math), op)
-                        }
-                        BlendMode::Erase => p.over(*color, op),
-                        // round(((255 - a) * fill + a * blend) / 255), bit-exact for every mode
-                        // at 100%.
-                        _ if op == 255 => {
-                            let b = mode.composite_with(Rgba { a: 255, ..*p }, *color, 255, math);
-                            let a = p.a as u32;
-                            let ch = |f: u8, b: u8| (((255 - a) * f as u32 + a * b as u32 + 127) / 255) as u8;
-                            Rgba::new(ch(color.r, b.r), ch(color.g, b.g), ch(color.b, b.b), p.a)
-                        }
-                        _ => mode.composite_with(*p, *color, op, math),
-                    };
-                    *p = Rgba { a: p.a, ..c };
-                }
-            }
+            Effect::ColorFill { color, opacity, mode } => color_fill(img, *color, *opacity, *mode, math),
             Effect::GaussianBlur { radius } => match gaussian_sigma(*radius) {
                 Some(sigma) => gaussian_blur(img, sigma),
                 // Above 200 Fireworks fills the object's rectangle with its average colour.
@@ -880,6 +853,78 @@ fn invert_over_original(inv: Rgba, math: crate::ColorMath) -> Rgba {
     Rgba::new(ch(inv.r), ch(inv.g), ch(inv.b), out_a.min(255) as u8)
 }
 
+/// Color Fill: `fill` blended with every pixel at `opacity` (0..=1), the pixels' alpha kept.
+fn color_fill(img: &mut RgbaImage, color: Rgba, opacity: f32, mode: BlendMode, math: crate::ColorMath) {
+    let op = (opacity.clamp(0.0, 1.0) * 255.0) as u8;
+    let w = i64::from(img.width()).max(1);
+    for (i, p) in img.pixels_mut().iter_mut().enumerate() {
+        if p.a == 0 {
+            continue;
+        }
+        // Dissolve leaves pixels out by chance and fills the others as Normal.
+        let at = (i as i64 % w, i as i64 / w);
+        if mode == BlendMode::Dissolve && !crate::blend::dissolve_shows(at.0, at.1, 255, op) {
+            continue;
+        }
+        // Measured (fill_probe, every mode at 100% and 50% on alpha 5..255): the fill
+        // is composited onto the pixel with the pixel's own alpha, so it shows through
+        // unblended where the pixel is faint (W3C compositing), and the pixel keeps
+        // its alpha. Invert and Tint instead draw their blended result over the
+        // pixel (at 100% alpha doesn't matter); Erase fills as Normal.
+        if math == crate::ColorMath::Precise {
+            *p = color_fill_precise(*p, color, opacity as f64, mode);
+            continue;
+        }
+        // Classic, in bytes: the opacity as a byte (50% is 127), the blend rounded
+        // before it is mixed in.
+        let c = match mode {
+            BlendMode::Invert | BlendMode::Tint => {
+                let opaque = Rgba { a: 255, ..*p };
+                p.over(mode.composite_with(opaque, color, 255, math), op)
+            }
+            BlendMode::Erase => p.over(color, op),
+            _ if op < 255 && opacity_counts_twice(mode) => {
+                let blend = mode.composite_with(Rgba { a: 255, ..*p }, color, op, math);
+                let blend = [blend.r, blend.g, blend.b].map(f64::from);
+                let sa = op as f64 * color.a as f64 / (255.0 * 255.0);
+                fill_through(*p, color, blend, sa)
+            }
+            // round(((255 - a) * fill + a * blend) / 255), bit-exact for every mode
+            // at 100%.
+            _ if op == 255 => {
+                let b = mode.composite_with(Rgba { a: 255, ..*p }, color, 255, math);
+                let a = p.a as u32;
+                let ch = |f: u8, b: u8| (((255 - a) * f as u32 + a * b as u32 + 127) / 255) as u8;
+                Rgba::new(ch(color.r, b.r), ch(color.g, b.g), ch(color.b, b.b), p.a)
+            }
+            _ => mode.composite_with(*p, color, op, math),
+        };
+        *p = Rgba { a: p.a, ..c };
+    }
+}
+
+/// Whether Fireworks CS6's Color Fill counts its opacity twice with `mode`, once in the blend and
+/// once in mixing that in: its Hue, Saturation, Color and Luminosity (measured: 50% goes a quarter
+/// of the way on an opaque pixel).
+fn opacity_counts_twice(mode: BlendMode) -> bool {
+    mode.has_two_versions() && !mode.is_classic()
+}
+
+/// Color Fill's compositing (W3C) of `blend`, the fill blended with the pixel's color, at
+/// strength `sa`: where the pixel is faint the `fill` itself shows. The pixel keeps its alpha.
+fn fill_through(p: Rgba, fill: Rgba, blend: [f64; 3], sa: f64) -> Rgba {
+    let ba = p.a as f64 / 255.0;
+    let out_a = sa + ba * (1.0 - sa);
+    if out_a <= 0.0 {
+        return p;
+    }
+    let ch = |c: u8, f: u8, b: f64| {
+        let src = (1.0 - ba) * f as f64 + ba * b;
+        ((src * sa + c as f64 * ba * (1.0 - sa)) / out_a).round().clamp(0.0, 255.0) as u8
+    };
+    Rgba::new(ch(p.r, fill.r, blend[0]), ch(p.g, fill.g, blend[1]), ch(p.b, fill.b, blend[2]), p.a)
+}
+
 /// Color Fill on one pixel in Precise colour math: Fireworks MX's model (see the Classic code in
 /// `Effect::apply_in`) in f64 with the exact opacity, rounded once. W3C compositing onto the
 /// pixel's own alpha: the source is the fill where the pixel is transparent and the blend where
@@ -894,9 +939,12 @@ fn color_fill_precise(p: Rgba, fill: Rgba, opacity: f64, mode: BlendMode) -> Rgb
     let cb = [p.r, p.g, p.b].map(f64::from);
     let cs = [fill.r, fill.g, fill.b].map(f64::from);
     let blend = match mode {
-        BlendMode::Normal | BlendMode::Erase => cs,
+        BlendMode::Normal | BlendMode::Dissolve | BlendMode::Erase => cs,
         _ => mode.blend_precise(cb, cs),
     };
+    if opacity_counts_twice(mode) {
+        return fill_through(p, fill, [0, 1, 2].map(|i| cb[i] + (blend[i] - cb[i]) * sa), sa);
+    }
     let out_a = sa + ba * (1.0 - sa);
     let ch = |i: usize| {
         let src = match mode {

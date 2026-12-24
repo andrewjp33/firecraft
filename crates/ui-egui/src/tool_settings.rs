@@ -170,7 +170,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("trace_min_area", o.trace.min_area.to_string()),
         ("fade", o.fade.key().to_owned()),
         ("paint_opacity", p.opacity.to_string()),
-        ("paint_blend", p.blend.fw_code().to_string()),
+        ("paint_blend", p.blend.key()),
         ("paint_preserve_transparency", p.preserve_transparency.to_string()),
         ("pencil_anti_alias", p.pencil_anti_alias.to_string()),
         ("pencil_auto_erase", p.pencil_auto_erase.to_string()),
@@ -313,8 +313,8 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
                 p.opacity = p.opacity.min(100);
             }
             "paint_blend" => {
-                if let Ok(c) = v.parse::<i64>() {
-                    p.blend = BlendMode::from_fw_code(c);
+                if let Some(mode) = BlendMode::from_key(v) {
+                    p.blend = mode;
                 }
             }
             "paint_preserve_transparency" => set(&mut p.preserve_transparency, v),
@@ -551,7 +551,7 @@ mod tests {
         };
         o.paint.eraser_size = 42;
         o.paint.eraser_round = false;
-        o.paint.blend = BlendMode::Multiply;
+        o.paint.blend = BlendMode::ColorClassic;
         o.paint.bucket_edge = Edge::Feather(4);
         o.text_style.font = "Verdana".into();
         o.text_style.size = 30.5;

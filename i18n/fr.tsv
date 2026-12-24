@@ -1372,3 +1372,28 @@ anti-alias	Classic	Classique
 	Outer roundness	Arrondi extérieur
 	Inner roundness	Arrondi intérieur
 	Points: {n}	Branches : {n}
+	Average	Moyenne
+	Dissolve	Fondu
+	Inverse Color Burn	Densité couleur + inversée
+	Soft Burn	Assombrissement doux
+	Inverse Color Dodge	Densité couleur - inversée
+	Soft Dodge	Éclaircissement doux
+	Fuzzy Light	Lumière diffuse
+	Vivid Light	Lumière vive
+	Linear Light	Lumière linéaire
+	Pin Light	Lumière ponctuelle
+	Hard Mix	Mélange maximal
+	Negation	Négation
+	Hue (classic)	Teinte (classique)
+	Saturation (classic)	Saturation (classique)
+	Color (classic)	Couleur (classique)
+	Luminosity (classic)	Luminosité (classique)
+	Reflect	Réflexion
+	Freeze	Gel
+	Heat	Chaleur
+	Additive	Additif
+	Subtractive	Soustractif
+	Subtract	Soustraction
+	Interpolation	Interpolation
+	Stamp	Tampon
+	XOR	XOR

@@ -1370,3 +1370,28 @@ anti-alias	Classic	Klasik
 	Outer roundness	Dış yuvarlaklık
 	Inner roundness	İç yuvarlaklık
 	Points: {n}	Köşe: {n}
+	Average	Ortalama
+	Dissolve	Çözül
+	Inverse Color Burn	Ters Renk Yanması
+	Soft Burn	Yumuşak Yanma
+	Inverse Color Dodge	Ters Renk Soldurma
+	Soft Dodge	Yumuşak Açma
+	Fuzzy Light	Dağınık Işık
+	Vivid Light	Canlı Işık
+	Linear Light	Doğrusal Işık
+	Pin Light	Nokta Işık
+	Hard Mix	Sert Karışım
+	Negation	Olumsuzlama
+	Hue (classic)	Renk Tonu (klasik)
+	Saturation (classic)	Doygunluk (klasik)
+	Color (classic)	Renk (klasik)
+	Luminosity (classic)	Parlaklık (klasik)
+	Reflect	Yansıt
+	Freeze	Dondur
+	Heat	Isıt
+	Additive	Toplamalı
+	Subtractive	Çıkarmalı
+	Subtract	Çıkar
+	Interpolation	Ara Değerleme
+	Stamp	Damga
+	XOR	XOR

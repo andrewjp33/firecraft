@@ -1371,3 +1371,28 @@ anti-alias	Classic	Classico
 	Outer roundness	Arrotondamento esterno
 	Inner roundness	Arrotondamento interno
 	Points: {n}	Punte: {n}
+	Average	Media
+	Dissolve	Dissolvi
+	Inverse Color Burn	Brucia colore inverso
+	Soft Burn	Brucia morbido
+	Inverse Color Dodge	Scherma colore inverso
+	Soft Dodge	Scherma morbido
+	Fuzzy Light	Luce sfumata
+	Vivid Light	Luce vivida
+	Linear Light	Luce lineare
+	Pin Light	Luce puntiforme
+	Hard Mix	Miscela dura
+	Negation	Negazione
+	Hue (classic)	Tonalità (classica)
+	Saturation (classic)	Saturazione (classica)
+	Color (classic)	Colore (classico)
+	Luminosity (classic)	Luminosità (classica)
+	Reflect	Rifletti
+	Freeze	Congela
+	Heat	Scalda
+	Additive	Additivo
+	Subtractive	Sottrattivo
+	Subtract	Sottrai
+	Interpolation	Interpolazione
+	Stamp	Timbro
+	XOR	XOR

@@ -135,7 +135,7 @@ impl RenderCache {
                 opacity,
                 blend,
             } => {
-                (key, ax, ay, opacity, blend.fw_code()).hash(&mut h);
+                (key, ax, ay, opacity, blend).hash(&mut h);
                 let mut r = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
                 for p in self.entries.get(key).map_or(&[][..], |e| &e.pieces[..]) {
                     let (x, y) = (ax + p.dx, ay + p.dy);
@@ -152,7 +152,7 @@ impl RenderCache {
                 }
             }
             Unit::Direct { el, ctx } => {
-                (object_key(el, ctx), el.opacity.to_bits(), el.blend.fw_code()).hash(&mut h);
+                (object_key(el, ctx), el.opacity.to_bits(), el.blend).hash(&mut h);
                 UnitSig {
                     sig: h.finish(),
                     // Where it draws, when known (a bitmap being painted), so a change redraws
@@ -176,7 +176,7 @@ impl RenderCache {
                 } => {
                     for p in self.entries.get(key).map_or(&[][..], |e| &e.pieces[..]) {
                         let (o, b) = p.blend.unwrap_or((*opacity, *blend));
-                        out.draw_blend_with(&p.image, ax + p.dx - ox, ay + p.dy - oy, o, b, math);
+                        out.draw_blend_at(&p.image, (ax + p.dx, ay + p.dy), (ox, oy), o, b, math);
                     }
                 }
                 Unit::Direct { el, ctx } => el.render_onto(out, ox, oy, ctx),
@@ -429,7 +429,7 @@ pub(crate) fn contents_key(children: &[Element], ctx: &RenderCtx, detail: f64) -
     for c in children {
         hash_element(c, (0, 0), ctx, &mut h);
         c.opacity.to_bits().hash(&mut h);
-        c.blend.fw_code().hash(&mut h);
+        c.blend.hash(&mut h);
     }
     (ctx.frame, ctx.depth, ctx.math as u8, detail.to_bits()).hash(&mut h);
     ctx.canvas_textures.hash(&mut h);
@@ -607,7 +607,7 @@ pub fn render_kept_onto(el: &Element, out: &mut RgbaImage, ox: i64, oy: i64, ctx
         return children.iter().for_each(|c| render_kept_onto(c, out, ox, oy, ctx));
     }
     match kept_picture(el, ctx) {
-        Some(k) => out.draw_blend_with(&k.image, k.x - ox, k.y - oy, el.opacity_byte(), el.blend, ctx.math),
+        Some(k) => out.draw_blend_at(&k.image, (k.x, k.y), (ox, oy), el.opacity_byte(), el.blend, ctx.math),
         None => el.render_onto(out, ox, oy, ctx),
     }
 }
@@ -792,7 +792,7 @@ fn hash_shown(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx, h: &
     let child = |c: &Element, h: &mut DefaultHasher| {
         hash_element(c, by, ctx, h);
         c.opacity.to_bits().hash(h);
-        c.blend.fw_code().hash(h);
+        c.blend.hash(h);
     };
     std::mem::discriminant(&el.kind).hash(h);
     match &el.kind {
@@ -835,7 +835,7 @@ fn hash_shown(el: &Element, by: (i64, i64), effects: bool, ctx: &RenderCtx, h: &
                 for c in &children {
                     hash_element(c, (0, 0), &inner, h);
                     c.opacity.to_bits().hash(h);
-                    c.blend.fw_code().hash(h);
+                    c.blend.hash(h);
                 }
             }
         }
@@ -951,6 +951,32 @@ mod tests {
         let set = |b: BlendMode| move |e: &mut Element| e.blend = b;
         let (mul, normal, screen) = (set(BlendMode::Multiply), set(BlendMode::Normal), set(BlendMode::Screen));
         check_instance_steps(&[("Multiply", &mul), ("Normal", &normal), ("Screen", &screen), ("Multiply", &mul)]);
+    }
+
+    /// Color and Color (classic) have one number in the file but look different, and Dissolve's
+    /// pattern stays where it is on the canvas when the object moves.
+    #[test]
+    fn switching_the_version_of_a_blend_mode_redraws() {
+        let mut doc = Document::new(60, 60, 72.0, Some(Rgba::new(250, 240, 230, 255)));
+        let image = RgbaImage::new(20, 20, Rgba::new(224, 96, 16, 255));
+        if let Some(v) = doc.layers[0].elements_mut(0) {
+            v.push(Element::new(ElementKind::Bitmap(Bitmap { x: 10, y: 10, image })));
+        }
+        let mut cache = RenderCache::new();
+        let mut seen = Vec::new();
+        for blend in [BlendMode::ColorClassic, BlendMode::Color, BlendMode::ColorClassic, BlendMode::Dissolve] {
+            if let Some(v) = doc.layers[0].elements_mut(0) {
+                v[0].blend = blend;
+                v[0].opacity = if blend == BlendMode::Dissolve { 50.0 } else { 100.0 };
+            }
+            seen.push(doc.render_cached(0, &mut cache));
+            assert_eq!(seen.last(), Some(&doc.render(0)), "{blend:?}");
+        }
+        assert_ne!(seen[0], seen[1]);
+        if let Some(v) = doc.layers[0].elements_mut(0) {
+            v[0].translate(7.0, 3.0);
+        }
+        assert_eq!(doc.render_cached(0, &mut cache), doc.render(0), "moved");
     }
 
     /// The same for a Live Effect on the instance at 100%, then switched off and removed.

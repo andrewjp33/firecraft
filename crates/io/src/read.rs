@@ -29,6 +29,8 @@ struct Ctx<'a> {
     tiles: &'a HashMap<u32, Tile>,
     /// Canvas origin in document space (root `XLCf`/`YLCf`).
     origin: (f64, f64),
+    /// The file is Fireworks CS's (root `VRSi`), which draws four blend modes its own way.
+    cs: bool,
     /// Symbol id -> (name, content bounds in symbol space), for instances.
     symbols: HashMap<u32, (String, Option<Bounds>)>,
 }
@@ -43,6 +45,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     let sym_ctx = Ctx {
         tiles: &tiles,
         origin: (0.0, 0.0),
+        cs: root.child("VRS").is_some(),
         symbols: HashMap::new(),
     };
     let mut symbols: Vec<Symbol> = root
@@ -65,6 +68,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
             root.float_of("XLC").unwrap_or(0.0),
             root.float_of("YLC").unwrap_or(0.0),
         ),
+        cs: root.child("VRS").is_some(),
         symbols: symbol_info,
     };
 
@@ -143,6 +147,8 @@ pub(crate) fn read_page_layers(doc: &Document, root: &Node, nodes: &[Node]) -> V
     let ctx = Ctx {
         tiles: &doc.raw_tiles,
         origin: (root.float_of("XLC").unwrap_or(0.0), root.float_of("YLC").unwrap_or(0.0)),
+        // Only Fireworks CS's files have pages.
+        cs: true,
         symbols: doc.symbols.iter().map(|s| (s.id, (s.name.clone(), symbol_bounds(s)))).collect(),
     };
     nodes.iter().map(|n| read_layer(n, &ctx)).collect()
@@ -237,7 +243,7 @@ fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
     }
     el.effects = n
         .child("EFL")
-        .map(firecraft_doc::effects::read_list)
+        .map(|efl| firecraft_doc::effects::read_list(efl, ctx.cs))
         .unwrap_or_default();
     let has_effects = el.effects.iter().any(|e| e.active().is_some());
     if let ElementKind::Text(t) = &mut el.kind {
@@ -250,7 +256,11 @@ fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
     // Per-object lock (Fireworks CS; MX files don't have it).
     el.locked = n.bool_of("LCK").unwrap_or(false);
     if let Some(b) = n.int_of("BLD") {
-        el.blend = firecraft_raster::BlendMode::from_fw_code(b);
+        // Hue, Saturation, Color and Luminosity: Fireworks MX and CS store the same number and
+        // draw it differently. FireCraft marks the version (FCBi) where the file doesn't tell.
+        let mode = firecraft_raster::BlendMode::from_fw_code(b);
+        let cs = n.int_of("FCB").map_or(ctx.cs, |v| v == 1);
+        el.blend = if cs { mode } else { mode.classic() };
     }
     // OPAi: tenths of a percent (Fireworks saves 25/50/75% as 250/501/749); absent = 100%.
     if let Some(o) = n.int_of("OPA") {
@@ -1025,6 +1035,7 @@ pub(crate) fn text_from_node(n: &Node) -> Text {
         &Ctx {
             tiles: &HashMap::new(),
             origin: (0.0, 0.0),
+            cs: false,
             symbols: HashMap::new(),
         },
     )
@@ -1052,6 +1063,7 @@ mod tests {
         let ctx = Ctx {
             tiles: &tiles,
             origin: (0.0, 0.0),
+            cs: false,
             symbols: HashMap::new(),
         };
         let n = Node::vector(
@@ -1088,6 +1100,7 @@ mod tests {
         let ctx = Ctx {
             tiles: &tiles,
             origin: (0.0, 0.0),
+            cs: false,
             symbols: HashMap::new(),
         };
         let n = Node::vector(

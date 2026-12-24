@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use firecraft_fwpng::{Kind, Node};
+use firecraft_raster::BlendMode;
 use firecraft_raster::effects::Effect;
 
 /// A stored parameter value: text (`DCVs`), or a vector node kept as read (Curves points).
@@ -25,6 +26,10 @@ pub struct EffectEntry {
     /// What FireCraft renders for it (`None`: kept but not rendered).
     pub effect: Option<Effect>,
 }
+
+/// The parameter with a Color Fill's version of a blend mode Fireworks MX and CS draw differently
+/// (`cs` or `classic`); Fireworks ignores it.
+const BLEND_VERSION: &str = "firecraft_blend";
 
 impl EffectEntry {
     pub fn new(mut params: Vec<(String, EffectParam)>) -> Self {
@@ -168,6 +173,38 @@ impl EffectEntry {
         self.effect = Effect::parse(&text, &vectors);
     }
 
+    /// After reading the entry from a file: which version of a blend mode that Fireworks MX and
+    /// CS draw differently a Color Fill has. The file has one number for both, and
+    /// [`BLEND_VERSION`] where that isn't what the file's own Fireworks (`cs`: CS) would draw.
+    fn resolve_blend(&mut self, cs: bool) {
+        if self.moa_id() != firecraft_raster::effects::COLOR_FILL {
+            return;
+        }
+        let version = self.get(BLEND_VERSION).map(str::to_owned);
+        self.params.retain(|(k, _)| k != BLEND_VERSION);
+        let Some(mode) = self.get("Blendmode").and_then(BlendMode::from_key) else { return };
+        let cs = version.map_or(cs, |v| v == "cs");
+        if mode.has_two_versions() && !cs {
+            self.set("Blendmode", mode.classic().key());
+        }
+    }
+
+    /// The entry as it is stored in a file of Fireworks CS's (`cs`) or MX's
+    /// (see [`resolve_blend`](Self::resolve_blend)).
+    fn for_file(&self, cs: bool) -> Self {
+        let mut e = self.clone();
+        if e.moa_id() == firecraft_raster::effects::COLOR_FILL
+            && let Some(mode) = e.get("Blendmode").and_then(BlendMode::from_key)
+            && mode.has_two_versions()
+        {
+            e.set("Blendmode", mode.fw_code().to_string());
+            if mode.is_classic() == cs {
+                e.set(BLEND_VERSION, if cs { "classic" } else { "cs" });
+            }
+        }
+        e
+    }
+
     /// From an `EPSv` node.
     pub fn read(eps: &Node) -> Self {
         let params = eps
@@ -203,18 +240,26 @@ impl EffectEntry {
 }
 
 /// An `EFLv` node's effects.
-pub fn read_list(efl: &Node) -> Vec<EffectEntry> {
-    efl.children_tagged("EPS").map(EffectEntry::read).collect()
+/// `cs`: the file is Fireworks CS's.
+pub fn read_list(efl: &Node, cs: bool) -> Vec<EffectEntry> {
+    let entries = efl.children_tagged("EPS").map(EffectEntry::read);
+    entries
+        .map(|mut e| {
+            e.resolve_blend(cs);
+            e
+        })
+        .collect()
 }
 
 /// An `EFLv` node for `list`, keeping `previous`'s other children (`CATs`/`INMs`, the list's
 /// preset name) when there was one.
-pub fn write_list(list: &[EffectEntry], previous: Option<&Node>) -> Node {
+/// `cs`: the file is Fireworks CS's.
+pub fn write_list(list: &[EffectEntry], previous: Option<&Node>, cs: bool) -> Node {
     let mut children: Vec<Node> = match previous {
         Some(p) => p.children.iter().filter(|c| !c.is("EPS")).cloned().collect(),
         None => vec![Node::string("CAT", "UNUSED"), Node::string("INM", "UNUSED")],
     };
-    children.extend(list.iter().map(EffectEntry::write));
+    children.extend(list.iter().map(|e| e.for_file(cs).write()));
     Node::vector("EFL", children)
 }
 
@@ -239,8 +284,30 @@ mod tests {
         assert!(e.active().is_none());
         assert_eq!(e.name(), "Gaussian Blur...");
         // A list keeps its preset name and order.
-        let efl = write_list(&[e.clone()], None);
-        assert_eq!(read_list(&efl), vec![e]);
+        let efl = write_list(&[e.clone()], None, false);
+        assert_eq!(read_list(&efl, false), vec![e]);
+    }
+
+    #[test]
+    fn color_fill_keeps_the_version_of_its_blend_mode() {
+        let fill = |mode: &str| {
+            EffectEntry::from_pairs(&[
+                ("EffectIsVisible", "true"),
+                ("EffectMoaID", firecraft_raster::effects::COLOR_FILL),
+                ("Color", "#c83c1e"),
+                ("Opacity", "100"),
+                ("Blendmode", mode),
+            ])
+        };
+        // One number in the file; a marker only where the file's own Fireworks draws the other.
+        for (mode, cs, marker) in [("13", false, true), ("13c", false, false), ("13", true, false), ("13c", true, true)] {
+            let e = fill(mode);
+            let stored = e.for_file(cs);
+            assert_eq!(stored.get("Blendmode"), Some("13"));
+            assert_eq!(stored.get(BLEND_VERSION).is_some(), marker, "{mode} {cs}");
+            assert_eq!(read_list(&write_list(&[e.clone()], None, cs), cs), vec![e]);
+        }
+        assert_eq!(fill("2").for_file(false), fill("2"));
     }
 }
 
