@@ -297,7 +297,7 @@ impl Effect {
                 inner: false,
                 knock_out: num("ShadowType", 0.0) == 1.0,
             },
-            // Measured: the glow's width is GlowWidth (0 with no softness = no glow), colour OuterBevelColor,
+            // Measured: the glow's width is GlowWidth (0 with no softness = under the object only), colour OuterBevelColor,
             // softness MaskSoftness, gap GlowStartDistance, opacity BevelContrast.
             BEVEL_GLOW if num("BevelType", 0.0) == 4.0 => Effect::Glow {
                 color: color("OuterBevelColor", Rgba::BLACK),
@@ -522,8 +522,10 @@ impl Effect {
                 offset,
                 inner,
             } => {
-                // A width of 0 still glows when softened: the object itself feeds the softening.
-                if *width <= 0.0 && *softness <= 0.0 {
+                // A width of 0 still glows when softened (the object itself feeds the softening), and
+                // hard it is painted under the object, turning its faint pixels solid (measured in
+                // Fireworks MX: mechscene3's robots, whose symbol has soft shadows).
+                if *width <= 0.0 && *softness <= 0.0 && (*inner || *offset > 0.0) {
                     return;
                 }
                 let (w, h) = (img.width(), img.height());
@@ -1572,7 +1574,17 @@ mod tests {
         assert!(soft.get(28, 40).is_some_and(|p| p.a > 40), "softness shows");
         let mut hard = square();
         glow(0.0).apply(&mut hard);
-        assert_eq!(hard, square(), "no width and no softness: no glow");
+        let seen = |img: &RgbaImage| -> Vec<Rgba> {
+            // Colors under no alpha don't show.
+            img.pixels().iter().map(|p| if p.a == 0 { Rgba::TRANSPARENT } else { *p }).collect()
+        };
+        assert!(seen(&hard) == seen(&square()), "no width and no softness: hidden under an opaque object");
+        // Under faint pixels it shows, at full strength.
+        let mut faint = square();
+        faint.set(29, 40, Rgba::new(10, 20, 200, 3));
+        glow(0.0).apply(&mut faint);
+        assert!(faint.get(29, 40).is_some_and(|p| p.a == 255 && p.r > 250), "solid under a faint pixel");
+        assert_eq!(faint.get(28, 40).map(|p| p.a), Some(0), "nothing beyond the object");
     }
 
     #[test]

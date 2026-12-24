@@ -952,7 +952,8 @@ pub fn silhouette(g: &PositionedGlyph) -> Vec<BezierContour> {
 /// squares; beyond the edges counts as 0): each with the inside on the same side, so holes run
 /// against the parts around them.
 fn trace(values: &[f32], w: usize, h: usize, level: f32) -> Vec<Vec<[f64; 2]>> {
-    use std::collections::HashMap;
+    // Ordered, so the rings and where they start are the same on every run.
+    use std::collections::BTreeMap;
     // Grid point (x, y), from -1 to w and h.
     let v = |x: i64, y: i64| -> f32 {
         if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
@@ -972,7 +973,7 @@ fn trace(values: &[f32], w: usize, h: usize, level: f32) -> Vec<Vec<[f64; 2]>> {
         if across { [fx + t, fy] } else { [fx, fy + t] }
     };
     type EdgeKey = (i64, i64, bool);
-    let mut next: HashMap<EdgeKey, EdgeKey> = HashMap::new();
+    let mut next: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
     for y in -1..h as i64 {
         for x in -1..w as i64 {
             let corners = [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)];
