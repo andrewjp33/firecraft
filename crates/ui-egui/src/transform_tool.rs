@@ -1103,6 +1103,9 @@ mod tests {
             drag_to(e, &mut d, Tool::Scale, held, (c.0 + 70.0, c.1 + turn * 71.0), shift, Viewport::IDENTITY);
             finish_drag(e, &mut d, Tool::Scale, held);
             assert_eq!(d.doc.render(0) == before, turn > 0.0);
+            if turn < 0.0 {
+                assert_eq!(d.selection_shown_box(), Some((59.0, 34.0, 151.0, 151.0)));
+            }
         }
         assert_eq!(d.selection_shown_box(), drawn);
         // The fields say the same while it is dragged.

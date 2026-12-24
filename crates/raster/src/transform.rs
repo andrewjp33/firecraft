@@ -344,8 +344,8 @@ pub fn transform_image_with(
     transform_image_in(img, x, y, m, method, None)
 }
 
-/// [`transform_image_with`] for a bitmap drawn through a symbol instance's matrix: Bicubic without
-/// a turn as Fireworks MX draws it ([`stretch`]), on whole pixels. (A bitmap moved or resized
+/// [`transform_image_with`] for a bitmap drawn through a symbol instance's matrix: Bicubic as
+/// Fireworks MX draws it ([`stretch`], [`turn`]), on whole pixels. (A bitmap moved or resized
 /// itself keeps the exact place and size asked for: Ctrl's sub-pixel moves.)
 pub fn transform_instance_image(
     img: &RgbaImage,
@@ -355,8 +355,10 @@ pub fn transform_instance_image(
     method: Resample,
 ) -> Option<(RgbaImage, i64, i64)> {
     m.invert()?;
-    if method == Resample::Bicubic && m.is_affine() && m.b == 0.0 && m.c == 0.0 && !whole_pixels(m) {
-        return stretch(img, x, y, m);
+    if method == Resample::Bicubic && m.is_affine() && !whole_pixels(m) {
+        // (Flips are drawn as turns are.)
+        let upright = m.b == 0.0 && m.c == 0.0 && m.a > 0.0 && m.d > 0.0;
+        return if upright { stretch(img, x, y, m) } else { turn(img, x, y, m) };
     }
     transform_image_in(img, x, y, m, method, None)
 }
@@ -364,11 +366,10 @@ pub fn transform_instance_image(
 /// The whole pixels (x, y, w, h) an instance's bitmap, `w` x `h` at (x, y), is drawn on through `m`
 /// ([`transform_instance_image`]); `None` where it isn't put on whole ones.
 pub fn instance_image_box(x: i64, y: i64, (w, h): (u32, u32), m: &Affine, method: Resample) -> Option<(f64, f64, f64, f64)> {
-    let plain = method == Resample::Bicubic && m.is_affine() && m.b == 0.0 && m.c == 0.0;
-    (plain && m.invert().is_some()).then(|| stretched_box(x, y, (w, h), m))
+    (method == Resample::Bicubic && m.is_affine() && m.invert().is_some()).then(|| stretched_box(x, y, (w, h), m))
 }
 
-/// Where [`stretch`] puts a picture: its size rounded up, on the whole pixel nearest its place.
+/// Where [`stretch`] and [`turn`] put a picture: its size rounded up, on the whole pixel nearest its place.
 fn stretched_box(x: i64, y: i64, (w, h): (u32, u32), m: &Affine) -> (f64, f64, f64, f64) {
     let (bx, by, bw, bh) = m.map_rect(x as f64, y as f64, f64::from(w), f64::from(h));
     // Files keep a matrix to six digits: 300 pixels at 0.666667 are 200, not 201.
@@ -438,8 +439,8 @@ pub fn transform_image_in(
                 Resample::NearestNeighbor => {
                     img.get(sx.round() as i64, sy.round() as i64).unwrap_or(Rgba::TRANSPARENT)
                 }
-                Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom),
-                Resample::Soft => sample_cubic(img, sx, sy, b_spline),
+                Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom, Rim::Clean),
+                Resample::Soft => sample_cubic(img, sx, sy, b_spline, Rim::Clean),
             };
             out.set(tx, ty, px);
         }
@@ -454,13 +455,12 @@ type Taps = (usize, Vec<f64>);
 /// The [`Taps`] that stretch `from` pixels to `to`. The first pixel's centre lands on the first
 /// one's and the last one's on the last one's; the kernel (Keys, a = -1) widens when shrinking,
 /// and past the ends its weight goes to the pixels there are.
-fn stretch_taps(from: usize, to: usize, flipped: bool) -> Vec<Taps> {
+fn stretch_taps(from: usize, to: usize) -> Vec<Taps> {
     let last = from.saturating_sub(1) as f64;
     let step = if to > 1 { last / (to - 1) as f64 } else { from as f64 };
     let wide = step.max(1.0);
     (0..to)
         .map(|i| {
-            let i = if flipped { to - 1 - i } else { i };
             // (Shrunk to a single pixel: the middle; not measured.)
             let c = if to > 1 { step * i as f64 } else { last / 2.0 };
             let lo = (c - 2.0 * wide).ceil().max(0.0) as usize;
@@ -494,7 +494,7 @@ fn weigh(taps: &Taps, at: impl Fn(usize) -> Rgba) -> Rgba {
     Rgba::new(ch(acc[1]), ch(acc[2]), ch(acc[3]), a)
 }
 
-/// Scales (and flips) without turning as Fireworks MX's Bicubic does, measured on
+/// Scales without turning as Fireworks MX's Bicubic does, measured on
 /// `crates/engine/examples/shrink_probe.rs` (2026-12-24, scales 0.25 to 1.3, docs/behavior/symbols.md):
 /// the picture is stretched to a whole number of pixels, its size rounded up, and put on the whole
 /// pixel nearest its place. Across first, then down, with whole levels between: a cubic's negative
@@ -510,8 +510,14 @@ fn stretch(
     if w.saturating_mul(h) > 1 << 28 || img.width() == 0 || img.height() == 0 {
         return None;
     }
-    let cols = stretch_taps(img.width() as usize, w as usize, m.a < 0.0);
-    let rows = stretch_taps(img.height() as usize, h as usize, m.d < 0.0);
+    let out = stretched(img, (w, h));
+    Some((out, left as i64, top as i64))
+}
+
+/// `img` stretched to `w` x `h` ([`stretch`]).
+fn stretched(img: &RgbaImage, (w, h): (i64, i64)) -> RgbaImage {
+    let cols = stretch_taps(img.width() as usize, w as usize);
+    let rows = stretch_taps(img.height() as usize, h as usize);
     let mut mid = RgbaImage::new(w as u32, img.height(), Rgba::TRANSPARENT);
     for v in 0..i64::from(img.height()) {
         for (tx, taps) in cols.iter().enumerate() {
@@ -524,6 +530,41 @@ fn stretch(
         for tx in 0..w {
             let c = weigh(taps, |v| mid.get(tx, v as i64).unwrap_or(Rgba::TRANSPARENT));
             out.set(tx, ty as i64, c);
+        }
+    }
+    out
+}
+
+/// Turns (slants) a picture as Fireworks MX's Bicubic does, measured on
+/// `crates/engine/examples/turn_probe.rs` (2026-12-24, docs/behavior/symbols.md): first it is
+/// scaled upright and to whole pixels ([`stretch`]), evenly, by how much its area grows (not at all
+/// near 1), then turned (flipped, slanted, scaled the rest of the way) with the plain
+/// kernel (Keys, a = -1), and the box around it put on the whole pixel nearest its place. The
+/// faint specks off its edges ([`Rim::Specks`]) are Fireworks' too: a Glow shows them as dots.
+fn turn(img: &RgbaImage, x: i64, y: i64, m: &Affine) -> Option<(RgbaImage, i64, i64)> {
+    let inv = m.invert()?;
+    let (iw, ih) = (f64::from(img.width()), f64::from(img.height()));
+    let scale = (m.a * m.d - m.b * m.c).abs().sqrt();
+    // (Skipped at 0.95, done at 1.05, both six digits in the file.)
+    let scale = if (0.949_999..1.049_999).contains(&scale) { 1.0 } else { scale };
+    let whole = |v: f64| (v - 1e-3).ceil().clamp(1.0, 1e12) as i64;
+    let size = (whole(iw * scale), whole(ih * scale));
+    let (bx, by, ..) = m.map_rect(x as f64, y as f64, iw, ih);
+    let (left, top, w, h) = stretched_box(x, y, (img.width(), img.height()), m);
+    let (w, h) = (w as i64, h as i64);
+    if w.saturating_mul(h) > 1 << 28 || size.0.saturating_mul(size.1) > 1 << 28 || iw < 1.0 || ih < 1.0 {
+        return None;
+    }
+    let same = size == (i64::from(img.width()), i64::from(img.height()));
+    let upright = if same { None } else { Some(stretched(img, size)) };
+    let from = upright.as_ref().unwrap_or(img);
+    let (kx, ky) = (size.0 as f64 / iw, size.1 as f64 / ih);
+    let mut out = RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT);
+    for ty in 0..h {
+        for tx in 0..w {
+            let (sx, sy) = inv.apply(bx + tx as f64 + 0.5, by + ty as f64 + 0.5);
+            let (u, v) = ((sx - x as f64) * kx - 0.5, (sy - y as f64) * ky - 0.5);
+            out.set(tx, ty, sample_cubic(from, u, v, keys_sharp, Rim::Specks));
         }
     }
     Some((out, left as i64, top as i64))
@@ -828,8 +869,8 @@ pub fn resize_image(img: &RgbaImage, w: u32, h: u32, method: Resample) -> RgbaIm
                 Resample::NearestNeighbor => {
                     img.get(sx.round() as i64, sy.round() as i64).unwrap_or(Rgba::TRANSPARENT)
                 }
-                Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom),
-                Resample::Soft => sample_cubic(img, sx, sy, b_spline),
+                Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom, Rim::Clean),
+                Resample::Soft => sample_cubic(img, sx, sy, b_spline, Rim::Clean),
             };
             out.set(tx, ty, px);
         }
@@ -877,9 +918,17 @@ fn b_spline(t: f64) -> f64 {
     }
 }
 
-/// 4x4 cubic sample on premultiplied colour, transparent outside. A row the kernel's negative
-/// side lobes leave below nothing counts as nothing (see [`Shrink::resample_scaled`]).
-fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64) -> Rgba {
+/// What a cubic does where two of its negative side lobes meet, off a slanted edge.
+#[derive(Clone, Copy, PartialEq)]
+enum Rim {
+    /// Nothing: a row they leave below nothing counts as nothing (see [`Shrink::resample_scaled`]).
+    Clean,
+    /// They multiply to a faint pixel.
+    Specks,
+}
+
+/// 4x4 cubic sample on premultiplied colour, transparent outside.
+fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64, rim: Rim) -> Rgba {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let (xi, yi) = (x0 as i64, y0 as i64);
@@ -902,7 +951,7 @@ fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64) -> Rgba {
             row[2] += f64::from(p.g) * pa;
             row[3] += f64::from(p.b) * pa;
         }
-        if row[0] > 0.0 {
+        if row[0] > 0.0 || rim == Rim::Specks {
             a += row[0] * wy;
             r += row[1] * wy;
             g += row[2] * wy;
@@ -1057,13 +1106,45 @@ mod tests {
                 let p = out.get(x as i64, 1).unwrap_or_default();
                 assert!(p.a == 255 && p.r.abs_diff(*w) <= 1, "{s}: pixel {x} is {p:?}, not {w}");
             }
-            // Flipped, the same mirrored.
-            let flip = Affine { a: -s, e: e + 1000.0, ..m };
-            let (back, ..) = transform_instance_image(&img, -48, 0, &flip, Resample::Bicubic).expect("drawn");
-            for x in 0..15 {
-                assert_eq!(back.get(i64::from(width) - 1 - x, 1), out.get(x, 1));
+        }
+    }
+
+    /// Dots of 228 on grey 100 and a shape on nothing, turned, as Fireworks MX drew them
+    /// (turn_probe.rs): scaled first at 0.9, not at 0.95.
+    #[test]
+    fn turning_matches_fireworks() {
+        let turned = |deg: f64, s: f64, e: f64, f: f64| {
+            let (sin, cos) = deg.to_radians().sin_cos();
+            Affine { a: s * cos, b: s * sin, c: -s * sin, d: s * cos, e, f, ..Affine::IDENTITY }
+        };
+        let mut img = RgbaImage::new(96, 96, Rgba::new(100, 100, 100, 255));
+        for y in (9..96).step_by(17) {
+            for x in (9..96).step_by(17) {
+                img.set(x, y, Rgba::new(228, 228, 228, 255));
             }
         }
+        let first: [u8; 28] = [100, 100, 135, 176, 103, 101, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 164, 152, 99, 101];
+        let second: [u8; 28] = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 95, 206, 144, 98, 100, 100, 100, 100, 100];
+        for (m, x, y, want) in [(turned(45.0, 0.9, 95.0, 205.0), 81, 188, first), (turned(30.0, 0.95, 475.3, 205.6), 461, 185, second)] {
+            let (out, x0, y0) = transform_instance_image(&img, -48, -48, &m, Resample::Bicubic).expect("drawn");
+            for (i, w) in want.iter().enumerate() {
+                let p = out.get(x + i as i64 - x0, y - y0).unwrap_or_default();
+                assert!(p.a == 255 && p.r.abs_diff(*w) <= 1, "{m:?}: pixel {i} is {p:?}, not {w}");
+            }
+        }
+        // The faint pixels off its edges, which a Glow shows as dots.
+        let mut img = RgbaImage::new(96, 96, Rgba::TRANSPARENT);
+        for y in 10..86 {
+            for x in 10..86 {
+                if x + y > 50 && 2 * x - y < 120 && !(40..56).contains(&x) | !(40..56).contains(&y) {
+                    img.set(x, y, Rgba::new((x * 2) as u8, 200, 50, 255));
+                }
+            }
+        }
+        let (out, ..) = transform_instance_image(&img, -48, -48, &turned(45.0, 1.0, 285.0, 585.0), Resample::Bicubic).expect("drawn");
+        let count = |f: &dyn Fn(u8) -> bool| out.pixels().iter().filter(|p| f(p.a)).count();
+        assert_eq!(count(&|a| a > 0), 4795);
+        assert!(count(&|a| a > 0 && a <= 8).abs_diff(41) <= 3);
     }
 
     /// Off a corner, the cubic's two negative lobes don't multiply to a faint pixel (a Glow of

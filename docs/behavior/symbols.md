@@ -116,6 +116,22 @@ black specks around the robots of mechscene2_loop2.png.
 Only instances: a bitmap moved or scaled itself keeps the exact place and size asked for (Ctrl's
 [sub-pixel moves](objects.md)).
 
+**Turned, slanted and flipped instances** (Bicubic; `turn_probe.rs`, re-saved in Fireworks MX,
+2026-12-24; `turn` in transform.rs) take two steps:
+
+* **Scaled first, upright, evenly**, as above, by the square root of how much the matrix grows the
+  area, to whole pixels rounded up. From 0.95 up to 1.05 this step is skipped.
+* **Then turned** (and slanted, flipped, scaled the rest of the way) with the plain kernel, Keys
+  a = -1 over 4 x 4 pixels, both ways at once. Nothing is dropped between the directions, so two negative
+  side lobes do multiply to faint pixels off slanted edges here: Fireworks' dots in a Glow of width 0,
+  on a turned symbol and not on an upright one.
+* The box around it goes on the nearest whole pixel (its size rounded up), and that is what X, Y,
+  W and H show: the robot of mechscene2_loop2.png turned 45 degrees is at 59, 34 and 151 x 151.
+
+99.6-100% of the pixels come out within 2 levels, for 12 turns, 12 slants and flips and 12 scales near 1;
+three slanted or flipped shapes 96-98%: an edge row of alpha 1 in Fireworks that is 0 here. Half turns,
+quarter turns and flips by whole pixels without scaling copy the pixels.
+
 **An instance the user moved off whole pixels** (the same Ctrl moves; the user's request,
 2026-12-24) shows the fraction in its bitmaps: they are scaled as above, then the result is moved by
 the fraction. The fraction in an instance's matrix can't tell: of 420 instances in the reference
@@ -151,8 +167,8 @@ and 93 x 121 there. FireCraft showed the pixels its matrix's box touches, 88, 48
 
 Fireworks writes none of these fields, so its files are drawn its way.
 
-Not measured: turned or skewed instances (the same kernel, placed by the matrix), the other
-Interpolation settings, and bitmaps scaled themselves.
+Not measured: instances in perspective, the other Interpolation settings, and bitmaps scaled or
+turned themselves.
 
 * **The Interpolation preference decides, and the file doesn't record it.** Fireworks MX draws
   instances with Preferences > Interpolation as it is when the document is opened (a change

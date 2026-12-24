@@ -318,11 +318,10 @@ impl DocState {
         Some((q, (x, y, w, h)))
     }
 
-    /// From the box an instance's matrix gives it to the one it is drawn in: a symbol of bitmaps
-    /// goes on whole pixels (Fireworks' way), whatever fractions scaling left in its matrix. A
-    /// sub-pixel resize starts from there, so those hidden fractions don't show up with it.
-    /// `None`: drawn by its matrix (paths, turned, 9-slice, or given a sub-pixel size already).
-    pub fn to_drawn_box(&self, e: &Element) -> Option<Affine> {
+    /// The box an instance's matrix gives it, and the one it is drawn in: a symbol of bitmaps goes on
+    /// whole pixels (Fireworks' way), whatever fractions scaling left in its matrix. `None`: drawn
+    /// by its matrix (paths, 9-slice, or given a sub-pixel size).
+    fn boxes(&self, e: &Element) -> Option<(Bounds, Bounds)> {
         let ElementKind::Instance { symbol, matrix, placing, .. } = &e.kind else { return None };
         let s = self.doc.symbols.iter().find(|s| s.id == *symbol)?;
         if *placing == firecraft_doc::Placing::Exact || s.nine.is_some() {
@@ -331,29 +330,34 @@ impl DocState {
         // (A sub-pixel place the user chose isn't hidden: it stays.)
         let (dx, dy) = placing.off_grid(matrix);
         let on_grid = Affine::translate(-dx, -dy).then(matrix);
-        let (mut l, mut t, mut r, mut b) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        let mut drawn = Vec::new();
         for c in s.layers.iter().filter(|l| !l.web).flat_map(|l| l.elements(0)) {
             let ElementKind::Bitmap(p) = &c.kind else { return None };
             let size = (p.image.width(), p.image.height());
-            let (x, y, w, h) =
-                firecraft_raster::transform::instance_image_box(p.x, p.y, size, &on_grid, self.interpolation)?;
-            (l, t, r, b) = (l.min(x), t.min(y), r.max(x + w), b.max(y + h));
+            let at = firecraft_raster::transform::instance_image_box(p.x, p.y, size, &on_grid, self.interpolation)?;
+            drawn.push((at.0 + dx, at.1 + dy, at.2, at.3));
         }
         let (x, y, w, h) = s.content_bounds()?;
-        let (l, t, r, b) = (l + dx, t + dy, r + dx, b + dy);
-        Affine::rect_to_quad(matrix.map_rect(x, y, w, h), [(l, t), (r, t), (r, b), (l, b)])
+        Some((matrix.map_rect(x, y, w, h), crate::union(drawn.into_iter())?))
+    }
+
+    /// From the box an upright instance's matrix gives it to the one it is drawn in
+    /// ([`boxes`](Self::boxes)). A sub-pixel resize starts from there, so the hidden fractions
+    /// don't show up with it.
+    pub fn to_drawn_box(&self, e: &Element) -> Option<Affine> {
+        let ElementKind::Instance { matrix, .. } = &e.kind else { return None };
+        if matrix.b != 0.0 || matrix.c != 0.0 {
+            return None;
+        }
+        let (own, (x, y, w, h)) = self.boxes(e)?;
+        Affine::rect_to_quad(own, [(x, y), (x + w, y), (x + w, y + h), (x, y + h)])
     }
 
     /// The box `e` is drawn in where that isn't its own bounds: a symbol of bitmaps on whole pixels
-    /// ([`to_drawn_box`](Self::to_drawn_box)), or a group with some.
+    /// (turned ones too), or a group with some.
     pub fn drawn_box(&self, e: &Element) -> Option<Bounds> {
         match &e.kind {
-            ElementKind::Instance { symbol, matrix, .. } => {
-                let m = self.to_drawn_box(e)?;
-                let (x, y, w, h) = self.doc.symbols.iter().find(|s| s.id == *symbol)?.content_bounds()?;
-                let (x, y, w, h) = matrix.map_rect(x, y, w, h);
-                Some(m.map_rect(x, y, w, h))
-            }
+            ElementKind::Instance { .. } => Some(self.boxes(e)?.1),
             ElementKind::Group(children) => {
                 let drawn: Vec<_> = children.iter().map(|c| self.drawn_box(c)).collect();
                 drawn.iter().any(Option::is_some).then_some(())?;

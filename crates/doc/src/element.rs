@@ -215,7 +215,7 @@ fn map_placed_child(e: &mut Element, matrix: &Affine, placing: &Placing, method:
     let (dx, dy) = placing.off_grid(matrix);
     let exact = *placing == Placing::Exact;
     // Any other way of drawing takes the matrix's exact place already.
-    if (dx, dy) == (0.0, 0.0) || method != Resample::Bicubic || matrix.b != 0.0 || matrix.c != 0.0 {
+    if (dx, dy) == (0.0, 0.0) || method != Resample::Bicubic || !matrix.is_affine() {
         return map_instance_child(e, matrix, method, exact);
     }
     map_instance_child(e, &Affine::translate(-dx, -dy).then(matrix), method, exact);
