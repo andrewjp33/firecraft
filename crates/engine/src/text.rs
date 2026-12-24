@@ -2165,12 +2165,15 @@ impl DocState {
 
     /// The box around all the selected objects' [`inspector_bounds`](Self::inspector_bounds).
     pub fn selection_inspector_bounds(&self) -> Option<(f64, f64, f64, f64)> {
-        let bs: Vec<_> = self.selection.iter().filter_map(|r| self.inspector_bounds(*r)).collect();
-        let x0 = bs.iter().map(|b| b.0).fold(f64::INFINITY, f64::min);
-        let y0 = bs.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
-        let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::NEG_INFINITY, f64::max);
-        let y1 = bs.iter().map(|b| b.1 + b.3).fold(f64::NEG_INFINITY, f64::max);
-        (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
+        crate::union(self.selection.iter().filter_map(|r| self.inspector_bounds(*r)))
+    }
+
+    /// What the Property inspector's X, Y, W and H show: the pixels the selected objects cover
+    /// ([`covered_pixels`](crate::covered_pixels)), symbols where they are drawn (as Fireworks MX:
+    /// a robot at 88.15, 48.7 is drawn, and shown, at 88, 49).
+    pub fn selection_shown_box(&self) -> Option<(f64, f64, f64, f64)> {
+        let shown = |r: &ElementRef| self.drawn_box(self.element(*r)?).or_else(|| self.inspector_bounds(*r));
+        crate::union(self.selection.iter().filter_map(shown)).map(crate::covered_pixels)
     }
 
     /// The text object at `r` if its block can be resized with the handles.

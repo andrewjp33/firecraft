@@ -343,6 +343,7 @@ A FireCraft feature the user relies on (chosen 2026-11-24; `firecraft_engine::co
   edges; W and H count every pixel column and row the box touches, partly covered (soft) ones
   included. The selection box on the canvas outlines the same pixels, so the numbers, the box and
   the drawn pixels agree. W and H are the object's own outline: a path's stroke can reach further.
+  A symbol of bitmaps is drawn on whole pixels, so those are what it shows ([symbols.md](symbols.md)).
 * **A typed value applies as a change from the shown one** (`real + (typed - shown)`). Whole
   numbers move or resize by whole pixels and keep a sub-pixel edge's look; a fraction adds a
   sub-pixel step.

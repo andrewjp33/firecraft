@@ -920,6 +920,19 @@ pub fn dragged_bounds(edit: &Option<TransformEdit>, d: &DocState) -> Option<(f64
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 
+/// [`dragged_bounds`] as the Property inspector shows them for a lone symbol: the whole pixels it
+/// is drawn on (`DocState::drawn_box`); `None` for anything drawn by its own box.
+pub fn dragged_shown(edit: &Option<TransformEdit>, d: &DocState) -> Option<(f64, f64, f64, f64)> {
+    let e = edit.as_ref()?;
+    let [(_, orig)] = e.originals.as_slice() else { return None };
+    if !matches!(orig.kind, firecraft_doc::ElementKind::Instance { .. }) || e.dragged_exact {
+        return None;
+    }
+    let mut now = orig.clone();
+    now.transform(&transform_to(e, e.quad)?);
+    d.drawn_box(&now).map(firecraft_engine::covered_pixels)
+}
+
 /// The Scale, Skew and Distort tools' keys, for their Tools panel tooltip (with objects selected
 /// their Property inspector shows the objects, as in Fireworks MX, so there's no room there).
 pub fn keys(tool: Tool) -> Option<&'static str> {
@@ -1054,6 +1067,49 @@ mod tests {
         // Resized without Ctrl from there, the sub-pixel place keeps its look.
         pull(&mut symbol, &mut None, Handle::Edge(1), &[((-10.0, 0.0), none)]);
         assert_eq!(placing(&symbol), Placing::Exact);
+    }
+
+    /// The user's mech (mechscene2_loop2.png, 2026-12-24): turned 45 degrees and back, it looks as
+    /// it did, crisp, and shows at 88, 49 all along, where it is drawn (Fireworks MX).
+    #[test]
+    fn a_symbol_turned_and_turned_back_is_as_it_was() {
+        use firecraft_doc::{Document, ElementKind, SymbolKind};
+        use firecraft_raster::{Rgba, RgbaImage};
+        let mut img = RgbaImage::new(103, 134, Rgba::TRANSPARENT);
+        for y in 0..134_i64 {
+            for x in (y / 4)..103 {
+                img.set(x, y, Rgba::new((x * 2) as u8, y as u8, 40, 255));
+            }
+        }
+        let mut d = DocState::new(Document::new(300, 260, 72.0, None));
+        let bitmap = firecraft_doc::Bitmap { x: 100, y: 60, image: img };
+        d.add_element(firecraft_doc::Element::new(ElementKind::Bitmap(bitmap)), "Bitmap");
+        d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+        let start = d.selected_elements();
+        d.transform_from(&start, &Affine { a: 0.9, d: 0.9, e: 88.15 - 90.0, f: 48.7 - 54.0, ..Affine::IDENTITY }, "Scale");
+        let before = d.doc.render(0);
+        let drawn = Some((88.0, 49.0, 93.0, 121.0));
+        assert_eq!(d.selection_shown_box(), drawn);
+        let mut edit = None;
+        for turn in [-1.0, 1.0] {
+            // (Another edit each time, as after clicking elsewhere.)
+            edit = None;
+            let e = sync(&mut edit, &d).expect("a box");
+            let c = centre(&e.quad);
+            let held = drag(Handle::Rotate, e.quad, (c.0 + 100.0, c.1));
+            e.preview = Some(Preview::Exact);
+            d.begin_live_edit("Transform");
+            let shift = egui::Modifiers { shift: true, ..Default::default() };
+            drag_to(e, &mut d, Tool::Scale, held, (c.0 + 70.0, c.1 + turn * 71.0), shift, Viewport::IDENTITY);
+            finish_drag(e, &mut d, Tool::Scale, held);
+            assert_eq!(d.doc.render(0) == before, turn > 0.0);
+        }
+        assert_eq!(d.selection_shown_box(), drawn);
+        // The fields say the same while it is dragged.
+        if let Some(e) = &mut edit {
+            e.drag = Some(drag(Handle::Move, e.quad, (0.0, 0.0)));
+        }
+        assert_eq!(dragged_shown(&edit, &d), drawn);
     }
 
     /// Ctrl on a handle of a symbol with hidden fractions (80 pixels at 90.5%: 72.4, drawn 73): the

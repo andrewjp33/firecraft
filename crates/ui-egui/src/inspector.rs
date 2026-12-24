@@ -745,8 +745,9 @@ pub(crate) fn shape_label(el: &firecraft_doc::Element) -> String {
 /// The largest W or H the Property inspector takes.
 const MAX_SIZE: f64 = 30_000.0;
 
-/// What a drag on W or H scales from: the selected objects and their bounds when it began.
-type ResizeStart = (Vec<(firecraft_engine::ElementRef, firecraft_doc::Element)>, (f64, f64, f64, f64));
+/// What a drag on W or H scales from: the selected objects, their bounds, and the box shown, when
+/// it began.
+type ResizeStart = (Vec<(firecraft_engine::ElementRef, firecraft_doc::Element)>, (f64, f64, f64, f64), (f64, f64, f64, f64));
 
 fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let Some(d) = app.session.active_doc() else { return };
@@ -772,6 +773,11 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let bounds = dragging
         .or_else(|| d.animation_bounds())
         .or_else(|| d.selection_inspector_bounds());
+    // What the fields show of them: whole pixels, a symbol's as it is drawn.
+    let shown = match dragging {
+        Some(b) => Some(crate::transform_tool::dragged_shown(&app.transform, d).unwrap_or_else(|| firecraft_engine::covered_pixels(b))),
+        None => d.animation_bounds().map(firecraft_engine::covered_pixels).or_else(|| d.selection_shown_box()),
+    };
     let mask = count == 1 && d.selection.first().is_some_and(|r| r.is_mask());
     let (title, tool) = object_title(shape.as_ref(), paint.as_ref(), count, mask, animation.is_some());
     let mut moved: Vec<(f64, f64, egui::Response)> = Vec::new();
@@ -782,9 +788,8 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     // In the Symbol Editor positions are the symbol's own (0,0 = its origin), as in Fireworks.
     let origin = d.symbol_link.map_or((0.0, 0.0), |l| l.offset);
     identity(ui, &title, tool, |ui| {
-        if let Some((x, y, w, h)) = bounds {
-            let (x, y) = (x - origin.0, y - origin.1);
-            let (sx, sy, sw, sh) = firecraft_engine::covered_pixels((x, y, w, h));
+        if let Some((sx, sy, sw, sh)) = shown {
+            let (sx, sy) = (sx - origin.0, sy - origin.1);
             let (mut nx, mut ny) = (sx, sy);
             let (mut nw, mut nh) = (sw.max(1.0), sh.max(1.0));
             // Typed values apply on Enter (or leaving the field), not at every keystroke: typing
@@ -832,22 +837,21 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         let start_id = egui::Id::unique("pi_resize_start");
         for (height, value, resp) in &sized {
             if resp.drag_started()
-                && let Some(b) = bounds
+                && let Some((b, s)) = bounds.zip(shown)
             {
-                let start = std::sync::Arc::new((d.selected_elements(), b));
+                let start = std::sync::Arc::new((d.selected_elements(), b, s));
                 ui.data_mut(|m| m.insert_temp(start_id, start));
             }
             value_drag(d, resp, tm!("Transform"), |d, live| {
                 let start = if live {
                     ui.data(|m| m.get_temp::<std::sync::Arc<ResizeStart>>(start_id))
                 } else {
-                    bounds.map(|b| std::sync::Arc::new((d.selected_elements(), b)))
+                    bounds.zip(shown).map(|(b, s)| std::sync::Arc::new((d.selected_elements(), b, s)))
                 };
                 if let Some(start) = start {
-                    let (originals, from) = &*start;
+                    let (originals, from, (_, _, sw, sh)) = &*start;
                     // The typed amount from the shown size (pixels covered), as X and Y
                     // (`from_shown`).
-                    let (_, _, sw, sh) = firecraft_engine::covered_pixels(*from);
                     let size = if *height {
                         (from.2, from_shown(from.3, sh.max(1.0), *value))
                     } else {

@@ -1567,7 +1567,7 @@ impl Element {
                         for h in t.fill.iter_mut().flat_map(Fill::handles_mut) {
                             *h = m.apply(h.0, h.1);
                         }
-                        t.matrix = m.then(&t.matrix);
+                        t.matrix = m.then(&t.matrix).tidied();
                     }
                 }
             }
@@ -1640,7 +1640,7 @@ impl Element {
                 } else {
                     placing.after(matrix, m, attrs.exact)
                 };
-                *matrix = m.then(matrix);
+                *matrix = m.then(matrix).tidied();
                 if let Some(b) = bounds {
                     *b = m.map_rect(b.0, b.1, b.2, b.3);
                 }

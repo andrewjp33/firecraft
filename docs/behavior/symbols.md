@@ -141,6 +141,14 @@ Drawing at an exact size also leaves nothing off slanted edges now (the faint pi
 a Glow of width 0 showed them as black dots), for bitmaps resized themselves too: what the kernel
 leaves below zero after the first pass counts as nothing.
 
+**The box a symbol shows** (X, Y, W and H, the dotted box) is the one it is drawn in, as in Fireworks
+MX (measured on mechscene2_loop2.png, 2026-12-24): the robot at 88.15, 48.7, 92.7 x 120.6, is at 88, 49
+and 93 x 121 there. FireCraft showed the pixels its matrix's box touches, 88, 48 and 93 x 122
+(`DocState::drawn_box`; symbols of bitmaps only, and groups holding some).
+
+**Turned and turned back**, a symbol is as it was, in Fireworks MX and here. Float noise left a tilt of
+1e-16, enough to count as turned and be drawn the other way; `Affine::tidied` drops it (texts too).
+
 Fireworks writes none of these fields, so its files are drawn its way.
 
 Not measured: turned or skewed instances (the same kernel, placed by the matrix), the other

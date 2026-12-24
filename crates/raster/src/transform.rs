@@ -151,6 +151,17 @@ impl Affine {
         Self::from_rows(m)
     }
 
+    /// This without the float noise turns leave: 45 degrees and back gives a tilt of 1e-16, which
+    /// is none (what is upright is drawn and shown differently from what is turned).
+    pub fn tidied(self) -> Affine {
+        if !self.is_affine() {
+            return self;
+        }
+        let least = 1e-9 * [self.a, self.b, self.c, self.d].iter().fold(0.0, |m: f64, v| m.max(v.abs()));
+        let tidy = |v: f64| if v.abs() < least { 0.0 } else { v };
+        Affine { a: tidy(self.a), b: tidy(self.b), c: tidy(self.c), d: tidy(self.d), ..self }
+    }
+
     /// The affine transform taking each point of `from` to the same point of `to` (within
     /// `tol` pixels), if there is one (at least three points, not all on a line).
     pub fn fit(from: &[(f64, f64)], to: &[(f64, f64)], tol: f64) -> Option<Affine> {

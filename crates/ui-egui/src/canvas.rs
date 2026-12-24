@@ -2046,7 +2046,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             // A symbol instance shows the rectangle around it, dotted, and nothing else (as in
             // Fireworks; its distorted shape appears with the transform tools).
-            if let Some((x, y, w, h)) = d.instance_rect(*r) {
+            if let Some((x, y, w, h)) = d.instance_box(*r) {
                 let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
                 let mut ring: Vec<Pos2> = q.iter().map(|c| vp.to_screen((c.0, c.1)) + drag_offset).collect();
                 ring.extend(ring.first().copied());
@@ -2209,7 +2209,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
 /// rectangle).
 pub fn mouse_highlight(p: &egui::Painter, d: &DocState, r: ElementRef, vp: Viewport) {
     let red = Stroke::new(1.5, Color32::from_rgb(255, 0, 0));
-    if let Some((x, y, w, h)) = d.instance_rect(r) {
+    if let Some((x, y, w, h)) = d.instance_box(r) {
         let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
         p.add(Shape::closed_line(
             q.iter().map(|c| vp.to_screen((c.0, c.1))).collect(),

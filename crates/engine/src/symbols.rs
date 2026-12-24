@@ -344,7 +344,32 @@ impl DocState {
         Affine::rect_to_quad(matrix.map_rect(x, y, w, h), [(l, t), (r, t), (r, b), (l, b)])
     }
 
-    /// The rectangle around an instance's outline (x, y, w, h): what Fireworks draws dotted.
+    /// The box `e` is drawn in where that isn't its own bounds: a symbol of bitmaps on whole pixels
+    /// ([`to_drawn_box`](Self::to_drawn_box)), or a group with some.
+    pub fn drawn_box(&self, e: &Element) -> Option<Bounds> {
+        match &e.kind {
+            ElementKind::Instance { symbol, matrix, .. } => {
+                let m = self.to_drawn_box(e)?;
+                let (x, y, w, h) = self.doc.symbols.iter().find(|s| s.id == *symbol)?.content_bounds()?;
+                let (x, y, w, h) = matrix.map_rect(x, y, w, h);
+                Some(m.map_rect(x, y, w, h))
+            }
+            ElementKind::Group(children) => {
+                let drawn: Vec<_> = children.iter().map(|c| self.drawn_box(c)).collect();
+                drawn.iter().any(Option::is_some).then_some(())?;
+                crate::union(drawn.into_iter().zip(children).filter_map(|(b, c)| b.or_else(|| c.bounds())))
+            }
+            _ => None,
+        }
+    }
+
+    /// The rectangle around instance `r` as it is drawn: Fireworks' dotted box.
+    pub fn instance_box(&self, r: ElementRef) -> Option<Bounds> {
+        let rect = self.instance_rect(r)?;
+        Some(self.element(r).and_then(|e| self.drawn_box(e)).unwrap_or(rect))
+    }
+
+    /// The rectangle around an instance's outline (x, y, w, h), by its matrix.
     pub fn instance_rect(&self, r: ElementRef) -> Option<(f64, f64, f64, f64)> {
         let (q, _) = self.instance_quad(r)?;
         let x0 = q.iter().map(|p| p.0).fold(f64::MAX, f64::min);
