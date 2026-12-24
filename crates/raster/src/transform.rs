@@ -350,6 +350,22 @@ pub fn transform_instance_image(
     transform_image_in(img, x, y, m, method, None)
 }
 
+/// The whole pixels (x, y, w, h) an instance's bitmap, `w` x `h` at (x, y), is drawn on through `m`
+/// ([`transform_instance_image`]); `None` where it isn't put on whole ones.
+pub fn instance_image_box(x: i64, y: i64, (w, h): (u32, u32), m: &Affine, method: Resample) -> Option<(f64, f64, f64, f64)> {
+    let plain = method == Resample::Bicubic && m.is_affine() && m.b == 0.0 && m.c == 0.0;
+    (plain && m.invert().is_some()).then(|| stretched_box(x, y, (w, h), m))
+}
+
+/// Where [`stretch`] puts a picture: its size rounded up, on the whole pixel nearest its place.
+fn stretched_box(x: i64, y: i64, (w, h): (u32, u32), m: &Affine) -> (f64, f64, f64, f64) {
+    let (bx, by, bw, bh) = m.map_rect(x as f64, y as f64, f64::from(w), f64::from(h));
+    // Files keep a matrix to six digits: 300 pixels at 0.666667 are 200, not 201.
+    let size = |v: f64| (v - 1e-3).ceil().clamp(1.0, 1e12);
+    let place = |v: f64| (v + 0.5 + 1e-6).floor().clamp(-1e12, 1e12);
+    (place(bx), place(by), size(bw), size(bh))
+}
+
 /// [`transform_image_with`], only the part within `window` (left, top, right, bottom): strong
 /// perspective can spread a small picture over a hundred million pixels, few of them on the canvas.
 /// With nothing in the window, a single transparent pixel there.
@@ -478,11 +494,8 @@ fn stretch(
     y: i64,
     m: &Affine,
 ) -> Option<(RgbaImage, i64, i64)> {
-    let (bx, by, bw, bh) = m.map_rect(x as f64, y as f64, f64::from(img.width()), f64::from(img.height()));
-    // Files keep a matrix to six digits: 300 pixels at 0.666667 are 200, not 201.
-    let size = |v: f64| (v - 1e-3).ceil().clamp(1.0, 1e12) as i64;
-    let place = |v: f64| (v + 0.5 + 1e-6).floor().clamp(-1e12, 1e12) as i64;
-    let (w, h) = (size(bw), size(bh));
+    let (left, top, w, h) = stretched_box(x, y, (img.width(), img.height()), m);
+    let (w, h) = (w as i64, h as i64);
     if w.saturating_mul(h) > 1 << 28 || img.width() == 0 || img.height() == 0 {
         return None;
     }
@@ -502,7 +515,7 @@ fn stretch(
             out.set(tx, ty as i64, c);
         }
     }
-    Some((out, place(bx), place(by)))
+    Some((out, left as i64, top as i64))
 }
 
 /// Shrinking an image: each output pixel weighs the source pixels under its footprint with a
@@ -592,7 +605,9 @@ impl Shrink {
 
     /// [`sample`](Self::sample) for every pixel of `out` (placed at `origin` on the canvas) when
     /// the transform only scales and moves (`inv` its inverse; the source at `src`): the 2-D
-    /// weights are a product of one per axis, so rows are filtered first, then columns.
+    /// weights are a product of one per axis, so rows are filtered first, then columns. What the
+    /// kernel's negative side lobes leave below nothing between the two is nothing (as in
+    /// [`stretch`]): two of them would multiply to faint specks off a slanted edge.
     fn resample_scaled(&self, inv: &Affine, src: (i64, i64), origin: (i64, i64), out: &mut RgbaImage) {
         let (w, h) = (out.width() as usize, out.height() as usize);
         let cols = self.taps(w, |t| inv.a * ((origin.0 + t as i64) as f64 + 0.5) + inv.e - src.0 as f64 - 0.5, self.to_kernel[0][0], self.reach.0);
@@ -623,7 +638,9 @@ impl Shrink {
                     acc[2] += f64::from(c.g) * pa;
                     acc[3] += f64::from(c.b) * pa;
                 }
-                if let Some(cell) = mid.get_mut(row * w + tx) {
+                if acc[0] > 0.0
+                    && let Some(cell) = mid.get_mut(row * w + tx)
+                {
                     *cell = acc.map(|x| x / sum);
                 }
             }
@@ -849,7 +866,8 @@ fn b_spline(t: f64) -> f64 {
     }
 }
 
-/// 4x4 cubic sample on premultiplied colour, transparent outside.
+/// 4x4 cubic sample on premultiplied colour, transparent outside. A row the kernel's negative
+/// side lobes leave below nothing counts as nothing (see [`Shrink::resample_scaled`]).
 fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64) -> Rgba {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
@@ -857,17 +875,27 @@ fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64) -> Rgba {
     let (mut a, mut r, mut g, mut b) = (0.0, 0.0, 0.0, 0.0);
     for j in -1..=2_i64 {
         let wy = k(j as f64 - fy);
+        if wy == 0.0 {
+            continue;
+        }
+        let mut row = [0f64; 4];
         for i in -1..=2_i64 {
-            let w = wy * k(i as f64 - fx);
+            let w = k(i as f64 - fx);
             if w == 0.0 {
                 continue;
             }
             let p = img.get(xi + i, yi + j).unwrap_or(Rgba::TRANSPARENT);
             let pa = f64::from(p.a) * w;
-            a += pa;
-            r += f64::from(p.r) * pa;
-            g += f64::from(p.g) * pa;
-            b += f64::from(p.b) * pa;
+            row[0] += pa;
+            row[1] += f64::from(p.r) * pa;
+            row[2] += f64::from(p.g) * pa;
+            row[3] += f64::from(p.b) * pa;
+        }
+        if row[0] > 0.0 {
+            a += row[0] * wy;
+            r += row[1] * wy;
+            g += row[2] * wy;
+            b += row[3] * wy;
         }
     }
     if a < 0.5 {
@@ -964,7 +992,8 @@ mod tests {
     }
 
     /// The one-axis-at-a-time path for plain scaling gives what the 2-D one does (within float
-    /// rounding: at most one level).
+    /// rounding: at most one level). With kernels that don't go negative: Bicubic drops what does
+    /// between its passes.
     #[test]
     fn scaled_shrinking_matches_the_two_dimensional_path() {
         let mut img = RgbaImage::new(97, 61, Rgba::TRANSPARENT);
@@ -976,10 +1005,11 @@ mod tests {
                 }
             }
         }
-        for (a, d, e, f) in [(0.208, 0.208, 3.37, 1.62), (0.5, 0.31, -2.5, 7.25), (0.9, 0.04, 0.0, 0.0)] {
+        let scales = [(0.208, 0.208, 3.37, 1.62), (0.5, 0.31, -2.5, 7.25), (0.9, 0.04, 0.0, 0.0)];
+        for ((a, d, e, f), method) in scales.into_iter().flat_map(|s| [(s, Resample::Bilinear), (s, Resample::Soft)]) {
             let m = Affine { a, d, e, f, ..Affine::IDENTITY };
-            let Some(plan) = Shrink::plan(&m, Resample::Bicubic, &img) else { panic!("shrinks") };
-            let Some((fast, x0, y0)) = transform_image_with(&img, 2, 3, &m, Resample::Bicubic) else { panic!() };
+            let Some(plan) = Shrink::plan(&m, method, &img) else { panic!("shrinks") };
+            let Some((fast, x0, y0)) = transform_image_with(&img, 2, 3, &m, method) else { panic!() };
             let Some(inv) = m.invert() else { panic!() };
             for ty in 0..fast.height() as i64 {
                 for tx in 0..fast.width() as i64 {
@@ -1035,14 +1065,20 @@ mod tests {
                 img.set(x, y, Rgba::new(200, 180, 0, 255));
             }
         }
-        let m = Affine { a: 0.9, d: 0.9, ..Affine::IDENTITY };
-        let (out, ..) = transform_instance_image(&img, 0, 0, &m, Resample::Bicubic).expect("drawn");
-        let (w, h) = (i64::from(out.width()), i64::from(out.height()));
-        let seen = |x: i64, y: i64| out.get(x, y).is_some_and(|p| p.a > 0);
-        for y in 0..h {
-            for x in 0..w {
-                // A square stays one: a pixel shows if its row and its column do.
-                assert_eq!(seen(x, y), seen(x, h / 2) && seen(w / 2, y), "{x},{y}");
+        let m = |s: f64| Affine { a: s, d: s, e: 0.3, f: 0.6, ..Affine::IDENTITY };
+        // As instances are drawn, and at exactly the size asked for (a symbol or a bitmap).
+        for (out, ..) in [
+            transform_instance_image(&img, 0, 0, &m(0.9), Resample::Bicubic).expect("drawn"),
+            transform_image_with(&img, 0, 0, &m(0.9), Resample::Bicubic).expect("drawn"),
+            transform_image_with(&img, 0, 0, &m(1.1), Resample::Bicubic).expect("drawn"),
+        ] {
+            let (w, h) = (i64::from(out.width()), i64::from(out.height()));
+            let seen = |x: i64, y: i64| out.get(x, y).is_some_and(|p| p.a > 0);
+            for y in 0..h {
+                for x in 0..w {
+                    // A square stays one: a pixel shows if its row and its column do.
+                    assert_eq!(seen(x, y), seen(x, h / 2) && seen(w / 2, y), "{x},{y}");
+                }
             }
         }
     }

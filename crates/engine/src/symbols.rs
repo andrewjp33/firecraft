@@ -318,6 +318,32 @@ impl DocState {
         Some((q, (x, y, w, h)))
     }
 
+    /// From the box an instance's matrix gives it to the one it is drawn in: a symbol of bitmaps
+    /// goes on whole pixels (Fireworks' way), whatever fractions scaling left in its matrix. A
+    /// sub-pixel resize starts from there, so those hidden fractions don't show up with it.
+    /// `None`: drawn by its matrix (paths, turned, 9-slice, or given a sub-pixel size already).
+    pub fn to_drawn_box(&self, e: &Element) -> Option<Affine> {
+        let ElementKind::Instance { symbol, matrix, placing, .. } = &e.kind else { return None };
+        let s = self.doc.symbols.iter().find(|s| s.id == *symbol)?;
+        if *placing == firecraft_doc::Placing::Exact || s.nine.is_some() {
+            return None;
+        }
+        // (A sub-pixel place the user chose isn't hidden: it stays.)
+        let (dx, dy) = placing.off_grid(matrix);
+        let on_grid = Affine::translate(-dx, -dy).then(matrix);
+        let (mut l, mut t, mut r, mut b) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for c in s.layers.iter().filter(|l| !l.web).flat_map(|l| l.elements(0)) {
+            let ElementKind::Bitmap(p) = &c.kind else { return None };
+            let size = (p.image.width(), p.image.height());
+            let (x, y, w, h) =
+                firecraft_raster::transform::instance_image_box(p.x, p.y, size, &on_grid, self.interpolation)?;
+            (l, t, r, b) = (l.min(x), t.min(y), r.max(x + w), b.max(y + h));
+        }
+        let (x, y, w, h) = s.content_bounds()?;
+        let (l, t, r, b) = (l + dx, t + dy, r + dx, b + dy);
+        Affine::rect_to_quad(matrix.map_rect(x, y, w, h), [(l, t), (r, t), (r, b), (l, b)])
+    }
+
     /// The rectangle around an instance's outline (x, y, w, h): what Fireworks draws dotted.
     pub fn instance_rect(&self, r: ElementRef) -> Option<(f64, f64, f64, f64)> {
         let (q, _) = self.instance_quad(r)?;

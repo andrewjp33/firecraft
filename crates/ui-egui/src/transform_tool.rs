@@ -156,6 +156,8 @@ struct Drag {
     handle: Handle,
     line: Option<Line>,
     start_quad: [Pt; 4],
+    /// A symbol drawn on whole pixels: the box it is drawn in (`DocState::to_drawn_box`).
+    drawn: Option<[Pt; 4]>,
     /// The pivot when the drag began (document coordinates).
     pivot: Pt,
     start: Pt,
@@ -655,10 +657,12 @@ pub fn canvas(
             .or(resp.interact_pointer_pos())
     {
         let handle = pick(edit, q, vp, mods.shift);
+        let drawn = drawn_quad(edit, d);
         edit.drag = Some(Drag {
             handle,
             line: edit.line,
             start_quad: edit.quad,
+            drawn,
             pivot: pivot_of(edit),
             start: vp.to_doc(q),
         });
@@ -756,6 +760,16 @@ pub(crate) fn picture_preview(
     (!quick).then(|| d.pictures(originals))
 }
 
+/// The box a lone symbol is drawn in, where that isn't its own (hidden fractions in its matrix).
+fn drawn_quad(edit: &TransformEdit, d: &DocState) -> Option<[Pt; 4]> {
+    let [r] = d.selection.as_slice() else { return None };
+    if d.motion_refs() != d.selection {
+        return None;
+    }
+    let m = d.to_drawn_box(d.element(*r)?)?;
+    Some(edit.quad.map(|p| m.apply(p.0, p.1)))
+}
+
 /// Follows a drag to `at` (document coordinates). `true`: the preview changed (repaint).
 fn drag_to(
     edit: &mut TransformEdit,
@@ -774,15 +788,18 @@ fn drag_to(
         }
         return false;
     }
-    let mut quad = dragged(tool, &drag, at, mods.shift, mods.alt);
     // Whole pixels unless Ctrl is held (as for the pivot: Ctrl = precise).
     let precise = mods.ctrl || mods.command;
-    if !precise {
-        quad = snap_to_pixels(tool, drag.handle, &drag.start_quad, quad);
-    }
     // Precisely resized, a symbol's bitmaps show the sub-pixel size, as a bitmap itself does.
     let resizing = tool == Tool::Scale && matches!(drag.handle, Handle::Corner(_) | Handle::Edge(_));
     let exact = edit.exact || resizing && (precise || edit.sub_pixel);
+    // (From the box it is drawn in: only the sides dragged leave the whole pixels.)
+    let start_quad = drag.drawn.filter(|_| resizing && exact && at != drag.start).unwrap_or(drag.start_quad);
+    let drag = Drag { start_quad, ..drag };
+    let mut quad = dragged(tool, &drag, at, mods.shift, mods.alt);
+    if !precise {
+        quad = snap_to_pixels(tool, drag.handle, &drag.start_quad, quad);
+    }
     let mut changed = false;
     if (quad != edit.quad || exact != edit.dragged_exact)
         && let (Some(preview), Some(m)) = (&edit.preview, transform_to(edit, quad))
@@ -962,6 +979,7 @@ mod tests {
             handle,
             line: None,
             start_quad: q,
+            drawn: None,
             pivot: centre(&q),
             start,
         }
@@ -1038,6 +1056,31 @@ mod tests {
         assert_eq!(placing(&symbol), Placing::Exact);
     }
 
+    /// Ctrl on a handle of a symbol with hidden fractions (80 pixels at 90.5%: 72.4, drawn 73): the
+    /// drag starts from the box it is drawn in, so the other sides stay on whole pixels.
+    #[test]
+    fn ctrl_resizes_from_the_box_a_symbol_is_drawn_in() {
+        use firecraft_doc::{Document, SymbolKind};
+        use firecraft_raster::{Rgba, RgbaImage};
+        let mut d = DocState::new(Document::from_image(RgbaImage::new(80, 60, Rgba::new(9, 99, 200, 255)), None));
+        d.selection = vec![ElementRef::new(0, 0)];
+        d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+        let start = d.selected_elements();
+        d.transform_from(&start, &Affine { a: 0.905, d: 0.905, e: 2.2, f: 1.3, ..Affine::IDENTITY }, "Scale");
+        let mut edit = None;
+        let e = sync(&mut edit, &d).expect("a box");
+        let at = mid(e.quad[1], e.quad[2]);
+        let held = Drag { drawn: drawn_quad(e, &d), ..drag(Handle::Edge(1), e.quad, at) };
+        e.preview = Some(Preview::Exact);
+        d.begin_live_edit("Transform");
+        let to = (60.5, at.1);
+        drag_to(e, &mut d, Tool::Scale, held, to, egui::Modifiers { ctrl: true, ..Default::default() }, Viewport::IDENTITY);
+        finish_drag(e, &mut d, Tool::Scale, held);
+        let (x, y, w, h) = d.instance_rect(d.selection[0]).expect("a box");
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(x, 2.0) && near(y, 1.0) && near(x + w, 60.5) && near(h, 55.0), "{:?}", (x, y, w, h));
+    }
+
     /// A document with a straight line 4 pixels thick, after one drag of its box.
     fn line_after(from: Pt, to: Pt, pulls: &[(Tool, Handle, Pt, Pt, bool)]) -> (Vec<Pt>, f64) {
         let mut d = DocState::new(firecraft_doc::Document::new(300, 300, 72.0, None));
@@ -1051,7 +1094,7 @@ mod tests {
         let mut slot = None;
         for &(tool, handle, start, p, alt) in pulls {
             let edit = sync(&mut slot, &d).expect("an edit");
-            let drag = Drag { handle, line: edit.line, start_quad: edit.quad, pivot: pivot_of(edit), start };
+            let drag = Drag { handle, line: edit.line, start_quad: edit.quad, drawn: None, pivot: pivot_of(edit), start };
             let q = dragged(tool, &drag, p, false, alt);
             edit.quad = snap_to_pixels(tool, handle, &drag.start_quad, q);
             finish_drag(edit, &mut d, tool, drag);

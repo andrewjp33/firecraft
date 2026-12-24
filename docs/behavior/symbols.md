@@ -128,8 +128,18 @@ whole pixels are crisp again.
 fraction; the user's request, 2026-12-24) draws its bitmaps at exactly the matrix's place and size,
 pixel for pixel as a bitmap resized the same way (`Placing::Exact`, saved as `FCEb`). It stays so when
 moved or resized later, and so does one resized while at a sub-pixel place: an ordinary resize goes
-by whole pixels and keeps a sub-pixel edge's look, as for other objects. A bitmap that ends up
-covering whole pixels only is drawn Fireworks' way.
+by whole pixels and keeps a sub-pixel edge's look, as for other objects. Two rules make half a pixel
+twice the same as a whole one (the user's mechSubpixel_fc.png, 2026-12-24):
+
+* **The fraction counts from the box the symbol is drawn in**, not its matrix's. A 103 pixel bitmap
+  at 90% is 92.7 wide and drawn 93: W 93.5 makes it 93.5 (it was 93.2, and its hidden height of 120.6
+  turned the top and bottom soft too). `DocState::to_drawn_box`; symbols of bitmaps only, as paths
+  are drawn at their fractions anyway.
+* **A symbol whose box covers whole pixels again is drawn Fireworks' way**, every bitmap in it.
+
+Drawing at an exact size also leaves nothing off slanted edges now (the faint pixels described above;
+a Glow of width 0 showed them as black dots), for bitmaps resized themselves too: what the kernel
+leaves below zero after the first pass counts as nothing.
 
 Fireworks writes none of these fields, so its files are drawn its way.
 

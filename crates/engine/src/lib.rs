@@ -3860,6 +3860,55 @@ mod tests {
         assert_eq!(*placing, Placing::Grid);
     }
 
+    /// mechSubpixel_fc.png (the user, 2026-12-24): a symbol at 90% is 92.7 pixels wide and drawn
+    /// 93. Half a pixel typed twice makes it 94, the same as typing 94; its other sides stay crisp.
+    #[test]
+    fn typed_fractions_count_from_the_size_a_symbol_is_drawn_at() {
+        use firecraft_raster::transform::Affine;
+        let mut img = RgbaImage::new(103, 134, Rgba::TRANSPARENT);
+        for y in 0..134 {
+            for x in (y / 4)..103 {
+                img.set(x, y, Rgba::new((x * 2) as u8, y as u8, 90, 255));
+            }
+        }
+        let mut d = DocState::new(Document::new(200, 200, 72.0, None));
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 40, y: 20, image: img })), "Bitmap");
+        // (A second one inside it, as that mech has: never on whole pixels by itself.)
+        let panel = RgbaImage::new(42, 27, Rgba::new(90, 220, 40, 255));
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 83, y: 40, image: panel })), "Bitmap");
+        d.selection = (0..2).map(|i| ElementRef::new(d.doc.current_layer, i)).collect();
+        d.convert_to_symbol("S", firecraft_doc::SymbolKind::Graphic).expect("a symbol");
+        let r = d.selection[0];
+        let start = d.selected_elements();
+        d.transform_from(&start, &Affine { a: 0.9, d: 0.9, e: 4.15, f: 3.3, ..Affine::IDENTITY }, "Scale");
+        // As the Property inspector does it: the change from the shown size.
+        let typed = |d: &mut DocState, by: f64| {
+            let b = d.selection_bounds().expect("bounds");
+            let originals = d.selected_elements();
+            d.resize_from(&originals, b, (b.2 + by, b.3), false);
+        };
+        let before = d.doc.render(0);
+        typed(&mut d, 1.0);
+        let whole = d.doc.render(0);
+        d.undo();
+        typed(&mut d, 0.5);
+        let half = d.doc.render(0);
+        let b = d.instance_rect(r).expect("a box");
+        assert!((b.2 - 93.5).abs() < 1e-9 && (b.3 - 121.0).abs() < 1e-9, "{b:?}");
+        assert_ne!(half, before);
+        // Its top, bottom and left edges stay where they were, nothing beyond them (the resampler
+        // fades a shrunk picture's rim a little, a bitmap's own too).
+        let solid = |i: &RgbaImage, x: i64, y: i64| i.get(x, y).map(|c| c.a);
+        let (l, t) = (b.0 as i64, b.1 as i64);
+        assert!(solid(&half, l, t) > Some(230) && solid(&half, l + 60, t + 120) > Some(230));
+        assert_eq!(solid(&half, l - 1, t), Some(0));
+        assert_eq!((solid(&half, l + 60, t - 1), solid(&half, l + 60, t + 121)), (Some(0), Some(0)));
+        typed(&mut d, 0.5);
+        assert!(d.doc.render(0) == whole, "two halves are one");
+        let back = firecraft_io::open(&firecraft_io::save_fireworks_png(&d.doc).expect("saved"), None).expect("opened");
+        assert!(back.render(0) == whole, "saved and opened too");
+    }
+
     #[test]
     fn vector_tools_exit_bitmap_mode_deselecting() {
         // Fireworks MX (2026-12-06): a bitmap double-clicked, then the Rectangle tool chosen:

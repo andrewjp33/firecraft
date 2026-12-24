@@ -1001,9 +1001,9 @@ impl Placing {
     }
 }
 
-/// Whether bitmap `b` mapped by `m` covers whole pixels only.
-fn covers_whole_pixels(b: &Bitmap, m: &Affine) -> bool {
-    let (x, y, w, h) = m.map_rect(b.x as f64, b.y as f64, f64::from(b.image.width()), f64::from(b.image.height()));
+/// Whether the box (x, y, w, h) mapped by `m` covers whole pixels only.
+fn covers_whole_pixels((x, y, w, h): (f64, f64, f64, f64), m: &Affine) -> bool {
+    let (x, y, w, h) = m.map_rect(x, y, w, h);
     [x, y, w, h].iter().all(|v| (v - v.round()).abs() < 1e-3)
 }
 
@@ -1523,9 +1523,9 @@ impl Element {
         }
         let reshaped = attrs.textures && crate::texture::reshapes(m);
         let map_bitmap = |b: &mut Bitmap| {
-            // An instance's bitmaps go on whole pixels, as in Fireworks MX.
-            // (Unless the user asked for fractions, and there are any.)
-            let whole = attrs.effects == EffectValues::Fireworks && (!attrs.exact || covers_whole_pixels(b, m));
+            // An instance's bitmaps go on whole pixels, as in Fireworks MX (unless the user asked
+            // for fractions).
+            let whole = attrs.effects == EffectValues::Fireworks && !attrs.exact;
             let draw = if whole { transform_instance_image } else { transform_image_with };
             if let Some((img, x, y)) = draw(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
@@ -1722,7 +1722,7 @@ impl Element {
     }
 
     fn instance_elements(&self, ctx: &RenderCtx) -> Option<Vec<Element>> {
-        let ElementKind::Instance { matrix, placing, .. } = &self.kind else {
+        let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else {
             return None;
         };
         let mut out = self.symbol_elements(ctx)?;
@@ -1743,7 +1743,12 @@ impl Element {
             return Some(out);
         }
         let method = ctx.deeper(self).interpolation;
-        out.iter_mut().for_each(|e| map_placed_child(e, matrix, placing, method));
+        // Given an exact size that covers whole pixels, all its bitmaps go on them (one inside it
+        // rarely does by itself): two halves make the same size as a whole one.
+        let content = ctx.symbols.iter().find(|s| s.id == *symbol).and_then(crate::Symbol::content_bounds);
+        let whole = *placing == Placing::Exact && content.is_some_and(|b| covers_whole_pixels(b, matrix));
+        let placing = if whole { Placing::Grid } else { *placing };
+        out.iter_mut().for_each(|e| map_placed_child(e, matrix, &placing, method));
         Some(out)
     }
 

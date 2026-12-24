@@ -913,14 +913,27 @@ impl DocState {
         if same && (w, h) == (w0, h0) || !(w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
             return;
         }
+        // (A typed fraction is a sub-pixel size asked for.)
+        let part = |v: f64| (v - v.round()).abs() > 1e-6;
+        let exact = part(w - w0) || part(h - h0);
         let from = (x, y, w0, h0);
+        // A symbol on whole pixels gets its fraction from the size it is drawn at: 93 pixels and
+        // a half are 93.5, whatever its matrix says (a 103 pixel bitmap at 90%: 92.7).
+        let drawn = match originals {
+            [(_, e)] => match &e.kind {
+                ElementKind::Instance { matrix, placing, .. } if exact || placing.sub_pixel(matrix) => self.to_drawn_box(e),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (x, y, w, h) = drawn.map_or((x, y, w, h), |m| {
+            let (l, t, dw, dh) = m.map_rect(x, y, w0, h0);
+            (l, t, dw + (w - w0), dh + (h - h0))
+        });
         let quad = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
         let Some(m) = Affine::rect_to_quad(from, quad) else {
             return;
         };
-        // (A typed fraction is a sub-pixel size asked for.)
-        let part = |v: f64| (v - v.round()).abs() > 1e-6;
-        let exact = part(w - w0) || part(h - h0);
         if live {
             self.transform_from_live(originals, &m, exact);
         } else {
