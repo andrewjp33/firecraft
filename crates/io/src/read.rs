@@ -29,7 +29,7 @@ struct Ctx<'a> {
     tiles: &'a HashMap<u32, Tile>,
     /// Canvas origin in document space (root `XLCf`/`YLCf`).
     origin: (f64, f64),
-    /// The file is Fireworks CS's (root `VRSi`), which draws four blend modes its own way.
+    /// The file is Fireworks CS's (root `VRSi`), which draws five blend modes its own way.
     cs: bool,
     /// Symbol id -> (name, content bounds in symbol space), for instances.
     symbols: HashMap<u32, (String, Option<Bounds>)>,

@@ -9,7 +9,7 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   MX-format saves that Fireworks CS5 also opens (checked by hand)
 - Workspace: menus, Tools panel with flyouts, Property inspector, Layers, Frames/History, Library;
   document windows (move, resize, minimise/maximise, Cascade/Tile) or tabs
-- Rendering: blend modes (Fireworks CS6's, with MX's version of the four CS changed,
+- Rendering: blend modes (Fireworks CS6's, with MX's version of the five CS changed,
   [behavior/blend-modes.md](behavior/blend-modes.md)), gradients (all 11 MX types), masks, symbol instances (perspective),
   animation frames and playback, Live Effects and the bundled Eye Candy / Splat LE filters
   ([parity.md](parity.md))

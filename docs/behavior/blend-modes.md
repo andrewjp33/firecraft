@@ -1,7 +1,7 @@
 # Blend modes (Fireworks MX and CS6, measured)
 
-FireCraft has Fireworks CS6's modes, in its list's order, and Fireworks MX's version of the four
-modes CS changed as "(classic)" ones ([below](#two-versions-of-four-modes)).
+FireCraft has Fireworks CS6's modes, in its list's order, and Fireworks MX's version of the five
+modes CS changed as "(classic)" ones ([below](#two-versions-of-five-modes)).
 
 ## Fireworks MX's modes
 
@@ -71,12 +71,35 @@ their result. tm.png (93.0%, unchanged since at least 2026-12-07) differs in its
 and along the arrows' edges, not in rounding. No oracle probe has tested effect compositing
 directly; the parity results make truncation there very unlikely.
 
-## Two versions of four modes
+**Onto semi-transparent pixels** (2026-12-24, MX and CS6 alike), in bytes, for every mode; `r(x)` is
+`x/255` rounded, `/` cuts to whole numbers:
+
+    sa    = r(top alpha * opacity)
+    alpha = sa + ba - r(sa * ba)                 ba: the base's alpha
+    share = 255 * sa / alpha                     cut, not rounded
+    src   = r(s * (255 - ba) + B(b, s) * ba)     Normal: s
+    color = r(b * (255 - share) + src * share)
+
+Solved from Color Fill at 1..100% on alpha 5..255: exactly this share in all 5,200 cases, every pixel
+exact. Objects over each other: 24,576 pixels per mode, 99.8-100% exact, the rest off by 1 (ties at
+128/255 that go either way; not understood). FireCraft cut several steps before (`Rgba::over`): 45%
+exact with Normal, up to 33 levels off on faint pixels. In the parity run 28 Fireworks files came closer
+(tubes.png's mean error from 0.075 to 0.005); Buttons, folds5 and folds7 lost up to 0.02%, not
+looked into. Invert draws `255 - b` at `r(top alpha * ba)`. MX's Normal has no
+such ties: exact on every pixel. High precision color math does the same
+in `f64`, rounded once.
+
+## Two versions of five modes
 
 Fireworks CS changed what Hue, Saturation, Color and Luminosity do and kept their numbers (`BLDi`
 11-14). CS6 draws them with the luminosity model of the W3C formulas, MX with HSL/HSV: a white base
 under Color stays white in CS6 and takes the color in MX (circles_hi.png looks washed out in CS6).
 Each program applies its own to every file.
+
+**Tint** (29) is the same on opaque pixels (CS6 differs by 1 in 0.2%), but over a semi-transparent base
+MX draws the tinted color as it is (`src = B(b, s)` in the formula above), where CS6 lets the blend
+color show as with the other modes. Measured on 24,576 pixels, every one exact for MX. Color Fill draws
+Tint MX's way in both, so it has only one there.
 
 FireCraft has both: **Color** is CS6's, **Color (classic)** below it is MX's, and so on.
 
@@ -86,7 +109,10 @@ FireCraft has both: **Color** is CS6's, **Color (classic)** below it is MX's, an
   version, FireCraft adds a mark for itself (`FCBi`, [fireworks-png.md](../fireworks-png.md)).
 * So Fireworks MX shows either version as MX's, CS6 either as CS6's. A file re-saved by one of them
   loses the marks and opens in FireCraft as that program shows it.
-* Color Fill has the same two versions (`Blendmode`, marked by a `firecraft_blend` key).
+* Color Fill has the same two versions (`Blendmode`, marked by a `firecraft_blend` key), and two of
+  **Erase**: MX's fills as Normal, CS6's more weakly at partial opacity ([effects.md](effects.md)).
+  "Erase (classic)" isn't in its list, being the same as Normal, but a file from MX shows it. As an
+  object's blend mode Erase is the same in both.
 
 ## Fireworks CS6's modes
 
@@ -126,14 +152,14 @@ semi-transparent pixels per mode. Names and order are those of its Layers panel.
 | XOR | 50 | b xor s |
 
 MX's modes CS kept (Multiply, Screen, Darken, Lighten, Difference, Invert, Tint, Erase) give the
-same pixels in both (Tint within 1 in 0.2%).
+same opaque pixels in both (Tint within 1 in 0.2%).
 
 * **Hue, Saturation, Color, Luminosity**: `Lum = (4915 R + 9667 G + 1802 B + 8192) >> 14` (0.30, 0.59,
   0.11), `SetSat`, `SetLum` and the clipping of the W3C formulas; each division rounds by adding a
   half and cutting towards zero, so a channel clipped to black ends at 1, not 0.
 * **Match**: every opaque pair exact, but for Fuzzy Light (0.2%) and the four above (0.05%), which
-  differ by 1. Over or under semi-transparent pixels the results differ by up to 4 levels, for the
-  modes from MX too (Normal more on nearly invisible pixels): CS6's rounding there isn't matched.
+  differ by 1. Over and under semi-transparent pixels, 0.03-0.2% differ, by 1 (see "Onto
+  semi-transparent pixels" above). Invert and Erase are exact everywhere.
 * **Dissolve** shows a pixel by chance, as often as alpha x opacity says, and draws the ones that
   show as Normal with their own alpha. CS6 draws lots again at every redraw; FireCraft's pattern
   belongs to the place on the canvas, so it holds still and every save is the same.

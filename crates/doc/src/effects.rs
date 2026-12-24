@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use firecraft_fwpng::{Kind, Node};
 use firecraft_raster::BlendMode;
-use firecraft_raster::effects::Effect;
+use firecraft_raster::effects::{ERASE_CLASSIC, Effect, color_fill_has_two_versions};
 
 /// A stored parameter value: text (`DCVs`), or a vector node kept as read (Curves points).
 #[derive(Clone, Debug, PartialEq)]
@@ -184,8 +184,9 @@ impl EffectEntry {
         self.params.retain(|(k, _)| k != BLEND_VERSION);
         let Some(mode) = self.get("Blendmode").and_then(BlendMode::from_key) else { return };
         let cs = version.map_or(cs, |v| v == "cs");
-        if mode.has_two_versions() && !cs {
-            self.set("Blendmode", mode.classic().key());
+        if !cs && color_fill_has_two_versions(mode) {
+            let classic = if mode == BlendMode::Erase { ERASE_CLASSIC.to_owned() } else { mode.classic().key() };
+            self.set("Blendmode", classic);
         }
     }
 
@@ -194,11 +195,12 @@ impl EffectEntry {
     fn for_file(&self, cs: bool) -> Self {
         let mut e = self.clone();
         if e.moa_id() == firecraft_raster::effects::COLOR_FILL
-            && let Some(mode) = e.get("Blendmode").and_then(BlendMode::from_key)
-            && mode.has_two_versions()
+            && let Some(key) = e.get("Blendmode").map(|k| k.trim().to_owned())
+            && let Some(mode) = BlendMode::from_key(&key)
+            && color_fill_has_two_versions(mode)
         {
             e.set("Blendmode", mode.fw_code().to_string());
-            if mode.is_classic() == cs {
+            if key.ends_with('c') == cs {
                 e.set(BLEND_VERSION, if cs { "classic" } else { "cs" });
             }
         }
@@ -307,7 +309,19 @@ mod tests {
             assert_eq!(stored.get(BLEND_VERSION).is_some(), marker, "{mode} {cs}");
             assert_eq!(read_list(&write_list(&[e.clone()], None, cs), cs), vec![e]);
         }
-        assert_eq!(fill("2").for_file(false), fill("2"));
+        // Erase too, which only Color Fill has twice.
+        for (mode, cs, marker) in [("25", false, true), ("25c", false, false), ("25", true, false), ("25c", true, true)] {
+            let e = fill(mode);
+            let stored = e.for_file(cs);
+            assert_eq!(stored.get("Blendmode"), Some("25"));
+            assert_eq!(stored.get(BLEND_VERSION).is_some(), marker, "{mode} {cs}");
+            assert_eq!(read_list(&write_list(&[e.clone()], None, cs), cs), vec![e]);
+        }
+        // Tint has two versions only as an object's blend mode.
+        for mode in ["2", "29"] {
+            assert_eq!(fill(mode).for_file(false), fill(mode));
+            assert_eq!(read_list(&write_list(&[fill(mode)], None, false), false), vec![fill(mode)]);
+        }
     }
 }
 

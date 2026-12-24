@@ -1,7 +1,8 @@
 //! Fireworks blend modes, measured against Fireworks MX and CS6 (see
 //! docs/behavior/blend-modes.md).
 //!
-//! CS changed four of MX's modes and kept their numbers. Hue, Saturation, Color and Luminosity
+//! CS changed five of MX's modes and kept their numbers. Tint differs over semi-transparent pixels
+//! only (see `ignores_base_alpha`). Hue, Saturation, Color and Luminosity
 //! are CS6's (the W3C luminosity model); their classic versions are Fireworks MX's, which work in
 //! HSV: Hue/Saturation/Color keep the base colour's HSV value; Luminosity sets the HSV value to
 //! the blend colour's luma. Tint and its luma weights are Fireworks MX's own (its blend function
@@ -67,13 +68,14 @@ pub enum BlendMode {
     Xor,
     Invert,
     Tint,
+    TintClassic,
     Erase,
 }
 
 impl BlendMode {
     /// Every mode, in the order of Fireworks CS6's list (its Layers panel, 2026-12-24), each
     /// classic one below the mode it is the Fireworks MX version of.
-    pub const ALL: [BlendMode; 50] = [
+    pub const ALL: [BlendMode; 51] = [
         BlendMode::Normal,
         BlendMode::Average,
         BlendMode::Dissolve,
@@ -123,6 +125,7 @@ impl BlendMode {
         BlendMode::Xor,
         BlendMode::Invert,
         BlendMode::Tint,
+        BlendMode::TintClassic,
         BlendMode::Erase,
     ];
 
@@ -191,7 +194,7 @@ impl BlendMode {
             BlendMode::Stamp => 49,
             BlendMode::Xor => 50,
             BlendMode::Invert => 17,
-            BlendMode::Tint => 29,
+            BlendMode::Tint | BlendMode::TintClassic => 29,
             BlendMode::Erase => 25,
         }
     }
@@ -205,7 +208,7 @@ impl BlendMode {
             .unwrap_or_default()
     }
 
-    /// The mode as Fireworks MX draws it: the classic version of the four that CS changed, any
+    /// The mode as Fireworks MX draws it: the classic version of the five that CS changed, any
     /// other mode itself.
     pub fn classic(self) -> Self {
         match self {
@@ -213,6 +216,7 @@ impl BlendMode {
             BlendMode::Saturation => BlendMode::SaturationClassic,
             BlendMode::Color => BlendMode::ColorClassic,
             BlendMode::Luminosity => BlendMode::LuminosityClassic,
+            BlendMode::Tint => BlendMode::TintClassic,
             m => m,
         }
     }
@@ -225,6 +229,7 @@ impl BlendMode {
                 | BlendMode::SaturationClassic
                 | BlendMode::ColorClassic
                 | BlendMode::LuminosityClassic
+                | BlendMode::TintClassic
         )
     }
 
@@ -232,6 +237,13 @@ impl BlendMode {
     /// it differently).
     pub fn has_two_versions(self) -> bool {
         self.is_classic() || self.classic() != self
+    }
+
+    /// Whether the blended color is drawn as it is where the base is faint, instead of letting
+    /// the blend color show there: Invert, and Fireworks MX's Tint (measured, every pixel exact).
+    /// That is all CS changed about Tint.
+    fn ignores_base_alpha(self) -> bool {
+        matches!(self, BlendMode::Invert | BlendMode::TintClassic)
     }
 
     /// The mode as FireCraft writes it in its settings and an effect's parameters: the number
@@ -300,6 +312,7 @@ impl BlendMode {
             BlendMode::Xor => "XOR",
             BlendMode::Invert => "Invert",
             BlendMode::Tint => "Tint",
+            BlendMode::TintClassic => "Tint (classic)",
             BlendMode::Erase => "Erase",
         }
     }
@@ -318,7 +331,10 @@ impl BlendMode {
             return base;
         }
         if matches!(self, BlendMode::Normal | BlendMode::Dissolve) {
-            return base.over(top, opacity);
+            return match math {
+                ColorMath::Classic => base.over(top, opacity),
+                ColorMath::Precise => base.over_precise(top, opacity),
+            };
         }
         if self == BlendMode::Erase {
             let a = (base.a as f64 * (1.0 - sa)).round() as u8;
@@ -334,17 +350,26 @@ impl BlendMode {
         let sa = if self == BlendMode::Invert { sa * ba } else { sa };
         let cb = [base.r as f64, base.g as f64, base.b as f64];
         let cs = [top.r as f64, top.g as f64, top.b as f64];
-        let mixed = match math {
-            ColorMath::Classic => self.mix(cb, cs),
-            ColorMath::Precise => self.mix_precise(cb, cs),
-        };
+        if math == ColorMath::Classic {
+            // In bytes, as Fireworks MX and CS6 (measured on semi-transparent pixels, 0.1% differ
+            // by 1): where the base is faint the source shows unblended, and the result is
+            // composited as with Normal.
+            let mixed = self.mix(cb, cs).map(|v| v.round().clamp(0.0, 255.0) as u8);
+            let src = |i: usize, s: u8| {
+                let strength = if self.ignores_base_alpha() { 255 } else { u32::from(base.a) };
+                crate::image::div255(u32::from(s) * (255 - strength) + u32::from(mixed[i]) * strength) as u8
+            };
+            let a = if self == BlendMode::Invert { crate::image::div255(u32::from(top.a) * u32::from(base.a)) as u8 } else { top.a };
+            return base.over(Rgba::new(src(0, top.r), src(1, top.g), src(2, top.b), a), opacity);
+        }
+        let mixed = self.mix_precise(cb, cs);
         // W3C compositing: where the base is transparent the source shows unblended.
         let out_a = sa + ba * (1.0 - sa);
         if out_a <= 0.0 {
             return Rgba::TRANSPARENT;
         }
         let ch = |i: usize| {
-            let src = if self == BlendMode::Invert { mixed[i] } else { (1.0 - ba) * cs[i] + ba * mixed[i] };
+            let src = if self.ignores_base_alpha() { mixed[i] } else { (1.0 - ba) * cs[i] + ba * mixed[i] };
             ((src * sa + cb[i] * ba * (1.0 - sa)) / out_a)
                 .round()
                 .clamp(0.0, 255.0) as u8
@@ -409,7 +434,7 @@ impl BlendMode {
             BlendMode::Red => [s[0], b[1], b[2]],
             BlendMode::Green => [b[0], s[1], b[2]],
             BlendMode::Blue => [b[0], b[1], s[2]],
-            BlendMode::Tint => {
+            BlendMode::Tint | BlendMode::TintClassic => {
                 // Fireworks MX (blend function at 0x56d6b0): move the base towards the blend colour
                 // by how dark the base is, in integer arithmetic with /255 rounding.
                 let k = 255 - luma(b);
@@ -571,7 +596,7 @@ impl BlendMode {
                 let (bh, bs, _) = colormath::to_hsv(b);
                 colormath::from_hsv(bh, bs, colormath::luma(s))
             }
-            BlendMode::Tint => {
+            BlendMode::Tint | BlendMode::TintClassic => {
                 let k = (255.0 - colormath::luma(b)) / 255.0;
                 [0, 1, 2].map(|i| b[i] + (s[i] - b[i]) * k)
             }

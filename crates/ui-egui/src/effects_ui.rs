@@ -207,6 +207,10 @@ const BUTTONS: &[(&str, &str)] = &[
 /// Color Fill's list leaves out: it keeps its own name (and its number, until another is picked).
 fn choice_label(options: &[(&'static str, &'static str)], key: &str, raw: &str) -> Option<&'static str> {
     let listed = options.iter().find(|(v, _)| *v == raw.trim()).map(|(_, l)| *l);
+    if key == "Blendmode" && raw.trim() == firecraft_raster::effects::ERASE_CLASSIC {
+        // Fireworks MX's: the same as Normal, so not listed.
+        return Some("Erase (classic)");
+    }
     let mode = || firecraft_raster::BlendMode::from_key(raw).map(firecraft_raster::BlendMode::label);
     listed.or_else(|| if key == "Blendmode" { mode() } else { None })
 }
@@ -1671,10 +1675,12 @@ mod tests {
             let mode = BlendMode::from_key(key).expect("a mode");
             assert_eq!((mode.key().as_str(), mode.label()), (*key, *label));
         }
-        assert_eq!(BLENDS.len(), BlendMode::ALL.len() - 5);
+        // Five fill as Normal, and Tint has one version here.
+        assert_eq!(BLENDS.len(), BlendMode::ALL.len() - 6);
         // One left out, from a CS6 file.
         assert_eq!(choice_label(BLENDS, "Blendmode", "19"), Some("Vivid Light"));
         assert_eq!(choice_label(BLENDS, "Blendmode", "13c"), Some("Color (classic)"));
+        assert_eq!(choice_label(BLENDS, "Blendmode", "25c"), Some("Erase (classic)"));
         assert_eq!(choice_label(SLOPES, "SlopeType", "99"), None);
     }
 

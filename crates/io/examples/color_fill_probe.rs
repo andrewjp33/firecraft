@@ -1,8 +1,10 @@
 //! Probe document for Color Fill on semi-transparent pixels: one row per blend mode, columns at
 //! 100% and 50% opacity: color_fill_probe <out.png>
+//! With a mode's label, that mode alone at 1..=100% opacity, five to a row:
+//! color_fill_probe <out.png> Erase
 //!
 //! Content: 256x52 bitmaps, colour (x, 255 - x, 128) across, alpha 5..255 down (rows of 5), so
-//! every mode meets faint, half and opaque pixels. Fill colour #c83c1e. Compare Fireworks MX's
+//! every mode meets faint, half and opaque pixels. Fill colour #c83c1e. Compare Fireworks MX's or CS6's
 //! re-save with cell_compare <file> 280 60.
 use firecraft_doc::{Bitmap, Document, EffectEntry, EffectParam, Element, ElementKind};
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
@@ -17,12 +19,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let (cw, ch) = (280u32, 60u32);
-    let opacities = [100, 50];
     // The classic modes have the numbers of their CS versions.
     let modes: Vec<BlendMode> = BlendMode::ALL.into_iter().filter(|m| !m.is_classic()).collect();
-    let mut doc = Document::new(cw * opacities.len() as u32, ch * modes.len() as u32, 72.0, None);
-    for (row, mode) in modes.iter().enumerate() {
-        for (col, op) in opacities.into_iter().enumerate() {
+    let rows: Vec<(BlendMode, Vec<u32>)> = match std::env::args().nth(2) {
+        Some(label) => {
+            let mode = *modes.iter().find(|m| m.label() == label).ok_or("no such mode")?;
+            (0..20).map(|r| (mode, (r * 5 + 1..=r * 5 + 5).collect())).collect()
+        }
+        None => modes.iter().map(|m| (*m, vec![100, 50])).collect(),
+    };
+    let columns = rows.iter().map(|(_, ops)| ops.len() as u32).max().unwrap_or(0);
+    let mut doc = Document::new(cw * columns, ch * rows.len() as u32, 72.0, None);
+    for (row, (mode, opacities)) in rows.iter().enumerate() {
+        for (col, op) in opacities.iter().enumerate() {
             let (x, y) = ((col as u32 * cw + 10) as i64, (row as u32 * ch + 4) as i64);
             let mut el = Element::new(ElementKind::Bitmap(Bitmap {
                 x,
@@ -45,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     std::fs::write(&out, firecraft_io::save_fireworks_png(&doc)?)?;
-    let labels: Vec<_> = modes.iter().map(|m| m.label()).collect();
+    let labels: Vec<_> = rows.iter().map(|(m, _)| m.label()).collect();
     println!("rows: {}", labels.join(","));
     Ok(())
 }

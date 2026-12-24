@@ -66,38 +66,44 @@ impl Rgba {
         }
     }
 
-    /// Source-over composite of `src` onto `self` with an extra opacity (0..=255).
+    /// Source-over composite of `src` onto `self` with an extra opacity (0..=255), as Fireworks
+    /// MX and CS6 do it. Measured onto opaque pixels (21,600 of semi-transparent texture fills
+    /// over white, exact), as Color Fill (every opacity on alpha 5..=255, 4 million values, exact)
+    /// and for bitmaps over semi-transparent ones (24,576 pixels, 0.2% differ by 1).
     pub fn over(self, src: Rgba, opacity: u8) -> Rgba {
-        // round(alpha * opacity / 255), as Fireworks MX (an image at 50% object opacity).
-        let v = src.a as u32 * opacity as u32;
-        let sa = ((v + 128) + ((v + 128) >> 8)) >> 8;
+        // round(alpha * opacity / 255) (an image at 50% object opacity).
+        let sa = div255(src.a as u32 * opacity as u32);
         if sa == 0 {
             return self;
         }
         let da = self.a as u32;
-        if da == 255 {
-            // Onto an opaque pixel Fireworks MX rounds: round((s*a + d*(255-a)) / 255)
-            // (measured with semi-transparent texture fills over white, 21,600 pixels exact).
-            let mix = |s: u8, d: u8| {
-                let v = s as u32 * sa + d as u32 * (255 - sa);
-                (((v + 128) + ((v + 128) >> 8)) >> 8).min(255) as u8
-            };
-            return Rgba::new(mix(src.r, self.r), mix(src.g, self.g), mix(src.b, self.b), 255);
-        }
-        let out_a = sa + da * (255 - sa) / 255;
-        if out_a == 0 {
-            return Rgba::TRANSPARENT;
-        }
-        let mix = |s: u8, d: u8| -> u8 {
-            ((s as u32 * sa + d as u32 * da * (255 - sa) / 255) / out_a).min(255) as u8
-        };
-        Rgba::new(
-            mix(src.r, self.r),
-            mix(src.g, self.g),
-            mix(src.b, self.b),
-            out_a as u8,
-        )
+        // The new alpha is rounded, the source's share in it cut to a byte, the mix rounded.
+        let out_a = sa + da - div255(sa * da);
+        let share = sa * 255 / out_a.max(1);
+        let mix = |s: u8, d: u8| div255(s as u32 * share + d as u32 * (255 - share)).min(255) as u8;
+        Rgba::new(mix(src.r, self.r), mix(src.g, self.g), mix(src.b, self.b), out_a as u8)
     }
+
+    /// [`over`](Self::over) for Precise colour math: the same, rounded once.
+    pub fn over_precise(self, src: Rgba, opacity: u8) -> Rgba {
+        let sa = src.a as f64 * opacity as f64 / (255.0 * 255.0);
+        if sa <= 0.0 {
+            return self;
+        }
+        let da = self.a as f64 / 255.0;
+        let out_a = sa + da * (1.0 - sa);
+        let mix = |s: u8, d: u8| {
+            let v = (s as f64 * sa + d as f64 * da * (1.0 - sa)) / out_a;
+            v.round().clamp(0.0, 255.0) as u8
+        };
+        Rgba::new(mix(src.r, self.r), mix(src.g, self.g), mix(src.b, self.b), (out_a * 255.0).round() as u8)
+    }
+}
+
+/// `v / 255`, rounded, for the product of two bytes.
+pub(crate) fn div255(v: u32) -> u32 {
+    let v = v + 128;
+    (v + (v >> 8)) >> 8
 }
 
 /// A rectangular RGBA image. Pixels are shared copy-on-write: cloning is cheap (undo snapshots
@@ -343,11 +349,18 @@ impl RgbaImage {
     ) {
         use crate::blend::{BlendMode, dissolve_shows};
         let (dx, dy) = (x - ox, y - oy);
-        if mode == BlendMode::Normal {
-            return self.draw(src, dx, dy, opacity);
-        }
         if opacity == 0 {
             return;
+        }
+        if mode == BlendMode::Normal && math == crate::ColorMath::Precise {
+            return self.blend_rows(src, dx, dy, |d, s| match (s.a, opacity) {
+                (0, _) => {}
+                (255, 255) => *d = s,
+                _ => *d = d.over_precise(s, opacity),
+            });
+        }
+        if mode == BlendMode::Normal {
+            return self.draw(src, dx, dy, opacity);
         }
         if mode == BlendMode::Dissolve {
             // The pixels that show, each with its own alpha.
@@ -446,6 +459,43 @@ mod tests {
             Rgba::TRANSPARENT.over(Rgba::new(10, 20, 30, 128), 255),
             Rgba::new(10, 20, 30, 128)
         );
+    }
+
+    /// Fireworks CS6's results (probes/cs6_blend: m_normal and m_multiply; base, top, result).
+    #[test]
+    fn semi_transparent_pixels_composite_as_in_fireworks() {
+        use crate::{BlendMode, ColorMath};
+        let c = |v: [u8; 4]| Rgba::new(v[0], v[1], v[2], v[3]);
+        for (base, top, normal, multiply) in [
+            ([169, 132, 169, 3], [125, 47, 136, 8], [137, 70, 145, 11], [137, 70, 144, 11]),
+            ([148, 106, 235, 20], [53, 72, 50, 32], [86, 84, 115, 49], [85, 82, 115, 49]),
+            ([156, 47, 205, 90], [210, 227, 34, 64], [182, 135, 122, 131], [168, 103, 121, 131]),
+            ([202, 130, 207, 150], [143, 155, 249, 144], [162, 147, 236, 209], [149, 116, 217, 209]),
+            ([51, 186, 80, 240], [7, 30, 57, 224], [12, 48, 60, 253], [7, 41, 27, 253]),
+        ] {
+            let (base, top) = (c(base), c(top));
+            assert_eq!(base.over(top, 255), c(normal));
+            assert_eq!(BlendMode::Multiply.composite_with(base, top, 255, ColorMath::Classic), c(multiply));
+            for (mode, want) in [(BlendMode::Normal, normal), (BlendMode::Multiply, multiply)] {
+                let q = mode.composite_with(base, top, 255, ColorMath::Precise);
+                let near = |a: u8, b: u8, tol| a.abs_diff(b) <= tol;
+                // The byte steps are worth up to 2 levels on faint pixels.
+                assert!(near(q.r, want[0], 2) && near(q.g, want[1], 2) && near(q.b, want[2], 2) && q.a == want[3], "{q:?} {want:?}");
+            }
+        }
+    }
+
+    /// Tint over a semi-transparent pixel: Fireworks MX's (classic) and CS6's values (mx_tint, m_tint).
+    #[test]
+    fn tint_over_transparency_differs_between_mx_and_cs6() {
+        use crate::{BlendMode, ColorMath};
+        let (base, top) = (Rgba::new(148, 106, 235, 20), Rgba::new(53, 72, 50, 32));
+        let tint = |m: BlendMode| m.composite_with(base, top, 255, ColorMath::Classic);
+        assert_eq!(tint(BlendMode::TintClassic), Rgba::new(116, 95, 173, 49));
+        assert_eq!(tint(BlendMode::Tint), Rgba::new(89, 85, 119, 49));
+        let opaque = Rgba { a: 255, ..base };
+        let on_opaque = |m: BlendMode| m.composite_with(opaque, top, 255, ColorMath::Classic);
+        assert_eq!(on_opaque(BlendMode::TintClassic), on_opaque(BlendMode::Tint));
     }
 
     #[test]
