@@ -1520,6 +1520,10 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// Fireworks MX's underline: its top below the baseline, and its thickness, over the text's size.
+const FIREWORKS_UNDERLINE_DEPTH: f64 = 0.144;
+const FIREWORKS_UNDERLINE_THICKNESS: f64 = 0.072;
+
 /// Unterstreichungen einer Zeile (09 §6.5, A, gemessen an `t4_faux.fw.png`): Mitte = Grundlinie −
 /// `post.underlinePosition`·k + 0,1·PTSf, Stärke = `post.underlineThickness`·k; von der ersten bis
 /// zum Vorschubende der letzten unterstrichenen Glyphe (ohne deren Laufweite).
@@ -1554,10 +1558,10 @@ fn underlines(block: &TextBlock, glyphs: &[PositionedGlyph], out: &mut Vec<Decor
         let last = &glyphs[j - 1];
         let (x0, x1) = (g.x, last.x + last.advance - last.tracking);
         let (top, bottom) = if block.em_box_lines {
-            // Fireworks MX: whole pixels, its top at the font's underline position below the
-            // baseline (measured: Trebuchet MS 30 on baseline 174 -> 178..180).
-            let top = (g.y - pos * k).round();
-            (top, top + (th * k).round().max(1.0))
+            // Fireworks MX: whole pixels, by the text's size alone, not the font's own underline
+            // (measured on Windows in 8 faces and under Wine at 97 sizes from 8 to 150).
+            let top = g.y.round() + (FIREWORKS_UNDERLINE_DEPTH * g.size).round();
+            (top, top + (FIREWORKS_UNDERLINE_THICKNESS * g.size).round().max(1.0))
         } else {
             let c = g.y - pos * k + UNDERLINE_EXTRA_DEPTH * g.size;
             let h = (th * k).max(0.0) / 2.0;

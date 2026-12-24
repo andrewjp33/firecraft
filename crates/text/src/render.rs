@@ -11,13 +11,15 @@
 // clippy::indexing_slicing can't see, so it would flag nearly every line.
 #![allow(clippy::indexing_slicing)]
 
+use std::sync::Arc;
+
 use crate::support::Rgba8;
 use crate::support::{BezierContour, BezierNode, IRect, Point};
 use crate::support::{Mask, RgbaImage};
 
 use crate::antialias;
 use crate::font::face::HintStyle;
-use crate::font::outline::to_bezier_contour;
+use crate::font::outline::{GlyphOutline, to_bezier_contour};
 use crate::layout::{PositionedGlyph, TextLayout};
 use crate::model::AntiAliasMode;
 use crate::raster::{
@@ -58,12 +60,15 @@ pub fn ink_bounds(layout: &TextLayout) -> IRect {
     }
 }
 
-/// Hinting-Art der Rasterung für ein Layout (09 §6.4, FX-T): volles Hinting („Mono“) in der
-/// N-fachen Auflösung der Überabtastung, außer bei „Stark“ (eigener Pfad im Original, ungehintet
-/// näher) und bei abgeschaltetem Hinting ([`crate::LayoutOptions::hinting`]).
+/// Whether the layout is drawn with Fireworks' Strong anti-aliasing.
+fn is_strong(layout: &TextLayout) -> bool {
+    layout.antialias.enabled && layout.antialias.mode.effective() == AntiAliasMode::Strong
+}
+
+/// The hinting a layout is drawn with: full ("mono") at N times the size, N the supersampling,
+/// unless hinting is off ([`crate::LayoutOptions::hinting`]).
 fn hint_style(layout: &TextLayout) -> Option<HintStyle> {
-    let strong = layout.antialias.enabled && layout.antialias.mode.effective() == AntiAliasMode::Strong;
-    (layout.hinting && !strong).then_some(HintStyle::Mono)
+    layout.hinting.then_some(HintStyle::Mono)
 }
 
 /// Lage einer gehinteten Glyphe wie in der Schriftmaschine des Originals: Grundlinie auf ganze
@@ -152,6 +157,15 @@ fn counts_for(
     let hint = hint_style(layout);
     for g in layout.glyphs.iter().filter(|g| filter(g)) {
         glyph_edges(g, ox, oy, n, hint, &mut edges);
+    }
+    if is_strong(layout) {
+        // Strong: the letters twice, the second time one sample to the left and down.
+        let step = 1.0 / f64::from(n.max(1));
+        for i in 0..edges.len() {
+            let e = &edges[i];
+            let again = Edge { x0: e.x0 - step, y0: e.y0 + step, x1: e.x1 - step, y1: e.y1 + step };
+            edges.push(again);
+        }
     }
     for d in &layout.decorations {
         if deco.is_none_or(|c| c == d.color) {
@@ -414,13 +428,36 @@ fn render_in(layout: &TextLayout, b: IRect) -> RgbaImage {
 /// „In Pfade konvertieren“ und fp-vector. Faux-Fett liefert die verbreiterten Polygone als
 /// Eckpunkt-Konturen, Unterstreichungen erscheinen als eigene Rechteck-Konturen am Ende.
 pub fn glyph_contours(layout: &TextLayout) -> Vec<Vec<BezierContour>> {
+    contours_of(layout, &|g| g.font.outline(g.glyph_id))
+}
+
+/// Pixels per em at which Fireworks MX asks Windows for the outlines it draws transformed text
+/// and converts text to paths with.
+const FIREWORKS_OUTLINE_PPEM: f64 = 1000.0;
+
+/// [`glyph_contours`] with the outlines Fireworks MX uses: hinted by the font at 1000 pixels per
+/// em, whatever the text's size, then scaled to it. So stems and heights are whole thousandths of
+/// the size. A font without hinting gives its plain outlines.
+pub fn fireworks_glyph_contours(layout: &TextLayout) -> Vec<Vec<BezierContour>> {
+    contours_of(layout, &|g| {
+        let hinted = g.font.hinted_outline(g.glyph_id, FIREWORKS_OUTLINE_PPEM as f32, HintStyle::Mono);
+        let Some(h) = hinted.filter(|h| !h.is_empty()) else {
+            return g.font.outline(g.glyph_id);
+        };
+        let k = g.font.units_per_em() as f64 / FIREWORKS_OUTLINE_PPEM;
+        let contours = h.contours.iter().map(|c| c.iter().map(|s| s.map(|p| [p[0] * k, p[1] * k])).collect());
+        Arc::new(GlyphOutline::new(contours.collect()))
+    })
+}
+
+fn contours_of(layout: &TextLayout, outline: &dyn Fn(&PositionedGlyph) -> Arc<GlyphOutline>) -> Vec<Vec<BezierContour>> {
     let mut out = Vec::new();
     // Color glyphs (emoji) are shapes of their own ([`crate::color::shapes`]).
     for g in layout.visible_glyphs() {
         if g.is_tab || g.is_color() {
             continue;
         }
-        let o = g.font.outline(g.glyph_id);
+        let o = outline(g);
         if o.is_empty() {
             continue;
         }

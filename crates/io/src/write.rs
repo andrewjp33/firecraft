@@ -2765,6 +2765,38 @@ mod primitive_tests {
     }
 
     #[test]
+    fn a_text_objects_hard_edge_is_kept() {
+        let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let mut t = crate::read::text_from_node(&raw);
+        assert!(t.fill.is_none(), "a plain color comes from the runs");
+        t.fill = Some(firecraft_doc::Fill {
+            color: Rgba::BLACK,
+            category: "fc_Solid".into(),
+            anti_alias: false,
+            feather: 0,
+            gradient: None,
+            pattern: None,
+            dither: None,
+            dither_transparent: false,
+            texture: None,
+            texture_amount: 0,
+            texture_transparent: false,
+        });
+        let mut e = rect_path(0.0);
+        e.kind = ElementKind::Text(t);
+        e.raw = Some(raw);
+        let mut doc = Document::new(800, 600, 72.0, Some(Rgba::WHITE));
+        if let Some(cell) = doc.layers[0].elements_mut(0) {
+            cell.push(e);
+        }
+        let back = round_trip(&doc);
+        let ElementKind::Text(b) = &first(&back).kind else {
+            panic!("text")
+        };
+        assert!(b.fill.as_ref().is_some_and(|f| !f.anti_alias), "still \"No Anti-Alias\"");
+    }
+
+    #[test]
     fn a_text_objects_stroke_is_saved() {
         let raw = text_record([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         let mut t = crate::read::text_from_node(&raw);

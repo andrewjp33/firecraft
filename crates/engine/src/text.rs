@@ -84,6 +84,8 @@ pub fn text_block(t: &Text) -> TextBlock {
             reversed: false,
         })
     });
+    // Fireworks' "No Anti-Alias" is a fill with a hard edge.
+    let hard = t.fill.as_ref().is_some_and(|f| !f.anti_alias && f.feather == 0);
     let (kind, bounds) = match t.anchor {
         Some((x, y)) => (
             FrameKind::Point,
@@ -104,7 +106,7 @@ pub fn text_block(t: &Text) -> TextBlock {
         auto_kern: t.auto_kern,
         story_kerning: None,
         orientation: Orientation::from_orii(i64::from(t.orientation)),
-        antialias: AntiAlias::from_tags(i64::from(t.anti_alias), 192, 64, 8, None),
+        antialias: AntiAlias::from_tags(i64::from(t.anti_alias), 192, 64, 8, hard.then_some(0)),
         kind: if path.is_some() { FrameKind::OnPath } else { kind },
         path,
         em_box_lines: !t.cs_layout,
@@ -175,8 +177,11 @@ pub fn rasterize(t: &Text) -> Option<Bitmap> {
     if !m.is_affine() {
         return in_perspective(t);
     }
+    // Fireworks MX fills transformed letters as paths; as typed, it draws them with its text engine.
+    let moved_only = |v: f64, to: f64| (v / m.i - to).abs() < 1e-9;
+    let as_typed = moved_only(m.a, 1.0) && moved_only(m.b, 0.0) && moved_only(m.c, 0.0) && moved_only(m.d, 1.0);
     let layout = placed_layout(t);
-    if t.stroke.is_some() {
+    if t.stroke.is_some() || !(as_typed || t.cs_layout) {
         let b = firecraft_text::render::ink_bounds(&layout).inflate(2, 2);
         let emoji = firecraft_text::render::color_layer(&layout, b).and_then(|i| to_bitmap(&i));
         return stroked(t, letter_paths(t), emoji_outlines(t), emoji, None);
@@ -562,7 +567,7 @@ fn draw_characters(t: &Text, chars: Vec<Element>, window: Option<(i64, i64, i64,
 }
 
 /// Text > Convert to Paths: one path per character (none for spaces) and one per underline, as
-/// Fireworks MX makes them: the fonts' unhinted outlines on whole-pixel baselines, through the
+/// Fireworks MX makes them: the fonts' outlines on whole-pixel baselines, through the
 /// text's matrix, each filled with the text's fill or its character's colour. Emoji become their
 /// colored shapes (see [`emoji_paths`]) or pictures ([`emoji_pictures`]) over the letters; a
 /// stroke goes around them as [`stroked`] draws it, under them with Fill over Stroke, else over.
@@ -583,12 +588,16 @@ fn converted(t: &Text) -> Vec<Element> {
     out
 }
 
-/// The text's layout as its paths are made: baselines on whole pixels.
+/// The text's layout as its paths are made: baselines on whole pixels, and in Fireworks MX text
+/// each character too.
 fn path_layout(t: &Text) -> TextLayout {
     let mut layout = layout_of(t);
     for g in &mut layout.glyphs {
         if g.transform.b == 0.0 && g.transform.c == 0.0 {
             g.transform.f = g.transform.f.round();
+            if !t.cs_layout {
+                g.transform.e = g.transform.e.round();
+            }
         }
     }
     layout
@@ -720,7 +729,12 @@ fn letter_paths(t: &Text) -> Vec<firecraft_doc::Path> {
         .collect();
     let glyphs = info.len() - layout.decorations.len();
     let m = t.matrix;
-    let shapes: Vec<_> = firecraft_text::render::glyph_contours(&layout)
+    let contours = if t.cs_layout {
+        firecraft_text::render::glyph_contours(&layout)
+    } else {
+        firecraft_text::render::fireworks_glyph_contours(&layout)
+    };
+    let shapes: Vec<_> = contours
         .into_iter()
         .zip(info)
         .collect();
@@ -2212,6 +2226,54 @@ impl DocState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transformed_text_is_filled_as_paths_and_a_hard_edge_stays_hard() {
+        let mut t = new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default());
+        insert(&mut t, 0, "Hamogi", None);
+        let drawn = |t: &Text| rasterize(t).expect("a picture").image;
+        let crisp = Text { anti_alias: 1, ..t.clone() };
+        assert!(drawn(&t) != drawn(&crisp), "as typed, the anti-alias mode counts");
+        let k = Affine { a: 1.5, d: 1.5, ..Affine::IDENTITY };
+        let big = |t: &Text| drawn(&Text { matrix: k, ..t.clone() });
+        assert!(big(&t) == big(&crisp), "transformed, it doesn't");
+        assert!(big(&t).pixels().iter().any(|p| p.a > 0 && p.a < 255));
+        t.fill = Some(Fill { anti_alias: false, ..solid_fill(Rgba::BLACK) });
+        for image in [drawn(&t), big(&t)] {
+            assert!(image.pixels().iter().all(|p| p.a == 0 || p.a == 255));
+            assert!(image.pixels().iter().any(|p| p.a == 255));
+        }
+    }
+
+    #[test]
+    fn a_fireworks_mx_underline_goes_by_the_texts_size() {
+        // Size, top below the baseline, thickness: measured in Fireworks MX on Windows.
+        for (size, depth, thick) in [(9.0, 1, 1), (12.0, 2, 1), (20.0, 3, 1), (26.0, 4, 2), (30.0, 4, 2), (40.0, 6, 3)] {
+            let mut t = new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default());
+            t.cs_layout = false;
+            insert(&mut t, 0, "Hamogi", None);
+            format(&mut t, 0..6, &|r| {
+                r.size = size;
+                r.underline = true;
+            });
+            let l = layout_of(&t);
+            let quad = l.decorations.first().expect("an underline").quad;
+            let base = l.glyphs.first().expect("a letter").y.round();
+            assert_eq!((quad[0][1] - base, quad[2][1] - quad[0][1]), (f64::from(depth), f64::from(thick)), "{size}");
+        }
+    }
+
+    #[test]
+    fn strong_text_is_smooth_text_drawn_twice() {
+        let mut t = new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default());
+        insert(&mut t, 0, "Hamogi", None);
+        let strong = Text { anti_alias: 2, ..t.clone() };
+        let ink = |t: &Text| -> u64 {
+            let b = rasterize(t).expect("a picture");
+            b.image.pixels().iter().map(|p| u64::from(p.a)).sum()
+        };
+        assert!(ink(&strong) > ink(&t) && ink(&strong) < 2 * ink(&t));
+    }
 
     #[test]
     fn text_attaches_to_a_path_and_detaches_centred_on_it() {

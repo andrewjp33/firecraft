@@ -3,9 +3,8 @@
 //!
 //! - „Glatt“ (0): N = 4, Tabelle `@01b4c088` (α = 16·k, k = 16 → 255).
 //! - „Scharf“ (1) und „System“ (3): N = 4, Tabelle `@01b4c09c` (Kontrastkurve).
-//! - „Stark“ (2): eigener Renderer-Pfad im Original; die Caches enthalten genau die Werte der
-//!   Glatt-Tabelle, aber mehr Deckung (T9). Nachbau (A): N = 4 und die empirische Tabelle aus 6.2,
-//!   deren Werte alle in der Glatt-Tabelle liegen.
+//! - Strong (2): Smooth's N and table; the letters are drawn twice, a sample apart
+//!   (`render.rs`; exact against Fireworks MX on Windows, 2026-12-24).
 //! - „Benutzerdefiniert“ (4): N = `TOSi` (4/8/16), kubische Bézier-Kurve mit den Stützwerten
 //!   0, P1 = `TA2i` (Stärke), P2 = `TA1i` (Schärfe), 255; Ergebnis **abgeschnitten** (B, T9 15/15).
 //! - Ohne Glättung (`FETi = 0`): N = 1, binär.
@@ -20,11 +19,6 @@ pub const LUT_SMOOTH: [u8; 17] = [
 pub const LUT_CRISP: [u8; 17] = [
     0, 0, 8, 18, 40, 62, 84, 106, 128, 150, 167, 194, 216, 238, 248, 255, 255,
 ];
-/// Empirische Tabelle für „stark“ (09 §6.2, A).
-pub const LUT_STRONG: [u8; 17] = [
-    0, 48, 80, 96, 128, 128, 144, 160, 192, 208, 208, 240, 255, 255, 255, 255, 255,
-];
-
 /// Tabelle der benutzerdefinierten Glättung für `n × n` Unterpixel:
 /// `α(k) = trunc(255·u³ + 3·S·u²·t + 3·W·u·t²)` mit u = k/n², t = 1 − u, S = `TA1i`, W = `TA2i`
 /// (Rechnung in `f64` wie die Python-Referenz `glaettung.custom_lut`).
@@ -50,9 +44,8 @@ pub fn sampling(aa: &AntiAlias) -> (u32, Vec<u8>) {
         return (1, vec![0, 255]);
     }
     match aa.mode.effective() {
-        AntiAliasMode::Smooth => (4, LUT_SMOOTH.to_vec()),
+        AntiAliasMode::Smooth | AntiAliasMode::Strong => (4, LUT_SMOOTH.to_vec()),
         AntiAliasMode::Crisp | AntiAliasMode::System => (4, LUT_CRISP.to_vec()),
-        AntiAliasMode::Strong => (4, LUT_STRONG.to_vec()),
         AntiAliasMode::Custom => {
             let n = match aa.oversample {
                 0..=5 => 4,

@@ -137,18 +137,45 @@ show it plainly (one font; one size in black) without changing the formatting. T
 and turns dark for light text. Typing, selection and formatting work as on the canvas (it edits a working copy with the
 Text tool's code); OK and Apply put it back as one History step, Cancel and Esc leave the object as it was.
 
+## Transformed text
+
+Measured 2026-12-24 with the user's own Fireworks MX on Windows (`probes/text_hinting_mx`: 9 fonts, sizes, and anti-alias
+modes, each scaled, stretched, turned, and in symbols). Text drawn as typed, or only moved, comes from the text engine:
+hinted for its size, with its anti-alias mode. Once its matrix does more than move it, in an object as in a symbol
+instance, Fireworks MX fills its letters as **paths** instead, the ones Convert to Paths makes:
+
+- Each outline is hinted by the font at **1000 pixels per em**, whatever the text's size, then scaled to it: heights and
+  stems are whole thousandths of the size (Arial's H at 30 px is 21.48 high, its design 21.474). It isn't hinted for the
+  size or the result.
+- Letters and baselines are on whole pixels **before** the matrix.
+- They are filled like any path (4 x 4 samples), so Smooth, Crisp, and Strong look the same.
+- "No Anti-Alias" (a fill with a hard edge, `FETi` 0) stays hard, as typed and transformed. FireCraft used to draw it
+  smooth, and lost the setting when such a text was edited.
+
+FireCraft does the same for Fireworks MX text. Arial 30 at 150% went from 794 pixels more than 16 levels off to 3 (of 1968),
+turned by 30 degrees from 326 to 6; no cell of the sheet has more than 13. Fireworks CS text keeps its own way, not
+measured here. Fireworks MX under Wine draws transformed text nearly as Windows does (Arial 30 at 150% differs most,
+103 pixels), but Wine's italic "m" comes out upright as typed.
+
+**Strong** text as typed is Smooth's hinted letters drawn twice, the second time a quarter pixel (one sample) to the left
+and down: 0 pixels off in Arial regular, bold, and italic from 9 to 30 px, but for one (`probes/text_underline_mx`, Windows).
+FireCraft had a tone curve of its own for it: 331 pixels off in Arial 30.
+
+Open: in Arial at 40 px one or two letters are a pixel off, and in Trebuchet MS at 16, 30, and 40 px (the letters' places,
+see Convert to Paths).
+
 ## Convert to Paths
 
 Checked against Fireworks MX (`convert_compare` example, MX's own conversion of the same file): each text object becomes
 a group with one path per character in text order (none for spaces), then an underline path after each stretch of
-underlined characters. The outlines are the fonts' unhinted ones with each line's baseline on a whole pixel, through the
-text's matrix; MX's nodes and handles match to within 0.06 px (Arial, Trebuchet MS). Each path has the text's fill
+underlined characters. The outlines are those of transformed text (below), through the text's matrix; MX's nodes and handles match to within 0.06 px (Arial, Trebuchet MS). Each path has the text's fill
 (a gradient keeps its handles) or its character's colour, and no stroke; the group keeps the text's effects, opacity
 and blending.
 
-Underlines in Fireworks MX text: whole pixels, the top at the font's underline position below the baseline rounded, the
-thickness the font's rounded, one per stretch of one colour, in that colour (measured: Trebuchet MS 30 -> 178..180 under
-baseline 174). Fireworks CS records keep FirePixel's measured rule.
+Underlines in Fireworks MX text go by the text's size alone, not the font's own underline: the top 0.144 of the size below
+the baseline and 0.072 of it thick, each rounded to whole pixels, at least 1 px, one per stretch of one color, in that color
+(measured 2026-12-24 on Windows in 8 faces, and under Wine, which draws them the same, at 97 sizes from 8 to 150). The
+earlier rule, by the font's values, fitted Trebuchet MS 30. Fireworks CS records keep FirePixel's measured rule.
 
 Character positions in Fireworks MX text (measured with MX's own Convert to Paths on Arial 8-36 px, 484 letter
 pairs and whole lines): exact advances accumulate along the line and each character lands on the nearest whole pixel;
