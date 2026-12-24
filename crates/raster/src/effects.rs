@@ -85,6 +85,9 @@ pub enum Effect {
         opacity: f32,
         softness: f32,
         offset: f32,
+        /// `EdgeThreshold`: the alphas that count as the object (see [`GlowShape::is_object`]).
+        /// Fireworks stores 1 (every visible pixel) with a Glow; Inner Glow has none.
+        threshold: f32,
         inner: bool,
     },
     /// Curves: control points per channel ([rgb, r, g, b]), each (input, output) 0..255.
@@ -305,6 +308,7 @@ impl Effect {
                 opacity: num("BevelContrast", 100.0) / 100.0,
                 softness: num("MaskSoftness", 0.0),
                 offset: num("GlowStartDistance", 0.0),
+                threshold: num("EdgeThreshold", 1.0),
                 inner: false,
             },
             BEVEL_GLOW => Effect::Bevel(crate::bevel::Bevel::parse(p)?),
@@ -334,6 +338,7 @@ impl Effect {
                 opacity: num("BevelContrast", 100.0) / 100.0,
                 softness: num("MaskSoftness", 0.0),
                 offset: num("GlowStartDistance", 0.0),
+                threshold: 1.0,
                 inner: true,
             },
             _ if name == "Invert" || id == "{3439b08f-1924-11d3-9bde00e02910d580}" => Effect::Invert,
@@ -520,68 +525,25 @@ impl Effect {
                 opacity,
                 softness,
                 offset,
+                threshold,
                 inner,
             } => {
-                // A width of 0 still glows when softened (the object itself feeds the softening), and
-                // hard it is painted under the object, turning its faint pixels solid (measured in
-                // Fireworks MX: mechscene3's robots, whose symbol has soft shadows).
-                if *width <= 0.0 && *softness <= 0.0 && (*inner || *offset > 0.0) {
-                    return;
-                }
-                let (w, h) = (img.width(), img.height());
-                // Measured: a hard band of pixels whose Euclidean distance d to the object
-                // (outside it, or to the outside for Inner Glow) satisfies offset < d <= offset + width.
-                // For Glow every visible pixel is the object: a block of alpha 1 glows exactly as
-                // an opaque one (oracle probe, docs/behavior/effects.md). Inner Glow keeps the
-                // half-alpha edge (not measured on faint pixels yet).
-                let inside: Vec<bool> = img
-                    .pixels()
-                    .iter()
-                    .map(|p| if *inner { p.a < 128 } else { p.a > 0 })
-                    .collect();
-                let dist = distance_to(&inside, w, h);
-                // With no gap the object's own pixels feed the softening, which keeps the glow's
-                // strength at the edge (FirePixel's measurement), and the glow is painted under
-                // them too: it shows through a semi-transparent object (measured: under an alpha-1
-                // block the softened glow keeps rising inward, 144 to 159 at softness 12).
-                let filled = !*inner && *offset == 0.0;
-                // Measured on a Glow of width 5 at 65% (oracle probe): hard, its band is
-                // anti-aliased, coverage clamp(width + 1 - d, 0, 1) (all 63 pixels around a
-                // corner within 1 level); softened, it is a hard band one pixel wider
-                // (d <= width + 1; softness 12 within 2 levels everywhere). Inner Glow keeps the
-                // hard band of its width.
-                let soft_glow = !*inner && *softness > 0.0;
-                let reach = if soft_glow { *width + 1.0 } else { *width };
-                let band: Vec<f32> = dist
-                    .iter()
-                    .map(|&d| {
-                        if filled && d == 0.0 {
-                            255.0
-                        } else if d <= *offset {
-                            0.0
-                        } else if *inner || soft_glow {
-                            if d <= offset + reach { 255.0 } else { 0.0 }
-                        } else {
-                            (offset + reach + 1.0 - d).clamp(0.0, 1.0) * 255.0
-                        }
-                    })
-                    .collect();
-                let mut soft = tent_plane(&band, w, h, softness.round().max(0.0) as usize, math);
-                if *inner || math == crate::ColorMath::Precise {
-                    // Precise colour math keeps the fractions; the result is rounded once, when
-                    // it is painted.
-                    soft.iter_mut().for_each(|v| *v *= opacity.clamp(0.0, 1.0));
-                } else {
-                    // Fireworks MX takes the opacity as a byte (65% is 165) and truncates the
-                    // product: coverage 230 at 65% paints 148.
-                    let ob = (opacity.clamp(0.0, 1.0) * 255.0).floor();
-                    soft.iter_mut().for_each(|v| *v = (v.floor() * ob / 255.0).floor());
-                }
+                let glow = GlowShape {
+                    width: *width,
+                    softness: *softness,
+                    offset: *offset,
+                    threshold: *threshold,
+                };
+                let plane = if *inner { glow.inside(img, math) } else { glow.outside(img, math) };
                 let c = Rgba { a: 255, ..*color };
-                if *inner {
-                    paint_inside(img, &soft, c, false);
+                let plane = with_opacity(plane, *opacity, *inner, math);
+                if *inner && *offset != 0.0 {
+                    paint_over(img, &plane, c);
+                } else if *inner {
+                    paint_inside(img, &plane, c, false);
                 } else {
-                    paint_under(img, &soft, c, false);
+                    paint_under(img, &plane, c, false);
+                    crop_to(img, region, glow.growth());
                 }
             }
         }
@@ -614,13 +576,16 @@ impl Effect {
                     r.3.max(r.3 + dy + s),
                 )
             }
-            Effect::Glow { width, softness, .. } if *width <= 0.0 && *softness <= 0.0 => r,
+            // Less than nothing with a negative offset: the object is cut, down to nothing.
             Effect::Glow {
                 width,
                 softness,
                 offset,
                 ..
-            } => grow(f64::from(offset.max(0.0) + width.max(0.0) + softness.max(0.0))),
+            } => {
+                let half = ((r.2 - r.0).min(r.3 - r.1) / 2.0).max(0.0);
+                grow(f64::from(offset + width.max(0.0) + softness.max(0.0)).max(-half))
+            }
             Effect::Bevel(b) => grow(f64::from(b.reach())),
             _ => grow(f64::from(self.reach().clamp(0.0, 500.0))),
         }
@@ -632,6 +597,13 @@ impl Effect {
         match self {
             // Draws only on the object but looks Width + Margin past the output's edge.
             Effect::Edges(e) => e.lookahead().ceil() as u32,
+            // A negative offset still looks as far for the object's edge, to glow or cut there.
+            Effect::Glow {
+                width,
+                softness,
+                offset,
+                ..
+            } => (width.abs().max(2.0) + offset.abs() + softness.abs()).min(500.0).ceil() as u32 + 2,
             _ => self.reach().clamp(0.0, 500.0).ceil() as u32 + 2,
         }
     }
@@ -651,7 +623,7 @@ impl Effect {
                 softness,
                 offset,
                 ..
-            } => width + offset + softness,
+            } => (width + offset + softness).max(0.0),
             Effect::Bevel(b) => b.margin(),
             Effect::BevelBoss(b) => b.margin(),
             Effect::MotionTrail(m) => m.margin(),
@@ -1277,6 +1249,139 @@ pub(crate) fn tent_plane(a: &[f32], w: u32, h: u32, r: usize, math: crate::Color
     v.into_iter().map(|x| x.clamp(0.0, 255.0) as f32).collect()
 }
 
+/// A Glow's or Inner Glow's measures, and the coverage they give (docs/behavior/effects.md, "Glow
+/// probes": measured in Fireworks MX with crates/io/examples/glow_probe.rs).
+struct GlowShape {
+    width: f32,
+    softness: f32,
+    offset: f32,
+    threshold: f32,
+}
+
+impl GlowShape {
+    /// How far the glow grows the object's picture on each side; Fireworks MX cuts the picture
+    /// there, into the object itself when a negative offset makes it less than nothing.
+    fn growth(&self) -> i64 {
+        (self.offset + self.width.max(0.0) + self.softness.max(0.0)).ceil() as i64
+    }
+
+    /// Whether a pixel of alpha `a` is part of the object a Glow starts from: visible, and at
+    /// least the threshold less 1, a byte (so 0 leaves only fully opaque pixels).
+    fn is_object(&self, a: u8) -> bool {
+        let least = (self.threshold.clamp(0.0, 65535.0).round() as u32 as u8).wrapping_sub(1);
+        a > 0 && a >= least
+    }
+
+    /// Glow: coverage by the Euclidean distance d to the object. Hard, its band is anti-aliased,
+    /// clamp(offset + width + 1 - d, 0, 1); softened, it is a hard band one pixel wider. With no
+    /// offset every visible pixel is filled too, whatever the threshold: that keeps the softened
+    /// glow's strength at the edge, and shows through a semi-transparent object. A width of 0
+    /// is no exception to any of this.
+    fn outside(&self, img: &RgbaImage, math: crate::ColorMath) -> Vec<f32> {
+        let (w, h) = (img.width(), img.height());
+        let object: Vec<bool> = img.pixels().iter().map(|p| self.is_object(p.a)).collect();
+        let soft = self.softness > 0.0;
+        let end = self.offset + self.width.max(0.0) + 1.0;
+        let distance = distance_to(&object, w, h);
+        let band: Vec<f32> = distance
+            .iter()
+            .zip(img.pixels())
+            .map(|(&d, p)| {
+                let filled = self.offset == 0.0 && p.a > 0;
+                if filled && d == 0.0 {
+                    return 255.0;
+                }
+                let cover = if d <= self.offset.max(0.0) {
+                    0.0
+                } else if soft {
+                    if d <= end { 1.0 } else { 0.0 }
+                } else {
+                    (end - d).clamp(0.0, 1.0)
+                };
+                // The band's anti-aliased rim stays where it crosses faint pixels.
+                if filled && cover == 0.0 { 255.0 } else { cover * 255.0 }
+            })
+            .collect();
+        let mut plane = tent_plane(&band, w, h, self.softness.round().max(0.0) as usize, math);
+        if soft {
+            // Softened, it fades out at its reach as a hard one does.
+            let reach = end + self.softness;
+            for ((v, &d), p) in plane.iter_mut().zip(&distance).zip(img.pixels()) {
+                if d > reach - 1.0 && !(self.offset == 0.0 && p.a > 0) {
+                    *v *= (reach - d).clamp(0.0, 1.0);
+                }
+            }
+        }
+        plane
+    }
+
+    /// Inner Glow: a hard band by the distance to the outside (every visible pixel is inside).
+    /// A width below 2 draws as 2. A negative offset moves the band out by at most a third of the
+    /// width. An odd width gives a band of even width once the offset isn't 0 (3 gives 2, 5 gives
+    /// 6, starting a pixel sooner), as Fireworks MX draws it; its widths from 7 up differ by a
+    /// pixel more at some offsets, which isn't copied here.
+    fn inside(&self, img: &RgbaImage, math: crate::ColorMath) -> Vec<f32> {
+        let (w, h) = (img.width(), img.height());
+        let width = self.width.max(2.0);
+        let odd = width.fract() == 0.0 && width as i64 % 2 == 1;
+        let whole = match width {
+            w if !odd => w,
+            3.0 => 2.0,
+            w => w + 1.0,
+        };
+        let (start, end) = if self.offset > 0.0 {
+            let start = if odd && width > 3.0 { self.offset - 1.0 } else { self.offset };
+            (start, start + whole)
+        } else if self.offset < 0.0 {
+            let end = width + self.offset.max(-(width / 3.0).floor());
+            (end - whole, end)
+        } else {
+            // Softened, the glow doesn't fade towards the edge: all outside is filled.
+            (f32::NEG_INFINITY, width)
+        };
+        let outside: Vec<bool> = img.pixels().iter().map(|p| p.a == 0).collect();
+        let object: Vec<bool> = outside.iter().map(|o| !o).collect();
+        let (depth, away) = (distance_to(&outside, w, h), distance_to(&object, w, h));
+        let band: Vec<f32> = depth
+            .iter()
+            .zip(&away)
+            .map(|(&d, &a)| {
+                // Pixels count 1, 2, 3 inwards and 0, -1, -2 outwards.
+                let d = if d > 0.0 { d } else { 1.0 - a };
+                if d > start && d <= end { 255.0 } else { 0.0 }
+            })
+            .collect();
+        tent_plane(&band, w, h, self.softness.round().max(0.0) as usize, math)
+    }
+}
+
+/// A glow's coverage at its opacity. Precise colour math keeps the fractions; the result is
+/// rounded once, when it is painted. Fireworks MX takes the opacity as a byte (65% is 165) and
+/// truncates the product: coverage 230 at 65% paints 148.
+fn with_opacity(mut plane: Vec<f32>, opacity: f32, inner: bool, math: crate::ColorMath) -> Vec<f32> {
+    let opacity = opacity.clamp(0.0, 1.0);
+    if inner || math == crate::ColorMath::Precise {
+        plane.iter_mut().for_each(|v| *v *= opacity);
+    } else {
+        let byte = (opacity * 255.0).floor();
+        plane.iter_mut().for_each(|v| *v = (v.floor() * byte / 255.0).floor());
+    }
+    plane
+}
+
+/// Clears `img` beyond `region` grown by `by` pixels on each side (cut, when negative).
+fn crop_to(img: &mut RgbaImage, region: crate::filters::Region, by: i64) {
+    let (x0, y0) = (i64::from(region.0) - by, i64::from(region.1) - by);
+    let x1 = i64::from(region.0) + i64::from(region.2) + by;
+    let y1 = i64::from(region.1) + i64::from(region.3) + by;
+    let w = i64::from(img.width()).max(1);
+    for (i, p) in (0_i64..).zip(img.pixels_mut()) {
+        if !((x0..x1).contains(&(i % w)) && (y0..y1).contains(&(i / w))) {
+            *p = Rgba::TRANSPARENT;
+        }
+    }
+}
+
 /// Composite a coloured plane underneath the object's pixels.
 fn paint_under(img: &mut RgbaImage, plane: &[f32], color: Rgba, knock_out: bool) {
     for (p, &a) in img.pixels_mut().iter_mut().zip(plane) {
@@ -1291,6 +1396,17 @@ fn paint_under(img: &mut RgbaImage, plane: &[f32], color: Rgba, knock_out: bool)
         } else {
             under.over(*p, 255)
         };
+    }
+}
+
+/// Composite a coloured plane over the object at the object's own alpha, which makes its
+/// semi-transparent pixels more solid (Fireworks MX's Inner Glow with an offset: 100 becomes 161).
+fn paint_over(img: &mut RgbaImage, plane: &[f32], color: Rgba) {
+    for (p, &a) in img.pixels_mut().iter_mut().zip(plane) {
+        if p.a > 0 {
+            let k = (a * f32::from(p.a) / 255.0).round().clamp(0.0, 255.0) as u8;
+            *p = p.over(Rgba { a: k, ..color }, 255);
+        }
     }
 }
 
@@ -1421,11 +1537,15 @@ mod tests {
             opacity: 65.0,
             softness,
             offset,
+            threshold: 1.0,
             inner,
         };
         assert_eq!(glow(5.0, 12.0, 0.0, false).extent(r), (23.0, 23.0, 107.0, 97.0));
         assert_eq!(glow(2.0, 6.0, 3.0, false).extent(r), (29.0, 29.0, 101.0, 91.0));
         assert_eq!(glow(4.0, 4.0, 0.0, true).extent(r), r);
+        // A negative offset takes away from that, and in the end from the object.
+        assert_eq!(glow(5.0, 3.0, -3.0, false).extent(r), (35.0, 35.0, 95.0, 85.0));
+        assert_eq!(glow(0.0, 0.0, -4.0, false).extent(r), (44.0, 44.0, 86.0, 76.0));
         assert_eq!(Effect::GaussianBlur { radius: 3.0 }.extent(r), (32.0, 32.0, 98.0, 88.0));
         // Fireworks draws the 30-degree shadow 4 pixels up, as it sizes the copy.
         assert_eq!(shadow_offset(30.0, 10.0), (8, -4));
@@ -1567,6 +1687,7 @@ mod tests {
             opacity: 1.0,
             softness,
             offset: 0.0,
+            threshold: 1.0,
             inner: false,
         };
         let mut soft = square();
@@ -1587,6 +1708,67 @@ mod tests {
         assert_eq!(faint.get(28, 40).map(|p| p.a), Some(0), "nothing beyond the object");
     }
 
+    /// Alphas along the row through the middle of a 20-pixel square at x 20..40, from x = `from`.
+    fn glow_row(width: f32, softness: f32, offset: f32, from: i64, n: i64) -> Vec<u8> {
+        let mut img = RgbaImage::new(60, 60, Rgba::TRANSPARENT);
+        for y in 20..40 {
+            for x in 20..40 {
+                img.set(x, y, Rgba::new(0, 0, 255, 255));
+            }
+        }
+        Effect::Glow { color: Rgba::BLACK, width, opacity: 1.0, softness, offset, threshold: 1.0, inner: false }.apply(&mut img);
+        (from..from + n).map(|x| img.get(x, 30).map_or(0, |p| p.a)).collect()
+    }
+
+    /// Glow with an offset, as Fireworks MX draws it (docs/behavior/effects.md, "Glow with an offset").
+    #[test]
+    fn a_glow_offset_can_be_negative_or_have_no_width() {
+        assert_eq!(glow_row(5.0, 3.0, 1.0, 10, 10), [0, 47, 95, 159, 207, 239, 239, 207, 159, 95]);
+        assert_eq!(glow_row(5.0, 3.0, -3.0, 13, 7), [0, 0, 47, 95, 143, 159, 143]);
+        assert_eq!(glow_row(5.0, 0.0, -3.0, 16, 4), [0, 0, 255, 255]);
+        // Width 0 with an offset glows when softened (the user's mech), 2 px out here.
+        assert_eq!(glow_row(0.0, 3.0, 2.0, 14, 6), [0, 31, 47, 63, 47, 31]);
+        // Less than nothing left: the object is cut on each side, in the end down to nothing.
+        assert_eq!(glow_row(0.0, 0.0, -3.0, 20, 5), [0, 0, 0, 255, 255]);
+        assert!(glow_row(0.0, 0.0, -30.0, 0, 60).iter().all(|a| *a == 0));
+    }
+
+    /// `EdgeThreshold` decides which alphas a Glow starts from; Fireworks stores 1.
+    #[test]
+    fn a_glow_starts_from_pixels_at_its_threshold() {
+        let is = |threshold: f32, a: u8| GlowShape { width: 1.0, softness: 0.0, offset: 0.0, threshold }.is_object(a);
+        for (threshold, no, yes) in [(1.0, 0, 1), (2.0, 0, 1), (100.0, 96, 99), (128.0, 126, 127), (254.0, 252, 253), (0.0, 254, 255), (300.0, 42, 44)] {
+            assert!(!is(threshold, no) && is(threshold, yes), "threshold {threshold}");
+        }
+    }
+
+    /// Inner Glow's band by width and offset, in from a straight edge (measured).
+    #[test]
+    fn an_inner_glow_band_is_where_fireworks_draws_it() {
+        let band = |width: f32, offset: f32| -> (usize, usize) {
+            let mut img = RgbaImage::new(80, 80, Rgba::TRANSPARENT);
+            for y in 0..80 {
+                for x in 10..80 {
+                    img.set(x, y, Rgba::new(0, 255, 0, 255));
+                }
+            }
+            Effect::Glow { color: Rgba::BLACK, width, opacity: 1.0, softness: 0.0, offset, threshold: 1.0, inner: true }.apply(&mut img);
+            let dark: Vec<usize> = (0..30).filter(|x| img.get(10 + *x as i64, 40).is_some_and(|p| p.g == 0)).collect();
+            (dark[0], dark.len())
+        };
+        for (width, offset, start, wide) in [
+            (0.0, 0.0, 0, 2), (3.0, 0.0, 0, 3), (5.0, 0.0, 0, 5), (2.0, -5.0, 0, 2), (4.0, -1.0, 0, 3), (4.0, -9.0, 0, 3),
+            (5.0, -2.0, 0, 4), (9.0, -2.0, 0, 7), (9.0, -9.0, 0, 6), (4.0, 2.0, 2, 4), (3.0, 2.0, 2, 2), (5.0, 2.0, 1, 6),
+        ] {
+            assert_eq!(band(width, offset), (start, wide), "width {width}, offset {offset}");
+        }
+        // With an offset it's painted over the object at the object's alpha.
+        let mut faint = block(100);
+        Effect::Glow { color: Rgba::BLACK, width: 4.0, opacity: 1.0, softness: 0.0, offset: 1.0, threshold: 1.0, inner: true }.apply(&mut faint);
+        assert_eq!(faint.get(22, 30).map(|p| p.a), Some(161));
+        assert_eq!(faint.get(20, 30).map(|p| p.a), Some(100));
+    }
+
     #[test]
     fn a_softened_glow_keeps_its_strength_at_the_edge() {
         let mut img = RgbaImage::new(120, 120, Rgba::TRANSPARENT);
@@ -1601,6 +1783,7 @@ mod tests {
             opacity: 1.0,
             softness: 12.0,
             offset: 0.0,
+            threshold: 1.0,
             inner: false,
         }
         .apply(&mut img);
@@ -1620,6 +1803,7 @@ mod tests {
             opacity: 0.65,
             softness,
             offset: 0.0,
+            threshold: 1.0,
             inner: false,
         }
     }
@@ -1883,6 +2067,7 @@ mod tests {
             opacity: 1.0,
             softness: 0.0,
             offset: 0.0,
+            threshold: 1.0,
             inner: false,
         }
         .apply(&mut g);

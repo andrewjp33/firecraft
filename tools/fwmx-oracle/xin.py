@@ -32,7 +32,7 @@ def dclick(x, y):
     time.sleep(0.3)
 def type_text(text):
     for ch in text:
-        name = {" ": "space", "_": "underscore"}.get(ch, ch)
+        name = {" ": "space", "_": "underscore", "-": "minus"}.get(ch, ch)
         key(name)
 def button(down):
     xt.XTestFakeButtonEvent(ctypes.c_void_p(d), 1, 1 if down else 0, 0); flush(); time.sleep(0.15)

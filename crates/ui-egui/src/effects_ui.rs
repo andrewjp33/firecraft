@@ -98,6 +98,8 @@ enum Kind {
     /// Plain number text ("10", "4.5"); `log`: logarithmic slider (wide ranges of sizes, used
     /// mostly at the low end).
     Number {
+        /// The lowest number that can be typed; the slider starts at `min`.
+        lowest: f64,
         min: f64,
         max: f64,
         decimals: usize,
@@ -133,6 +135,7 @@ const fn num(key: &'static str, label: &'static str, min: f64, max: f64, decimal
         key,
         label,
         kind: Kind::Number {
+            lowest: min,
             min,
             max,
             decimals,
@@ -147,6 +150,7 @@ const fn num_log(key: &'static str, label: &'static str, min: f64, max: f64, dec
         key,
         label,
         kind: Kind::Number {
+            lowest: min,
             min,
             max,
             decimals,
@@ -279,15 +283,16 @@ const EDGE_MODES: &[(&str, &str)] = &[
 ];
 const PLACEMENT: &[(&str, &str)] = &[("beT0", "Inside marquee"), ("beT1", "Outside marquee")];
 
-/// Bevel/Glow presets share one parameter set (Fireworks' own defaults).
+/// Bevel/Glow presets share one parameter set (Fireworks' own defaults). `EdgeThreshold` is 1 for Glow:
+/// with 0 it would start from fully opaque pixels only.
 macro_rules! bevel_defaults {
-    ($ty:literal, $width:literal, $contrast:literal, $soft:literal, $glow:literal, $mask:literal) => {
+    ($ty:literal, $width:literal, $contrast:literal, $soft:literal, $glow:literal, $mask:literal, $edge:literal) => {
         &[
             ("BevelType", $ty),
             ("BevelWidth", $width),
             ("BevelContrast", $contrast),
             ("AngleSoftness", $soft),
-            ("EdgeThreshold", "0"),
+            ("EdgeThreshold", $edge),
             ("ShadowColor", "#000000"),
             ("ShowObject", "false"),
             ("LightAngle", "135"),
@@ -339,12 +344,24 @@ const SHADOW_FIELDS: &[Field] = &[
     // Fireworks MX: the shadow alone, the object cut out (`ShadowType` 1).
     field("ShadowType", "Knock out", Kind::Flag),
 ];
+/// The slider goes from 0, as in Fireworks MX; a negative offset can be typed, as there.
+const GLOW_OFFSET: Field = Field {
+    key: "GlowStartDistance",
+    label: "Offset",
+    kind: Kind::Number {
+        lowest: -50.0,
+        min: 0.0,
+        max: 50.0,
+        decimals: 0,
+        log: false,
+    },
+};
 const GLOW_FIELDS: &[Field] = &[
     num("GlowWidth", "Width", 0.0, 100.0, 0),
     field("OuterBevelColor", "Color", Kind::Color),
     num("BevelContrast", "Opacity", 0.0, 100.0, 0),
     num("MaskSoftness", "Softness", 0.0, 50.0, 0),
-    num("GlowStartDistance", "Offset", 0.0, 50.0, 0),
+    GLOW_OFFSET,
 ];
 
 /// Fireworks MX puts Inner Glow's width back to 2 when set to 0 or 1 (not Glow's or Inner Shadow's).
@@ -353,7 +370,7 @@ const INNER_GLOW_FIELDS: &[Field] = &[
     field("OuterBevelColor", "Color", Kind::Color),
     num("BevelContrast", "Opacity", 0.0, 100.0, 0),
     num("MaskSoftness", "Softness", 0.0, 50.0, 0),
-    num("GlowStartDistance", "Offset", 0.0, 50.0, 0),
+    GLOW_OFFSET,
 ];
 
 const EC: &str = " Eye Candy 4000 LE";
@@ -509,7 +526,7 @@ const DEFS: &[EffectDef] = &[
         category: "Bevel and Emboss",
         name: "Inner Bevel",
         moa: "{7fe61102-6ce2-11d1-8c76000502701850}",
-        defaults: bevel_defaults!("0", "10", "75", "3", "0", "0"),
+        defaults: bevel_defaults!("0", "10", "75", "3", "0", "0", "0"),
         fields: BEVEL_FIELDS,
         filter: false,
         plugin_category: None,
@@ -518,7 +535,7 @@ const DEFS: &[EffectDef] = &[
         category: "Bevel and Emboss",
         name: "Outer Bevel",
         moa: "{7fe61102-6ce2-11d1-8c76000502701850}",
-        defaults: bevel_defaults!("1", "10", "75", "3", "0", "0"),
+        defaults: bevel_defaults!("1", "10", "75", "3", "0", "0", "0"),
         fields: OUTER_BEVEL_FIELDS,
         filter: false,
         plugin_category: None,
@@ -527,7 +544,7 @@ const DEFS: &[EffectDef] = &[
         category: "Bevel and Emboss",
         name: "Raised Emboss",
         moa: "{7fe61102-6ce2-11d1-8c76000502701850}",
-        defaults: bevel_defaults!("2", "10", "75", "3", "0", "0"),
+        defaults: bevel_defaults!("2", "10", "75", "3", "0", "0", "0"),
         fields: EMBOSS_FIELDS,
         filter: false,
         plugin_category: None,
@@ -536,7 +553,7 @@ const DEFS: &[EffectDef] = &[
         category: "Bevel and Emboss",
         name: "Inset Emboss",
         moa: "{7fe61102-6ce2-11d1-8c76000502701850}",
-        defaults: bevel_defaults!("3", "10", "75", "3", "0", "0"),
+        defaults: bevel_defaults!("3", "10", "75", "3", "0", "0", "0"),
         fields: EMBOSS_FIELDS,
         filter: false,
         plugin_category: None,
@@ -596,7 +613,7 @@ const DEFS: &[EffectDef] = &[
         category: "Shadow and Glow",
         name: "Glow",
         moa: "{7fe61102-6ce2-11d1-8c76000502701850}",
-        defaults: bevel_defaults!("4", "10", "65", "25", "5", "12"),
+        defaults: bevel_defaults!("4", "10", "65", "25", "5", "12", "1"),
         fields: GLOW_FIELDS,
         filter: false,
         plugin_category: None,
@@ -923,19 +940,23 @@ fn field_widget(ui: &mut egui::Ui, d: &EffectDef, f: &Field, e: &mut EffectEntry
     let mut out: Option<String> = None;
     match f.kind {
         Kind::Number {
+            lowest,
             min,
             max,
             decimals,
             log,
         } => {
-            let mut v = slider_value(raw.trim().parse().unwrap_or(min.max(0.0).min(max)), min, max, decimals);
+            let mut v = slider_value(raw.trim().parse().unwrap_or(min.max(0.0).min(max)), lowest, max, decimals);
+            let clamping = if lowest < min { egui::SliderClamping::Never } else { egui::SliderClamping::Always };
             let r = theme::slider(
                 ui,
                 fx_slider(&mut v, min, max, log)
+                    .clamping(clamping)
                     .max_decimals(decimals)
                     .min_decimals(0),
             );
             if r.changed() {
+                let v = v.clamp(lowest, max);
                 out = Some(if decimals == 0 {
                     format!("{}", v.round() as i64)
                 } else {
@@ -1715,6 +1736,20 @@ mod tests {
         let d = DEFS.iter().find(|d| d.name == "Bevel Boss...").unwrap();
         let f = d.fields.iter().find(|f| f.key == "Fl  ").unwrap();
         assert_eq!(key_for(d, f), "external_filter_key__0x466c2020");
+    }
+
+    /// A Glow's offset can be typed negative though its slider starts at 0, and a new Glow starts
+    /// from every visible pixel, as in Fireworks.
+    #[test]
+    fn a_glow_offset_can_be_typed_negative() {
+        for name in ["Glow", "Inner Glow"] {
+            let d = DEFS.iter().find(|d| d.name == name).expect("the effect");
+            let f = d.fields.iter().find(|f| f.key == "GlowStartDistance").expect("the offset");
+            let Kind::Number { lowest, min, max, .. } = f.kind else { panic!("a number") };
+            assert_eq!((lowest, min, max), (-50.0, 0.0, 50.0));
+        }
+        let glow = DEFS.iter().find(|d| d.name == "Glow").expect("Glow");
+        assert!(glow.defaults.contains(&("EdgeThreshold", "1")));
     }
 
     /// A setting's widget left alone reports no change, frame after frame: the Parameters panel
