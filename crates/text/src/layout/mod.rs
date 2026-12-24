@@ -1188,6 +1188,8 @@ impl<'a> Builder<'a> {
             decorations,
             antialias: b.antialias,
             hinting: self.opts.hinting,
+            fireworks_mx: self.block.em_box_lines,
+            transformed: false,
             missing_fonts: std::mem::take(&mut self.missing),
             char_count: n_chars,
         };

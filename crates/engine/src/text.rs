@@ -218,7 +218,12 @@ fn placed_layout(t: &Text) -> TextLayout {
             e: m.e / k,
             f: m.f / k,
         };
+        // Fireworks CS keeps the letters on whole-pixel baselines before the matrix.
+        layout.transformed = firecraft_doc::element::plain_move(&m).is_none();
         for g in &mut layout.glyphs {
+            if layout.transformed && g.transform.b == 0.0 && g.transform.c == 0.0 {
+                g.transform.f = g.transform.f.round();
+            }
             g.transform = g.transform.then(&tm);
         }
         for d in &mut layout.decorations {
@@ -2273,6 +2278,31 @@ mod tests {
             b.image.pixels().iter().map(|p| u64::from(p.a)).sum()
         };
         assert!(ink(&strong) > ink(&t) && ink(&strong) < 2 * ink(&t));
+    }
+
+    #[test]
+    fn transformed_fireworks_cs_text_keeps_its_hinting_and_anti_aliasing() {
+        let mut t = new_text((20.0, 20.0, 21.0, 40.0), true, &ToolOptions::default());
+        t.cs_layout = true;
+        insert(&mut t, 0, "Hamogi", None);
+        refresh(&mut t);
+        let drawn = |t: &Text| rasterize(t).expect("a picture").image;
+        let tones = |t: &Text| {
+            let mut v: Vec<u8> = drawn(t).pixels().iter().map(|p| p.a).filter(|a| *a > 0).collect();
+            v.sort_unstable();
+            v
+        };
+        let with = |a: f64, b: f64, c: f64, d: f64| Text {
+            matrix: Affine { a, b, c, d, ..Affine::IDENTITY },
+            ..t.clone()
+        };
+        // Turned by quarters, each pixel only moves.
+        assert_eq!(tones(&with(-1.0, 0.0, 0.0, -1.0)), tones(&t));
+        assert_eq!(tones(&with(0.0, 1.0, -1.0, 0.0)), tones(&t));
+        // Unlike Fireworks MX's, transformed text keeps its anti-alias mode.
+        let big = with(1.5, 0.0, 0.0, 1.5);
+        let strong = Text { anti_alias: 2, ..big.clone() };
+        assert!(drawn(&big) != drawn(&strong));
     }
 
     #[test]

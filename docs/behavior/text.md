@@ -22,7 +22,9 @@ the matrix, and the text is drawn through it (glyph outlines transformed; a pers
 Editing works in the block's own space: clicks go through the inverse, and the outline, selection and caret through the
 matrix. Checked both ways with MX (rotated 30°, scaled 1.5×0.7, skewed, distorted Arial 24): FireCraft draws MX's objects
 in place (shift 0, the remaining difference is anti-aliasing), and MX redraws FireCraft's at the same place.
-Fireworks CS records keep ignoring the matrix until a CS file shows what it does.
+Fireworks CS's records have the same matrix (CS6, measured 2026-12-24), but a plain move changes the block, and an even
+scale changes the font size, with what is left over in the matrix. Until then FireCraft ignored it: such a text lost its
+scale or turn when it was edited.
 
 ## Stored image first
 
@@ -152,9 +154,9 @@ instance, Fireworks MX fills its letters as **paths** instead, the ones Convert 
 - "No Anti-Alias" (a fill with a hard edge, `FETi` 0) stays hard, as typed and transformed. FireCraft used to draw it
   smooth, and lost the setting when such a text was edited.
 
-FireCraft does the same for Fireworks MX text. Arial 30 at 150% went from 794 pixels more than 16 levels off to 3 (of 1968),
-turned by 30 degrees from 326 to 6; no cell of the sheet has more than 13. Fireworks CS text keeps its own way, not
-measured here. Fireworks MX under Wine draws transformed text nearly as Windows does (Arial 30 at 150% differs most,
+FireCraft does the same for Fireworks MX text, and its own. Arial 30 at 150% went from 794 pixels more than 16 levels off to 3 (of 1968),
+turned by 30 degrees from 326 to 6; no cell of the sheet has more than 13. Fireworks CS text has
+its own way (below). Fireworks MX under Wine draws transformed text nearly as Windows does (Arial 30 at 150% differs most,
 103 pixels), but Wine's italic "m" comes out upright as typed.
 
 **Strong** text as typed is Smooth's hinted letters drawn twice, the second time a quarter pixel (one sample) to the left
@@ -163,6 +165,32 @@ FireCraft had a tone curve of its own for it: 331 pixels off in Arial 30.
 
 Open: in Arial at 40 px one or two letters are a pixel off, and in Trebuchet MS at 16, 30, and 40 px (the letters' places,
 see Convert to Paths).
+
+### In Fireworks CS
+
+Measured in CS6 under Wine 2026-12-24 (`probes/text_hinting_cs6`, Arial and Myriad Pro). Transformed text stays text: it
+keeps Smooth, Crisp, or Strong, and its letters are hinted at the size they're **drawn** when they stand straight (scaled,
+mirrored, turned by quarters), else not. FireCraft does so for Fireworks CS's texts. Quarter and half turns, and texts in
+scaled symbols, come out the same in Smooth and at most 18 pixels off in Crisp. Pixels that differ elsewhere, by about half a
+tone at most (Arial 12 and 30; Smooth also Arial Bold 20):
+
+| | Smooth | Crisp |
+|---|---|---|
+| Scaled | 1 to 41% | 8 to 33% |
+| Turned by 30 degrees | 15 to 21% | 27 to 48% |
+
+Strong isn't Fireworks MX's: stems grow to the left and bars down, but not below the letter. FireCraft uses a tone curve
+over unhinted letters, close but not exact: 225 of 1039 pixels differ in Arial 30, 86 of 156 in Arial 9.
+
+Open: the underline's depth. CS6 varies it by font (0.17 to 0.3 of the size below the baseline), by none of the font's
+own values found; FireCraft adds 0.1 to the font's.
+
+### Letters wider or narrower than their height
+
+With a horizontal scale (or a stretched CS text), letters are hinted across at the size of their width and up and down
+at the size of their height. Texts drawn by Fireworks MX on Windows come out nearly the same this way (`Buttons.png`: 94
+pixels off before, 1 now; `tut2_final.png`: 112 and 4). Fireworks MX under Wine differs (133 of 701 pixels in Arial 30 at
+70%), so it's no reference here.
 
 ## Convert to Paths
 

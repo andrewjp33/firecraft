@@ -1177,7 +1177,7 @@ fn write_text(t: &firecraft_doc::Text, raw: Option<&Node>, w: &mut Writer) -> No
         put(&mut n, Node::float(tag, v));
     }
     // The matrix, in document space (a move read from it is already in the block above).
-    if !cs && (t.matrix != Affine::IDENTITY || n.child("MTX").is_some()) {
+    if t.matrix != Affine::IDENTITY || n.child("MTX").is_some() {
         let m = Affine::translate(ox, oy)
             .then(&t.matrix)
             .then(&Affine::translate(-ox, -oy));
@@ -2762,6 +2762,31 @@ mod primitive_tests {
             assert!(at("XFM").is_none_or(|x| x > pcf + 6));
             assert!(at("FON").is_none_or(|x| x > pcf + 6));
         }
+    }
+
+    #[test]
+    fn a_fireworks_cs_texts_matrix_is_read_and_kept() {
+        let mut raw = text_record([0.0, 1.0, -1.0, 0.0, 500.0, -100.0]);
+        for (tag, v) in [("LFA", 100.0), ("TOA", 100.0), ("RIA", 290.0), ("BOA", 160.0)] {
+            raw.children.push(Node::float(tag, v));
+        }
+        raw.children.push(Node::int("TFT", 1));
+        assert!(crate::read::cs_text(&raw));
+        let mut t = crate::read::text_from_node(&raw);
+        assert_eq!((t.matrix.a, t.matrix.b, t.matrix.c, t.matrix.d), (0.0, 1.0, -1.0, 0.0));
+        t.edited = true;
+        let mut e = rect_path(0.0);
+        (e.kind, e.raw) = (ElementKind::Text(t.clone()), Some(raw));
+        let mut doc = Document::new(800, 600, 72.0, Some(Rgba::WHITE));
+        if let Some(cell) = doc.layers[0].elements_mut(0) {
+            cell.push(e);
+        }
+        let back = round_trip(&doc);
+        let ElementKind::Text(b) = &first(&back).kind else {
+            panic!("text")
+        };
+        assert!(b.cs_layout);
+        assert_eq!(b.matrix, t.matrix);
     }
 
     #[test]

@@ -890,15 +890,15 @@ fn text_attrs(nodes: &[&Node], base: &TextRun, cs: bool, cs_styles: bool) -> Tex
     r
 }
 
-/// How far Fireworks MX has moved a text object since it was typed: it leaves the block where it
-/// was and keeps the move in the matrix. Only plain moves (a scaled or rotated object keeps its
-/// matrix), and only MX's records: no Fireworks CS file here has shown what its block does.
 /// Whether a text record is laid out by Fireworks CS's rules: it has CS's own block (`LFAf`..)
 /// and isn't one FireCraft wrote with Fireworks MX's layout (`FMLb`, see `write_text`).
 pub(crate) fn cs_text(n: &Node) -> bool {
     n.child("LFA").is_some() && n.child("FML").is_none()
 }
 
+/// How far Fireworks MX has moved a text object since it was typed: it leaves the block where it
+/// was and keeps the move in the matrix. Only plain moves (a scaled or rotated object keeps its
+/// matrix), and only MX's records: Fireworks CS moves the block itself.
 pub(crate) fn text_move(n: &Node) -> Option<(f64, f64)> {
     let m = matrix_of(n.child("MTX"));
     let plain = [m.a - 1.0, m.b, m.g, m.c, m.d - 1.0, m.h, m.i - 1.0]
@@ -907,11 +907,12 @@ pub(crate) fn text_move(n: &Node) -> Option<(f64, f64)> {
     (plain && !cs_text(n) && (m.e != 0.0 || m.f != 0.0)).then_some((m.e, m.f))
 }
 
-/// A text object's matrix in canvas space: a scale, rotation, skew or distortion (a plain move
-/// goes into the block, see [`text_move`]). Fireworks MX's records only, like `text_move`.
+/// A text object's matrix in canvas space: a scale, rotation, skew or distortion. A plain move goes
+/// into the block (see [`text_move`]) but in Fireworks CS's records, which move the block themselves
+/// (measured in CS6, 2026-12-24) and so shouldn't have one: there it stays in the matrix.
 fn text_matrix(n: &Node, ctx: &Ctx) -> Affine {
     let m = matrix_of(n.child("MTX"));
-    if cs_text(n) || firecraft_doc::element::plain_move(&m).is_some() {
+    if firecraft_doc::element::plain_move(&m).is_some_and(|v| !cs_text(n) || v == (0.0, 0.0)) {
         return Affine::IDENTITY;
     }
     let (ox, oy) = ctx.origin;

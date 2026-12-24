@@ -19,7 +19,7 @@ use crate::support::{Mask, RgbaImage};
 
 use crate::antialias;
 use crate::font::face::HintStyle;
-use crate::font::outline::{GlyphOutline, to_bezier_contour};
+use crate::font::outline::{GlyphOutline, Segment, to_bezier_contour};
 use crate::layout::{PositionedGlyph, TextLayout};
 use crate::model::AntiAliasMode;
 use crate::raster::{
@@ -66,9 +66,17 @@ fn is_strong(layout: &TextLayout) -> bool {
 }
 
 /// The hinting a layout is drawn with: full ("mono") at N times the size, N the supersampling,
-/// unless hinting is off ([`crate::LayoutOptions::hinting`]).
+/// unless hinting is off ([`crate::LayoutOptions::hinting`]) or the text is Fireworks CS's Strong.
 fn hint_style(layout: &TextLayout) -> Option<HintStyle> {
-    layout.hinting.then_some(HintStyle::Mono)
+    (layout.hinting && (layout.fireworks_mx || !is_strong(layout))).then_some(HintStyle::Mono)
+}
+
+/// Supersampling and tone curve of a layout.
+fn sampling(layout: &TextLayout) -> (u32, Vec<u8>) {
+    if layout.fireworks_mx && is_strong(layout) {
+        return (4, antialias::LUT_SMOOTH.to_vec());
+    }
+    antialias::sampling(&layout.antialias)
 }
 
 /// Lage einer gehinteten Glyphe wie in der Schriftmaschine des Originals: Grundlinie auf ganze
@@ -77,19 +85,58 @@ fn snapped_origin(t: &Affine, nf: f64) -> (f64, f64) {
     ((t.e * nf).round() / nf, t.f.round())
 }
 
-/// Ist die Abbildung eine reine, gleichmäßige Skalierung mit Verschiebung (ohne Drehung, Scherung,
-/// Spiegelung, Breitenskalierung)? Nur dann wird gehintet.
-fn axis_aligned(t: &Affine) -> bool {
-    t.b == 0.0 && t.c == 0.0 && t.a > 0.0 && (t.a + t.d).abs() <= 1e-9 * t.a.abs().max(1.0)
+/// `outline`'s points across from `wide`, the same letter hinted at the size of its width: how a font is
+/// hinted when it is drawn wider or narrower than its height asks. `None` if they don't match.
+fn hinted_each_way(outline: &GlyphOutline, wide: &GlyphOutline, aspect: f64) -> Option<GlyphOutline> {
+    let mix = |x: [f64; 2], y: [f64; 2]| [x[0] / aspect, y[1]];
+    let mut contours = Vec::with_capacity(outline.contours.len());
+    if outline.contours.len() != wide.contours.len() {
+        return None;
+    }
+    for (c, w) in outline.contours.iter().zip(&wide.contours) {
+        if c.len() != w.len() {
+            return None;
+        }
+        let mixed: Option<Vec<Segment>> = c
+            .iter()
+            .zip(w)
+            .map(|(s, w)| match (*s, *w) {
+                (Segment::Line(a, b), Segment::Line(p, q)) => Some(Segment::Line(mix(p, a), mix(q, b))),
+                (Segment::Quad(a, b, c), Segment::Quad(p, q, r)) => Some(Segment::Quad(mix(p, a), mix(q, b), mix(r, c))),
+                (Segment::Cubic(a, b, c, d), Segment::Cubic(p, q, r, t)) => {
+                    Some(Segment::Cubic(mix(p, a), mix(q, b), mix(r, c), mix(t, d)))
+                }
+                _ => None,
+            })
+            .collect();
+        contours.push(mixed?);
+    }
+    Some(GlyphOutline::new(contours))
 }
 
-/// Strecken einer Glyphe relativ zum Ursprung (ox, oy); `n` = Überabtastung.
+/// How far a letter is scaled across and along its own height when it stands straight: scaled (each way by
+/// itself), mirrored, or turned by quarters, but not slanted or turned otherwise. Only such letters
+/// are hinted, at the size they're drawn (Fireworks CS6, measured 2026-12-24).
+fn upright_scale(t: &Affine) -> Option<(f64, f64)> {
+    let none = |v: f64, of: f64| v.abs() <= 1e-9 * of.abs();
+    if none(t.b, t.a) && none(t.c, t.d) && t.a != 0.0 {
+        Some((t.a.abs(), t.d.abs()))
+    } else if none(t.a, t.b) && none(t.d, t.c) && t.b != 0.0 {
+        Some((t.b.abs(), t.c.abs()))
+    } else {
+        None
+    }
+}
+
+/// A letter's edges from the origin (ox, oy), `n` samples a pixel each way; `layout_turned`: the text
+/// is drawn through a matrix ([`TextLayout::transformed`]).
 fn glyph_edges(
     g: &PositionedGlyph,
     ox: f64,
     oy: f64,
     n: u32,
     hint: Option<HintStyle>,
+    layout_turned: bool,
     edges: &mut Vec<Edge>,
 ) {
     // Color glyphs (emoji) are painted in their own colors instead (see [`color_layer`]).
@@ -102,17 +149,26 @@ fn glyph_edges(
     }
     let t = g.transform;
     if let Some(style) = hint
-        && axis_aligned(&t)
+        && let Some((across, scale)) = upright_scale(&t).filter(|s| s.1 > 0.0)
     {
         let nf = n.max(1) as f64;
-        let ppem = t.a * g.font.units_per_em() as f64 * nf;
+        let ppem = scale * g.font.units_per_em() as f64 * nf;
         if let Some(h) = g.font.hinted_outline(g.glyph_id, ppem as f32, style) {
-            let (ex, fy) = snapped_origin(&t, nf);
+            let aspect = across / scale;
+            let each_way = ((aspect - 1.0).abs() > 1e-9)
+                .then(|| g.font.hinted_outline(g.glyph_id, (ppem * aspect) as f32, style))
+                .flatten()
+                .and_then(|w| hinted_each_way(&h, &w, aspect));
+            let h = each_way.map_or(h, Arc::new);
+            // Letters as typed sit on the grid; scaled and turned ones where the matrix puts them.
+            let as_typed = t.a > 0.0 && t.d < 0.0 && !layout_turned;
+            let (ex, fy) = if as_typed { snapped_origin(&t, nf) } else { (t.e, t.f) };
+            let k = 1.0 / (scale * nf);
             let m = Affine {
-                a: 1.0 / nf,
-                b: 0.0,
-                c: 0.0,
-                d: -1.0 / nf,
+                a: t.a * k,
+                b: t.b * k,
+                c: t.c * k,
+                d: t.d * k,
                 e: ex - ox,
                 f: fy - oy,
             };
@@ -130,7 +186,12 @@ fn glyph_edges(
             return;
         }
     }
-    let m = g.transform.translated(-ox, -oy);
+    // Unhinted letters as typed sit on the same grid.
+    let mut t = t;
+    if !layout_turned && t.a > 0.0 && t.d < 0.0 && upright_scale(&t).is_some() {
+        (t.e, t.f) = snapped_origin(&t, f64::from(n.max(1)));
+    }
+    let m = t.translated(-ox, -oy);
     if g.faux_bold {
         let mut polys = contours_to_polygons(&outline.contours, &m, RASTER_TOLERANCE);
         embolden(&mut polys, g.bold_stroke);
@@ -156,10 +217,10 @@ fn counts_for(
     let mut edges = Vec::new();
     let hint = hint_style(layout);
     for g in layout.glyphs.iter().filter(|g| filter(g)) {
-        glyph_edges(g, ox, oy, n, hint, &mut edges);
+        glyph_edges(g, ox, oy, n, hint, layout.transformed, &mut edges);
     }
-    if is_strong(layout) {
-        // Strong: the letters twice, the second time one sample to the left and down.
+    if layout.fireworks_mx && is_strong(layout) {
+        // Fireworks MX's Strong: the letters twice, the second time one sample to the left and down.
         let step = 1.0 / f64::from(n.max(1));
         for i in 0..edges.len() {
             let e = &edges[i];
@@ -221,7 +282,7 @@ fn coverage_in(layout: &TextLayout, b: IRect) -> Mask {
     let Some(b) = checked(b) else {
         return Mask::empty_at(b.left, b.top);
     };
-    let (n, lut) = antialias::sampling(&layout.antialias);
+    let (n, lut) = sampling(layout);
     let counts = counts_for(layout, b, n, &|_| true, None);
     let data: Vec<u8> = counts
         .iter()
@@ -254,7 +315,7 @@ pub fn color_coverage(layout: &TextLayout, bounds: IRect, color: Rgba8) -> Mask 
     let Some(b) = checked(bounds) else {
         return Mask::empty_at(bounds.left, bounds.top);
     };
-    let (n, lut) = antialias::sampling(&layout.antialias);
+    let (n, lut) = sampling(layout);
     let counts = counts_for(layout, b, n, &|g| g.color == color, Some(color));
     let data: Vec<u8> = counts
         .iter()
@@ -265,7 +326,7 @@ pub fn color_coverage(layout: &TextLayout, bounds: IRect, color: Rgba8) -> Mask 
 
 /// Trefferzahlen (0…N²) und N der Glättungseinstellung, z. B. für Vergleiche mit Render-Caches.
 pub fn sample_layout(layout: &TextLayout, bounds: IRect) -> (Vec<u16>, u32) {
-    let (n, _) = antialias::sampling(&layout.antialias);
+    let (n, _) = sampling(layout);
     (sample_layout_n(layout, bounds, n), n)
 }
 
@@ -337,7 +398,7 @@ pub fn color_layer(layout: &TextLayout, bounds: IRect) -> Option<RgbaImage> {
     if glyphs.is_empty() {
         return None;
     }
-    let (n, _) = antialias::sampling(&layout.antialias);
+    let (n, _) = sampling(layout);
     let mut px = vec![[0.0f32; 4]; b.width() as usize * b.height() as usize];
     for (g, cg) in &glyphs {
         crate::color::paint(g, cg, b, n, &mut px);
@@ -382,7 +443,7 @@ fn render_in(layout: &TextLayout, b: IRect) -> RgbaImage {
     let Some(b) = checked(b) else {
         return RgbaImage::empty_at(b.left, b.top);
     };
-    let (n, lut) = antialias::sampling(&layout.antialias);
+    let (n, lut) = sampling(layout);
     let colors = ink_colors(layout);
     let total = counts_for(layout, b, n, &|_| true, None);
     let per: Vec<Vec<u16>> = if colors.len() > 1 {
@@ -513,6 +574,15 @@ pub fn hinted_glyph_contours(layout: &TextLayout) -> Vec<Vec<BezierContour>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_letter_hinted_each_way_takes_its_width_from_one_and_its_height_from_the_other() {
+        let line = |x: f64, y: f64| GlyphOutline::new(vec![vec![Segment::Line([0.0, 0.0], [x, y])]]);
+        let mixed = hinted_each_way(&line(10.0, 20.0), &line(6.0, 9.0), 0.5).expect("the same letter");
+        assert_eq!(mixed.contours, line(12.0, 20.0).contours);
+        let none = GlyphOutline::new(vec![]);
+        assert!(hinted_each_way(&line(1.0, 1.0), &none, 0.5).is_none());
+    }
 
     #[test]
     fn empty_layout_renders_empty() {
