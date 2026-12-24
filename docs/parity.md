@@ -76,7 +76,8 @@ it matches 98.1%; the rest is on the round ends of its bevels. circles_hi_mask2.
 aren't stale: MX draws them again exactly as stored. circles_hi_mask2 is MX's double mask (95.1% with
 that switched on for a test, [behavior/masks.md](behavior/masks.md)); mechscene3 isn't (no change). Its
 black floor was a Glow of width 0 over soft shadows inside the symbol, which MX paints solid
-([behavior/effects.md](behavior/effects.md)): 64.9 to 89.8%.
+([behavior/effects.md](behavior/effects.md)): 64.9 to 89.8%, and 97.4% with instances' bitmaps
+scaled as MX does ([behavior/symbols.md](behavior/symbols.md)).
 
 As of 2026-12-22 (v0.6.0): 126 Fireworks-saved reference files average 97.6%: 82 match 100%, 19
 more are above 99%, 17 are between 90% and 99% and 8 are below 90%; all 180 files round-trip

@@ -333,6 +333,23 @@ pub fn transform_image_with(
     transform_image_in(img, x, y, m, method, None)
 }
 
+/// [`transform_image_with`] for a bitmap drawn through a symbol instance's matrix: Bicubic without
+/// a turn as Fireworks MX draws it ([`stretch`]), on whole pixels. (A bitmap moved or resized
+/// itself keeps the exact place and size asked for: Ctrl's sub-pixel moves.)
+pub fn transform_instance_image(
+    img: &RgbaImage,
+    x: i64,
+    y: i64,
+    m: &Affine,
+    method: Resample,
+) -> Option<(RgbaImage, i64, i64)> {
+    m.invert()?;
+    if method == Resample::Bicubic && m.is_affine() && m.b == 0.0 && m.c == 0.0 && !whole_pixels(m) {
+        return stretch(img, x, y, m);
+    }
+    transform_image_in(img, x, y, m, method, None)
+}
+
 /// [`transform_image_with`], only the part within `window` (left, top, right, bottom): strong
 /// perspective can spread a small picture over a hundred million pixels, few of them on the canvas.
 /// With nothing in the window, a single transparent pixel there.
@@ -403,16 +420,94 @@ pub fn transform_image_in(
     Some((out, x0, y0))
 }
 
+/// One output pixel of [`stretch`] along an axis: the first source pixel and the weights from
+/// there, adding up to 1.
+type Taps = (usize, Vec<f64>);
+
+/// The [`Taps`] that stretch `from` pixels to `to`. The first pixel's centre lands on the first
+/// one's and the last one's on the last one's; the kernel (Keys, a = -1) widens when shrinking,
+/// and past the ends its weight goes to the pixels there are.
+fn stretch_taps(from: usize, to: usize, flipped: bool) -> Vec<Taps> {
+    let last = from.saturating_sub(1) as f64;
+    let step = if to > 1 { last / (to - 1) as f64 } else { from as f64 };
+    let wide = step.max(1.0);
+    (0..to)
+        .map(|i| {
+            let i = if flipped { to - 1 - i } else { i };
+            // (Shrunk to a single pixel: the middle; not measured.)
+            let c = if to > 1 { step * i as f64 } else { last / 2.0 };
+            let lo = (c - 2.0 * wide).ceil().max(0.0) as usize;
+            let hi = (c + 2.0 * wide).floor().min(last) as usize;
+            let mut weights: Vec<f64> = (lo..=hi).map(|u| keys_sharp((u as f64 - c) / wide)).collect();
+            let sum: f64 = weights.iter().sum();
+            weights.iter_mut().for_each(|w| *w /= sum);
+            (lo, weights)
+        })
+        .collect()
+}
+
+/// One pass of [`stretch`]: the weighted mean of a line's pixels, colour weighted by alpha, in
+/// whole levels.
+fn weigh(taps: &Taps, at: impl Fn(usize) -> Rgba) -> Rgba {
+    let mut acc = [0f64; 4];
+    for (i, w) in taps.1.iter().enumerate() {
+        let c = at(taps.0 + i);
+        let pa = f64::from(c.a) * w;
+        acc[0] += pa;
+        acc[1] += f64::from(c.r) * pa;
+        acc[2] += f64::from(c.g) * pa;
+        acc[3] += f64::from(c.b) * pa;
+    }
+    let level = |v: f64| (v + 1e-9).round().clamp(0.0, 255.0) as u8;
+    let a = level(acc[0]);
+    if a == 0 {
+        return Rgba::TRANSPARENT;
+    }
+    let ch = |v: f64| level(v / acc[0]);
+    Rgba::new(ch(acc[1]), ch(acc[2]), ch(acc[3]), a)
+}
+
+/// Scales (and flips) without turning as Fireworks MX's Bicubic does, measured on
+/// `crates/engine/examples/shrink_probe.rs` (2026-12-24, scales 0.25 to 1.3, docs/behavior/symbols.md):
+/// the picture is stretched to a whole number of pixels, its size rounded up, and put on the whole
+/// pixel nearest its place. Across first, then down, with whole levels between: a cubic's negative
+/// side lobes end there, where they would multiply to faint specks off a slanted edge.
+fn stretch(
+    img: &RgbaImage,
+    x: i64,
+    y: i64,
+    m: &Affine,
+) -> Option<(RgbaImage, i64, i64)> {
+    let (bx, by, bw, bh) = m.map_rect(x as f64, y as f64, f64::from(img.width()), f64::from(img.height()));
+    // Files keep a matrix to six digits: 300 pixels at 0.666667 are 200, not 201.
+    let size = |v: f64| (v - 1e-3).ceil().clamp(1.0, 1e12) as i64;
+    let place = |v: f64| (v + 0.5 + 1e-6).floor().clamp(-1e12, 1e12) as i64;
+    let (w, h) = (size(bw), size(bh));
+    if w.saturating_mul(h) > 1 << 28 || img.width() == 0 || img.height() == 0 {
+        return None;
+    }
+    let cols = stretch_taps(img.width() as usize, w as usize, m.a < 0.0);
+    let rows = stretch_taps(img.height() as usize, h as usize, m.d < 0.0);
+    let mut mid = RgbaImage::new(w as u32, img.height(), Rgba::TRANSPARENT);
+    for v in 0..i64::from(img.height()) {
+        for (tx, taps) in cols.iter().enumerate() {
+            let c = weigh(taps, |u| img.get(u as i64, v).unwrap_or(Rgba::TRANSPARENT));
+            mid.set(tx as i64, v, c);
+        }
+    }
+    let mut out = RgbaImage::new(w as u32, h as u32, Rgba::TRANSPARENT);
+    for (ty, taps) in rows.iter().enumerate() {
+        for tx in 0..w {
+            let c = weigh(taps, |v| mid.get(tx, v as i64).unwrap_or(Rgba::TRANSPARENT));
+            out.set(tx, ty as i64, c);
+        }
+    }
+    Some((out, place(bx), place(by)))
+}
+
 /// Shrinking an image: each output pixel weighs the source pixels under its footprint with a
-/// kernel stretched over it. Measured against Fireworks MX's Bicubic on shrunk symbol
-/// instances (2026-12-06, `crates/io/examples/minify_probe.rs` on a probe Fireworks MX saved):
-/// a stretched Keys cubic with a = -1 fits best (85-98.5% of pixels at 25%, 26.4%, 50% and
-/// 20.8% of an even-sized bitmap, against 53-72% for FireCraft's former 4 x 4 sample; halving
-/// first then one cubic fitted worse). Fireworks' exact sub-pixel placement of a shrunk instance
-/// and an odd-sized bitmap at 20.8% (59%) are not matched yet, nor mechscene2.png's animation
-/// symbol, whose frames shrunk to 0.59-0.9 Fireworks MX draws crisp, as if unfiltered (92.4%
-/// against 93.9% without the stretching). Bilinear stretches a tent, Soft a B-spline; enlarging
-/// keeps the plain kernels.
+/// kernel stretched over it. Symbol instances scaled without a turn go through [`stretch`]
+/// instead, measured in Fireworks MX. Bicubic takes the same kernel (Keys, a = -1), Bilinear stretches a tent, Soft a B-spline. Enlarging keeps the plain kernels.
 struct Shrink {
     /// The source, box-halved `halvings` times when the footprint was very large.
     img: RgbaImage,
@@ -897,6 +992,57 @@ mod tests {
                         "{a} {d} at {tx},{ty}: {slow:?} vs {quick:?}"
                     );
                 }
+            }
+        }
+    }
+
+    /// Lines of 228 on grey 100, 17 px apart, as Fireworks MX drew them (shrink_probe.rs).
+    #[test]
+    fn scaling_matches_fireworks() {
+        let mut img = RgbaImage::new(96, 4, Rgba::new(100, 100, 100, 255));
+        for y in 0..4 {
+            for x in (9..96).step_by(17) {
+                img.set(x, y, Rgba::new(228, 228, 228, 255));
+            }
+        }
+        let half: &[u8] = &[100, 100, 100, 92, 143, 136, 93, 100, 100, 100, 100, 99, 109, 162, 93, 100, 100, 100, 100, 100, 91, 156, 120, 97];
+        let nine: &[u8] = &[100, 100, 100, 100, 100, 100, 100, 87, 210, 119, 98, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 87, 169, 180, 84];
+        let more: &[u8] = &[100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 81, 168, 219, 105, 93, 100];
+        for (s, e, at, width, want) in [(0.5, 75.5, 52, 48, half), (0.9, 75.0, 32, 87, nine), (0.9, 220.3, 177, 87, nine), (1.3, 655.0, 593, 125, more)] {
+            let m = Affine { a: s, d: s, e, ..Affine::IDENTITY };
+            let (out, x0, _) = transform_instance_image(&img, -48, 0, &m, Resample::Bicubic).expect("drawn");
+            assert_eq!((x0, out.width()), (at, width), "{s} at {e}");
+            for (x, w) in want.iter().enumerate() {
+                let p = out.get(x as i64, 1).unwrap_or_default();
+                assert!(p.a == 255 && p.r.abs_diff(*w) <= 1, "{s}: pixel {x} is {p:?}, not {w}");
+            }
+            // Flipped, the same mirrored.
+            let flip = Affine { a: -s, e: e + 1000.0, ..m };
+            let (back, ..) = transform_instance_image(&img, -48, 0, &flip, Resample::Bicubic).expect("drawn");
+            for x in 0..15 {
+                assert_eq!(back.get(i64::from(width) - 1 - x, 1), out.get(x, 1));
+            }
+        }
+    }
+
+    /// Off a corner, the cubic's two negative lobes don't multiply to a faint pixel (a Glow of
+    /// width 0 made those solid: black specks around mechscene2_loop2.png's robots).
+    #[test]
+    fn scaling_leaves_no_specks_off_a_corner() {
+        let mut img = RgbaImage::new(96, 96, Rgba::TRANSPARENT);
+        for y in 30..60 {
+            for x in 30..60 {
+                img.set(x, y, Rgba::new(200, 180, 0, 255));
+            }
+        }
+        let m = Affine { a: 0.9, d: 0.9, ..Affine::IDENTITY };
+        let (out, ..) = transform_instance_image(&img, 0, 0, &m, Resample::Bicubic).expect("drawn");
+        let (w, h) = (i64::from(out.width()), i64::from(out.height()));
+        let seen = |x: i64, y: i64| out.get(x, y).is_some_and(|p| p.a > 0);
+        for y in 0..h {
+            for x in 0..w {
+                // A square stays one: a pixel shows if its row and its column do.
+                assert_eq!(seen(x, y), seen(x, h / 2) && seen(w / 2, y), "{x},{y}");
             }
         }
     }

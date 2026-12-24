@@ -296,8 +296,8 @@ Other items keep their numbers.
     Rectangle and Ellipse tools; document it in [behavior/paths.md](behavior/paths.md).
 22. **Shrunk instances, the rest** (the user's report on bolBadge.png, 2026-12-06): shrinking now
     averages with a stretched cubic ([behavior/symbols.md](behavior/symbols.md#shrunk-instances-2026-12-06)).
-    Still to find with `minify_probe`: Fireworks MX's sub-pixel placement of a shrunk instance,
-    and why an odd-sized bitmap and scales of 35-45% fit badly. (Instances follow the
+    Scaled without a turn, instances match Fireworks MX since 2026-12-24 (`shrink_probe`). Still to
+    measure: turned instances and bitmaps scaled themselves (Scale tool). (Instances follow the
     Interpolation preference now, and the parity report takes each reference's setting from
     `interpolation.txt`.) Image Size (`resize_image`) still samples without averaging when
     shrinking: measure it against Fireworks MX too.

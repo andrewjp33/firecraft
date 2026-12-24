@@ -93,20 +93,33 @@ bolBadge.png's badge (a 733 x 733 bitmap at 20.8%) came out jagged where Firewor
 Instances resample with Preferences > Editing > Interpolation (Bicubic by default; bilinear
 always before 2026-12-06), as Fireworks MX draws them with its preference (below).
 
-Measured against Fireworks MX's own renders with `crates/io/examples/minify_probe.rs`, on
-bolBadge.png, bolWNWide.png and two probe documents made by `crates/engine/examples/minify_doc.rs`
-(a patterned bitmap symbol, instances at 0.208-0.9 and sub-pixel places) and re-saved in
-Fireworks MX under Wine. The probe fits each instance with candidate filters, searching its
-sub-pixel offset:
+**Scaling without a turn, Bicubic: measured** (2026-12-24, `crates/engine/examples/shrink_probe.rs`
+drawn in Fireworks MX, scales 0.25 to 1.3; `stretch` in crates/raster/src/transform.rs):
 
-* A stretched **Keys cubic with a = -1** fits best: 90% of pixels for the badge (72% with the
-  former sampling), 96-99% at 25%, 50% and 66%, 93-97% at 75-90%. A plain (unstretched) cubic
-  fits worse at every scale tried, 0.35 to 0.9; halving with a box first then one cubic fits
-  worse too, and so do area averaging, mipmaps and supersampling.
-* **Not matched yet**: Fireworks MX places a shrunk instance a fraction of a pixel away from
-  where its matrix says (the badge: half a pixel right), with no rule found yet; some instances
-  fit far worse (an odd-sized 401 x 301 bitmap at 20.8%: 59%; 35-45%: 40-65%). On the
-  reference set the average stayed 95.69%: bolWNWide.png +1.2, mechscene2.png -1.2 (below).
+* The bitmap is stretched to a **whole number of pixels**, its size rounded up (96 px at 0.9: 87),
+  and put on the **whole pixel nearest** its place. The fraction of the instance's position
+  changes nothing else: 0.9 at x 75 and at 220.3 give the same pixels.
+* The first pixel's center lands on the first one's and the last one's on the last one's: output
+  pixel i takes source position i x (N - 1) / (n - 1), not what the matrix says.
+* The kernel is a **Keys cubic with a = -1**, widened by that step when shrinking, plain when
+  enlarging. Past the edge its weight goes to the pixels there are, so edges stay opaque.
+* **Across first, then down, in whole levels**, color weighted by alpha in each pass. So negative
+  side lobes end at 0 between the passes.
+* Colors come out exact or 1 level off (a handful of pixels more), alpha exact on
+  81-100% of a shape's pixels and mostly 1-2 off on the rest (up to 5 at 0.25). Which pixels
+  show at all matches but for one pixel in a few thousand.
+
+Before this FireCraft placed the bitmap by its matrix and let two negative lobes multiply to
+alpha 1-6 off slanted edges. Hardly visible, until a Glow of width 0 made those pixels solid:
+black specks around the robots of mechscene2_loop2.png.
+
+Only instances: a bitmap moved or scaled itself keeps the exact place and size asked for (Ctrl's
+[sub-pixel moves](objects.md)). An instance keeps a fraction of its position too, but its bitmaps
+are drawn on whole pixels.
+
+Not measured: turned or skewed instances (the same kernel, placed by the matrix), the other
+Interpolation settings, and bitmaps scaled themselves.
+
 * **The Interpolation preference decides, and the file doesn't record it.** Fireworks MX draws
   instances with Preferences > Interpolation as it is when the document is opened (a change
   shows after reopening: drawings are cached), and nothing in the PNG says which was used

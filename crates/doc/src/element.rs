@@ -8,7 +8,9 @@ use firecraft_raster::nine::{AxisMap, resample};
 use crate::nine_classic::{Axis, Classic};
 use firecraft_raster::path::{Pt, fill_feathered_from, flatten_cubic};
 use firecraft_raster::pattern::{PatternFill, web_dither_at};
-use firecraft_raster::transform::{Affine, Resample, sample, transform_image_in, transform_image_with};
+use firecraft_raster::transform::{
+    Affine, Resample, sample, transform_image_in, transform_image_with, transform_instance_image,
+};
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
 
 use crate::{MAX_SYMBOL_DEPTH, RenderCtx};
@@ -192,8 +194,7 @@ fn map_instance_child(e: &mut Element, matrix: &Affine, method: Resample) {
         widths(e, &mut kept);
     }
     // Bitmaps resampled with the Interpolation preference, as Fireworks MX draws them (Bicubic
-    // by default); shrunk, a kernel stretched over each pixel's footprint (see
-    // `transform_image_with`).
+    // by default; see `transform_instance_image`).
     e.transform_attrs(matrix, method, Attributes::INSTANCE);
     if keep {
         restore(e, &mut kept.into_iter());
@@ -1416,7 +1417,9 @@ impl Element {
         }
         let reshaped = attrs.textures && crate::texture::reshapes(m);
         let map_bitmap = |b: &mut Bitmap| {
-            if let Some((img, x, y)) = transform_image_with(&b.image, b.x, b.y, m, method) {
+            // An instance's bitmaps go on whole pixels, as in Fireworks MX.
+            let draw = if attrs.effects == EffectValues::Fireworks { transform_instance_image } else { transform_image_with };
+            if let Some((img, x, y)) = draw(&b.image, b.x, b.y, m, method) {
                 *b = Bitmap { x, y, image: img };
             }
         };
