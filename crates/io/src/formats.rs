@@ -948,6 +948,9 @@ mod tests {
         img.set(0, 0, Rgba::TRANSPARENT);
         let mut doc = build(single(img, true, (72.0, false)), None);
         doc.export.format = firecraft_doc::ExportFormat::Ico;
+        for n in [16, 32, 48, 256] {
+            doc.export.set_ico_size(n, true);
+        }
         let first = crate::export::export(&doc, &doc.export).unwrap_or_else(|e| unreachable!("{e}"));
         assert_eq!(sniff(&first.bytes, None), Some(Format::Ico));
         let mut doc = open_flat(&first.bytes, Some("a.ico".into())).unwrap_or_else(|e| unreachable!("{e}"));

@@ -41,7 +41,8 @@ menu, which has TIFF 8/24/32 and BMP 8/24):
 * Fireworks MX opens all five of FireCraft's files with every pixel the same.
 
 **ICO** holds the picture at its full size, square or not, and beside it at each checked size of 16,
-24, 32, 48, 64, 128 and 256 pixels (at first Full size, 16, 32, 48 and 256). Sizes larger than the
+24, 32, 48, 64, 128 and 256 pixels (at first only Full size: most programs scale it themselves).
+Sizes larger than the
 picture's longer side, or the same as the full size, are left out and grayed; if nothing is left,
 the full size is used. In the numbered sizes a picture that isn't square is centered on a transparent
 square, averaged from the full picture, colors weighted by alpha. From 256 pixels a size is stored as

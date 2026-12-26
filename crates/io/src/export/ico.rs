@@ -159,6 +159,11 @@ mod tests {
 
     const RED: Rgba = Rgba::new(255, 0, 0, 255);
 
+    /// Full size, 16, 32, 48 and 256.
+    fn several() -> ExportSettings {
+        ExportSettings { ico_sizes: 0b1100_1101, ..ExportSettings::default() }
+    }
+
     /// Each picture in an icon: (size, bits, the entry's bytes).
     fn entries(b: &[u8]) -> Vec<(u32, u16, Vec<u8>)> {
         let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
@@ -175,7 +180,7 @@ mod tests {
 
     #[test]
     fn holds_the_chosen_sizes_that_fit() {
-        let s = ExportSettings::default();
+        let s = several();
         let sizes = |w, h, s: &ExportSettings| {
             let e = ico(&RgbaImage::new(w, h, RED), s).unwrap_or_else(|e| unreachable!("{e}"));
             assert_eq!((e.preview.width(), e.preview.height()), (w, h));
@@ -188,6 +193,7 @@ mod tests {
         chosen.set_ico_full(false);
         assert_eq!(sizes(64, 40, &chosen), [16, 32, 48]);
         assert_eq!(sizes(10, 10, &chosen), [10], "none fits: the full size");
+        assert_eq!(sizes(64, 64, &ExportSettings::default()), [64], "at first the full size only");
         let none = ExportSettings { ico_sizes: 0, ..s };
         assert_eq!(sizes(60, 60, &none), [60]);
     }
@@ -217,7 +223,7 @@ mod tests {
                 img.set(x, y, Rgba::TRANSPARENT);
             }
         }
-        let e = ico(&img, &ExportSettings::default()).unwrap_or_else(|e| unreachable!("{e}"));
+        let e = ico(&img, &several()).unwrap_or_else(|e| unreachable!("{e}"));
         let all = entries(&e.bytes);
         assert!(all[3].2.starts_with(b"\x89PNG"));
         let small = &all[0].2;

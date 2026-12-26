@@ -335,7 +335,8 @@ impl Default for ExportSettings {
             alpha_quality: 100,
             lossless: false,
             // 16, 32, 48 and 256: what Windows and browsers look for.
-            ico_sizes: 0b1100_1101,
+            // The full size only: programs scale it themselves, and the others make the file larger.
+            ico_sizes: 0x80,
             remove_unused: true,
             table: Vec::new(),
             sort: PaletteSort::None,

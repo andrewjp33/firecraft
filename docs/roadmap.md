@@ -395,6 +395,10 @@ Other items keep their numbers.
       (its kept copy goes too). Fonts installed by the user aren't in the system folder the steps
       name: macOS puts them in `~/Library/Fonts` (`/Library/Fonts` for all users), Windows 10 and 11
       in the user's own `AppData\Local\Microsoft\Windows\Fonts`. The steps should offer those too.
+30. **ICO export: hand-tuned small sizes** (the user, 2026-12-26), so that a 512 x 512 icon can have a
+    16 x 16 drawn pixel by pixel. Until then only Full size is checked at first: a size that is just
+    shrunk adds nothing most programs don't do themselves. Opened icons already have a page for each
+    size; the export could use a page's own picture where its size matches.
 
 ## When needed
 
