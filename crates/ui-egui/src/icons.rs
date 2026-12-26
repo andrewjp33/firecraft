@@ -209,9 +209,17 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
         Tool::Blur => {
             p.circle(at(0.5, 0.6), w * 0.25, Color32::from_rgb(120, 160, 230), s);
         }
+        // A hand stamp: a knob, a neck widening into the block, and the pink rubber under it.
         Tool::RubberStamp => {
-            p.rect_filled(Rect::from_min_max(at(0.2, 0.7), at(0.8, 0.9)), 1.0, c);
-            p.line_segment([at(0.5, 0.2), at(0.5, 0.7)], Stroke::new(3.0, c));
+            // The block and the pad meet on a screen pixel, so the thin bands stay sharp.
+            let ppp = p.ctx().pixels_per_point();
+            let snap = |q: Pos2| pos2((q.x * ppp).round() / ppp, (q.y * ppp).round() / ppp);
+            let band = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(snap(at(x0, y0)), snap(at(x1, y1)));
+            p.circle_filled(at(0.5, 0.23), w * 0.17, c);
+            let neck = vec![at(0.43, 0.3), at(0.57, 0.3), at(0.66, 0.6), at(0.34, 0.6)];
+            p.add(Shape::convex_polygon(neck, c, Stroke::NONE));
+            p.rect_filled(band(0.12, 0.55, 0.88, 0.7), 1.0, c);
+            p.rect_filled(band(0.12, 0.7, 0.88, 0.9), 0.0, Color32::from_rgb(240, 110, 155));
         }
         Tool::Eyedropper => {
             p.line_segment([at(0.15, 0.9), at(0.65, 0.4)], Stroke::new(1.5, c));
