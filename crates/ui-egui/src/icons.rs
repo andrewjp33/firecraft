@@ -209,17 +209,41 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
         Tool::Blur => {
             p.circle(at(0.5, 0.6), w * 0.25, Color32::from_rgb(120, 160, 230), s);
         }
-        // A hand stamp: a knob, a neck widening into the block, and the pink rubber under it.
+        // A hand stamp, light grey: a knob, a neck widening into the block, and the pink rubber
+        // flat against it, with a darker outline around it all. The same colours in every theme
+        // and state.
         Tool::RubberStamp => {
-            // The block and the pad meet on a screen pixel, so the thin bands stay sharp.
+            // Drawn 16 x 16 points in a tool button (22 x 19 here), with the outline 1 point and
+            // the pad 3; edges are on whole screen pixels, so they stay sharp.
+            let k = (w / 22.0).min(h / 19.0);
             let ppp = p.ctx().pixels_per_point();
-            let snap = |q: Pos2| pos2((q.x * ppp).round() / ppp, (q.y * ppp).round() / ppp);
-            let band = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(snap(at(x0, y0)), snap(at(x1, y1)));
-            p.circle_filled(at(0.5, 0.23), w * 0.17, c);
-            let neck = vec![at(0.43, 0.3), at(0.57, 0.3), at(0.66, 0.6), at(0.34, 0.6)];
-            p.add(Shape::convex_polygon(neck, c, Stroke::NONE));
-            p.rect_filled(band(0.12, 0.55, 0.88, 0.7), 1.0, c);
-            p.rect_filled(band(0.12, 0.7, 0.88, 0.9), 0.0, Color32::from_rgb(240, 110, 155));
+            let snap = |v: f32| (v * ppp).round() / ppp;
+            let line = snap(k).max(1.0 / ppp);
+            let (cx, top) = (snap(x0 + w / 2.0), snap(y0 + (h - 16.0 * k) / 2.0));
+            let half = snap(8.0 * k);
+            let y = |v: f32| top + snap(v * k);
+            let round = |r: f32| {
+                let r = r.round() as u8;
+                egui::CornerRadius { nw: 0, ne: 0, sw: r, se: r }
+            };
+            // The whole shape, `d` in from its outer edge.
+            let body = |d: f32, c: Color32| {
+                p.circle_filled(pos2(cx, top + 3.3 * k), 3.3 * k - d, c);
+                let (a, b) = (2.0 * k - d, 3.6 * k - d);
+                let (y0, y1) = (top + 5.0 * k, y(9.0) + 2.0 * d);
+                let neck = vec![pos2(cx - a, y0), pos2(cx + a, y0), pos2(cx + b, y1), pos2(cx - b, y1)];
+                p.add(Shape::convex_polygon(neck, c, Stroke::NONE));
+                let block = Rect::from_min_max(pos2(cx - half, y(9.0)), pos2(cx + half, y(16.0)));
+                p.rect_filled(block.shrink(d), round(3.0 * k - d), c);
+            };
+            body(0.0, Color32::from_gray(0x66));
+            body(line, Color32::from_gray(0xDC));
+            let bottom = y(16.0) - line;
+            let pad = Rect::from_min_max(
+                pos2(cx - half + line, bottom - snap(3.0 * k)),
+                pos2(cx + half - line, bottom),
+            );
+            p.rect_filled(pad, round(3.0 * k - line), Color32::from_rgb(0xC7, 0x6C, 0x8C));
         }
         Tool::Eyedropper => {
             p.line_segment([at(0.15, 0.9), at(0.65, 0.4)], Stroke::new(1.5, c));
