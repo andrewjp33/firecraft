@@ -87,6 +87,7 @@ pub fn firecraft_benchmark(document: Option<Vec<u8>>) -> String {
             opacity: 0.75,
             softness: 4.0,
             offset: 0.0,
+            threshold: 1.0,
             inner: false,
         }),
         ("Hue/Saturation", Effect::HueSaturation {
