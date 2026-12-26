@@ -97,6 +97,9 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
             .height(400.0)
             .show_ui(ui, |ui| {
                 for f in ExportFormat::ALL {
+                    if matches!(f, ExportFormat::Png8 | ExportFormat::Tiff8) {
+                        ui.separator();
+                    }
                     let r = ui.add_enabled(
                         firecraft_io::export::available(f),
                         egui::Button::selectable(s.format == f, crate::i18n::tr_any(f.label())),
