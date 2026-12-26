@@ -220,7 +220,8 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             let snap = |v: f32| (v * ppp).round() / ppp;
             let pixel = 1.0 / ppp;
             let line = snap(k).max(pixel);
-            let (cx, top) = (snap(x0 + w / 2.0), snap(y0 + (h - 19.0 * k) / 2.0));
+            // Centred by what shows on Modern's buttons, where the outline blends in.
+            let (cx, top) = (snap(x0 + w / 2.0), snap(y0 + (h - 18.0 * k) / 2.0));
             let y = |v: f32| top + snap(v * k);
             // Half the base's width, and where the pad starts.
             let half = (8.5 * k * ppp).floor() / ppp;
