@@ -1389,7 +1389,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     // Single-letter tool shortcuts (pressing again cycles a shared slot, as in Fireworks; keys from
     // Fireworks MX's shortcut file).
     let rectangles: Vec<Tool> = [Tool::Rectangle, Tool::Ellipse].into_iter().chain(ShapeKind::ALL.map(Tool::Shape)).collect();
-    let letters: [(Key, &[Tool]); 18] = [
+    let letters: [(Key, &[Tool]); 19] = [
         (Key::V, &[Tool::Pointer, Tool::SelectBehind]),
         (Key::A, &[Tool::Subselect]),
         (Key::C, &[Tool::Crop]),
@@ -1407,6 +1407,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::B, &[Tool::Brush]),
         (Key::Y, &[Tool::Pencil]),
         (Key::E, &[Tool::Eraser]),
+        (Key::S, &[Tool::RubberStamp]),
         (Key::G, &[Tool::PaintBucket, Tool::Gradient]),
     ];
     for (k, tools) in letters {

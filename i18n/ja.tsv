@@ -1200,6 +1200,7 @@ anti-alias	Classic	クラシック
 	Eraser Tool	消しゴムツール
 	No fill	塗りなし
 	Pencil Tool	鉛筆ツール
+	Rubber Stamp Tool	スタンプツール
 	Press and hold for more tools (right-click: {tool})	長押しで他のツールを表示（右クリック: {tool}）
 	Set Default Colors	既定の色に設定
 	Swap Colors	色を入れ替え
@@ -1255,6 +1256,12 @@ anti-alias	Classic	クラシック
 	Rectangle Hotspot tool	長方形ホットスポットツール
 	Restore Selection	選択範囲を復元
 	Rubber Stamp tool	スタンプツール
+	Alt+click to copy from another place	Alt+クリックで別の場所からコピー
+	Click where to copy from	コピー元の場所をクリック
+	Copies from everything visible, not just from the bitmap you paint on	描画先のビットマップだけでなく、表示されているものすべてからコピーします
+	Source Aligned	コピー元を連動
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	コピー元がストロークをまたいでポインターと一緒に移動します。オフの場合は、ストロークごとに同じ場所からコピーし直します
+	Use Entire Document	ドキュメント全体を使用
 	Rulers	定規
 	Run Script...	スクリプトを実行...
 	Save Selection	選択範囲を保存

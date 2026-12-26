@@ -18,7 +18,7 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Fixed Ratio and Fixed Size styles), Lasso and Polygon Lasso (Fireworks MX's pixels exactly for
   Hard and Anti-alias), Magic Wand (Classic + Smooth anti-alias), Live marquee for all of them
   (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
-  Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Paint Bucket ([behavior/painting.md](behavior/painting.md))
+  Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Rubber Stamp, Paint Bucket ([behavior/painting.md](behavior/painting.md))
 - Select > Convert Marquee to Path (FireCraft's own tracer: smooth curves, exact corners, a
   dialog with a live preview) and
   Modify > Convert Path to Marquee (Fireworks CS6's pixels for Hard and Anti-alias, on a new
@@ -126,7 +126,8 @@ Other items keep their numbers.
        within it (the bitmap grew by the 30 x 10 dragged, its left and top unchanged).
      - Choosing a vector or web tool ends bitmap mode (done in FireCraft too:
        [behavior/selection.md](behavior/selection.md#bitmap-mode-and-the-exit-bitmap-mode-button)).
-4. Blur/Sharpen/Dodge/Burn/Smudge, Rubber Stamp; the Paint Bucket's gradient and pattern fills;
+4. Blur/Sharpen/Dodge/Burn/Smudge (Rubber Stamp done 2026-12-26,
+   [behavior/painting.md](behavior/painting.md#rubber-stamp)); the Paint Bucket's gradient and pattern fills;
    write `PCLv` for new paths so random brushes scatter the same in Fireworks
    - Investigate the Outline brush's soft-edge opacity (alpha remap 5) against Fireworks MX
      ([behavior/strokes.md](behavior/strokes.md), Not yet)
@@ -192,8 +193,6 @@ Other items keep their numbers.
       Color and its colour, pressure options (`SmudgeTool*`: `Diameter`, `SoftEdge`, `IsCircle`,
       `StampSpacing`, `Pressure`, `BlendMode`, `UseEntireDocument`, `FingerPaint`, `FingerPaintColor`,
       `PressureAffectsSize`, `PressureAffectsPressure`)
-    - **Rubber Stamp** (item 4): source aligned/fixed, sample layer, size, edge, spacing (`StampToolMode`,
-      `StampToolSource`, `StampToolSize`, `StampToolEdge`, `StampToolStampSpacing`)
     - **Eraser's spacing and pressure options**, once the Eraser has them (`EraserToolStampSpacing`,
       `EraserToolPressureAffectsSize`, `EraserToolPressureAffectsOpacity`)
     - **Paint Bucket and Gradient tool's own settings**, once they're separate as in Fireworks MX
@@ -262,8 +261,6 @@ Other items keep their numbers.
     over the canvas, 2026-11-26; give each tool its cursor when it's built:
     - **Blur, Sharpen, Dodge, Burn, Smudge** (item 4): no pointer, the tip's outline in the
       selection blue, as the Brush and Eraser (`tip_outline` in canvas.rs)
-    - **Rubber Stamp** (item 4): a small circled target with ticks (where the source is taken
-      from); while painting, the tip's outline
     - **Freeform and Reshape Area** (item 1): an arrow with a small ring beside it (and the tool's
       size circle while it pushes or pulls)
     - **Knife** (item 1): a "not allowed" sign (a circle with a bar) when no path is selected; a

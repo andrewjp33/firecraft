@@ -1199,6 +1199,7 @@ anti-alias	Classic	Clásico
 	Eraser Tool	Herramienta Borrador
 	No fill	Sin relleno
 	Pencil Tool	Herramienta Lápiz
+	Rubber Stamp Tool	Herramienta Tampón
 	Press and hold for more tools (right-click: {tool})	Mantenga pulsado para ver más herramientas (clic derecho: {tool})
 	Set Default Colors	Establecer colores predeterminados
 	Swap Colors	Intercambiar colores
@@ -1254,6 +1255,12 @@ anti-alias	Classic	Clásico
 	Rectangle Hotspot tool	Herramienta Zona activa rectangular
 	Restore Selection	Restaurar selección
 	Rubber Stamp tool	Herramienta Tampón
+	Alt+click to copy from another place	Alt+clic para copiar de otro lugar
+	Click where to copy from	Haga clic en el lugar del que copiar
+	Copies from everything visible, not just from the bitmap you paint on	Copia de todo lo visible, no solo del mapa de bits en el que pinta
+	Source Aligned	Origen alineado
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	El origen se mueve con el puntero de un trazo a otro; si no, cada trazo vuelve a copiar del mismo lugar
+	Use Entire Document	Usar todo el documento
 	Rulers	Reglas
 	Run Script...	Ejecutar script...
 	Save Selection	Guardar selección

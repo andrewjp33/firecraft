@@ -4,7 +4,8 @@
 //! `FillCurrentColor`, `WandToolTolerance`, `EraserToolDiameter`, `Text_Font`, ...) and starts the
 //! next session with them. FireCraft does the same for everything new objects and the painting
 //! tools take from [`ToolOptions`] (colors, stroke category, size and edge, fill category and
-//! gradient, textures, text formatting, Eraser/Paint Bucket/Magic Wand/Marquee/Lasso settings), and for
+//! gradient, textures, text formatting, Eraser/Rubber Stamp/Paint Bucket/Magic Wand/Marquee/Lasso
+//! settings), and for
 //! each effect's last settings (the values an effect or filter starts from when next added).
 //!
 //! Both are `key=value` text, like the preferences: unknown keys are ignored and missing ones keep
@@ -178,6 +179,10 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("eraser_round", p.eraser_round.to_string()),
         ("eraser_edge", p.eraser_edge.to_string()),
         ("eraser_opacity", p.eraser_opacity.to_string()),
+        ("stamp_size", p.stamp_size.to_string()),
+        ("stamp_edge", p.stamp_edge.to_string()),
+        ("stamp_aligned", p.stamp_aligned.to_string()),
+        ("stamp_entire_document", p.stamp_entire_document.to_string()),
         ("bucket_tolerance", p.bucket_tolerance.to_string()),
         ("bucket_edge", edge_text(p.bucket_edge)),
         ("bucket_fill_selection", p.bucket_fill_selection.to_string()),
@@ -333,6 +338,16 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
                 set(&mut p.eraser_opacity, v);
                 p.eraser_opacity = p.eraser_opacity.min(100);
             }
+            "stamp_size" => {
+                set(&mut p.stamp_size, v);
+                p.stamp_size = p.stamp_size.clamp(1, 999);
+            }
+            "stamp_edge" => {
+                set(&mut p.stamp_edge, v);
+                p.stamp_edge = p.stamp_edge.min(100);
+            }
+            "stamp_aligned" => set(&mut p.stamp_aligned, v),
+            "stamp_entire_document" => set(&mut p.stamp_entire_document, v),
             "bucket_tolerance" => set(&mut p.bucket_tolerance, v),
             "bucket_edge" => p.bucket_edge = parse_edge(v).unwrap_or(p.bucket_edge),
             "bucket_fill_selection" => set(&mut p.bucket_fill_selection, v),
@@ -551,6 +566,10 @@ mod tests {
         };
         o.paint.eraser_size = 42;
         o.paint.eraser_round = false;
+        o.paint.stamp_size = 77;
+        o.paint.stamp_edge = 5;
+        o.paint.stamp_aligned = false;
+        o.paint.stamp_entire_document = true;
         o.paint.blend = BlendMode::ColorClassic;
         o.paint.bucket_edge = Edge::Feather(4);
         o.text_style.font = "Verdana".into();

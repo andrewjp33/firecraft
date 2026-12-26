@@ -1,6 +1,7 @@
 # Painting tools
 
-Brush, Pencil, Eraser and Paint Bucket (`crates/engine/src/paint.rs`), measured against Fireworks
+Brush, Pencil, Eraser, Rubber Stamp (`crates/engine/src/stamp.rs`) and Paint Bucket
+(`crates/engine/src/paint.rs`), measured against Fireworks
 MX by performing the gestures in the real program (under Wine, `tools/fwmx-oracle/xin.py`) and
 replaying them with `crates/engine/examples/paint_probe.rs`.
 
@@ -22,7 +23,7 @@ any bitmap tool: a Brush or Eraser stroke inside a 200 x 150 bitmap whose pixels
 170x120 left it 10,10 170x120, margins it had before included (measured 2026-11-15). FireCraft
 has no bitmap mode to leave, so it trims at the end of every stroke, fill and delete; see
 [selection.md](selection.md#deleting-selected-pixels) for Exit Bitmap Mode itself. Undo step names
-follow Fireworks MX: "Brush Tool", "Eraser Tool", "Pencil Tool" (by analogy, not measured),
+follow Fireworks MX: "Brush Tool", "Eraser Tool", "Rubber Stamp Tool", "Pencil Tool" (by analogy, not measured),
 "Fill" (Paint Bucket).
 
 ## Empty bitmaps
@@ -72,9 +73,57 @@ opacity 100%.
 * One dab per pixel along the stroke; each removes its cover from what's left; the opacity
   applies once to the whole stroke, so overlapping dabs never exceed it.
 
+## Rubber Stamp
+
+Measured in Fireworks MX under Wine on 2026-12-26: gestures made with the real tool, replayed with
+`crates/engine/examples/stamp_probe.rs`. Defaults from the preferences file: size 16, Edge 50
+(`StampToolEdge` 500), spacing 20%, Source Aligned on, Use Entire Document off.
+
+**The source**
+
+* With no source yet, a click picks it (and paints nothing). Later, Alt+click picks another.
+* With nothing selected, picking makes the bitmap there the one worked on: strokes read it and
+  paint on it wherever they are pressed, over another bitmap too.
+* The first stroke lays the picked pixel under the press. With **Source Aligned** the distance
+  stays the same for the following strokes; without it, each stroke starts from the picked pixel
+  again. After strokes without it, the first aligned one starts from the picked pixel too.
+* The source belongs to the tool, not to a document: it carries over to another one.
+* It is read **as it was before the stroke**, so a stroke over its own source doesn't smear.
+  Beyond the bitmap there is nothing to copy. A marquee confines the painting, not the source.
+* **Use Entire Document** copies from the picture as it looks: all visible objects and the canvas
+  color. Otherwise only from the bitmap painted on.
+
+**The stroke**
+
+* Each dab is the Eraser's round tip, to the pixel (sizes 1 to 100, Edge 0 to 100: identical).
+* Dabs are `size x 20% x Edge` apart, at least 1 pixel: 1.6 at size 16 and Edge 50, 5 at 25 and
+  100, always 1 at Edge 0. There's no extra dab where the stroke ends.
+* A line between two mouse positions is walked pixel by pixel along its longer side, the other
+  coordinate rounded (halves away from zero). The first pixel at or past the next multiple of the
+  spacing gets a dab; what's over carries on, into the next line too.
+* The dabs build up one cover, rounded to a byte dab by dab. The copied pixels are laid down
+  through it once, with their own transparency, the opacity (127 of 255 at 50%: cut, not rounded)
+  and the blend mode. So opacity isn't exceeded where dabs overlap, but a second stroke adds to it.
+* Painting past the bitmap's edge makes it bigger.
+* Shift does nothing (the Eraser, in the same test, kept to a straight line).
+* The undo step is "Rubber Stamp Tool".
+
+**On the canvas**: the tip's outline at the pointer, and at the pixel copied there an open cross in
+the same blue: arms 7 screen pixels long, 1 away from the middle pixel, the same at any size of tip.
+Before the first stroke after a pick it waits on the picked pixel. While a click would pick the
+source (none yet, or Alt held) the pointer is a small ringed target and neither shows.
+
+**Compared**: 12 probes, about 70 strokes: slow and fast, straight, slanted and bent, ten tip
+sizes, transparent and half-transparent sources and targets, a marquee, unaligned, Use Entire
+Document. Ten match in every pixel. Partial opacity differs by one level in 2 pixels, and Multiply
+at 70% with a half-transparent source by one level in 68.
+
+Not measured: whether Fireworks MX remembers the opacity and blend mode separately for each tool.
+FireCraft shares them between the Brush, Pencil, Rubber Stamp and Paint Bucket.
+
 ## The tip on the canvas
 
-Over the canvas the Brush and Eraser hide the pointer and show their tip: a 1 px outline in the
+Over the canvas the Brush, Eraser and Rubber Stamp hide the pointer and show their tip: a 1 px outline in the
 selection blue (#00A8FF), round (a square Eraser: square), centred on the pointer, its size on
 screen rounded up to an even number of pixels (Fireworks MX, measured 2026-11-26: a 13 px tip drew
 14, 5 drew 6, 3 drew 4, 1 drew 2, 40 drew 40; at 200% 13 drew 26). While the outline is 4 pixels or

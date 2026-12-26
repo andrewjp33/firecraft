@@ -1197,6 +1197,7 @@ anti-alias	Classic	Klasik
 	Eraser Tool	Silgi Aracı
 	No fill	Dolgu yok
 	Pencil Tool	Kurşun Kalem Aracı
+	Rubber Stamp Tool	Damga Aracı
 	Press and hold for more tools (right-click: {tool})	Diğer araçlar için basılı tutun (sağ tıklama: {tool})
 	Set Default Colors	Varsayılan Renkleri Ayarla
 	Swap Colors	Renklerin Yerini Değiştir
@@ -1252,6 +1253,12 @@ anti-alias	Classic	Klasik
 	Rectangle Hotspot tool	Dikdörtgen Etkin Nokta aracı
 	Restore Selection	Seçimi Geri Yükle
 	Rubber Stamp tool	Damga aracı
+	Alt+click to copy from another place	Başka bir yerden kopyalamak için Alt+tıklayın
+	Click where to copy from	Kopyalanacak yere tıklayın
+	Copies from everything visible, not just from the bitmap you paint on	Yalnızca üzerine boyadığınız bitmap'ten değil, görünen her şeyden kopyalar
+	Source Aligned	Hizalı Kaynak
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Kaynak, darbeden darbeye işaretçiyle birlikte hareket eder; aksi takdirde her darbe yeniden aynı yerden kopyalar
+	Use Entire Document	Tüm Belgeyi Kullan
 	Rulers	Cetveller
 	Run Script...	Betik Çalıştır...
 	Save Selection	Seçimi Kaydet

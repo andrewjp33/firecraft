@@ -194,7 +194,7 @@ Things no version of Fireworks has:
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
   - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
-    Paint Bucket, Gradient, with Fireworks' brush tips and sensitivities
+    **Rubber Stamp**, Paint Bucket, Gradient, with Fireworks' brush tips and sensitivities
     ([docs/behavior/painting.md](docs/behavior/painting.md)).
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
     rectangle primitives with roundness), Ellipse, **Text**, and Fireworks CS's 13 **Auto Shapes**
@@ -264,7 +264,7 @@ Things no version of Fireworks has:
 
 From [docs/roadmap.md](docs/roadmap.md), roughly in order:
 - Combine/Alter Path, Knife, Polygon/Star.
-- Blur, Sharpen, Dodge, Burn, Smudge and Rubber Stamp.
+- Blur, Sharpen, Dodge, Burn, and Smudge.
 - Export: 2-Up/4-Up previews, GIF loss, animated WebP; WebP and the PNG
   optimizer in the browser version; 16-bit (PNG 64) export, which needs a 16-bit pipeline.
 - Editing frames (adding, removing, timing) in the Frames panel.

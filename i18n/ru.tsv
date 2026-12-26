@@ -1197,6 +1197,7 @@ anti-alias	Classic	Классическое
 	Eraser Tool	Инструмент «Ластик»
 	No fill	Без заливки
 	Pencil Tool	Инструмент «Карандаш»
+	Rubber Stamp Tool	Инструмент «Штамп»
 	Press and hold for more tools (right-click: {tool})	Удерживайте, чтобы увидеть другие инструменты (правый щелчок: {tool})
 	Set Default Colors	Цвета по умолчанию
 	Swap Colors	Поменять цвета местами
@@ -1252,6 +1253,12 @@ anti-alias	Classic	Классическое
 	Rectangle Hotspot tool	Инструмент «Прямоугольная горячая точка»
 	Restore Selection	Восстановить выделение
 	Rubber Stamp tool	Инструмент «Штамп»
+	Alt+click to copy from another place	Alt+щелчок — копировать из другого места
+	Click where to copy from	Щёлкните место, откуда копировать
+	Copies from everything visible, not just from the bitmap you paint on	Копирует со всего видимого, а не только с растра, на котором вы рисуете
+	Source Aligned	Источник следует за указателем
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Источник перемещается вместе с указателем от штриха к штриху; иначе каждый штрих снова копирует из того же места
+	Use Entire Document	Использовать весь документ
 	Rulers	Линейки
 	Run Script...	Выполнить сценарий...
 	Save Selection	Сохранить выделение

@@ -150,6 +150,7 @@ impl Tool {
                 | Tool::Brush
                 | Tool::Pencil
                 | Tool::Eraser
+                | Tool::RubberStamp
                 | Tool::PaintBucket
                 | Tool::Gradient
                 | Tool::Scale
@@ -176,7 +177,7 @@ impl Tool {
 /// The bitmap painting tools' settings (Property inspector).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintOptions {
-    /// Brush, Pencil, Paint Bucket: percent.
+    /// Brush, Pencil, Rubber Stamp, Paint Bucket: percent.
     pub opacity: u8,
     pub blend: BlendMode,
     /// Only change pixels that already have some opacity, keeping that opacity.
@@ -190,6 +191,14 @@ pub struct PaintOptions {
     pub eraser_edge: u8,
     /// Percent.
     pub eraser_opacity: u8,
+    /// Rubber Stamp: its tip's size and the softness of its edge (percent).
+    pub stamp_size: u32,
+    pub stamp_edge: u8,
+    /// Source Aligned: the source goes along with the pointer from stroke to stroke, instead of
+    /// starting again from where it was picked.
+    pub stamp_aligned: bool,
+    /// Use Entire Document: copy from all visible objects, not just the bitmap painted on.
+    pub stamp_entire_document: bool,
     pub bucket_tolerance: u8,
     pub bucket_edge: Edge,
     /// Paint Bucket fills the whole pixel selection instead of the similar pixels in it.
@@ -209,6 +218,10 @@ impl Default for PaintOptions {
             eraser_round: true,
             eraser_edge: 2,
             eraser_opacity: 100,
+            stamp_size: 16,
+            stamp_edge: 50,
+            stamp_aligned: true,
+            stamp_entire_document: false,
             bucket_tolerance: 32,
             bucket_edge: Edge::AntiAlias,
             bucket_fill_selection: false,

@@ -1,4 +1,5 @@
-//! Painting on bitmaps: the Brush, Pencil and Eraser (a live stroke) and the Paint Bucket.
+//! Painting on bitmaps: the Brush, Pencil, Eraser and Rubber Stamp (a live stroke; the stamp's own
+//! part is in [`crate::stamp`]) and the Paint Bucket.
 //!
 //! Brush and Pencil strokes come from the same brush engine as path strokes
 //! (`firecraft_doc::stroke_fw`). Every update renders only the area the new points can change;
@@ -19,6 +20,7 @@ use firecraft_raster::wand::magic_wand;
 use firecraft_raster::{Mask, Rgba, RgbaImage, WandOptions};
 use firecraft_stroke::brush;
 
+use crate::stamp::CloneInk;
 use crate::{DocState, ElementRef, ToolOptions};
 
 /// The tools that paint a stroke by dragging.
@@ -27,15 +29,19 @@ pub enum PaintTool {
     Brush,
     Pencil,
     Eraser,
+    /// Begun with [`DocState::begin_stamp`], which knows where it copies from.
+    RubberStamp,
 }
 
 impl PaintTool {
     fn label(self) -> &'static str {
         match self {
-            // Fireworks MX's undo step names ("Brush Tool", "Eraser Tool" measured 2026-11-15).
+            // Fireworks MX's undo step names ("Brush Tool", "Eraser Tool" measured 2026-11-15,
+            // "Rubber Stamp Tool" 2026-12-26).
             PaintTool::Brush => "Brush Tool",
             PaintTool::Pencil => "Pencil Tool",
             PaintTool::Eraser => "Eraser Tool",
+            PaintTool::RubberStamp => "Rubber Stamp Tool",
         }
     }
 }
@@ -44,9 +50,9 @@ impl PaintTool {
 const PAINT_VELOCITY: f32 = 0.125;
 
 /// A rectangle in stroke-buffer pixels: left, top, right, bottom (exclusive).
-type Area = (i64, i64, i64, i64);
+pub(crate) type Area = (i64, i64, i64, i64);
 
-fn union(a: Option<Area>, b: Area) -> Area {
+pub(crate) fn union(a: Option<Area>, b: Area) -> Area {
     a.map_or(b, |a| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))
 }
 
@@ -58,11 +64,12 @@ struct Erase {
     opacity: f64,
 }
 
-/// The Eraser's tip: Fireworks' brush tip with the Edge as its softness, with the bell curve when
+/// The Eraser's tip, and the Rubber Stamp's: Fireworks' brush tip with the Edge as its
+/// softness, with the bell curve when
 /// round (single dabs of sizes 7 to 60 at Edge 2 to 100, measured in Fireworks MX, match exactly).
 /// Computed once per stroke.
 #[derive(Clone, Debug)]
-struct Dab {
+pub(crate) struct Dab {
     /// Cells per side.
     cells: i64,
     half: f64,
@@ -83,7 +90,7 @@ struct CoverRun {
 }
 
 impl Dab {
-    fn new(size: f64, round: bool, edge: f64) -> Dab {
+    pub(crate) fn new(size: f64, round: bool, edge: f64) -> Dab {
         let dp = size.max(1.0).round();
         // A round tip has one more row and column, on its far side.
         let cells = dp as i64 + i64::from(round);
@@ -125,13 +132,41 @@ impl Dab {
     /// pixel: each covered cell keeps `1 - cover` of it (fully covered runs are cleared at once;
     /// the same as cell by cell).
     fn erase(&self, p: (f64, f64), keep: &mut [f32], w: i64, h: i64) {
+        self.runs(p, keep, w, h, |cells, covers| match covers {
+            None => cells.fill(0.0),
+            Some(covers) => {
+                for (k, &c) in cells.iter_mut().zip(covers) {
+                    *k *= 1.0 - c as f32;
+                }
+            }
+        });
+    }
+
+    /// Add the dab at mouse pixel `p` to `cover`, a `w` x `h` plane of how much of each pixel is
+    /// covered: what is still bare is covered in turn, rounded to a byte dab by dab (Fireworks
+    /// MX's Rubber Stamp).
+    pub(crate) fn add(&self, p: (f64, f64), cover: &mut [u8], w: i64, h: i64) {
+        self.runs(p, cover, w, h, |cells, covers| match covers {
+            None => cells.fill(255),
+            Some(covers) => {
+                for (v, &c) in cells.iter_mut().zip(covers) {
+                    let c = (c * 255.0).round() as u32;
+                    *v += (((255 - u32::from(*v)) * c * 2 + 255) / 510) as u8;
+                }
+            }
+        });
+    }
+
+    /// Call `f` for each run of cells the dab at mouse pixel `p` covers of the `w` x `h` plane:
+    /// the plane's pixels, and their covers unless they are all fully covered.
+    fn runs<T>(&self, p: (f64, f64), plane: &mut [T], w: i64, h: i64, mut f: impl FnMut(&mut [T], Option<&[f64]>)) {
         let (sx, sy) = self.origin(p);
         for (dy, runs) in self.rows.iter().enumerate() {
             let y = sy + dy as i64;
             if y < 0 || y >= h {
                 continue;
             }
-            let Some(row) = keep.get_mut((y * w) as usize..((y + 1) * w) as usize) else {
+            let Some(row) = plane.get_mut((y * w) as usize..((y + 1) * w) as usize) else {
                 continue;
             };
             let covers = self.cover.get(dy * self.cells as usize..).unwrap_or_default();
@@ -143,14 +178,8 @@ impl Dab {
                 let Some(cells) = row.get_mut(a as usize..b as usize) else {
                     continue;
                 };
-                if run.full {
-                    cells.fill(0.0);
-                } else {
-                    let first = (a - sx) as usize;
-                    for (k, &c) in cells.iter_mut().zip(covers.iter().skip(first)) {
-                        *k *= 1.0 - c as f32;
-                    }
-                }
+                let covers = covers.get((a - sx) as usize..).unwrap_or_default();
+                f(cells, (!run.full).then_some(covers));
             }
         }
     }
@@ -168,7 +197,7 @@ impl Dab {
         (start(p.0), start(p.1))
     }
 
-    fn bounds(&self, p: (f64, f64)) -> Area {
+    pub(crate) fn bounds(&self, p: (f64, f64)) -> Area {
         let (sx, sy) = self.origin(p);
         (sx, sy, sx + self.cells, sy + self.cells)
     }
@@ -231,6 +260,8 @@ pub struct LivePaint {
     pending: Option<Area>,
     /// The stroke's ink so far (Brush, Pencil).
     ink: Option<stroke_fw::LiveDraw>,
+    /// Rubber Stamp: the pixels copied so far.
+    clone: Option<CloneInk>,
     /// Eraser: what's left of each buffer pixel so far, and the dab spacing carried over.
     keep: Vec<f32>,
     carry: f64,
@@ -268,6 +299,8 @@ impl LivePaint {
         }
         let new = if self.ink.is_some() {
             self.feed_stroke()
+        } else if self.clone.is_some() {
+            self.feed_stamp()
         } else {
             self.feed_eraser()
         };
@@ -304,6 +337,25 @@ impl LivePaint {
             });
         }
         self.ink.as_mut()?.feed(&pts)
+    }
+
+    fn feed_stamp(&mut self) -> Option<Area> {
+        let clone = self.clone.as_mut()?;
+        let (ox, oy) = self.origin;
+        let mut pixels = self
+            .points
+            .iter()
+            .skip(self.fed.saturating_sub(1))
+            .map(|p| (p.0.floor() as i64 - ox, p.1.floor() as i64 - oy));
+        let mut last = pixels.next()?;
+        let mut area = if self.fed == 0 { clone.dab(last) } else { None };
+        for p in pixels {
+            if let Some(new) = clone.line(last, p) {
+                area = Some(union(area, new));
+            }
+            last = p;
+        }
+        area
     }
 
     fn feed_eraser(&mut self) -> Option<Area> {
@@ -407,9 +459,12 @@ impl LivePaint {
             self.erase_into(&mut out, area, e);
             return out;
         }
-        let Some(ink) = &self.ink else { return out };
+        let mut layer = match (&self.ink, &self.clone) {
+            (Some(ink), _) => ink.layer(area),
+            (None, Some(clone)) => clone.layer(area),
+            (None, None) => return out,
+        };
         let before = self.keep_alpha.then(|| out.clone());
-        let mut layer = ink.layer(area);
         if let Some(clip) = &self.clip {
             for (i, px) in layer.pixels_mut().iter_mut().enumerate() {
                 if px.a != 0 {
@@ -483,16 +538,29 @@ impl DocState {
 
     /// Start a stroke at the canvas point. `false` if there is nothing to paint on or with.
     pub fn begin_paint(&mut self, tool: PaintTool, x: f64, y: f64, opts: &ToolOptions) -> bool {
-        if self.live_paint.is_some() {
+        self.begin_stroke(tool, x, y, opts, None)
+    }
+
+    /// [`begin_paint`](Self::begin_paint); `copy_from`: the Rubber Stamp's way from a painted
+    /// pixel to the one it copies there.
+    pub(crate) fn begin_stroke(
+        &mut self,
+        tool: PaintTool,
+        x: f64,
+        y: f64,
+        opts: &ToolOptions,
+        copy_from: Option<(i64, i64)>,
+    ) -> bool {
+        if self.live_paint.is_some() || (tool == PaintTool::RubberStamp) != copy_from.is_some() {
             return false;
         }
         let paint = &opts.paint;
         let target = self.paint_target(x, y);
-        if tool == PaintTool::Eraser && target.is_none() {
+        if matches!(tool, PaintTool::Eraser | PaintTool::RubberStamp) && target.is_none() {
             return false;
         }
         let color = match tool {
-            PaintTool::Eraser => Rgba::TRANSPARENT,
+            PaintTool::Eraser | PaintTool::RubberStamp => Rgba::TRANSPARENT,
             PaintTool::Pencil if paint.pencil_auto_erase => {
                 let Some(stroke) = opts.stroke else { return false };
                 let under = target.and_then(|r| match self.element(r).map(|e| &e.kind) {
@@ -512,7 +580,7 @@ impl DocState {
             }
         };
         let stroke = match tool {
-            PaintTool::Eraser => None,
+            PaintTool::Eraser | PaintTool::RubberStamp => None,
             PaintTool::Pencil => {
                 let name = if paint.pencil_anti_alias {
                     "bn_1-Pixel Anti-Aliased"
@@ -534,9 +602,12 @@ impl DocState {
             opacity: paint.eraser_opacity.min(100) as f64 / 100.0,
         });
 
+        // Use Entire Document copies from the picture as it looks, canvas color included.
+        let picture = (copy_from.is_some() && paint.stamp_entire_document).then(|| self.doc.render(self.frame()));
+
         self.begin_live_edit(tool.label());
         let (cw, ch) = (self.doc.width as i64, self.doc.height as i64);
-        let keep_alpha = paint.preserve_transparency && tool != PaintTool::Eraser;
+        let keep_alpha = paint.preserve_transparency && matches!(tool, PaintTool::Brush | PaintTool::Pencil);
         let (target, new_bitmap, origin, base) = match target {
             Some(r) => {
                 let Some(ElementKind::Bitmap(b)) = self.element(r).map(|e| &e.kind) else {
@@ -594,6 +665,13 @@ impl DocState {
         let ink = stroke
             .as_ref()
             .map(|s| stroke_fw::LiveDraw::new(s, bw, bh, (-(origin.0 as f64), -(origin.1 as f64))));
+        let clone = copy_from.map(|(dx, dy)| {
+            let (source, from) = match picture {
+                Some(p) => (p, (dx + origin.0, dy + origin.1)),
+                None => (base.clone(), (dx, dy)),
+            };
+            CloneInk::new(paint, source, from, (bw, bh))
+        });
         let keep = if erase.is_some() {
             vec![1.0; bw as usize * bh as usize]
         } else {
@@ -608,10 +686,11 @@ impl DocState {
             base,
             clip,
             keep_alpha,
-            opacity: if tool == PaintTool::Eraser {
-                255
-            } else {
-                percent(paint.opacity)
+            opacity: match tool {
+                PaintTool::Eraser => 255,
+                // Cut, not rounded: 127 at 50% (measured).
+                PaintTool::RubberStamp => (u32::from(paint.opacity.min(100)) * 255 / 100) as u8,
+                PaintTool::Brush | PaintTool::Pencil => percent(paint.opacity),
             },
             blend: paint.blend,
             #[cfg(test)]
@@ -622,6 +701,7 @@ impl DocState {
             painted: None,
             pending: None,
             ink,
+            clone,
             keep,
             carry: 0.0,
             fed: 0,
@@ -644,7 +724,8 @@ impl DocState {
     }
 
     /// Extend the stroke to the canvas point; `constrain` (Shift) makes it one straight
-    /// horizontal, vertical or diagonal line from the press.
+    /// horizontal, vertical or diagonal line from the press. (Not the Rubber Stamp, which
+    /// ignores Shift in Fireworks MX.)
     pub fn extend_paint(&mut self, x: f64, y: f64, constrain: bool) {
         let Some(live) = self.live_paint.as_mut() else {
             return;
@@ -652,7 +733,7 @@ impl DocState {
         if live.points.last() == Some(&(x, y)) {
             return;
         }
-        if constrain {
+        if constrain && live.clone.is_none() {
             let Some(&start) = live.points.first() else { return };
             let end = constrained(start, (x, y));
             live.points = vec![start, end];

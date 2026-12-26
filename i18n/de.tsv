@@ -1200,6 +1200,7 @@ anti-alias	Classic	Klassisch
 	Eraser Tool	Radiergummiwerkzeug
 	No fill	Keine Füllung
 	Pencil Tool	Bleistiftwerkzeug
+	Rubber Stamp Tool	Stempelwerkzeug
 	Press and hold for more tools (right-click: {tool})	Gedrückt halten für weitere Werkzeuge (Rechtsklick: {tool})
 	Set Default Colors	Standardfarben festlegen
 	Swap Colors	Farben tauschen
@@ -1255,6 +1256,12 @@ anti-alias	Classic	Klassisch
 	Rectangle Hotspot tool	Rechteck-Hotspot-Werkzeug
 	Restore Selection	Auswahl wiederherstellen
 	Rubber Stamp tool	Stempelwerkzeug
+	Alt+click to copy from another place	Alt+Klick, um von einer anderen Stelle zu kopieren
+	Click where to copy from	Klicken Sie auf die Stelle, von der kopiert werden soll
+	Copies from everything visible, not just from the bitmap you paint on	Kopiert von allem Sichtbaren, nicht nur aus der Bitmap, auf die Sie malen
+	Source Aligned	Quelle mitführen
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Die Quelle bewegt sich von Strich zu Strich mit dem Zeiger mit; sonst kopiert jeder Strich wieder von derselben Stelle
+	Use Entire Document	Gesamtes Dokument verwenden
 	Rulers	Lineale
 	Run Script...	Skript ausführen...
 	Save Selection	Auswahl speichern

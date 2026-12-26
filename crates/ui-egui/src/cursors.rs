@@ -104,6 +104,9 @@ pub enum Cur {
     /// A small cross with an open middle: the Brush and Eraser when their tip is too small on
     /// screen for its outline to show where they paint.
     Precise,
+    /// The Rubber Stamp picking its source: a ring with ticks out of it and a dot in the middle,
+    /// the hotspot.
+    Target,
 }
 
 /// A small mark at a cursor's side saying what a click will do (in the style of Fireworks').
@@ -160,7 +163,8 @@ impl Cur {
             | Cur::Pencil
             | Cur::Eyedropper
             | Cur::PaintBucket
-            | Cur::Precise => egui::CursorIcon::Crosshair,
+            | Cur::Precise
+            | Cur::Target => egui::CursorIcon::Crosshair,
             Cur::Text => egui::CursorIcon::Text,
             Cur::Hand => egui::CursorIcon::Grab,
             Cur::Zoom(false) => egui::CursorIcon::ZoomIn,
@@ -691,6 +695,20 @@ fn design(cur: Cur) -> Design {
             vec![bar(12.0, 7.0, 13.0, 10.0), bar(12.0, 15.0, 13.0, 18.0), bar(7.0, 12.0, 10.0, 13.0), bar(15.0, 12.0, 18.0, 13.0)],
             (12.0, 12.0),
         ),
+        Cur::Target => {
+            let c = (12.5, 12.5);
+            plain(
+                vec![
+                    Part::Arc(c, 4.0, 0.5, 0.0, std::f32::consts::TAU),
+                    bar(12.0, 12.0, 13.0, 13.0),
+                    bar(12.0, 5.0, 13.0, 9.0),
+                    bar(12.0, 16.0, 13.0, 20.0),
+                    bar(5.0, 12.0, 9.0, 13.0),
+                    bar(16.0, 12.0, 20.0, 13.0),
+                ],
+                (12.0, 12.0),
+            )
+        }
         // Four-way arrow in the style of Fireworks' move cursor: 1-unit shafts with small
         // solid heads, centred on the hotspot pixel.
         Cur::Move => plain(arms(&[(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]), (12.0, 12.0)),
@@ -972,6 +990,7 @@ mod tests {
             (Cur::Hand, [12, 12]),
             (Cur::Zoom(false), [9, 9]),
             (Cur::Precise, [12, 12]),
+            (Cur::Target, [12, 12]),
         ] {
             let img = image(cur, true, 24);
             assert_eq!(img.hotspot, hot, "{cur:?}");

@@ -802,6 +802,7 @@ fn paint_tool(tool: Tool) -> Option<PaintTool> {
         Tool::Brush => Some(PaintTool::Brush),
         Tool::Pencil => Some(PaintTool::Pencil),
         Tool::Eraser => Some(PaintTool::Eraser),
+        Tool::RubberStamp => Some(PaintTool::RubberStamp),
         _ => None,
     }
 }
@@ -899,12 +900,13 @@ pub(crate) fn update_held_tool(app: &mut FireCraftApp, ctx: &egui::Context) {
 fn paint_input(
     d: &mut firecraft_engine::DocState,
     kind: PaintTool,
+    stamp: &mut firecraft_engine::StampSource,
     resp: &egui::Response,
-    ctx: &egui::Context,
     options: &firecraft_engine::ToolOptions,
-    constrain: bool,
+    mods: egui::Modifiers,
     vp: Viewport,
 ) {
+    let ctx = &resp.ctx;
     let (pressed, down, cancel) = ctx.input(|i| {
         (
             i.pointer.primary_pressed(),
@@ -917,7 +919,14 @@ fn paint_input(
         && let Some(pos) = ctx.input(|i| i.pointer.press_origin()).or(resp.hover_pos())
     {
         let (x, y) = vp.to_doc(pos);
-        d.begin_paint(kind, x, y, options);
+        if kind != PaintTool::RubberStamp {
+            d.begin_paint(kind, x, y, options);
+        } else if mods.alt || !stamp.is_set() {
+            d.pick_stamp_source(stamp, x, y);
+            ctx.request_repaint();
+        } else {
+            d.begin_stamp(stamp, x, y, options);
+        }
     }
     if !d.is_painting() {
         return;
@@ -937,7 +946,7 @@ fn paint_input(
     });
     for pos in moved {
         let (x, y) = vp.to_doc(pos);
-        d.extend_paint(x, y, constrain);
+        d.extend_paint(x, y, mods.shift);
     }
     d.flush_paint();
     if !down {
@@ -1320,6 +1329,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::Brush
             | Tool::Pencil
             | Tool::Eraser
+            | Tool::RubberStamp
             | Tool::PaintBucket
             | Tool::Gradient
             | Tool::Slice
@@ -1623,7 +1633,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if exact { (dx, dy) } else { (dx.round(), dy.round()) }
     };
     if let Some(kind) = paint_tool(tool) {
-        paint_input(d, kind, resp, &ctx, &options, mods.shift, vp);
+        paint_input(d, kind, &mut app.session.stamp, resp, &options, mods, vp);
     }
     if resp.drag_started() {
         // The press position, not the current one (which is already past the drag threshold).
@@ -1975,17 +1985,24 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             .map(|h| vp.to_screen(l.next(vp.to_doc(h), mods.shift)));
         l.draw(&p, vp, to);
     }
-    // The Brush and Eraser show their tip instead of a pointer, as Fireworks MX does: a 1 px
-    // outline in the selection blue, round (or a square Eraser), the tip's size on screen
+    // The Brush, Eraser and Rubber Stamp show their tip instead of a pointer, as Fireworks MX
+    // does: a 1 px outline in the selection blue, round (or a square Eraser), the tip's size on screen
     // rounded up to an even number of pixels, centred on the pointer (measured 2026-11-26: a
     // 13 px tip drew a 14 px circle, 40 px 40, 3 px 4; at 200% a 13 px tip 26). While the
     // outline is 4 pixels or less the small open cross shows too, so the pointer isn't lost.
     let tip = match tool {
         Tool::Brush if options.stroke.is_some() => Some((options.stroke_size as f32, true)),
         Tool::Eraser => Some((options.paint.eraser_size as f32, options.paint.eraser_round)),
+        Tool::RubberStamp => Some((options.paint.stamp_size as f32, true)),
         _ => None,
     };
-    if paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil)
+    // The Rubber Stamp picking its source (a click with none yet, or Alt held) shows a target.
+    let picking = tool == Tool::RubberStamp && !d.is_painting() && (mods.alt || !app.session.stamp.is_set());
+    if picking {
+        if resp.hovered() {
+            crate::cursors::set(&ctx, crate::cursors::Cur::Target, app.prefs.cursor_style);
+        }
+    } else if paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil)
         && (resp.hovered() || resp.dragged())
     {
         match (tip, hover) {
@@ -2009,6 +2026,27 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 crate::cursors::set(&ctx, crate::cursors::Cur::Precise, app.prefs.cursor_style);
             }
         }
+    }
+    // The Rubber Stamp marks the pixel it copies to the one under the pointer with a cross, open
+    // in the middle: arms of 7 screen pixels, 1 from the centre one, whatever the tip's size
+    // (Fireworks MX, measured 2026-12-26).
+    if tool == Tool::RubberStamp
+        && !picking
+        && (resp.hovered() || resp.dragged())
+        && let Some(pos) = hover
+        && let (x, y) = vp.to_doc(pos)
+        && let Some((sx, sy)) = app.session.stamp.under(x, y, options.paint.stamp_aligned, d.is_painting())
+    {
+        let mut px = crate::pixels::PixelMesh::new(&p);
+        // The screen pixel in the middle of the source pixel.
+        let from = px.grid(vp.to_screen((sx as f64, sy as f64)));
+        let to = px.grid(vp.to_screen((sx as f64 + 1.0, sy as f64 + 1.0)));
+        let (cx, cy) = ((from.0 + to.0).div_euclid(2), (from.1 + to.1).div_euclid(2));
+        for (from, to) in [(-8, -1), (2, 9)] {
+            px.rect(cx + from, cy, cx + to, cy + 1, theme::HANDLE_BLUE);
+            px.rect(cx, cy + from, cx + 1, cy + to, theme::HANDLE_BLUE);
+        }
+        px.paint(&p);
     }
     // Pixel selection: marching ants along the mask edge, with every tool (Brush and Pencil
     // paint inside it). Anchored to the canvas; while the marquee is dragged it shows where it

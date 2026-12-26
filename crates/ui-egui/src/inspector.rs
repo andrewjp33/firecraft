@@ -143,6 +143,7 @@ fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Tool::Brush => brush(app, ui),
             Tool::Pencil => pencil(app, ui),
             Tool::Eraser => eraser(app, ui),
+            Tool::RubberStamp => rubber_stamp(app, ui),
             Tool::PaintBucket => paint_bucket(app, ui),
             Tool::Gradient => gradient_tool(app, ui),
             Tool::NineSlice => crate::nine::inspector(app, ui),
@@ -253,15 +254,20 @@ pub(crate) fn blend_list(
     chosen
 }
 
-/// Opacity, blend mode and Preserve Transparency, shared by the painting tools.
+/// Opacity and blend mode, shared by the painting tools.
+fn paint_blend(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
+    ui.horizontal(|ui| {
+        ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
+        if let Some(m) = blend_combo(ui, "paint_blend", o.blend) {
+            o.blend = m;
+        }
+    });
+}
+
+/// Opacity, blend mode and Preserve Transparency, shared by the painting tools that have it.
 fn paint_mix(ui: &mut egui::Ui, o: &mut firecraft_engine::PaintOptions) {
     ui.vertical(|ui| {
-        ui.horizontal(|ui| {
-            ui.add(DragValue::new(&mut o.opacity).range(0..=100).suffix("%"));
-            if let Some(m) = blend_combo(ui, "paint_blend", o.blend) {
-                o.blend = m;
-            }
-        });
+        paint_blend(ui, o);
         ui.checkbox(&mut o.preserve_transparency, tl!("Preserve Transparency"));
     });
 }
@@ -299,18 +305,49 @@ fn pencil(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     paint_mix(ui, &mut o.paint);
 }
 
+/// The size of the Eraser's or Rubber Stamp's tip.
+fn tip_size(ui: &mut egui::Ui, size: &mut u32) {
+    // Fireworks MX takes sizes typed up to 999 (5000 became 999; measured 2026-11-28);
+    // its slider, and dragging here, stop at 100.
+    let before = *size;
+    let resp = ui.add(DragValue::new(size).range(1..=999));
+    *size = crate::fpui::fields::cap_drag(&resp, f64::from(before), f64::from(*size), 100.0) as u32;
+}
+
+/// Fireworks MX's fields for it, in its places.
+fn rubber_stamp(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    identity(ui, Tool::RubberStamp.label(), Some(Tool::RubberStamp), |_| {});
+    let o = &mut app.session.options.paint;
+    egui::Grid::new("stamp_tip").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Size:"));
+        tip_size(ui, &mut o.stamp_size);
+        ui.end_row();
+        ui.label(tl!("Edge:"));
+        ui.add(DragValue::new(&mut o.stamp_edge).range(0..=100).suffix("%"));
+        ui.end_row();
+    });
+    ui.vertical(|ui| {
+        ui.checkbox(&mut o.stamp_aligned, tl!("Source Aligned"))
+            .on_hover_text(tl!("The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again"));
+        ui.checkbox(&mut o.stamp_entire_document, tl!("Use Entire Document"))
+            .on_hover_text(tl!("Copies from everything visible, not just from the bitmap you paint on"));
+        ui.weak(if app.session.stamp.is_set() {
+            tl!("Alt+click to copy from another place")
+        } else {
+            tl!("Click where to copy from")
+        });
+    });
+    ui.separator();
+    paint_blend(ui, o);
+}
+
 fn eraser(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     identity(ui, Tool::Eraser.label(), Some(Tool::Eraser), |_| {});
     let o = &mut app.session.options.paint;
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Size:"));
-            // Fireworks MX takes sizes typed up to 999 (5000 became 999; measured 2026-11-28);
-            // its slider, and dragging here, stop at 100.
-            let before = o.eraser_size;
-            let resp = ui.add(DragValue::new(&mut o.eraser_size).range(1..=999));
-            o.eraser_size =
-                crate::fpui::fields::cap_drag(&resp, f64::from(before), f64::from(o.eraser_size), 100.0) as u32;
+            tip_size(ui, &mut o.eraser_size);
             ui.selectable_value(&mut o.eraser_round, true, tl!("Round"));
             ui.selectable_value(&mut o.eraser_round, false, tl!("Square"));
         });

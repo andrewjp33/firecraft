@@ -31,6 +31,8 @@ mod paint;
 mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
+mod stamp;
+pub use stamp::StampSource;
 mod sublayers;
 pub use sublayers::{CopyPlace, Dragged, Spot, find_item, items_in};
 mod symbols;
@@ -2801,6 +2803,8 @@ pub struct Session {
     pub active: usize,
     pub tool: Tool,
     pub options: ToolOptions,
+    /// Where the Rubber Stamp copies from (not kept between sessions).
+    pub stamp: StampSource,
     pub untitled: u32,
 }
 
