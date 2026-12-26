@@ -48,6 +48,10 @@ square, averaged from the full picture, colors weighted by alpha. From 256 pixel
 a PNG, smaller ones as 32-bit bitmaps with a mask. An icon's directory has one byte for each side, 0
 for 256: a larger picture is written as 0 too, and its size is in its PNG, which not every program
 reads. The Preview shows the largest size in the file.
+Seen by the user on Windows (2026-12-26): Windows Photo Viewer shows every size as a page, an 800 x 300
+one at its real size too, though in an order of its own (it does so with other programs' icons as
+well; FireCraft writes the smallest first and the full size last). Chrome shows icons up to 512 x 512
+and a blank page for larger ones.
 How icons open: [opening-files.md](opening-files.md).
 
 **PNG optimizer.** File > Export can recompress PNG 8/24/32 losslessly with `oxipng` (MIT; an
