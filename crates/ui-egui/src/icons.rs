@@ -209,34 +209,38 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
         Tool::Blur => {
             p.circle(at(0.5, 0.6), w * 0.25, Color32::from_rgb(120, 160, 230), s);
         }
-        // A hand stamp, light grey with a darker outline: a knob and a neck widening into the block.
-        // The pink rubber sits flat against it, as wide as the block with its outline, and has no
-        // outline itself. The same colours in every theme and state.
+        // A hand stamp, light grey with a darker outline: a knob and a neck widening into a base
+        // with rounded ends. The pink rubber sits flat against the base, a little narrower than it
+        // and without an outline. The same colours in every theme and state.
         Tool::RubberStamp => {
-            // Drawn 16 x 15 points in a tool button (22 x 19 here), with the outline 1 point and
-            // the pad 3; edges are on whole screen pixels, so they stay sharp.
+            // Sizes are points in a tool button (22 x 19 here): the outline 1, the pad 3 high.
+            // Straight edges are on whole screen pixels, so they stay sharp.
             let k = (w / 22.0).min(h / 19.0);
             let ppp = p.ctx().pixels_per_point();
             let snap = |v: f32| (v * ppp).round() / ppp;
-            let line = snap(k).max(1.0 / ppp);
-            let (cx, top) = (snap(x0 + w / 2.0), snap(y0 + (h - 15.0 * k) / 2.0));
-            let half = snap(8.0 * k);
+            let pixel = 1.0 / ppp;
+            let line = snap(k).max(pixel);
+            let (cx, top) = (snap(x0 + w / 2.0), snap(y0 + (h - 19.0 * k) / 2.0));
             let y = |v: f32| top + snap(v * k);
-            // The stamp above the pad, `d` in from its outer edge; open towards the pad.
+            // Half the base's width, and where the pad starts.
+            let half = (8.5 * k * ppp).floor() / ppp;
+            let base = y(14.0);
+            // The grey part, grown by `d` for its outline.
             let body = |d: f32, c: Color32| {
-                p.circle_filled(pos2(cx, top + 3.3 * k), 3.3 * k - d, c);
-                let (a, b) = (2.0 * k - d, 3.6 * k - d);
-                let (n0, n1) = (top + 5.0 * k, y(9.0) + 2.0 * d);
+                p.circle_filled(pos2(cx, top + 4.85 * k), 3.85 * k + d, c);
+                let (a, b) = (2.2 * k + d, 3.1 * k + d);
+                let (n0, n1) = (top + 7.0 * k, top + 11.5 * k);
                 let neck = vec![pos2(cx - a, n0), pos2(cx + a, n0), pos2(cx + b, n1), pos2(cx - b, n1)];
                 p.add(Shape::convex_polygon(neck, c, Stroke::NONE));
-                let block = Rect::from_min_max(pos2(cx - half + d, y(9.0) + d), pos2(cx + half - d, y(12.0)));
-                p.rect_filled(block, 0.0, c);
+                let r = Rect::from_min_max(pos2(cx - half, y(10.5)), pos2(cx + half, base)).expand(d);
+                p.rect_filled(r, (1.5 * k + d).round(), c);
             };
-            body(0.0, Color32::from_gray(0x66));
-            body(line, Color32::from_gray(0xDC));
-            let r = (2.0 * k).round() as u8;
+            body(line, Color32::from_gray(0x66));
+            body(0.0, Color32::from_gray(0xDC));
+            let inset = snap(0.5 * k).max(pixel);
+            let r = (1.5 * k).round() as u8;
             p.rect_filled(
-                Rect::from_min_max(pos2(cx - half, y(12.0)), pos2(cx + half, y(15.0))),
+                Rect::from_min_max(pos2(cx - half + inset, base), pos2(cx + half - inset, y(17.0))),
                 egui::CornerRadius { nw: 0, ne: 0, sw: r, se: r },
                 Color32::from_rgb(0xC7, 0x6C, 0x8C),
             );
