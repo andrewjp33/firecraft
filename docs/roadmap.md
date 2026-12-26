@@ -64,7 +64,7 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
 - Clean-room oracle tooling and UI test helpers (`tools/fwmx-oracle`)
 - Optimize panel, Preview and File > Export: GIF, animated GIF, JPEG, PNG 8/24/32 with Fireworks MX's
   palettes and settings (stored in `EXPv` as Fireworks MX does), its TIFF 8/24/32 and BMP 8/24, plus ICO
-  with a choice of sizes (icons open too, a page for each size) and WebP and JPEG XL with Quality and Alpha Quality; Auto Crop/Auto Difference; exact alpha with the Exact palette; lossless PNG optimizer (OptiPNG-style
+  with a choice of sizes (icons open too, a page for each size) and WebP, JPEG XL and AVIF with Quality and Alpha Quality; Auto Crop/Auto Difference; exact alpha with the Exact palette; lossless PNG optimizer (OptiPNG-style
   levels); the color table with edited, locked and transparent colors, custom palettes, Load/Save Palette
   ([behavior/export.md](behavior/export.md))
 - File > Open Recent: Fireworks MX's 10 files with MFC's shortened names, reopened on the desktop and
@@ -75,7 +75,7 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Defaults button in effect popups ([behavior/effects.md](behavior/effects.md#last-settings-and-defaults);
   settings of tools not yet built: Next, item 12)
 - Opening flat images as Fireworks MX does: PNG, JPEG, GIF (animated GIFs as frames), BMP, TIFF,
-  Targa, plus WebP, JPEG XL and animated PNG ([behavior/opening-files.md](behavior/opening-files.md))
+  Targa, plus WebP, JPEG XL, AVIF and animated PNG ([behavior/opening-files.md](behavior/opening-files.md))
 - Parameters panel (FireCraft, in Answers' place): Live Effect settings marked by Shift+click on
   their names, saved in the file (kept by a Fireworks MX re-save), symbols' parameters listed too
   ([behavior/effects.md](behavior/effects.md#parameters-firecraft); more: Next, item 23)
@@ -158,7 +158,7 @@ Other items keep their numbers.
      colors' own lightness before the matte (FireCraft: after); plus its dither pattern
    - More dither types, including ones that stay stable from frame to frame in animations (with
      "Maximize colors per frame" each frame has its own table)
-   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP export; the PNG optimizer in the
+   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP and AVIF export; AVIF in HDR (tone mapping when opened); the PNG optimizer in the
      browser build (libdeflate is C: `scripts/wasm-c`, which compiles libwebp there, may do for it)
    - Per-slice optimize settings (with slices, item 9)
    - **16-bit colour (PNG 48/64 export)**: layers, effects and the renderer work in 8 bits per
@@ -409,7 +409,7 @@ Other items keep their numbers.
 
 ## When needed
 
-- Keep FireCraft-only document settings (Precise colour math, pixel-correct perspective, WebP/JPEG XL
+- Keep FireCraft-only document settings (Precise colour math, pixel-correct perspective, WebP/JPEG XL/AVIF
   export settings) through a Fireworks MX re-save, which drops them today: a disabled Hue/Saturation
   effect on a hidden carrier object survives (tested; recipe and rules in
   [fireworks-png.md](fireworks-png.md#data-that-survives-a-fireworks-mx-re-save-tested-2026-11-10)).

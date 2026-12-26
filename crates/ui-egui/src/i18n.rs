@@ -369,7 +369,7 @@ pub(crate) mod sources {
         // Brand names, units and codes, the same in every language.
         // The bundled plug-ins' names are product names, kept as they are.
         for keep in [
-            "FireCraft", "Fireworks MX", "Fireworks", "PNG 32", "WebP", "JPEG XL", "GIF", "JPEG", "PNG", "RGB", "HEX:",
+            "FireCraft", "Fireworks MX", "Fireworks", "PNG 32", "WebP", "JPEG XL", "AVIF", "GIF", "JPEG", "PNG", "RGB", "HEX:",
             "RGB:", "Eye Candy 4000 LE", "Alien Skin Splat LE", "Bevel Boss...", "Bevel Boss", "Marble...", "Marble",
             "Motion Trail...", "Motion Trail", "Edges...", "Edges", "PS Live Effects", "PS Live Effects...",
             "GIF Web 216", "GIF WebSnap 128", "GIF WebSnap 256", "Web 216", "PNG 8", "PNG 24", "TIFF 8", "TIFF 24",

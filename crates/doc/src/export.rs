@@ -1,7 +1,7 @@
 //! Export settings (Fireworks' Optimize panel): the format a document exports to and its options.
 //!
 //! Fireworks MX keeps them in the document (`EXPv`; field codes measured with the oracle, see
-//! docs/behavior/export.md). WebP, JPEG XL and ICO are FireCraft's additions.
+//! docs/behavior/export.md). WebP, JPEG XL, AVIF and ICO are FireCraft's additions.
 
 use firecraft_fwpng::Node;
 use firecraft_raster::Rgba;
@@ -18,6 +18,7 @@ pub enum ExportFormat {
     Png32,
     WebP,
     JpegXl,
+    Avif,
     Tiff8,
     Tiff24,
     Tiff32,
@@ -27,7 +28,7 @@ pub enum ExportFormat {
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 14] = [
+    pub const ALL: [ExportFormat; 15] = [
         Self::Gif,
         Self::AnimatedGif,
         Self::Jpeg,
@@ -36,6 +37,7 @@ impl ExportFormat {
         Self::Png32,
         Self::WebP,
         Self::JpegXl,
+        Self::Avif,
         Self::Tiff8,
         Self::Tiff24,
         Self::Tiff32,
@@ -54,6 +56,7 @@ impl ExportFormat {
             Self::Png32 => "PNG 32",
             Self::WebP => "WebP",
             Self::JpegXl => "JPEG XL",
+            Self::Avif => "AVIF",
             Self::Tiff8 => "TIFF 8",
             Self::Tiff24 => "TIFF 24",
             Self::Tiff32 => "TIFF 32",
@@ -70,6 +73,7 @@ impl ExportFormat {
             Self::Png8 | Self::Png24 | Self::Png32 => "png",
             Self::WebP => "webp",
             Self::JpegXl => "jxl",
+            Self::Avif => "avif",
             Self::Tiff8 | Self::Tiff24 | Self::Tiff32 => "tif",
             Self::Bmp8 | Self::Bmp24 => "bmp",
             Self::Ico => "ico",
@@ -83,6 +87,7 @@ impl ExportFormat {
             Self::Png8 | Self::Png24 | Self::Png32 => "image/png",
             Self::WebP => "image/webp",
             Self::JpegXl => "image/jxl",
+            Self::Avif => "image/avif",
             Self::Tiff8 | Self::Tiff24 | Self::Tiff32 => "image/tiff",
             Self::Bmp8 | Self::Bmp24 => "image/bmp",
             Self::Ico => "image/x-icon",
@@ -106,7 +111,7 @@ impl ExportFormat {
 
     /// FireCraft's own formats, with Quality and Alpha Quality.
     pub fn modern(self) -> bool {
-        matches!(self, Self::WebP | Self::JpegXl)
+        matches!(self, Self::WebP | Self::JpegXl | Self::Avif)
     }
 }
 
@@ -350,7 +355,7 @@ pub const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 /// The Optimize panel's saved settings (Fireworks MX's presets, and FireCraft's for its own
 /// formats).
-pub const PRESETS: [&str; 10] = [
+pub const PRESETS: [&str; 11] = [
     "GIF Web 216",
     "GIF WebSnap 256",
     "GIF WebSnap 128",
@@ -361,6 +366,7 @@ pub const PRESETS: [&str; 10] = [
     "PNG 32",
     "WebP",
     "JPEG XL",
+    "AVIF",
 ];
 
 impl ExportSettings {
@@ -475,6 +481,12 @@ impl ExportSettings {
                 alpha_quality: 100,
                 ..d
             },
+            "AVIF" => Self {
+                format: ExportFormat::Avif,
+                quality: 80,
+                alpha_quality: 100,
+                ..d
+            },
             _ => return None,
         })
     }
@@ -528,6 +540,7 @@ impl ExportSettings {
                     && self.alpha_quality == other.alpha_quality
                     && self.lossless == other.lossless
             }
+            ExportFormat::Avif => self.quality == other.quality && self.alpha_quality == other.alpha_quality,
         }
     }
 }

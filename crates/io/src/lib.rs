@@ -6,6 +6,7 @@
 //!   viewer shows, with the editable document in Fireworks' private chunks.
 //! * [`export_png`] writes a flat PNG.
 
+mod avif;
 mod clip;
 mod dib;
 pub mod export;

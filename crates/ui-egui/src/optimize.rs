@@ -1,5 +1,5 @@
 //! The Optimize panel: the active document's export format and its options (Fireworks MX's
-//! Optimize panel), with FireCraft's WebP, JPEG XL and ICO, and for formats with a palette (GIF,
+//! Optimize panel), with FireCraft's WebP, JPEG XL, AVIF and ICO, and for formats with a palette (GIF,
 //! PNG 8, TIFF 8, BMP 8) the color table.
 
 use egui::{DragValue, Slider, Ui};
@@ -118,7 +118,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
         | ExportFormat::Tiff32
         | ExportFormat::Bmp24 => {}
         ExportFormat::Ico => ico(ui, s, size),
-        ExportFormat::WebP | ExportFormat::JpegXl => modern(ui, s),
+        ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Avif => modern(ui, s),
     }
     if s.format.png() && firecraft_io::export::png_optimizer_available() {
         png_optimizer(ui, s);
@@ -386,16 +386,28 @@ fn ico(ui: &mut Ui, s: &mut ExportSettings, (w, h): (u32, u32)) {
 }
 
 fn modern(ui: &mut Ui, s: &mut ExportSettings) {
-    ui.checkbox(&mut s.lossless, tl!("Lossless"));
-    ui.add_enabled_ui(!s.lossless, |ui| {
+    // (The AVIF encoder has no lossless mode.)
+    let avif = s.format == ExportFormat::Avif;
+    // (Nor is it encoded for each digit typed: it takes long.)
+    fn slider(value: &mut u8, live: bool) -> Slider<'_> {
+        crate::theme::precise(Slider::new(value, 0..=100)).update_while_editing(live)
+    }
+    if !avif {
+        ui.checkbox(&mut s.lossless, tl!("Lossless"));
+    }
+    ui.add_enabled_ui(avif || !s.lossless, |ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Quality:"));
-            crate::theme::slider(ui, crate::theme::precise(Slider::new(&mut s.quality, 0..=100)));
+            crate::theme::slider(ui, slider(&mut s.quality, !avif));
         });
         ui.horizontal(|ui| {
             ui.label(tl!("Alpha Quality:"))
-                .on_hover_text(tl!("Quality of the transparency (100 keeps it exact)"));
-            crate::theme::slider(ui, crate::theme::precise(Slider::new(&mut s.alpha_quality, 0..=100)));
+                .on_hover_text(if avif {
+                    tl!("Quality of the transparency (100 keeps it almost exact)")
+                } else {
+                    tl!("Quality of the transparency (100 keeps it exact)")
+                });
+            crate::theme::slider(ui, slider(&mut s.alpha_quality, !avif));
         });
     });
 }

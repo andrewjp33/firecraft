@@ -738,6 +738,7 @@ anti-alias	Classic	クラシック
 	JPEG - Smaller File	JPEG - 小さいファイル
 	JPEG image	JPEG画像
 	JPEG XL image	JPEG XL画像
+	AVIF image	AVIF画像
 	Justified	両端揃え
 	Justified Vertically	縦方向に両端揃え
 	Justify vertically	縦方向に両端揃え
@@ -897,6 +898,7 @@ anti-alias	Classic	クラシック
 	Print Size:	印刷サイズ:
 	Progressive JPEG	プログレッシブJPEG
 	Quality of the transparency (100 keeps it exact)	透明度の画質（100で正確に保持）
+	Quality of the transparency (100 keeps it almost exact)	透明度の画質（100でほぼ正確に保持）
 	Quality:	画質:
 	Quill	羽根ペン
 	Quit FireCraft	FireCraftを終了

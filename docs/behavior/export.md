@@ -15,6 +15,7 @@ Preview tab shows (the exported file decoded back, with its size). Code: `crates
 | JPEG | `jpeg-encoder` | quality (Fireworks MX's scale), smoothing, progressive, full-resolution color |
 | WebP (FireCraft) | libwebp via the `webp` crate | quality, alpha quality, lossless |
 | JPEG XL (FireCraft) | `jixel` (pure Rust, from libjxl-tiny) | quality, alpha quality (alpha distance), lossless |
+| AVIF (FireCraft) | `ravif` on `rav1e` (pure Rust, without its assembler code, which needs nasm) | quality, alpha quality |
 | TIFF 8, TIFF 24, TIFF 32 | own (`export/tiff.rs`), LZW from `weezl` | TIFF 8: palette, colors, dither; matte (8, 24) |
 | BMP 8, BMP 24 | own (`export/bmp.rs`) | BMP 8: palette, colors, dither; matte |
 | ICO (FireCraft) | own (`export/ico.rs`) | the sizes in the file |
@@ -23,6 +24,17 @@ The AGPL encoders `zenwebp` and `jxl-encoder` were considered and left out (Fire
 Apache-2.0). In the browser build libwebp is compiled to WebAssembly by clang (`scripts/wasm-c`, with
 a few C headers of our own; `crates/wasm-libc` has memory and sorting for it). Its files are the same as
 the Linux version's, byte for byte (2026-12-26: 7 settings of Quality, Alpha Quality and Lossless).
+
+**AVIF** (measured 2026-12-26 on photos of 800 x 450 and 1280 x 720, a drawing, and an alpha gradient):
+
+* 8 bits per channel, colors at full size (4:4:4). At quality 80 a photo is about 20% smaller than
+  WebP's at 80, and about as close to the original.
+* No Lossless: `rav1e` has no such mode. Alpha Quality 100 is within 1 level, not exact.
+* `ravif`'s speed 8. 6 is no better; 9 takes half the time, but its pictures are clearly less like
+  the original (SSIM 0.923 for 0.955 on the larger photo at 80).
+* The picture is always split into up to 8 parts, so that the file doesn't depend on the computer's
+  number of processors. The browser version's files are the same too.
+* It is the slowest format: 1280 x 720 took 0.6 s on the desktop, 3.5 s in the browser (one thread).
 
 **TIFF and BMP** (measured 2026-12-26 with files Fireworks MX exported by script and from its
 menu, which has TIFF 8/24/32 and BMP 8/24):
@@ -97,7 +109,7 @@ comparing the records:
 | `FLPi` | animation repeats (0 forever) |
 | `FNLv` | frames: `FNMv{FNPi, FNDi (delay, 1/100 s), VISb (export)}` |
 
-FireCraft adds `FCFi` (1 WebP, 2 JPEG XL, 3 ICO; `FMTi`/`CLRi` then say PNG 32, which Fireworks MX
+FireCraft adds `FCFi` (1 WebP, 2 JPEG XL, 3 ICO, 4 AVIF; `FMTi`/`CLRi` then say PNG 32, which Fireworks MX
 exports instead), `FCQi`/`FCAi` (quality, alpha quality), `FCLb` (lossless), `FCJb` (full-resolution
 JPEG color), `FCMi` (matte), `FCOi` (PNG optimizer level), `FCXb` (Smoother alpha), `FCZi` (ICO: a bit for
 each size from 16 to 256, 128 for the full size). A record read from a file is kept exactly while its settings are
@@ -121,7 +133,7 @@ Opened files, as Fireworks MX opens them:
 * Fireworks MX reports no transparency for these PNG 8s although they have some; FireCraft keeps
   Alpha Transparency: all three export back pixel-identical. An opened GIF's color count includes
   its transparent entry, as a PNG 8's palette size does.
-* FireCraft: other PNGs export as PNG 24/32 by their color type, WebP and JPEG XL as themselves.
+* FireCraft: other PNGs export as PNG 24/32 by their color type, WebP, JPEG XL and AVIF as themselves.
 
 ## Matte
 
@@ -358,5 +370,5 @@ palette algorithm (roadmap: Fireworks MX's own adaptive palette), not of this op
 2-Up/4-Up and Export Preview; GIF loss (lossy LZW); the color table's Replace Palette Entry; Save/Delete
 Settings, Optimize to Size, Sharpen JPEG Edges; Fireworks MX's own adaptive palette (see
 [roadmap item 7](../roadmap.md));
-Selective JPEG quality; animated WebP export; 16-bit (PNG 48/64) export,
+Selective JPEG quality; animated WebP and AVIF export; 16-bit (PNG 48/64) export,
 which needs a 16-bit pipeline (layers are 8 bits per channel).

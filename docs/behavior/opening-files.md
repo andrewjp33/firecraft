@@ -17,6 +17,7 @@ in the same file.
 | Targa | none (`.tga` name, or v2 footer) | flat | flat |
 | WebP | `RIFF....WEBP` | — | flat; animated WebP as frames |
 | JPEG XL | `FF 0A` or the `JXL ` box | — | flat, colour-managed to sRGB; animations as frames |
+| AVIF | `ftyp` box with `avif` or `avis` | — | flat, colour-managed to sRGB (HDR isn't tone-mapped); image sequences as frames |
 | ICO | `00 00 01 00` | — | each size on a page of its own |
 | Photoshop | `8BPS` | opens (not measured yet) | not yet: a message says it's on the roadmap |
 | Illustrator, FreeHand | `.ai` (PDF/PostScript), `.fh*` | opens (not measured yet) | not yet: same message |
@@ -85,8 +86,8 @@ flag set but unused (a Background layer as without it).
 
 ## Formats Fireworks MX doesn't open
 
-Animated PNG, animated WebP and JPEG XL animations become full-size frames on one layer named after
-the format ("PNG", "WebP", "JPEG XL"), like the last GIF case. Still images follow the PNG/JPEG
+Animated PNG, animated WebP, JPEG XL animations and AVIF image sequences become full-size frames on one layer named after
+the format ("PNG", "WebP", "JPEG XL", "AVIF"), like the last GIF case. Still images follow the PNG/JPEG
 layout (Background + Layer 1).
 
 `ref_fw_images/minions_banana2.webp` (lossy colour with a separately compressed, pre-processed
@@ -95,6 +96,12 @@ visible pixel, semi-transparent edges included.
 
 JPEG XL is checked against the libjxl conformance references: `alpha_triangles` exact,
 `grayscale` within 1 level, `cafe` (ICC profile) within 2 levels of the reference converted to sRGB.
+
+AVIF (`crates/io/src/avif`; `rav1d` decodes, the container reader started from FirePixel's) is checked
+with files of ffmpeg's libaom encoder (`crates/io/testdata/avif`, 2026-12-26): RGB is identical to
+ffmpeg's decoding, 4:4:4 within rounding, and 4:2:0 and 4:2:2 (8, 10 and 12 bits) a little closer to the
+original picture than ffmpeg's. Tiles, transparency, crop, rotation and mirroring are applied.
+Not yet: HDR tone mapping (PQ and HLG files look flat), transparency stored at another size.
 
 ## Open Recent
 

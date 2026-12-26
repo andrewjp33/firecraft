@@ -2,8 +2,8 @@
 //!
 //! What Fireworks MX makes of each format was measured with the oracle (documented in
 //! docs/behavior/opening-files.md): the layers it creates, the resolution it keeps and how it
-//! splits an animated GIF into frames. Formats Fireworks MX can't open (WebP, JPEG XL, animated
-//! PNG) follow the same conventions.
+//! splits an animated GIF into frames. Formats Fireworks MX can't open (WebP, JPEG XL, AVIF,
+//! animated PNG) follow the same conventions.
 
 use std::io::Cursor;
 
@@ -13,9 +13,9 @@ use firecraft_raster::{Rgba, RgbaImage};
 use crate::{Error, Result};
 
 /// Largest image we will decode (pixels per frame); guards hostile headers.
-const MAX_PIXELS: u64 = 1 << 28;
+pub(crate) const MAX_PIXELS: u64 = 1 << 28;
 /// Largest total of decoded frame pixels in an animation.
-const MAX_ANIMATION_PIXELS: u64 = 1 << 30;
+pub(crate) const MAX_ANIMATION_PIXELS: u64 = 1 << 30;
 
 /// A file format recognised when opening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +28,7 @@ pub enum Format {
     Tga,
     WebP,
     JpegXl,
+    Avif,
     Ico,
     /// Recognised, not opened yet (roadmap).
     Photoshop,
@@ -46,6 +47,7 @@ impl Format {
             Self::Tga => "Targa",
             Self::WebP => "WebP",
             Self::JpegXl => "JPEG XL",
+            Self::Avif => "AVIF",
             Self::Ico => "ICO",
             Self::Photoshop => "Photoshop",
             Self::Illustrator => "Illustrator",
@@ -55,8 +57,9 @@ impl Format {
 }
 
 /// File extensions FireCraft opens (for file dialogs), lower case, without dots.
-pub const OPEN_EXTENSIONS: [&str; 13] = [
-    "png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "tga", "webp", "jxl", "jfif", "ico",
+pub const OPEN_EXTENSIONS: [&str; 14] = [
+    "png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "tga", "webp", "jxl", "avif", "jfif",
+    "ico",
 ];
 
 fn extension(name: Option<&str>) -> String {
@@ -84,6 +87,8 @@ pub fn sniff(bytes: &[u8], name: Option<&str>) -> Option<Format> {
         Some(Format::WebP)
     } else if starts(&[0xFF, 0x0A]) || starts(b"\0\0\0\x0cJXL \r\n\x87\n") {
         Some(Format::JpegXl)
+    } else if crate::avif::is_avif(bytes) {
+        Some(Format::Avif)
     } else if crate::icon::is_icon(bytes) {
         Some(Format::Ico)
     } else if starts(b"8BPS") {
@@ -139,6 +144,16 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
         Format::Tga => single(decode_with_image(bytes, image::ImageFormat::Tga)?, false, (72.0, false)),
         Format::WebP => webp_layout(bytes)?,
         Format::JpegXl => jxl_layout(bytes)?,
+        Format::Avif => {
+            let mut frames = crate::avif::read(bytes)?;
+            match frames.pop() {
+                Some((img, _)) if frames.is_empty() => single(img, true, (72.0, false)),
+                last => {
+                    frames.extend(last);
+                    animation("AVIF", frames, (72.0, false))
+                }
+            }
+        }
         Format::Ico => return Ok(open_icon(crate::icon::pictures(bytes)?, name)),
         Format::Photoshop | Format::Illustrator | Format::FreeHand => {
             return Err(Error::Unsupported(format!(
@@ -186,7 +201,7 @@ fn open_icon(pictures: Vec<RgbaImage>, name: Option<String>) -> Document {
 /// with its exact palette and its own color count (PP-8.png: 32, win-8.png: 16). FireCraft also
 /// keeps their transparency, which Fireworks MX drops (it reports none); with the Exact palette
 /// a PNG 8's partly transparent entries stay as they are, so the file exports back unchanged.
-/// PNG 24/32, WebP, JPEG XL, TIFF and BMP files keep their own format (the last two as in
+/// PNG 24/32, WebP, JPEG XL, AVIF, TIFF and BMP files keep their own format (the last two as in
 /// Fireworks MX, measured 2026-12-26: with a palette TIFF 8 or BMP 8, Exact).
 fn export_settings_for(format: Format, bytes: &[u8], doc: &Document) -> firecraft_doc::ExportSettings {
     use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
@@ -235,6 +250,10 @@ fn export_settings_for(format: Format, bytes: &[u8], doc: &Document) -> firecraf
         },
         Format::JpegXl => ExportSettings {
             format: ExportFormat::JpegXl,
+            ..d
+        },
+        Format::Avif => ExportSettings {
+            format: ExportFormat::Avif,
             ..d
         },
         Format::Tiff | Format::Bmp => {
@@ -424,7 +443,7 @@ fn single(image: RgbaImage, layer_1: bool, resolution: (f64, bool)) -> Layout {
     }
 }
 
-/// Full-canvas frames of an animation (WebP, JPEG XL, animated PNG) on one layer named after the
+/// Full-canvas frames of an animation (WebP, JPEG XL, AVIF, animated PNG) on one layer named after the
 /// format, as Fireworks MX does with an animated GIF it can't split more cleverly.
 fn animation(format: &str, frames: Vec<(RgbaImage, u32)>, resolution: (f64, bool)) -> Layout {
     let delays = frames.iter().map(|f| f.1).collect();
@@ -452,7 +471,7 @@ fn limits() -> image::Limits {
     l
 }
 
-fn check_size(w: u64, h: u64) -> Result<()> {
+pub(crate) fn check_size(w: u64, h: u64) -> Result<()> {
     if w == 0 || h == 0 {
         Err(Error::Decode("the image is empty".into()))
     } else if w * h > MAX_PIXELS {
@@ -905,6 +924,7 @@ mod tests {
         assert_eq!(sniff(b"GIF89a....", None), Some(Format::Gif));
         assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 ", None), Some(Format::WebP));
         assert_eq!(sniff(b"\xFF\x0A....", None), Some(Format::JpegXl));
+        assert_eq!(sniff(b"\0\0\0\x14ftypavif\0\0\0\0avif", None), Some(Format::Avif));
         assert_eq!(sniff(b"8BPS\0\x01", Some("a.psd")), Some(Format::Photoshop));
         assert_eq!(sniff(b"%PDF-1.4", Some("logo.AI")), Some(Format::Illustrator));
         assert_eq!(sniff(b"%PDF-1.4", Some("doc.pdf")), None);

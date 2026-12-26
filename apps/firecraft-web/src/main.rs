@@ -44,6 +44,7 @@ const OPEN_TYPES = [{
     "image/x-tga": [".tga"],
     "image/webp": [".webp"],
     "image/jxl": [".jxl"],
+    "image/avif": [".avif"],
     "image/x-icon": [".ico"],
   },
 }];
@@ -680,6 +681,7 @@ const EXPORT_TYPES = {
   jpg: { description: "JPEG image", accept: { "image/jpeg": [".jpg", ".jpeg"] } },
   webp: { description: "WebP image", accept: { "image/webp": [".webp"] } },
   jxl: { description: "JPEG XL image", accept: { "image/jxl": [".jxl"] } },
+  avif: { description: "AVIF image", accept: { "image/avif": [".avif"] } },
   tif: { description: "TIFF image", accept: { "image/tiff": [".tif", ".tiff"] } },
   bmp: { description: "BMP image", accept: { "image/bmp": [".bmp"] } },
   ico: { description: "Icon", accept: { "image/x-icon": [".ico"] } },

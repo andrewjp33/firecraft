@@ -61,6 +61,7 @@ impl Platform for Desktop {
             "jpg" | "jpeg" => tl!("JPEG image"),
             "webp" => tl!("WebP image"),
             "jxl" => tl!("JPEG XL image"),
+            "avif" => tl!("AVIF image"),
             "tif" => tl!("TIFF image"),
             "bmp" => tl!("BMP image"),
             "ico" => tl!("Icon"),

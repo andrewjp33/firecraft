@@ -738,6 +738,7 @@ anti-alias	Classic	Classico
 	JPEG - Smaller File	JPEG - File più piccolo
 	JPEG image	Immagine JPEG
 	JPEG XL image	Immagine JPEG XL
+	AVIF image	Immagine AVIF
 	Justified	Giustificato
 	Justified Vertically	Giustificato verticalmente
 	Justify vertically	Giustifica verticalmente
@@ -897,6 +898,7 @@ anti-alias	Classic	Classico
 	Print Size:	Dimensioni di stampa:
 	Progressive JPEG	JPEG progressivo
 	Quality of the transparency (100 keeps it exact)	Qualità della trasparenza (100 la mantiene esatta)
+	Quality of the transparency (100 keeps it almost exact)	Qualità della trasparenza (100 la mantiene quasi esatta)
 	Quality:	Qualità:
 	Quill	Penna d'oca
 	Quit FireCraft	Esci da FireCraft

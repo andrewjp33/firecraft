@@ -235,6 +235,7 @@ pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
         }),
         ExportFormat::Jpeg => jpeg(&img, s, m, res),
         ExportFormat::WebP => webp(&img, s),
+        ExportFormat::Avif => avif(&img, s),
         ExportFormat::JpegXl => jxl(&img, s),
         ExportFormat::Tiff8 => tiff::tiff8(&img, s, m, res),
         ExportFormat::Tiff24 => tiff::tiff24(&img, m, res),
@@ -1411,6 +1412,21 @@ fn jxl(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
     })
 }
 
+// --- AVIF --------------------------------------------------------------------------------------
+
+fn avif(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
+    let bytes = crate::avif::write(img, s.quality, s.alpha_quality)?;
+    let preview = crate::avif::read(&bytes)?.pop().map_or_else(|| img.clone(), |f| f.0);
+    Ok(Exported {
+        animation: None,
+        bytes,
+        preview,
+        palette: Vec::new(),
+        transparent: None,
+        usage: Vec::new(),
+    })
+}
+
 /// Fireworks MX's JPEG quality setting and the IJG (libjpeg) quality its tables equal, measured
 /// on JPEGs Fireworks MX exported at each setting (estimated from their quantization tables).
 const MX_JPEG_QUALITY: [(u8, u8); 12] = [
@@ -2309,7 +2325,7 @@ mod tests {
     #[test]
     fn modern_formats_honour_quality() {
         let d = doc();
-        for f in [ExportFormat::WebP, ExportFormat::JpegXl] {
+        for f in [ExportFormat::WebP, ExportFormat::JpegXl, ExportFormat::Avif] {
             let size = |q: u8, aq: u8| {
                 let s = ExportSettings {
                     quality: q,
@@ -2319,6 +2335,9 @@ mod tests {
                 export(&d, &s).map(|e| e.bytes.len()).unwrap_or(0)
             };
             assert!(size(20, 100) < size(95, 100), "{f:?}: lower quality is smaller");
+            if f == ExportFormat::Avif {
+                continue; // no lossless mode
+            }
             let lossless = ExportSettings {
                 lossless: true,
                 ..with(f)

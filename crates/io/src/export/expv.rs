@@ -27,6 +27,7 @@ use firecraft_raster::Rgba;
 const FC_WEBP: i64 = 1;
 const FC_JPEG_XL: i64 = 2;
 const FC_ICO: i64 = 3;
+const FC_AVIF: i64 = 4;
 
 /// The file types of a custom format (`MCTi`), and Fireworks' creator code beside them (`MCCi`).
 const TYPE_TIFF: i64 = 0x5449_4646;
@@ -58,6 +59,7 @@ pub(crate) fn read(exp: &Node) -> ExportSettings {
         Some(FC_WEBP) => format = ExportFormat::WebP,
         Some(FC_JPEG_XL) => format = ExportFormat::JpegXl,
         Some(FC_ICO) => format = ExportFormat::Ico,
+        Some(FC_AVIF) => format = ExportFormat::Avif,
         _ => {}
     }
     let colors = int("PLR").map_or(d.colors, |v| v.clamp(2, 256) as u16);
@@ -198,7 +200,11 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
         ExportFormat::Png8 => (2, 0),
         ExportFormat::Png24 => (2, 1),
         // Fireworks MX exports FireCraft's own formats as PNG 32.
-        ExportFormat::Png32 | ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Ico => (2, 2),
+        ExportFormat::Png32
+        | ExportFormat::WebP
+        | ExportFormat::JpegXl
+        | ExportFormat::Avif
+        | ExportFormat::Ico => (2, 2),
         ExportFormat::AnimatedGif => (4, 0),
         ExportFormat::Tiff8 | ExportFormat::Bmp8 => (3, 0),
         ExportFormat::Tiff24 | ExportFormat::Bmp24 => (3, 1),
@@ -262,6 +268,7 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
         ExportFormat::WebP => n.children.push(Node::int("FCF", FC_WEBP)),
         ExportFormat::JpegXl => n.children.push(Node::int("FCF", FC_JPEG_XL)),
         ExportFormat::Ico => n.children.push(Node::int("FCF", FC_ICO)),
+        ExportFormat::Avif => n.children.push(Node::int("FCF", FC_AVIF)),
         _ => {}
     }
     n.children.push(Node::int("FCQ", i64::from(s.quality.min(100))));
@@ -402,6 +409,12 @@ mod tests {
                 quality: 70,
                 alpha_quality: 40,
                 lossless: true,
+                ..ExportSettings::default()
+            },
+            ExportSettings {
+                format: ExportFormat::Avif,
+                quality: 65,
+                alpha_quality: 40,
                 ..ExportSettings::default()
             },
             ExportSettings {

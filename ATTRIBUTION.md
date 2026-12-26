@@ -29,6 +29,9 @@ Adapted:
   `crates/fp-script/src/autoshape/shapes`, checked and corrected against Fireworks CS6.
 - `crates/io/src/export/bmp.rs`: the constant in a BMP's resolution, as found in FirePixel's
   `fp-export/src/formats.rs`.
+- `crates/io/src/avif`: reading AVIF files (the container, and the colors from what the decoder
+  returns), from FirePixel's `crates/fp-io/src/isobmff.rs` and `avif_in.rs`; FireCraft added
+  conversion to sRGB.
 - `crates/text`: fonts, layout and rasterising, adapted from FirePixel's `fp-text` crate.
 - `crates/doc/src/pathops`: boolean operations on Bezier paths (union, intersection, difference),
   from FirePixel's `crates/fp-vector/src/pathops/boolean.rs` and `geom.rs` and `CubicBez` from
@@ -102,6 +105,8 @@ their notices; among them:
 - `jixel` (JPEG XL export): BSD-3-Clause or Apache-2.0. `jxl-oxide` (JPEG XL import): MIT or
   Apache-2.0; it and its `jxl-jbr` are vendored in `vendor/` with one dependency version changed
   (`vendor/README.md`). Their Brotli decoder, `brotli-decompressor`: BSD-3-Clause or MIT.
+- `ravif` and `avif-serialize` (AVIF export): BSD-3-Clause, with the encoder `rav1e` (BSD-2-Clause).
+  `sqzer-rav1d` (AVIF import; the Rust port of dav1d): BSD-2-Clause.
 - `oxipng` (PNG optimizer): MIT, with libdeflate (MIT) and `zopfli` (Apache-2.0).
 - `egui_system_font_provider` and `fontique` (finding installed fonts): MIT or Apache-2.0, with
   `yeslogic-fontconfig-sys` (MIT) on Linux.

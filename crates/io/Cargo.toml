@@ -21,6 +21,11 @@ tiff = "0.11"
 # Export: JPEG (progressive, quality, density) and JPEG XL (pure Rust, BSD-3/Apache-2.0).
 jpeg-encoder = "0.7"
 jixel = { version = "0.5", default-features = false, features = ["avx", "neon", "sse", "wasm", "splines"] }
+# AVIF: reading (rav1d, the Rust port of dav1d, BSD-2; no assembler code, which needs nasm) and
+# writing (ravif, BSD-3, on rav1e, BSD-2; likewise), and sRGB from other color spaces.
+rav1d = { package = "sqzer-rav1d", version = "=0.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+ravif = { version = "0.13", default-features = false }
+moxcms = "0.8"
 firecraft-raster = { workspace = true }
 firecraft-doc = { workspace = true }
 # Font names: what Fireworks MX (Windows) and CS call the fonts of the text written.
@@ -33,6 +38,7 @@ webp = "0.3"
 
 # JPEG XL, colour-managed to sRGB (moxcms is pure Rust). Multi-threaded on the desktop; the browser build decodes on one thread.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ravif = { version = "0.13", default-features = false, features = ["threading"] }
 jxl-oxide = { version = "0.12", features = ["moxcms"] }
 # Lossless PNG optimization on export (OptiPNG-style levels; links libdeflate, C).
 oxipng = { version = "10.2", default-features = false, features = ["zopfli", "parallel"] }

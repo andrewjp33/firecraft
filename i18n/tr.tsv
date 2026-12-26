@@ -738,6 +738,7 @@ anti-alias	Classic	Klasik
 	JPEG - Smaller File	JPEG - Daha Küçük Dosya
 	JPEG image	JPEG görüntüsü
 	JPEG XL image	JPEG XL görüntüsü
+	AVIF image	AVIF görüntüsü
 	Justified	İki Yana Yaslı
 	Justified Vertically	Dikey İki Yana Yaslı
 	Justify vertically	Dikey iki yana yasla
@@ -897,6 +898,7 @@ anti-alias	Classic	Klasik
 	Print Size:	Baskı Boyutu:
 	Progressive JPEG	Aşamalı JPEG
 	Quality of the transparency (100 keeps it exact)	Saydamlık kalitesi (100 onu birebir korur)
+	Quality of the transparency (100 keeps it almost exact)	Saydamlık kalitesi (100 onu neredeyse birebir korur)
 	Quality:	Kalite:
 	Quill	Tüy Kalem
 	Quit FireCraft	FireCraft'tan Çık

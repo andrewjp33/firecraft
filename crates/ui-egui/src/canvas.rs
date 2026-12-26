@@ -2584,6 +2584,12 @@ pub(crate) fn refresh_optimized(view: &mut crate::View, d: &firecraft_engine::Do
         }
         return;
     }
+    // AVIF takes long to encode (seconds in the browser): not for every step of a slider's drag,
+    // only once the mouse button is up.
+    let slow = d.doc.export.format == firecraft_doc::ExportFormat::Avif;
+    if slow && view.optimized.is_some() && ctx.input(|i| i.pointer.any_down()) {
+        return;
+    }
     let mut o = Optimized {
         key,
         texture: None,

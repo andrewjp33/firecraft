@@ -739,6 +739,7 @@ anti-alias	Classic	Classique
 	JPEG - Smaller File	JPEG - Fichier plus petit
 	JPEG image	Image JPEG
 	JPEG XL image	Image JPEG XL
+	AVIF image	Image AVIF
 	Justified	Justifié
 	Justified Vertically	Justifié verticalement
 	Justify vertically	Justifier verticalement
@@ -898,6 +899,7 @@ anti-alias	Classic	Classique
 	Print Size:	Taille d'impression :
 	Progressive JPEG	JPEG progressif
 	Quality of the transparency (100 keeps it exact)	Qualité de la transparence (100 la conserve exactement)
+	Quality of the transparency (100 keeps it almost exact)	Qualité de la transparence (100 la conserve presque exactement)
 	Quality:	Qualité :
 	Quill	Plume d'oie
 	Quit FireCraft	Quitter FireCraft

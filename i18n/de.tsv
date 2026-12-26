@@ -738,6 +738,7 @@ anti-alias	Classic	Klassisch
 	JPEG - Smaller File	JPEG – Kleinere Datei
 	JPEG image	JPEG-Bild
 	JPEG XL image	JPEG-XL-Bild
+	AVIF image	AVIF-Bild
 	Justified	Blocksatz
 	Justified Vertically	Vertikaler Blocksatz
 	Justify vertically	Vertikal im Blocksatz
@@ -897,6 +898,7 @@ anti-alias	Classic	Klassisch
 	Print Size:	Druckgröße:
 	Progressive JPEG	Progressives JPEG
 	Quality of the transparency (100 keeps it exact)	Qualität der Transparenz (100 erhält sie exakt)
+	Quality of the transparency (100 keeps it almost exact)	Qualität der Transparenz (100 erhält sie fast exakt)
 	Quality:	Qualität:
 	Quill	Federkiel
 	Quit FireCraft	FireCraft beenden

@@ -736,6 +736,7 @@ anti-alias	Classic	Классическое
 	JPEG - Smaller File	JPEG — меньший файл
 	JPEG image	Изображение JPEG
 	JPEG XL image	Изображение JPEG XL
+	AVIF image	Изображение AVIF
 	Justified	По ширине
 	Justified Vertically	По высоте
 	Justify vertically	Выровнять по высоте
@@ -895,6 +896,7 @@ anti-alias	Classic	Классическое
 	Print Size:	Размер печати:
 	Progressive JPEG	Прогрессивный JPEG
 	Quality of the transparency (100 keeps it exact)	Качество прозрачности (100 сохраняет её точно)
+	Quality of the transparency (100 keeps it almost exact)	Качество прозрачности (100 сохраняет её почти точно)
 	Quality:	Качество:
 	Quill	Гусиное перо
 	Quit FireCraft	Выйти из FireCraft
