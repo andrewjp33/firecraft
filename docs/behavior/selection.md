@@ -71,7 +71,25 @@ default):
 * **Shift, Alt, Shift+Alt** add a mark below right of the marquee tools' cross, and below the
   Magic Wand's sparkle: **+** (add to the selection), **−** (subtract), **×** (intersect). Over
   the selection the marked cursor shows too, not the move cursor (a drag there draws, it
-  doesn't move). Seen in Fireworks MX 2026-11-26; FireCraft's marks are its own drawings.
+  doesn't move). Seen in Fireworks MX 2026-11-26; FireCraft's marks are its own drawings. With
+  nothing selected no mark shows, for the Marquee, Lasso and Magic Wand alike (2026-12-26).
+* **Shift and Alt have two jobs with the Marquee and Oval Marquee** (the user's report, measured
+  2026-12-26 with some 50 drags read back by script; the Oval's four shapes agree):
+  * Held **as the button goes down while something is selected**, they choose how the new marquee
+    combines with it. That holds for the whole drag: letting go of the key changes neither it nor
+    the cursor's mark.
+  * Otherwise they **shape the box**, live until the button is let go: Shift a square (or circle)
+    on the longer side, towards the pointer (60 x 30 gave 60 x 60); Alt around the start (60 x 30
+    from 100,100 gave 40,70 to 160,130); both a square around the start.
+  * A key that chose the combination shapes the box too once it is let go and pressed again, and
+    the other key does at once: with Shift held from the press, Alt pressed during the drag adds a
+    marquee drawn from the center. Each key counts for itself (Shift+Alt at the press, then only
+    Shift let go and pressed again: intersect with a square, not centered).
+  * A key first pressed during the drag never combines: the new marquee replaces the old one.
+  * **Fixed Ratio and Fixed Size**: Shift doesn't change the box; Alt centers it, on the start
+    (Fixed Ratio) or on the pointer (Fixed Size, 64 x 64 at 160,100: from 128,68). An odd Fixed
+    Size with Alt was not measured; FireCraft puts the extra pixel right of and below the pointer.
+  * FireCraft: `crates/ui-egui/src/marquee_keys.rs` and `DocState::marquee_drag_box`.
 * **The cursor over the selection** (Marquee, Oval Marquee or Magic Wand, no Shift or Alt) is a
   white arrow over a small dashed box, the hotspot at the arrow's tip (seen in the running
   Fireworks MX 2026-11-26); the box is white inside and the whole cursor has a white outline, so

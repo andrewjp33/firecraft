@@ -8,6 +8,7 @@ use firecraft_raster::mask::Combine;
 use instant::Instant;
 
 use crate::live_move::LiveMove;
+use crate::marquee_keys::MarqueeKeys;
 use crate::{FireCraftApp, View, Viewport, theme};
 
 pub fn workspace(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -1307,6 +1308,21 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         }
     }
 
+    // Shift and Alt with the selection tools: what they do is decided as the button goes down
+    // (the drag itself only starts a few pixels later).
+    let pressed = ctx.input(|i| {
+        i.events.iter().find_map(|e| match e {
+            egui::Event::PointerButton { pressed: true, modifiers, .. } => Some(*modifiers),
+            _ => None,
+        })
+    });
+    if view.drag_start.is_none()
+        && let Some(m) = pressed
+    {
+        view.marquee_keys = MarqueeKeys::pressed(m, d.pixels.is_some());
+    }
+    view.marquee_keys.update(ctx.input(|i| i.modifiers));
+
     // Each tool shows its own cursor over the canvas.
     if resp.hovered() || resp.dragged() {
         let alt = ctx.input(|i| i.modifiers.alt);
@@ -1339,12 +1355,20 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Text => egui::CursorIcon::Text,
             _ => egui::CursorIcon::Default,
         });
+        // How a selection made now would combine, or, with the button down, how the one being
+        // made will (decided at the press: the cursor keeps its badge when the key is let go).
+        let combine = if resp.is_pointer_button_down_on() {
+            view.marquee_keys.combine
+        } else {
+            MarqueeKeys::pressed(ctx.input(|i| i.modifiers), d.pixels.is_some()).combine
+        };
+        let badge = crate::cursors::Badge::for_combine(combine);
         // Over the pixel selection a marquee tool or the Magic Wand drags it.
-        let plain = !ctx.input(|i| i.modifiers.shift || i.modifiers.alt);
         let over_marquee = marquee_moves(tool)
             && view.lasso.is_none()
             && (view.marquee_drag
-                || plain
+                || combine == Combine::Replace
+                    && view.drag_start.is_none()
                     && resp.hover_pos().is_some_and(|pos| {
                         let (x, y) = vp.to_doc(pos);
                         d.pixels_contain(x, y)
@@ -1373,9 +1397,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Crop => Some(crate::cursors::Cur::Crop),
             // Over the selection these show the move-selection cursor, set above; Shift, Alt
             // or both add a badge (add, subtract, intersect), also over the selection, as in
-            // Fireworks MX.
+            // Fireworks MX; none while nothing is selected.
             Tool::Marquee | Tool::OvalMarquee if !over_marquee => {
-                Some(crate::cursors::Cur::Marquee(crate::cursors::Badge::for_selection(ctx.input(|i| i.modifiers))))
+                Some(crate::cursors::Cur::Marquee(badge))
             }
             Tool::Pencil => Some(crate::cursors::Cur::Pencil),
             Tool::Eyedropper => Some(crate::cursors::Cur::Eyedropper),
@@ -1390,7 +1414,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 Some(crate::cursors::Cur::Marquee(crate::cursors::Badge::None))
             }
             Tool::MagicWand if !over_marquee => {
-                Some(crate::cursors::Cur::MagicWand(crate::cursors::Badge::for_selection(ctx.input(|i| i.modifiers))))
+                Some(crate::cursors::Cur::MagicWand(badge))
             }
             // The badge says how the shape being drawn will combine (it was decided when it
             // began), else what the modifiers held now would do.
@@ -1404,13 +1428,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 Some(crate::cursors::Cur::PolygonLasso(crate::cursors::Badge::Square))
             }
             Tool::Lasso | Tool::PolygonLasso if !over_marquee => {
-                let badge = match view.lasso.as_ref().map(|l| l.combine) {
-                    Some(Combine::Add) => crate::cursors::Badge::Plus,
-                    Some(Combine::Subtract) => crate::cursors::Badge::Minus,
-                    Some(Combine::Intersect) => crate::cursors::Badge::Cross,
-                    Some(Combine::Replace) => crate::cursors::Badge::None,
-                    None => crate::cursors::Badge::for_selection(ctx.input(|i| i.modifiers)),
-                };
+                let badge = view.lasso.as_ref().map_or(badge, |l| crate::cursors::Badge::for_combine(l.combine));
                 Some(if tool == Tool::Lasso {
                     crate::cursors::Cur::Lasso(badge)
                 } else {
@@ -1614,12 +1632,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
 
     // ---- Input -------------------------------------------------------------------------
     let mods = ctx.input(|i| i.modifiers);
-    let combine = match (mods.shift, mods.alt) {
-        (true, true) => Combine::Intersect,
-        (true, false) => Combine::Add,
-        (false, true) => Combine::Subtract,
-        _ => Combine::Replace,
-    };
+    // The selection tools' Shift and Alt: how the press combines, and how they shape its box now.
+    let combine = view.marquee_keys.combine;
+    let box_shape = view.marquee_keys.shape(mods);
     let hover = resp.hover_pos();
     // Ctrl with the Pointer moves by the exact offset, sub-pixel, rather than whole pixels (the
     // user's request, 2026-11-28; as Ctrl with the Scale tool). What Ctrl says now counts, live
@@ -1776,9 +1791,9 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         polygon_corner(view, d, b, vp, ppp, &options, combine, mods.shift);
                     }
                 }
-                // The tool's Style decides the box (Normal: the drag's).
+                // The tool's Style decides the box (Normal: the drag's), with Shift and Alt.
                 Tool::Marquee | Tool::OvalMarquee => {
-                    let r = firecraft_engine::DocState::marquee_drag_box((ax, ay), (bx, by), &options);
+                    let r = firecraft_engine::DocState::marquee_drag_box((ax, ay), (bx, by), &options, box_shape);
                     d.marquee(r, tool == Tool::OvalMarquee, &options, combine)
                 }
                 // Corners on the nearest pixel grid lines, so the shape's edges are crisp; Ctrl
@@ -1933,7 +1948,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // Fixed Size: a click puts the box there, its top-left pixel under the pointer
             // (Fireworks MX). Otherwise a click ends the selection.
             Tool::Marquee | Tool::OvalMarquee if options.marquee_style == firecraft_engine::MarqueeStyle::FixedSize => {
-                let r = firecraft_engine::DocState::marquee_drag_box((x, y), (x, y), &options);
+                let r = firecraft_engine::DocState::marquee_drag_box((x, y), (x, y), &options, box_shape);
                 d.marquee(r, tool == Tool::OvalMarquee, &options, combine);
             }
             // A click ends the selection, with the Lasso anywhere (Fireworks MX, "Select Pixels").
@@ -2144,10 +2159,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 Rect::from_min_max(vp.to_screen((l, t)), vp.to_screen((r, b)))
             };
             let exact = || Rect::from_two_pos(vp.to_screen((da.0, da.1)), vp.to_screen((db.0, db.1)));
-            // The marquee tools' box with their Style (Fixed Ratio, Fixed Size).
+            // The marquee tools' box with their Style (Fixed Ratio, Fixed Size), Shift and Alt.
             let marquee = || {
                 let (l, t, r, b) =
-                    firecraft_engine::DocState::marquee_drag_box(vp.to_doc(a), vp.to_doc(b), &options);
+                    firecraft_engine::DocState::marquee_drag_box(vp.to_doc(a), vp.to_doc(b), &options, box_shape);
                 Rect::from_min_max(vp.to_screen((l, t)), vp.to_screen((r, b)))
             };
             match tool {

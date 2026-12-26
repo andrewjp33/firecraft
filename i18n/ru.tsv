@@ -987,6 +987,7 @@ anti-alias	Classic	Классическое
 	Shift+click a value's name in an effect's settings to show it here.	Shift+щелчок по названию значения в настройках эффекта — показать его здесь.
 	Shift+click: show in the Parameters panel	Shift+щелчок: показать на панели «Параметры»
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: добавить к выделению   Alt: вычесть   Shift+Alt: пересечение
+	Shift: square   Alt: from the center	Shift: квадрат   Alt: от центра
 	Show fill and stroke	Показывать заливку и обводку
 	Show Font	Показывать шрифт
 	Show object	Показывать объект

@@ -989,6 +989,7 @@ anti-alias	Classic	Klasik
 	Shift+click a value's name in an effect's settings to show it here.	Burada göstermek için bir efektin ayarlarındaki bir değerin adına Shift+tıklayın.
 	Shift+click: show in the Parameters panel	Shift+tıklama: Parametreler panelinde göster
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: seçime ekle   Alt: çıkar   Shift+Alt: kesiştir
+	Shift: square   Alt: from the center	Shift: kare   Alt: merkezden
 	Show fill and stroke	Dolgu ve konturu göster
 	Show Font	Yazı Tipini Göster
 	Show object	Nesneyi göster

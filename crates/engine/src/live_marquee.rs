@@ -164,7 +164,7 @@ mod tests {
     use firecraft_raster::{Edge, Rgba, RgbaImage};
 
     use super::LiveTool;
-    use crate::{DocState, MarqueeStyle, ToolOptions};
+    use crate::{DocState, MarqueeShape, MarqueeStyle, ToolOptions};
 
     /// 100 x 100: white with a red disc (radius 30) in the middle and a red-ish band at the
     /// bottom that a high tolerance takes in.
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn fixed_ratio_as_measured() {
-        let b = DocState::marquee_drag_box;
+        let b = |a, b, o: &ToolOptions| DocState::marquee_drag_box(a, b, o, MarqueeShape::default());
         // 1:2, the height follows the pointer (Fireworks MX and CS6, 2026-11-26).
         let o = style(MarqueeStyle::FixedRatio, (1, 2));
         assert_eq!(b((13.0, 11.0), (113.0, 51.0), &o), (13.0, 11.0, 33.0, 51.0));
@@ -322,13 +322,37 @@ mod tests {
         assert_eq!(b((13.0, 11.0), (33.0, 91.0), &o), (13.0, 11.0, 93.0, 91.0));
     }
 
+    /// Shift and Alt, as measured in Fireworks MX (2026-12-26).
+    #[test]
+    fn shift_and_alt_shape_the_box_as_measured() {
+        let shape = |square, center| MarqueeShape { square, center };
+        let at = |a, b, o: &ToolOptions, s| DocState::marquee_drag_box(a, b, o, s);
+        let o = style(MarqueeStyle::Normal, (1, 1));
+        let (a, b) = ((100.0, 100.0), (160.0, 130.0));
+        assert_eq!(at(a, b, &o, shape(false, false)), (100.0, 100.0, 160.0, 130.0));
+        assert_eq!(at(a, b, &o, shape(true, false)), (100.0, 100.0, 160.0, 160.0), "the longer side");
+        assert_eq!(at(a, b, &o, shape(false, true)), (40.0, 70.0, 160.0, 130.0));
+        assert_eq!(at(a, b, &o, shape(true, true)), (40.0, 40.0, 160.0, 160.0));
+        assert_eq!(at(a, (130.0, 170.0), &o, shape(true, false)), (100.0, 100.0, 170.0, 170.0));
+        assert_eq!(at(a, (40.0, 70.0), &o, shape(true, false)), (40.0, 40.0, 100.0, 100.0));
+        // Fixed Ratio 1:2 and Fixed Size: Shift changes nothing, Alt centers.
+        let (a, b) = ((100.0, 80.0), (160.0, 100.0));
+        let o = style(MarqueeStyle::FixedRatio, (1, 2));
+        assert_eq!(at(a, b, &o, shape(true, false)), (100.0, 80.0, 110.0, 100.0));
+        assert_eq!(at(a, b, &o, shape(false, true)), (90.0, 60.0, 110.0, 100.0));
+        assert_eq!(at(a, b, &o, shape(true, true)), (90.0, 60.0, 110.0, 100.0));
+        let o = style(MarqueeStyle::FixedSize, (64, 64));
+        assert_eq!(at(a, b, &o, shape(true, false)), (160.0, 100.0, 224.0, 164.0));
+        assert_eq!(at(a, b, &o, shape(false, true)), (128.0, 68.0, 192.0, 132.0));
+    }
+
     #[test]
     fn fixed_size_sits_under_the_pointer() {
         let o = style(MarqueeStyle::FixedSize, (64, 64));
-        assert_eq!(DocState::marquee_drag_box((153.0, 126.0), (103.4, 76.9), &o), (103.0, 76.0, 167.0, 140.0));
+        assert_eq!(DocState::marquee_drag_box((153.0, 126.0), (103.4, 76.9), &o, MarqueeShape::default()), (103.0, 76.0, 167.0, 140.0));
         // Cut to the canvas when it's made (MX: let go at 183,136 on 200 x 150 gave 17 x 14).
         let mut d = DocState::new(Document::from_image(RgbaImage::new(200, 150, Rgba::WHITE), None));
-        let r = DocState::marquee_drag_box((183.0, 136.0), (183.0, 136.0), &o);
+        let r = DocState::marquee_drag_box((183.0, 136.0), (183.0, 136.0), &o, MarqueeShape::default());
         d.marquee(r, false, &o, Combine::Replace);
         let p = d.pixels.as_ref().expect("selected");
         let (x, y, w, h) = p.mask.bounds().expect("not empty");

@@ -16,6 +16,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use firecraft_raster::mask::Combine;
+
 /// Preferences > Tool cursors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CursorStyle {
@@ -130,14 +132,13 @@ pub enum Badge {
 }
 
 impl Badge {
-    /// The selection tools' badge for the modifiers held: Shift adds, Alt subtracts, both
-    /// intersect.
-    pub fn for_selection(mods: egui::Modifiers) -> Self {
-        match (mods.shift, mods.alt) {
-            (true, true) => Badge::Cross,
-            (true, false) => Badge::Plus,
-            (false, true) => Badge::Minus,
-            (false, false) => Badge::None,
+    /// The selection tools' badge for how a new selection combines with the one there is.
+    pub fn for_combine(combine: Combine) -> Self {
+        match combine {
+            Combine::Intersect => Badge::Cross,
+            Combine::Add => Badge::Plus,
+            Combine::Subtract => Badge::Minus,
+            Combine::Replace => Badge::None,
         }
     }
 }

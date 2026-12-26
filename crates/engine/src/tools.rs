@@ -229,6 +229,15 @@ impl Default for PaintOptions {
     }
 }
 
+/// How Shift and Alt shape a Marquee drag's box (`DocState::marquee_drag_box`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MarqueeShape {
+    /// Shift: a square (or circle).
+    pub square: bool,
+    /// Alt: around where the drag started.
+    pub center: bool,
+}
+
 /// The Marquee tools' Style (Property inspector), measured in Fireworks MX and CS6 (2026-11-26).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MarqueeStyle {

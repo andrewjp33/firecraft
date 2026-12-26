@@ -990,6 +990,7 @@ anti-alias	Classic	Klassisch
 	Shift+click a value's name in an effect's settings to show it here.	Umschalt+Klick auf den Namen eines Werts in den Einstellungen eines Effekts, um ihn hier anzuzeigen.
 	Shift+click: show in the Parameters panel	Umschalt+Klick: im Bedienfeld „Parameter“ anzeigen
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Umschalt: zur Auswahl hinzufügen   Alt: abziehen   Umschalt+Alt: Schnittmenge
+	Shift: square   Alt: from the center	Umschalt: Quadrat   Alt: von der Mitte aus
 	Show fill and stroke	Füllung und Kontur anzeigen
 	Show Font	Schrift anzeigen
 	Show object	Objekt anzeigen

@@ -68,7 +68,7 @@ pub(crate) fn union(boxes: impl Iterator<Item = (f64, f64, f64, f64)>) -> Option
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 pub use symbols::SymbolLink;
-pub use tools::{MarqueeStyle, PaintOptions, Tool, ToolOptions};
+pub use tools::{MarqueeShape, MarqueeStyle, PaintOptions, Tool, ToolOptions};
 
 use firecraft_doc::{
     BezierPoint, Bitmap, Contour, Document, Element, ElementKind, Fill, Layer, Path, RectShape, Stroke,
@@ -1354,24 +1354,40 @@ impl DocState {
     ///   towards the pointer, on each axis on the pointer's side.
     /// * **Fixed Size**: the box's top-left pixel is the one under the pointer; it follows the
     ///   pointer while dragged and stays where it's let go (a click puts it there).
-    pub fn marquee_drag_box(a: (f64, f64), b: (f64, f64), opts: &ToolOptions) -> (f64, f64, f64, f64) {
+    ///
+    /// `keys` are the modifiers shaping the box (measured in Fireworks MX, 2026-12-26):
+    /// * **Square** (Shift), Normal only: both sides take the longer one's length, towards the
+    ///   pointer (60 x 30 gave 60 x 60).
+    /// * **Center** (Alt): Normal and Fixed Ratio grow both ways from where the drag started (60 x
+    ///   30 from 100,100 gave 40,70 to 160,130); Fixed Size has its middle under the pointer.
+    pub fn marquee_drag_box(a: (f64, f64), b: (f64, f64), opts: &ToolOptions, keys: MarqueeShape) -> (f64, f64, f64, f64) {
+        let (ax, ay) = (a.0.round(), a.1.round());
+        let (dx, dy) = (b.0.round() - ax, b.1.round() - ay);
+        let from_start = |w: f64, h: f64| {
+            let (x, y) = if keys.center { (ax - w, ay - h) } else { (ax, ay) };
+            Self::marquee_box((x, y, ax + w, ay + h))
+        };
         match opts.marquee_style {
-            MarqueeStyle::Normal => Self::marquee_box((a.0, a.1, b.0, b.1)),
+            MarqueeStyle::Normal if keys.square => {
+                let side = dx.abs().max(dy.abs());
+                from_start(side.copysign(dx), side.copysign(dy))
+            }
+            MarqueeStyle::Normal => from_start(dx, dy),
             MarqueeStyle::FixedRatio => {
                 let (rx, ry) = (f64::from(opts.marquee_ratio.0.max(1)), f64::from(opts.marquee_ratio.1.max(1)));
-                let (ax, ay) = (a.0.round(), a.1.round());
-                let (dx, dy) = (b.0.round() - ax, b.1.round() - ay);
                 let (w, h) = if rx > ry {
                     (dx.abs(), (dx.abs() * ry / rx).round())
                 } else {
                     ((dy.abs() * rx / ry).round(), dy.abs())
                 };
-                let (w, h) = (w.copysign(dx), h.copysign(dy));
-                Self::marquee_box((ax, ay, ax + w, ay + h))
+                from_start(w.copysign(dx), h.copysign(dy))
             }
             MarqueeStyle::FixedSize => {
-                let (x, y) = (b.0.floor(), b.1.floor());
                 let (w, h) = opts.marquee_size;
+                let (mut x, mut y) = (b.0.floor(), b.1.floor());
+                if keys.center {
+                    (x, y) = (x - f64::from(w / 2), y - f64::from(h / 2));
+                }
                 (x, y, x + f64::from(w), y + f64::from(h))
             }
         }

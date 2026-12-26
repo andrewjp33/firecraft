@@ -990,6 +990,7 @@ anti-alias	Classic	Clásico
 	Shift+click a value's name in an effect's settings to show it here.	Mayús+clic en el nombre de un valor en los ajustes de un efecto para mostrarlo aquí.
 	Shift+click: show in the Parameters panel	Mayús+clic: mostrar en el panel Parámetros
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Mayús: añadir a la selección   Alt: restar   Mayús+Alt: intersecar
+	Shift: square   Alt: from the center	Mayús: cuadrado   Alt: desde el centro
 	Show fill and stroke	Mostrar relleno y trazo
 	Show Font	Mostrar fuente
 	Show object	Mostrar objeto

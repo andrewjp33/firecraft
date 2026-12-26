@@ -430,6 +430,7 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
         Tool::OvalMarquee => Some(LiveTool::OvalMarquee),
         _ => None,
     };
+    let selected = app.session.active_doc().is_some_and(|d| d.pixels.is_some());
     let o = &mut app.session.options;
     let edge = o.marquee_edge;
     ui.vertical(|ui| {
@@ -470,7 +471,12 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                     .on_hover_text(tl!("Changing the Edge redoes the selection this tool just made"));
             });
         }
-        ui.weak(tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect"));
+        // With nothing selected there is nothing to combine with: the keys shape the box.
+        ui.weak(if selected || o.marquee_style != MarqueeStyle::Normal {
+            tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect")
+        } else {
+            tl!("Shift: square   Alt: from the center")
+        });
     });
     if let Some(t) = live_tool
         && app.session.options.marquee_live

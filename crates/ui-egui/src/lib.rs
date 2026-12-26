@@ -37,6 +37,7 @@ mod inspector;
 mod lasso_tool;
 mod live_move;
 mod library;
+mod marquee_keys;
 mod menus;
 mod nine;
 mod optimize;
@@ -791,6 +792,8 @@ struct View {
     /// The drag in progress moves the marquee (a marquee tool or the Magic Wand pressed inside
     /// the pixel selection).
     marquee_drag: bool,
+    /// What Shift and Alt do in the selection tool's press in progress.
+    marquee_keys: marquee_keys::MarqueeKeys,
     /// The Pointer drag in progress is a selection band (pressed on empty canvas).
     band: bool,
     /// The Lasso drag or Polygon Lasso in progress.

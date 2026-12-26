@@ -990,6 +990,7 @@ anti-alias	Classic	クラシック
 	Shift+click a value's name in an effect's settings to show it here.	効果の設定で値の名前をShift+クリックすると、ここに表示されます。
 	Shift+click: show in the Parameters panel	Shift+クリック: パラメーターパネルに表示
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: 選択範囲に追加   Alt: 選択範囲から除外   Shift+Alt: 交差部分を選択
+	Shift: square   Alt: from the center	Shift: 正方形   Alt: 中心から
 	Show fill and stroke	塗りと線を表示
 	Show Font	フォントを表示
 	Show object	オブジェクトを表示
