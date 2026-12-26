@@ -28,6 +28,7 @@ pub enum Format {
     Tga,
     WebP,
     JpegXl,
+    Ico,
     /// Recognised, not opened yet (roadmap).
     Photoshop,
     Illustrator,
@@ -45,6 +46,7 @@ impl Format {
             Self::Tga => "Targa",
             Self::WebP => "WebP",
             Self::JpegXl => "JPEG XL",
+            Self::Ico => "ICO",
             Self::Photoshop => "Photoshop",
             Self::Illustrator => "Illustrator",
             Self::FreeHand => "FreeHand",
@@ -53,8 +55,8 @@ impl Format {
 }
 
 /// File extensions FireCraft opens (for file dialogs), lower case, without dots.
-pub const OPEN_EXTENSIONS: [&str; 12] = [
-    "png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "tga", "webp", "jxl", "jfif",
+pub const OPEN_EXTENSIONS: [&str; 13] = [
+    "png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "tga", "webp", "jxl", "jfif", "ico",
 ];
 
 fn extension(name: Option<&str>) -> String {
@@ -82,6 +84,8 @@ pub fn sniff(bytes: &[u8], name: Option<&str>) -> Option<Format> {
         Some(Format::WebP)
     } else if starts(&[0xFF, 0x0A]) || starts(b"\0\0\0\x0cJXL \r\n\x87\n") {
         Some(Format::JpegXl)
+    } else if crate::icon::is_icon(bytes) {
+        Some(Format::Ico)
     } else if starts(b"8BPS") {
         Some(Format::Photoshop)
     } else if (starts(b"%PDF") || starts(b"%!PS-Adobe")) && ext == "ai" {
@@ -135,6 +139,7 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
         Format::Tga => single(decode_with_image(bytes, image::ImageFormat::Tga)?, false, (72.0, false)),
         Format::WebP => webp_layout(bytes)?,
         Format::JpegXl => jxl_layout(bytes)?,
+        Format::Ico => return Ok(open_icon(crate::icon::pictures(bytes)?, name)),
         Format::Photoshop | Format::Illustrator | Format::FreeHand => {
             return Err(Error::Unsupported(format!(
                 "{} files can't be opened yet (it's on the roadmap)",
@@ -145,6 +150,34 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
     let mut doc = build(layout, name);
     doc.export = export_settings_for(format, bytes, &doc);
     Ok(doc)
+}
+
+/// An icon's sizes as a document: the largest first, and if there are several each on its own
+/// page, named by its size. It exports as an icon of the sizes it has.
+fn open_icon(pictures: Vec<RgbaImage>, name: Option<String>) -> Document {
+    use firecraft_doc::{ExportFormat, ExportSettings, Page, export::ICO_SIZES};
+    let mut export = ExportSettings { format: ExportFormat::Ico, ico_sizes: 0, ..ExportSettings::default() };
+    for img in &pictures {
+        if img.width() == img.height() && ICO_SIZES.contains(&img.width()) {
+            export.set_ico_size(img.width(), true);
+        }
+    }
+    let mut pages = pictures.into_iter().map(|img| {
+        let title = format!("{} x {}", img.width(), img.height());
+        let mut doc = build(single(img, true, (72.0, false)), None);
+        doc.export = export.clone();
+        (title, doc)
+    });
+    let (title, mut doc) = pages.next().unwrap_or_else(|| (String::new(), Document::new(1, 1, 72.0, None)));
+    doc.path = name;
+    for (i, (title, page)) in pages.enumerate() {
+        let content = Some(page.page_content());
+        crate::add_page(&mut doc, i + 1, Page { content, ..Page::new(title) });
+    }
+    if let Some(first) = doc.pages.as_mut().and_then(|p| std::sync::Arc::make_mut(p).list.first_mut()) {
+        first.name = title;
+    }
+    doc
 }
 
 /// The export settings an opened image starts with, as Fireworks MX chooses them (measured with
@@ -905,6 +938,36 @@ mod tests {
 
     fn probe() -> image::RgbaImage {
         image::RgbaImage::from_fn(6, 4, |x, y| image::Rgba([x as u8 * 40, y as u8 * 60, 200, 255]))
+    }
+
+    /// An icon opens with a page for each size, and exports as one with the same sizes.
+    #[test]
+    fn opens_an_icons_sizes_as_pages() {
+        let mut img = RgbaImage::new(64, 64, Rgba::new(200, 30, 60, 255));
+        img.set(0, 0, Rgba::TRANSPARENT);
+        let mut doc = build(single(img, true, (72.0, false)), None);
+        doc.export.format = firecraft_doc::ExportFormat::Ico;
+        let first = crate::export::export(&doc, &doc.export).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(sniff(&first.bytes, None), Some(Format::Ico));
+        let mut doc = open_flat(&first.bytes, Some("a.ico".into())).unwrap_or_else(|e| unreachable!("{e}"));
+        let names = |d: &Document| d.pages.as_ref().map(|p| p.list.iter().map(|p| p.name.clone()).collect::<Vec<_>>());
+        assert_eq!(names(&doc), Some(vec!["48 x 48".into(), "32 x 32".into(), "16 x 16".into()]));
+        assert_eq!((doc.width, doc.export.format), (48, firecraft_doc::ExportFormat::Ico));
+        assert_eq!([16, 24, 32, 48, 64, 128, 256].map(|n| doc.export.has_ico_size(n)), [true, false, true, true, false, false, false]);
+        let again = crate::export::export(&doc, &doc.export).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(open_flat(&again.bytes, None).ok().as_ref().and_then(names), names(&doc));
+        crate::show_page(&mut doc, 2);
+        assert_eq!((doc.width, doc.height), (16, 16));
+        assert_eq!(doc.render(0).get(8, 8), Some(Rgba::new(200, 30, 60, 255)));
+
+        // One size: a plain document.
+        for n in [16, 32] {
+            doc.export.set_ico_size(n, false);
+        }
+        let one = crate::export::export(&doc, &doc.export).unwrap_or_else(|e| unreachable!("{e}"));
+        let one = open_flat(&one.bytes, None).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(one.pages.is_none() && one.width == 16);
+        assert!(open_flat(&first.bytes[..40], None).is_err());
     }
 
     /// Palette TIFFs, written by ImageMagick: 2 bits, uncompressed; 4 bits, big-endian, Deflate.

@@ -67,12 +67,19 @@ pub fn decode_bmp(bytes: &[u8]) -> Result<RgbaImage> {
     }
     let off = u32_at(bytes, 10)? as usize;
     let dib = bytes.get(14..).ok_or_else(|| bad("truncated file header"))?;
-    decode(dib, off.checked_sub(14))
+    decode(dib, off.checked_sub(14), false)
 }
 
 /// A packed DIB (`CF_DIB` / `CF_DIBV5`: header, masks, palette, pixels).
 pub fn decode_dib(bytes: &[u8]) -> Result<RgbaImage> {
-    decode(bytes, None)
+    decode(bytes, None, false)
+}
+
+/// A picture in an icon: a DIB of twice the height, whose lower half in the file is a 1-bit mask of
+/// the clear pixels. At 32 bits the fourth byte is alpha, and the mask counts only when that says
+/// nothing (the same everywhere).
+pub(crate) fn decode_icon(bytes: &[u8]) -> Result<RgbaImage> {
+    decode(bytes, None, true)
 }
 
 /// A channel given by a bit mask, scaled to 8 bits.
@@ -102,8 +109,22 @@ impl Channel {
     }
 }
 
-/// `pixels_at`: where the pixel rows start within `b`, when a file header says so.
-fn decode(b: &[u8], pixels_at: Option<usize>) -> Result<RgbaImage> {
+/// Clear the pixels of a `w` x `h` RGBA picture an icon's 1-bit mask has set, if it is all there.
+fn apply_mask(out: &mut [u8], mask: &[u8], w: usize, h: usize, top_down: bool) {
+    let stride = w.div_ceil(32) * 4;
+    for (y, row) in mask.get(..stride * h).unwrap_or_default().chunks_exact(stride).enumerate() {
+        let y = if top_down { y } else { h - 1 - y };
+        for (x, px) in out.as_chunks_mut::<4>().0.iter_mut().skip(y * w).take(w).enumerate() {
+            if row.get(x / 8).is_some_and(|v| v & (0x80 >> (x % 8)) != 0) {
+                *px = [0; 4];
+            }
+        }
+    }
+}
+
+/// `pixels_at`: where the pixel rows start within `b`, when a file header says so. `icon`: see
+/// [`decode_icon`].
+fn decode(b: &[u8], pixels_at: Option<usize>, icon: bool) -> Result<RgbaImage> {
     let header = u32_at(b, 0)? as usize;
     let (w, h, bpp, compression, colors_used) = match header {
         12 => (
@@ -123,7 +144,7 @@ fn decode(b: &[u8], pixels_at: Option<usize>) -> Result<RgbaImage> {
         _ => return Err(bad("unknown header")),
     };
     let top_down = h < 0;
-    let (w, h) = (w, h.abs());
+    let (w, h) = (w, if icon { h.abs() / 2 } else { h.abs() });
     if w <= 0 || h == 0 || (w as u64) * (h as u64) > MAX_PIXELS {
         return Err(bad("bad size"));
     }
@@ -158,6 +179,10 @@ fn decode(b: &[u8], pixels_at: Option<usize>) -> Result<RgbaImage> {
         }
     }
 
+    if icon && bpp == 32 && a == 0 {
+        a = 0xff00_0000;
+    }
+
     let palette: Vec<[u8; 4]> = if bpp <= 8 {
         let n = if colors_used == 0 || colors_used > 1 << bpp {
             1usize << bpp
@@ -187,7 +212,7 @@ fn decode(b: &[u8], pixels_at: Option<usize>) -> Result<RgbaImage> {
         // Some programs repeat the three masks after a V4/V5 header.
         at += 12;
     }
-    if b.len() < at + image_size && b.len() >= image_size && pixels_at.is_none() {
+    if b.len() < at + image_size && b.len() >= image_size && pixels_at.is_none() && !icon {
         // The pixels end the DIB; trust that over a miscounted palette.
         at = b.len() - image_size;
     }
@@ -228,8 +253,13 @@ fn decode(b: &[u8], pixels_at: Option<usize>) -> Result<RgbaImage> {
             *px = rgba;
         }
     }
-    if a != 0 && out.iter().skip(3).step_by(4).all(|&v| v == 0) {
+    let all = |out: &[u8], n: u8| out.iter().skip(3).step_by(4).all(|&v| v == n);
+    if a != 0 && all(&out, 0) {
         out.iter_mut().skip(3).step_by(4).for_each(|v| *v = 255);
+    }
+    if icon && all(&out, 255) {
+        // (Some icons leave the mask out.)
+        apply_mask(&mut out, b.get(at + image_size..).unwrap_or_default(), w, h, top_down);
     }
     RgbaImage::from_rgba_bytes(w as u32, h as u32, &out).ok_or_else(|| bad("bad size"))
 }
@@ -328,7 +358,40 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_has_a_mask_below_its_pixels() {
+        // 2 x 2 at 24 bits: twice the height, then the mask, bottom row first; bottom left clear.
+        let mut d = info(40, 2, 4, 24, BI_RGB);
+        d.extend([1, 2, 3, 4, 5, 6, 0, 0]);
+        d.extend([7, 8, 9, 10, 11, 12, 0, 0]);
+        let without = decode_icon(&d).unwrap();
+        assert!(without.pixels().iter().all(|p| p.a == 255), "no mask: opaque");
+        d.extend([0x80, 0, 0, 0, 0, 0, 0, 0]);
+        let img = decode_icon(&d).unwrap();
+        assert_eq!((img.width(), img.height()), (2, 2));
+        assert_eq!(img.get(0, 1).unwrap(), Rgba::TRANSPARENT);
+        assert_eq!(img.get(1, 1).unwrap(), Rgba::new(6, 5, 4, 255));
+        assert_eq!(img.get(0, 0).unwrap(), Rgba::new(9, 8, 7, 255));
+    }
+
+    #[test]
+    fn a_32_bit_icon_uses_its_alpha_unless_that_says_nothing() {
+        let icon = |alphas: [u8; 2]| {
+            let mut d = info(40, 2, 2, 32, BI_RGB);
+            d.extend([10, 20, 30, alphas[0], 40, 50, 60, alphas[1]]);
+            // The mask: the right pixel clear.
+            d.extend([0x40, 0, 0, 0]);
+            let img = decode_icon(&d).unwrap();
+            [img.get(0, 0).unwrap().a, img.get(1, 0).unwrap().a]
+        };
+        assert_eq!(icon([128, 255]), [128, 255]);
+        assert_eq!(icon([0, 0]), [255, 0]);
+        assert_eq!(icon([255, 255]), [255, 0]);
+    }
+
+    #[test]
     fn hostile_input_is_an_error() {
+        assert!(decode_icon(&info(40, 2, 1, 32, BI_RGB)).is_err());
+        assert!(decode_icon(&info(40, 16, 32, 32, BI_RGB)).is_err());
         assert!(decode_dib(&[]).is_err());
         assert!(decode_dib(&info(40, 100_000, 100_000, 32, BI_RGB)).is_err());
         assert!(decode_dib(&info(40, 2, 2, 32, 1)).is_err());

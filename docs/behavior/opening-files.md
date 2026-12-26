@@ -17,6 +17,7 @@ in the same file.
 | Targa | none (`.tga` name, or v2 footer) | flat | flat |
 | WebP | `RIFF....WEBP` | — | flat; animated WebP as frames |
 | JPEG XL | `FF 0A` or the `JXL ` box | — | flat, colour-managed to sRGB; animations as frames |
+| ICO | `00 00 01 00` | — | each size on a page of its own |
 | Photoshop | `8BPS` | opens (not measured yet) | not yet: a message says it's on the roadmap |
 | Illustrator, FreeHand | `.ai` (PDF/PostScript), `.fh*` | opens (not measured yet) | not yet: same message |
 
@@ -42,6 +43,11 @@ frame delays and the resolution, on 60×40 probes written by ImageMagick (2026-1
   error -2147216341, and opened a BMP3 file. FireCraft reads both.
 - TIFFs and BMPs keep their format for export, as in Fireworks MX (2026-12-26): TIFF 8/24/32, BMP
   8/24, with a palette Exact. Palette TIFFs of 1, 2, 4 and 8 bits open too.
+- Icons (FireCraft only, `crates/io/src/icon.rs`): a page for each size, the largest first, named
+  "48 x 48"; an icon with one size has no pages. Of several pictures of one size, the one with the
+  most colors. The alpha of a 32-bit picture counts, and its mask only if the alpha is the same
+  everywhere. The document exports as ICO with the sizes it had. Every size is then made from the
+  page shown, not from the other pages. Cursors (`.cur`) don't open.
 - A 16-bit TIFF opened with wrong colours in Fireworks MX (green 183 where the file has 124);
   FireCraft decodes it as other readers do.
 

@@ -1892,12 +1892,11 @@ mod tests {
             let e = export(&d, &with(f)).unwrap_or_else(|e| unreachable!("{f:?}: {e}"));
             assert!(!e.bytes.is_empty(), "{f:?}");
             assert_eq!((e.preview.width(), e.preview.height()), (40, 30), "{f:?}");
-            if f == ExportFormat::Ico {
-                continue; // FireCraft doesn't open icons.
-            }
             let back = crate::formats::open_flat(&e.bytes, Some(file_name("x.png", f)))
                 .unwrap_or_else(|e| unreachable!("{f:?} reads back: {e}"));
-            assert_eq!((back.width, back.height), (40, 30), "{f:?}");
+            // (An icon's largest size.)
+            let size = if f == ExportFormat::Ico { (32, 32) } else { (40, 30) };
+            assert_eq!((back.width, back.height), size, "{f:?}");
         }
     }
 

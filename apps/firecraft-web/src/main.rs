@@ -44,6 +44,7 @@ const OPEN_TYPES = [{
     "image/x-tga": [".tga"],
     "image/webp": [".webp"],
     "image/jxl": [".jxl"],
+    "image/x-icon": [".ico"],
   },
 }];
 

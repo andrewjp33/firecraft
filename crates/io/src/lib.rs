@@ -11,6 +11,7 @@ mod dib;
 pub mod export;
 mod flat;
 pub mod formats;
+mod icon;
 mod pages;
 mod read;
 mod sublayers;

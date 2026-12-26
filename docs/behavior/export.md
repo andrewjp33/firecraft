@@ -45,7 +45,7 @@ menu, which has TIFF 8/24/32 and BMP 8/24):
 picture's own size is used, at most 256. A picture that isn't square is centered on a transparent
 square. Each size is averaged from the full picture, colors weighted by alpha. 256 is stored as a
 PNG, smaller sizes as 32-bit bitmaps with a mask. The Preview shows the largest size in the file.
-FireCraft doesn't open icons.
+How icons open: [opening-files.md](opening-files.md).
 
 **PNG optimizer.** File > Export can recompress PNG 8/24/32 losslessly with `oxipng` (MIT; an
 OptiPNG-style optimizer linking libdeflate, so desktop only): levels 1-6 are its presets 0-5, 7 its
