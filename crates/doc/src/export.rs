@@ -1,7 +1,7 @@
 //! Export settings (Fireworks' Optimize panel): the format a document exports to and its options.
 //!
 //! Fireworks MX keeps them in the document (`EXPv`; field codes measured with the oracle, see
-//! docs/behavior/export.md). WebP and JPEG XL are FireCraft's additions.
+//! docs/behavior/export.md). WebP, JPEG XL and ICO are FireCraft's additions.
 
 use firecraft_fwpng::Node;
 use firecraft_raster::Rgba;
@@ -18,10 +18,16 @@ pub enum ExportFormat {
     Png32,
     WebP,
     JpegXl,
+    Tiff8,
+    Tiff24,
+    Tiff32,
+    Bmp8,
+    Bmp24,
+    Ico,
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 8] = [
+    pub const ALL: [ExportFormat; 14] = [
         Self::Gif,
         Self::AnimatedGif,
         Self::Jpeg,
@@ -30,6 +36,12 @@ impl ExportFormat {
         Self::Png32,
         Self::WebP,
         Self::JpegXl,
+        Self::Tiff8,
+        Self::Tiff24,
+        Self::Tiff32,
+        Self::Bmp8,
+        Self::Bmp24,
+        Self::Ico,
     ];
 
     pub fn label(self) -> &'static str {
@@ -42,6 +54,12 @@ impl ExportFormat {
             Self::Png32 => "PNG 32",
             Self::WebP => "WebP",
             Self::JpegXl => "JPEG XL",
+            Self::Tiff8 => "TIFF 8",
+            Self::Tiff24 => "TIFF 24",
+            Self::Tiff32 => "TIFF 32",
+            Self::Bmp8 => "BMP 8",
+            Self::Bmp24 => "BMP 24",
+            Self::Ico => "ICO",
         }
     }
 
@@ -52,6 +70,9 @@ impl ExportFormat {
             Self::Png8 | Self::Png24 | Self::Png32 => "png",
             Self::WebP => "webp",
             Self::JpegXl => "jxl",
+            Self::Tiff8 | Self::Tiff24 | Self::Tiff32 => "tif",
+            Self::Bmp8 | Self::Bmp24 => "bmp",
+            Self::Ico => "ico",
         }
     }
 
@@ -62,11 +83,19 @@ impl ExportFormat {
             Self::Png8 | Self::Png24 | Self::Png32 => "image/png",
             Self::WebP => "image/webp",
             Self::JpegXl => "image/jxl",
+            Self::Tiff8 | Self::Tiff24 | Self::Tiff32 => "image/tiff",
+            Self::Bmp8 | Self::Bmp24 => "image/bmp",
+            Self::Ico => "image/x-icon",
         }
     }
 
-    /// Exports through a color palette (GIF, PNG 8).
+    /// Exports through a color palette (GIF, PNG 8, TIFF 8, BMP 8).
     pub fn indexed(self) -> bool {
+        self.clear_colors() || matches!(self, Self::Tiff8 | Self::Bmp8)
+    }
+
+    /// An indexed format whose palette can have transparent colors (a TIFF 8's and BMP 8's can't).
+    pub fn clear_colors(self) -> bool {
         matches!(self, Self::Gif | Self::AnimatedGif | Self::Png8)
     }
 
@@ -260,6 +289,8 @@ pub struct ExportSettings {
     pub alpha_quality: u8,
     /// WebP / JPEG XL: lossless.
     pub lossless: bool,
+    /// ICO: the sizes in the file, a bit for each of [`ICO_SIZES`].
+    pub ico_sizes: u8,
     /// Fireworks MX's Remove Unused Colors (`PLOb`, on by default): palette entries no pixel
     /// uses are left out of the file, locked colors excepted.
     pub remove_unused: bool,
@@ -302,6 +333,8 @@ impl Default for ExportSettings {
             quality: 80,
             alpha_quality: 100,
             lossless: false,
+            // 16, 32, 48 and 256: what Windows and browsers look for.
+            ico_sizes: 0b100_1101,
             remove_unused: true,
             table: Vec::new(),
             sort: PaletteSort::None,
@@ -309,6 +342,9 @@ impl Default for ExportSettings {
         }
     }
 }
+
+/// The sizes an ICO export offers, in pixels (square).
+pub const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 /// The Optimize panel's saved settings (Fireworks MX's presets, and FireCraft's for its own
 /// formats).
@@ -326,6 +362,21 @@ pub const PRESETS: [&str; 10] = [
 ];
 
 impl ExportSettings {
+    /// The bit of [`ico_sizes`](Self::ico_sizes) for this size (0: not a size offered).
+    fn ico_bit(size: u32) -> u8 {
+        ICO_SIZES.iter().position(|&n| n == size).map_or(0, |i| 1 << i)
+    }
+
+    /// Whether an ICO export holds this size.
+    pub fn has_ico_size(&self, size: u32) -> bool {
+        self.ico_sizes & Self::ico_bit(size) != 0
+    }
+
+    pub fn set_ico_size(&mut self, size: u32, on: bool) {
+        let bit = Self::ico_bit(size);
+        self.ico_sizes = if on { self.ico_sizes | bit } else { self.ico_sizes & !bit };
+    }
+
     /// The most colors an indexed export may have: the Colors setting, 2 for Black & White, and
     /// the table's size for a custom palette.
     pub fn color_limit(&self) -> usize {
@@ -446,6 +497,15 @@ impl ExportSettings {
                             && self.auto_crop == other.auto_crop
                             && self.auto_difference == other.auto_difference))
             }
+            ExportFormat::Tiff8 | ExportFormat::Bmp8 => {
+                self.palette == other.palette
+                    && self.colors == other.colors
+                    && self.table == other.table
+                    && self.remove_unused == other.remove_unused
+                    && self.dither == other.dither
+            }
+            ExportFormat::Tiff24 | ExportFormat::Tiff32 | ExportFormat::Bmp24 => true,
+            ExportFormat::Ico => self.ico_sizes == other.ico_sizes,
             ExportFormat::Jpeg => {
                 self.jpeg_quality == other.jpeg_quality
                     && self.jpeg_smoothing == other.jpeg_smoothing

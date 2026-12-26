@@ -27,6 +27,8 @@ Adapted:
   FirePixel's `fp-effects/src/bevel.rs`.
 - `crates/doc/src/auto_shape.rs`: the Auto Shapes' geometry started from FirePixel's
   `crates/fp-script/src/autoshape/shapes`, checked and corrected against Fireworks CS6.
+- `crates/io/src/export/bmp.rs`: the constant in a BMP's resolution, as found in FirePixel's
+  `fp-export/src/formats.rs`.
 - `crates/text`: fonts, layout and rasterising, adapted from FirePixel's `fp-text` crate.
 - `crates/doc/src/pathops`: boolean operations on Bezier paths (union, intersection, difference),
   from FirePixel's `crates/fp-vector/src/pathops/boolean.rs` and `geom.rs` and `CubicBez` from

@@ -1,5 +1,6 @@
 //! The Optimize panel: the active document's export format and its options (Fireworks MX's
-//! Optimize panel), with FireCraft's WebP and JPEG XL, and for GIF and PNG 8 the color table.
+//! Optimize panel), with FireCraft's WebP, JPEG XL and ICO, and for formats with a palette (GIF,
+//! PNG 8, TIFF 8, BMP 8) the color table.
 
 use egui::{DragValue, Slider, Ui};
 use firecraft_doc::export::PRESETS;
@@ -91,6 +92,8 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
         crate::theme::combo("opt_format")
             .selected_text(crate::i18n::tr_any(s.format.label()))
             .width(110.0)
+            // (All the formats at once.)
+            .height(400.0)
             .show_ui(ui, |ui| {
                 for f in ExportFormat::ALL {
                     let r = ui.add_enabled(
@@ -110,9 +113,16 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
         matte(ui, s);
     });
     match s.format {
-        ExportFormat::Gif | ExportFormat::AnimatedGif | ExportFormat::Png8 => load = indexed(ui, s),
+        ExportFormat::Gif | ExportFormat::AnimatedGif | ExportFormat::Png8 | ExportFormat::Tiff8 | ExportFormat::Bmp8 => {
+            load = indexed(ui, s);
+        }
         ExportFormat::Jpeg => jpeg(ui, s),
-        ExportFormat::Png24 | ExportFormat::Png32 => {}
+        ExportFormat::Png24
+        | ExportFormat::Png32
+        | ExportFormat::Tiff24
+        | ExportFormat::Tiff32
+        | ExportFormat::Bmp24 => {}
+        ExportFormat::Ico => ico(ui, s),
         ExportFormat::WebP | ExportFormat::JpegXl => modern(ui, s),
     }
     if s.format.png() && firecraft_io::export::png_optimizer_available() {
@@ -138,7 +148,7 @@ fn matte(ui: &mut Ui, s: &mut ExportSettings) {
     }
 }
 
-/// GIF and PNG 8 options; true when Custom... asks for a palette file.
+/// The options of the formats with a palette; true when Custom... asks for a palette file.
 fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
@@ -182,14 +192,16 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
             ui.add(DragValue::new(&mut s.websnap_tolerance).range(0..=50));
         });
     }
-    crate::theme::combo("opt_transparency")
-        .selected_text(crate::i18n::tr_any(s.transparency.label()))
-        .width(150.0)
-        .show_ui(ui, |ui| {
-            for t in Transparency::ALL {
-                ui.selectable_value(&mut s.transparency, t, crate::i18n::tr_any(t.label()));
-            }
-        });
+    if s.format.clear_colors() {
+        crate::theme::combo("opt_transparency")
+            .selected_text(crate::i18n::tr_any(s.transparency.label()))
+            .width(150.0)
+            .show_ui(ui, |ui| {
+                for t in Transparency::ALL {
+                    ui.selectable_value(&mut s.transparency, t, crate::i18n::tr_any(t.label()));
+                }
+            });
+    }
     let alpha_palette = matches!(
         s.palette,
         PaletteKind::Adaptive | PaletteKind::WebAdaptive | PaletteKind::Exact
@@ -202,7 +214,7 @@ fn indexed(ui: &mut Ui, s: &mut ExportSettings) -> bool {
              is always kept exactly."),
         );
     }
-    if s.format != ExportFormat::Png8 {
+    if matches!(s.format, ExportFormat::Gif | ExportFormat::AnimatedGif) {
         ui.checkbox(&mut s.interlaced, tl!("Interlaced"));
     }
     ui.checkbox(&mut s.remove_unused, tl!("Remove unused colors")).on_hover_text(
@@ -349,6 +361,25 @@ fn jpeg(ui: &mut Ui, s: &mut ExportSettings) {
     ui.checkbox(&mut s.progressive, tl!("Progressive JPEG"));
     ui.checkbox(&mut s.jpeg_full_color, tl!("Full-resolution color"))
         .on_hover_text(tl!("No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files"));
+}
+
+/// The sizes in an icon.
+fn ico(ui: &mut Ui, s: &mut ExportSettings) {
+    ui.label(tl!("Sizes:")).on_hover_text(
+        tl!("The icon holds the picture at each checked size. Sizes larger than the picture are left \
+         out, and a picture that isn't square is centered on a transparent square."),
+    );
+    egui::Grid::new("opt_ico_sizes").num_columns(4).show(ui, |ui| {
+        for (i, n) in firecraft_doc::export::ICO_SIZES.into_iter().enumerate() {
+            let mut on = s.has_ico_size(n);
+            if ui.checkbox(&mut on, n.to_string()).changed() {
+                s.set_ico_size(n, on);
+            }
+            if i % 4 == 3 {
+                ui.end_row();
+            }
+        }
+    });
 }
 
 fn modern(ui: &mut Ui, s: &mut ExportSettings) {

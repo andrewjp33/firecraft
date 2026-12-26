@@ -123,9 +123,12 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
         Format::Png => png_layout(bytes)?,
         Format::Jpeg => single(decode_with_image(bytes, image::ImageFormat::Jpeg)?, true, jfif_resolution(bytes)),
         Format::Gif => gif_layout(bytes)?,
-        Format::Bmp => single(decode_with_image(bytes, image::ImageFormat::Bmp)?, false, (72.0, false)),
+        Format::Bmp => single(decode_with_image(bytes, image::ImageFormat::Bmp)?, false, crate::export::bmp::resolution(bytes)),
         Format::Tiff => single(
-            decode_with_image(bytes, image::ImageFormat::Tiff)?,
+            match palette_tiff(bytes)? {
+                Some(img) => img,
+                None => decode_with_image(bytes, image::ImageFormat::Tiff)?,
+            },
             false,
             tiff_resolution(bytes),
         ),
@@ -149,7 +152,8 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
 /// with its exact palette and its own color count (PP-8.png: 32, win-8.png: 16). FireCraft also
 /// keeps their transparency, which Fireworks MX drops (it reports none); with the Exact palette
 /// a PNG 8's partly transparent entries stay as they are, so the file exports back unchanged.
-/// PNG 24/32, WebP and JPEG XL files keep their own format.
+/// PNG 24/32, WebP, JPEG XL, TIFF and BMP files keep their own format (the last two as in
+/// Fireworks MX, measured 2026-12-26: with a palette TIFF 8 or BMP 8, Exact).
 fn export_settings_for(format: Format, bytes: &[u8], doc: &Document) -> firecraft_doc::ExportSettings {
     use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
     let d = ExportSettings::default();
@@ -199,8 +203,34 @@ fn export_settings_for(format: Format, bytes: &[u8], doc: &Document) -> firecraf
             format: ExportFormat::JpegXl,
             ..d
         },
+        Format::Tiff | Format::Bmp => {
+            use tiff::ColorType::{GrayA, RGBA};
+            let color = tiff::decoder::Decoder::new(Cursor::new(bytes)).and_then(|mut t| t.colortype());
+            let format = match format {
+                Format::Bmp if bmp_bits(bytes).is_some_and(|b| b <= 8) => ExportFormat::Bmp8,
+                Format::Bmp => ExportFormat::Bmp24,
+                _ if palette_tag(bytes).is_some() => ExportFormat::Tiff8,
+                _ => match color {
+                    Ok(RGBA(_) | GrayA(_)) => ExportFormat::Tiff32,
+                    _ => ExportFormat::Tiff24,
+                },
+            };
+            if format.indexed() {
+                let colors = visible_colors(doc).0.clamp(2, 256) as u16;
+                ExportSettings { format, palette: PaletteKind::Exact, colors, ..d }
+            } else {
+                ExportSettings { format, ..d }
+            }
+        }
         _ => d,
     }
+}
+
+/// A BMP's bits per pixel.
+fn bmp_bits(bytes: &[u8]) -> Option<u16> {
+    // The oldest header, 12 bytes, has 16-bit sizes before it.
+    let at = if bytes.get(14..18)? == 12u32.to_le_bytes() { 24 } else { 28 };
+    Some(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]))
 }
 
 fn png_color_type(bytes: &[u8]) -> Option<png::ColorType> {
@@ -493,13 +523,91 @@ fn jfif_resolution(bytes: &[u8]) -> (f64, bool) {
     }
 }
 
+/// Where a TIFF's first picture says it has a color palette: the position of that value (low byte
+/// first or last as the file's others). `None`: it hasn't one.
+fn palette_tag(bytes: &[u8]) -> Option<usize> {
+    let big = bytes.starts_with(b"MM");
+    let u16_at = |i: usize| {
+        let b = [*bytes.get(i)?, *bytes.get(i + 1)?];
+        Some(if big { u16::from_be_bytes(b) } else { u16::from_le_bytes(b) })
+    };
+    let (hi, lo) = if big { (4, 6) } else { (6, 4) };
+    let ifd = (usize::from(u16_at(hi)?) << 16) | usize::from(u16_at(lo)?);
+    let photometric = (0..usize::from(u16_at(ifd)?))
+        .map(|i| ifd + 2 + 12 * i)
+        .find(|&at| u16_at(at) == Some(262))?;
+    let value = photometric + 8;
+    (u16_at(value) == Some(3)).then_some(if big { value + 1 } else { value })
+}
+
+/// A TIFF's bytes for the TIFF reader, which refuses one with a color palette: its indices are
+/// stored as a gray TIFF's levels are, so it is passed off as one ([`palette_tiff`] colors it).
+fn readable_tiff(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let Some(at) = palette_tag(bytes) else { return bytes.into() };
+    let mut gray = bytes.to_vec();
+    if let Some(v) = gray.get_mut(at) {
+        *v = 1;
+    }
+    gray.into()
+}
+
+/// A TIFF with a color palette; `None` for any other TIFF.
+fn palette_tiff(bytes: &[u8]) -> Result<Option<RgbaImage>> {
+    use tiff::decoder::{Decoder, DecodingResult};
+    let err = |e: tiff::TiffError| Error::Decode(e.to_string());
+    if palette_tag(bytes).is_none() {
+        return Ok(None);
+    }
+    let mut dec = Decoder::new(Cursor::new(readable_tiff(bytes))).map_err(err)?;
+    let bits = match dec.colortype().map_err(err)? {
+        tiff::ColorType::Gray(bits @ (1 | 2 | 4 | 8)) => bits,
+        other => return Err(Error::Unsupported(format!("a palette TIFF of the kind {other:?}"))),
+    };
+    let (w, h) = dec.dimensions().map_err(err)?;
+    check_size(w.into(), h.into())?;
+    let map = dec.get_tag_u16_vec(tiff::tags::Tag::ColorMap).map_err(err)?;
+    // 16 bits per color; some old programs wrote 8.
+    let shift = if map.iter().all(|&v| v < 256) { 0 } else { 8 };
+    let n = map.len() / 3;
+    let palette: Vec<Rgba> = (0..n)
+        .map(|i| {
+            let [r, g, b] = [0, 1, 2].map(|c| map.get(i + c * n).map_or(0, |v| (v >> shift) as u8));
+            Rgba::new(r, g, b, 255)
+        })
+        .collect();
+    let DecodingResult::U8(data) = dec.read_image().map_err(err)? else {
+        return Err(Error::Decode("TIFF: unexpected palette data".into()));
+    };
+    // Rows start on a whole byte, the first pixel in the high bits.
+    let bits = usize::from(bits);
+    let stride = (w as usize * bits).div_ceil(8);
+    let pixels = data
+        .chunks(stride.max(1))
+        .take(h as usize)
+        .flat_map(|row| {
+            (0..w as usize).map(|x| {
+                let v = row.get(x * bits / 8).copied().unwrap_or(0);
+                let index = (usize::from(v) >> (8 - bits - x * bits % 8)) & ((1 << bits) - 1);
+                palette.get(index).copied().unwrap_or(Rgba::new(0, 0, 0, 255))
+            })
+        })
+        .collect();
+    RgbaImage::from_pixels(w, h, pixels)
+        .map(Some)
+        .ok_or_else(|| Error::Decode("TIFF: the picture is cut short".into()))
+}
+
 /// Resolution from a TIFF's XResolution / ResolutionUnit tags.
 fn tiff_resolution(bytes: &[u8]) -> (f64, bool) {
     use tiff::tags::Tag;
-    let Ok(mut dec) = tiff::decoder::Decoder::new(Cursor::new(bytes)) else {
+    let Ok(mut dec) = tiff::decoder::Decoder::new(Cursor::new(readable_tiff(bytes))) else {
         return (72.0, false);
     };
-    let res = dec.get_tag_f64(Tag::XResolution).ok().filter(|r| r.is_finite() && *r > 0.0);
+    // (A fraction; `get_tag_f64` only takes a tag stored as a float.)
+    let res = match dec.get_tag_u32_vec(Tag::XResolution).ok().as_deref() {
+        Some(&[n, d]) if n > 0 && d > 0 => Some(f64::from(n) / f64::from(d)),
+        _ => None,
+    };
     let unit = dec.find_tag_unsigned::<u16>(Tag::ResolutionUnit).ok().flatten().unwrap_or(2);
     match (res, unit) {
         (Some(r), 2) => (r, false),
@@ -797,6 +905,21 @@ mod tests {
 
     fn probe() -> image::RgbaImage {
         image::RgbaImage::from_fn(6, 4, |x, y| image::Rgba([x as u8 * 40, y as u8 * 60, 200, 255]))
+    }
+
+    /// Palette TIFFs, written by ImageMagick: 2 bits, uncompressed; 4 bits, big-endian, Deflate.
+    #[test]
+    fn opens_palette_tiffs_of_any_depth() {
+        for (bytes, last) in [
+            (&include_bytes!("../testdata/palette2.tif")[..], [(170, 0, 0), (85, 0, 85), (0, 0, 170)]),
+            (&include_bytes!("../testdata/palette4_be.tif")[..], [(255, 0, 0), (119, 0, 119), (0, 0, 255)]),
+        ] {
+            let doc = open_flat(bytes, None).unwrap_or_else(|e| unreachable!("{e}"));
+            assert_eq!((doc.width, doc.height), (13, 9));
+            assert_eq!(doc.export.format, firecraft_doc::ExportFormat::Tiff8);
+            let img = doc.render(0);
+            assert_eq!([img.get(12, 0), img.get(12, 4), img.get(12, 8)], last.map(|(r, g, b)| Some(Rgba::new(r, g, b, 255))));
+        }
     }
 
     #[test]

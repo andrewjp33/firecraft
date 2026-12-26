@@ -87,7 +87,8 @@ FireCraft: `firecraft_io::jfif_dpi` (it used to round, 72.5 -> 73). FirePixel ro
   whole (3000 px/m: 30). Saving then keeps the file's `pHYs`; from 75.59 pixels/cm Fireworks' rule
   writes 7500.
 * **JPEG**: JFIF density (300 -> 300 pixels/inch). **TIFF**: XResolution (200 -> 200).
-  **Targa, BMP**: 72 ppi. See [opening-files.md](opening-files.md).
+  **BMP**: its pixels per meter as whole pixels/inch, 72 without any (2026-12-26;
+  [export.md](export.md)). **Targa**: 72 ppi. See [opening-files.md](opening-files.md).
 * **Flat PNG without `pHYs`**: File > New from the clipboard shows 28.34 pixels/cm, Fireworks'
   72 ppi as `pHYs` gives it (2834 px/m). FireCraft shows 72 pixels/inch there, as its File > Open
   gives such a file; what Fireworks' File > Open does with it is unmeasured.

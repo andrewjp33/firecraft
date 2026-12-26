@@ -63,8 +63,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
 - Symbols: Convert to Symbol, Library, Symbol Editor, Break Apart, 9-slice symbols (`NGSv`)
 - Clean-room oracle tooling and UI test helpers (`tools/fwmx-oracle`)
 - Optimize panel, Preview and File > Export: GIF, animated GIF, JPEG, PNG 8/24/32 with Fireworks MX's
-  palettes and settings (stored in `EXPv` as Fireworks MX does), plus WebP and JPEG XL with Quality and
-  Alpha Quality; Auto Crop/Auto Difference; exact alpha with the Exact palette; lossless PNG optimizer (OptiPNG-style
+  palettes and settings (stored in `EXPv` as Fireworks MX does), its TIFF 8/24/32 and BMP 8/24, plus ICO
+  with a choice of sizes and WebP and JPEG XL with Quality and Alpha Quality; Auto Crop/Auto Difference; exact alpha with the Exact palette; lossless PNG optimizer (OptiPNG-style
   levels); the color table with edited, locked and transparent colors, custom palettes, Load/Save Palette
   ([behavior/export.md](behavior/export.md))
 - File > Open Recent: Fireworks MX's 10 files with MFC's shortened names, reopened on the desktop and

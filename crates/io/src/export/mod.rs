@@ -1,8 +1,11 @@
 //! File > Export: the document flattened and encoded with its export settings (the Optimize
-//! panel): GIF, animated GIF, JPEG, PNG 8/24/32, WebP and JPEG XL.
+//! panel): GIF, animated GIF, JPEG, PNG 8/24/32, WebP, JPEG XL, TIFF 8/24/32, BMP 8/24 and ICO.
 
+pub(crate) mod bmp;
 pub(crate) mod expv;
+mod ico;
 pub mod palette_file;
+mod tiff;
 
 use std::borrow::Cow;
 
@@ -191,6 +194,7 @@ pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
         return Err(Error::Unsupported("the document is empty".into()));
     }
     let m = matte(doc, s);
+    let res = (doc.resolution, doc.resolution_cm);
     match s.format {
         ExportFormat::Gif => gif(&[(img, 0)], s, m, 0),
         ExportFormat::AnimatedGif => {
@@ -216,10 +220,10 @@ pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
             }
             Ok(e)
         }
-        ExportFormat::Png8 => png8(&img, s, m, (doc.resolution, doc.resolution_cm)),
+        ExportFormat::Png8 => png8(&img, s, m, res),
         ExportFormat::Png24 => {
             let flat = flatten(&img, m);
-            let bytes = png_rgb(&flat, (doc.resolution, doc.resolution_cm), false)?;
+            let bytes = png_rgb(&flat, res, false)?;
             Ok(Exported {
                 animation: None,
                 bytes,
@@ -231,16 +235,56 @@ pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
         }
         ExportFormat::Png32 => Ok(Exported {
             animation: None,
-            bytes: png_rgb(&img, (doc.resolution, doc.resolution_cm), true)?,
+            bytes: png_rgb(&img, res, true)?,
             preview: img,
             palette: Vec::new(),
             transparent: None,
             usage: Vec::new(),
         }),
-        ExportFormat::Jpeg => jpeg(&img, s, m, (doc.resolution, doc.resolution_cm)),
+        ExportFormat::Jpeg => jpeg(&img, s, m, res),
         ExportFormat::WebP => webp(&img, s),
         ExportFormat::JpegXl => jxl(&img, s),
+        ExportFormat::Tiff8 => tiff::tiff8(&img, s, m, res),
+        ExportFormat::Tiff24 => tiff::tiff24(&img, m, res),
+        ExportFormat::Tiff32 => tiff::tiff32(img, res),
+        ExportFormat::Bmp8 => bmp::bmp8(&img, s, m, res),
+        ExportFormat::Bmp24 => bmp::bmp24(&img, m, res),
+        ExportFormat::Ico => ico::ico(&img, s),
     }
+}
+
+/// An export without a palette.
+fn still(bytes: Vec<u8>, preview: RgbaImage) -> Exported {
+    Exported {
+        bytes,
+        preview,
+        palette: Vec::new(),
+        transparent: None,
+        usage: Vec::new(),
+        animation: None,
+    }
+}
+
+/// An export of `img` through the palette of `ix`.
+fn indexed_still(bytes: Vec<u8>, ix: Indexed, img: &RgbaImage) -> Exported {
+    let data = ix.frames.first().map_or(&[][..], |f| f);
+    Exported {
+        preview: render_indexed(data, &ix.palette, img.width(), img.height()),
+        usage: usage(&ix.frames, ix.palette.len()),
+        palette: ix.palette,
+        ..still(bytes, RgbaImage::new(0, 0, Rgba::TRANSPARENT))
+    }
+}
+
+/// The image through its palette for a format without transparency, whatever the settings (kept
+/// from another format) say of it: everything is flattened onto the matte.
+fn opaque_index(img: &RgbaImage, s: &ExportSettings, matte: Matte) -> Indexed {
+    let mut s = s.clone();
+    s.transparency = Transparency::None;
+    for e in &mut s.table {
+        e.transparent = false;
+    }
+    index(&[img], &s, matte, false, false, None)
 }
 
 /// The document's frames `which` as pictures (`current`, already drawn, is reused), drawn on
@@ -1848,10 +1892,52 @@ mod tests {
             let e = export(&d, &with(f)).unwrap_or_else(|e| unreachable!("{f:?}: {e}"));
             assert!(!e.bytes.is_empty(), "{f:?}");
             assert_eq!((e.preview.width(), e.preview.height()), (40, 30), "{f:?}");
+            if f == ExportFormat::Ico {
+                continue; // FireCraft doesn't open icons.
+            }
             let back = crate::formats::open_flat(&e.bytes, Some(file_name("x.png", f)))
                 .unwrap_or_else(|e| unreachable!("{f:?} reads back: {e}"));
             assert_eq!((back.width, back.height), (40, 30), "{f:?}");
         }
+    }
+
+    #[test]
+    fn tiff_and_bmp_read_back_as_previewed_with_their_format() {
+        let mut d = doc();
+        (d.resolution, d.resolution_cm) = (300.0, false);
+        for f in [ExportFormat::Tiff8, ExportFormat::Tiff24, ExportFormat::Tiff32, ExportFormat::Bmp8, ExportFormat::Bmp24] {
+            // Transparency kept from another format doesn't apply.
+            let s = ExportSettings {
+                transparency: Transparency::Alpha,
+                table: vec![firecraft_doc::PaletteEntry { transparent: true, ..firecraft_doc::PaletteEntry::new(Rgba::new(255, 255, 255, 255)) }],
+                ..with(f)
+            };
+            let e = export(&d, &s).unwrap_or_else(|e| unreachable!("{f:?}: {e}"));
+            assert_eq!(e.palette.is_empty(), !f.indexed(), "{f:?}");
+            let clear = e.preview.pixels().iter().any(|p| p.a < 255);
+            assert_eq!(clear, f == ExportFormat::Tiff32, "{f:?}");
+            let back = crate::formats::open_flat(&e.bytes, None).unwrap_or_else(|e| unreachable!("{f:?}: {e}"));
+            assert_eq!(back.render(0), e.preview, "{f:?}");
+            assert_eq!(back.export.format, f, "opened, it exports as itself");
+            assert_eq!((back.resolution, back.resolution_cm), (300.0, false), "{f:?}");
+        }
+    }
+
+    #[test]
+    fn a_tiff_of_many_strips_reads_back() {
+        // Wide rows and more rows than a strip holds, with noise the LZW can't shrink.
+        let mut v = 1u32;
+        let px: Vec<Rgba> = (0..300 * 200)
+            .map(|_| {
+                v = v.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let [a, b, c, _] = v.to_be_bytes();
+                Rgba::new(a, b, c, 255)
+            })
+            .collect();
+        let img = RgbaImage::from_pixels(300, 200, px).unwrap_or_else(|| unreachable!());
+        let e = tiff::tiff32(img.clone(), (72.0, false)).unwrap_or_else(|e| unreachable!("{e}"));
+        let back = crate::formats::open_flat(&e.bytes, None).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(back.render(0), img);
     }
 
     #[test]

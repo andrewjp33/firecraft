@@ -399,6 +399,9 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
     }
     let order = order(&rows, s.sort);
     let mut actions: Vec<Action> = Vec::new();
+    if !s.format.clear_colors() {
+        st.pick = None;
+    }
     // A color the transparency eyedropper took from the preview.
     if let Some((doc, c)) = st.picked.take()
         && doc == id
@@ -477,7 +480,7 @@ pub(crate) fn color_table(app: &mut FireCraftApp, ui: &mut Ui, id: u64) {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (pick, sign) in [(Pick::Select, '='), (Pick::Add, '+'), (Pick::Remove, '-')] {
             let on = st.pick == Some(pick);
-            let r = icons::glyph_button(ui, Glyph::ClearPick(sign), 20.0, !rows.is_empty());
+            let r = icons::glyph_button(ui, Glyph::ClearPick(sign), 20.0, !rows.is_empty() && s.format.clear_colors());
             if on {
                 ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, crate::theme::pal().select), egui::StrokeKind::Inside);
             }
@@ -641,11 +644,12 @@ fn swatches(
         let cell = vec2(edge(c + 1) - at.x, CELL_H);
         // The swatch inside the cell's lines (shared with the neighbours).
         let r = Rect::from_min_max(at + vec2(1.0, 1.0), at + cell);
-        paint_cell(&p, r, row.shown());
+        // A format without transparency exports a transparent color as it is.
+        let e = PaletteEntry { transparent: row.shown().transparent && s.format.clear_colors(), ..row.entry };
+        paint_cell(&p, r, e);
         if st.selected.contains(&i) {
             selected.push(r);
         }
-        let e = row.shown();
         if under.is_some_and(|q| if q.a == 0 { e.transparent || e.color.a == 0 } else { !e.transparent && shows(q, e.color) }) {
             fed.push(r);
         }
@@ -664,7 +668,7 @@ fn swatches(
             inp.pointer.primary_down()
                 && inp.pointer.press_origin().is_some_and(|q| r.contains(q) && clip.contains(q))
         });
-        if held && !row.shown().transparent && row.entry.color.a != 0 {
+        if held && !e.transparent && row.entry.color.a != 0 {
             st.held = Some((st.doc, row.entry.color));
             ui.ctx().request_repaint();
         }
@@ -774,7 +778,7 @@ fn menu(ui: &mut Ui, s: &ExportSettings, rows: &[Row], st: &TableState, feedback
     let transparent = have && sel.iter().all(|&i| rows.get(i).is_some_and(|r| r.entry.transparent));
     let locked = have && sel.iter().all(|&i| rows.get(i).is_some_and(|r| r.entry.locked));
     item(ui, tl!("Snap to Web Safe"), have, Action::SnapWeb);
-    item(ui, if transparent { tl!("Not Transparent") } else { tl!("Transparent") }, have, Action::Transparent);
+    item(ui, if transparent { tl!("Not Transparent") } else { tl!("Transparent") }, have && s.format.clear_colors(), Action::Transparent);
     item(ui, if locked { tl!("Unlock Color") } else { tl!("Lock Color") }, have, Action::Lock);
     item(ui, tl!("Unlock All Colors"), s.locked().next().is_some(), Action::UnlockAll);
     ui.separator();

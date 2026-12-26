@@ -35,10 +35,13 @@ frame delays and the resolution, on 60×40 probes written by ImageMagick (2026-1
 - **Canvas**: transparent (`BGCi = 00ffffff`).
 - **Resolution**: JPEG's JFIF density (300 → 300 pixels/inch); TIFF's XResolution (200 → 200);
   PNG's `pHYs` is shown in **pixels/cm** (5905 px/m → 59.05 pixels/cm, `RSUi = 1`; FireCraft:
-  150 pixels/inch, the whole number it stands for); Targa and BMP open at 72. More in [resolution.md](resolution.md).
+  150 pixels/inch, the whole number it stands for); a BMP's as whole pixels/inch,
+  72 when it has none; Targa opens at 72. More in [resolution.md](resolution.md).
 - Fireworks MX ignores EXIF orientation (phone photos open sideways); FireCraft applies it.
 - Fireworks MX refused the BMPs ImageMagick writes by default (v5 header, 24- and 32-bit) with
   error -2147216341, and opened a BMP3 file. FireCraft reads both.
+- TIFFs and BMPs keep their format for export, as in Fireworks MX (2026-12-26): TIFF 8/24/32, BMP
+  8/24, with a palette Exact. Palette TIFFs of 1, 2, 4 and 8 bits open too.
 - A 16-bit TIFF opened with wrong colours in Fireworks MX (green 183 where the file has 124);
   FireCraft decodes it as other readers do.
 

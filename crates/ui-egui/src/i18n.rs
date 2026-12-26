@@ -372,7 +372,8 @@ pub(crate) mod sources {
             "FireCraft", "Fireworks MX", "Fireworks", "PNG 32", "WebP", "JPEG XL", "GIF", "JPEG", "PNG", "RGB", "HEX:",
             "RGB:", "Eye Candy 4000 LE", "Alien Skin Splat LE", "Bevel Boss...", "Bevel Boss", "Marble...", "Marble",
             "Motion Trail...", "Motion Trail", "Edges...", "Edges", "PS Live Effects", "PS Live Effects...",
-            "GIF Web 216", "GIF WebSnap 128", "GIF WebSnap 256", "Web 216", "PNG 8", "PNG 24", "Windows", "Macintosh",
+            "GIF Web 216", "GIF WebSnap 128", "GIF WebSnap 256", "Web 216", "PNG 8", "PNG 24", "TIFF 8", "TIFF 24",
+            "TIFF 32", "BMP 8", "BMP 24", "ICO", "Windows", "Macintosh",
         ] {
             out.remove(&(String::new(), keep.to_owned()));
         }

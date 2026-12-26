@@ -1167,6 +1167,11 @@ anti-alias	Classic	クラシック
 	Web Dither	Webディザ
 	Web safe	Webセーフ
 	WebP image	WebP画像
+	BMP image	BMP画像
+	TIFF image	TIFF画像
+	Icon	アイコン
+	Sizes:	サイズ:
+	The icon holds the picture at each checked size. Sizes larger than the picture are left out, and a picture that isn't square is centered on a transparent square.	アイコンには、チェックした各サイズの画像が含まれます。画像より大きいサイズは省かれ、正方形でない画像は透明な正方形の中央に配置されます。
 	WebSnap Adaptive	WebSnap アダプティブ
 	WebSnap tolerance:	WebSnapの許容値:
 	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	色とその透明度がすべて色数に収まらない場合、Fireworks MXのように16段階に丸めるのではなく、すべての透明度を保持します（柔らかい境界が滑らかになりますが、色は少し粗くなります）。すべて収まる場合、透明度は常に正確に保持されます。

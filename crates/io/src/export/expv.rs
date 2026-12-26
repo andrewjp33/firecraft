@@ -1,8 +1,8 @@
 //! Export settings in a Fireworks PNG: `MKBv > EXPv` (Fireworks MX's `dom.exportOptions`).
 //!
 //! Field codes measured with the oracle (each option set by script, the file saved, the record
-//! compared): `FMTi` format (0 GIF, 1 JPEG, 2 PNG, 4 GIF animation), `CLRi` colour mode (0
-//! indexed, 1 24 bit, 2 32 bit), `PLTi` palette (0 custom, 1 adaptive, 2 grid = uniform, 3
+//! compared): `FMTi` format (0 GIF, 1 JPEG, 2 PNG, 3 custom: the file type in `MCTi`, `TIFF` or
+//! `BMP `, 4 GIF animation), `CLRi` colour mode (0 indexed, 1 24 bit, 2 32 bit), `PLTi` palette (0 custom, 1 adaptive, 2 grid = uniform, 3
 //! monochrome = grayscale, 4 Macintosh, 5 Windows, 6 exact, 7 Web 216), `PLRi` colours,
 //! `PTNi` transparency (0 none, 1 index, 2 index alpha, 3 rgba), `APSb` WebSnap Adaptive,
 //! `ASTi` its tolerance, `PLDi` dither percent, `GFIb` interlaced, `GLTi` GIF loss, `JPQi`
@@ -26,6 +26,12 @@ use firecraft_raster::Rgba;
 /// FireCraft's format code for formats Fireworks doesn't have (`FCFi`).
 const FC_WEBP: i64 = 1;
 const FC_JPEG_XL: i64 = 2;
+const FC_ICO: i64 = 3;
+
+/// The file types of a custom format (`MCTi`), and Fireworks' creator code beside them (`MCCi`).
+const TYPE_TIFF: i64 = 0x5449_4646;
+const TYPE_BMP: i64 = 0x424d_5020;
+const CREATOR: i64 = 0x4d4b_4259;
 
 pub(crate) fn read(exp: &Node) -> ExportSettings {
     let d = ExportSettings::default();
@@ -37,11 +43,21 @@ pub(crate) fn read(exp: &Node) -> ExportSettings {
         (Some(2), Some(2)) => ExportFormat::Png32,
         (Some(2), _) => ExportFormat::Png8,
         (Some(4), _) => ExportFormat::AnimatedGif,
+        (Some(3), clr) => match (int("MCT"), clr) {
+            (Some(TYPE_TIFF), Some(1)) => ExportFormat::Tiff24,
+            (Some(TYPE_TIFF), Some(2)) => ExportFormat::Tiff32,
+            (Some(TYPE_TIFF), _) => ExportFormat::Tiff8,
+            // (Fireworks MX keeps an opened 32-bit BMP as one; its menu has 8 and 24.)
+            (Some(TYPE_BMP), Some(1 | 2)) => ExportFormat::Bmp24,
+            (Some(TYPE_BMP), _) => ExportFormat::Bmp8,
+            _ => ExportFormat::Gif,
+        },
         _ => ExportFormat::Gif,
     };
     match int("FCF") {
         Some(FC_WEBP) => format = ExportFormat::WebP,
         Some(FC_JPEG_XL) => format = ExportFormat::JpegXl,
+        Some(FC_ICO) => format = ExportFormat::Ico,
         _ => {}
     }
     let colors = int("PLR").map_or(d.colors, |v| v.clamp(2, 256) as u16);
@@ -95,6 +111,7 @@ pub(crate) fn read(exp: &Node) -> ExportSettings {
         quality: byte("FCQ", d.quality).min(100),
         alpha_quality: byte("FCA", d.alpha_quality).min(100),
         lossless: exp.bool_of("FCL").unwrap_or(false),
+        ico_sizes: byte("FCZ", d.ico_sizes),
         remove_unused: exp.bool_of("PLO").unwrap_or(true),
         table,
         sort: firecraft_doc::PaletteSort::None,
@@ -181,8 +198,16 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
         ExportFormat::Png8 => (2, 0),
         ExportFormat::Png24 => (2, 1),
         // Fireworks MX exports FireCraft's own formats as PNG 32.
-        ExportFormat::Png32 | ExportFormat::WebP | ExportFormat::JpegXl => (2, 2),
+        ExportFormat::Png32 | ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Ico => (2, 2),
         ExportFormat::AnimatedGif => (4, 0),
+        ExportFormat::Tiff8 | ExportFormat::Bmp8 => (3, 0),
+        ExportFormat::Tiff24 | ExportFormat::Bmp24 => (3, 1),
+        ExportFormat::Tiff32 => (3, 2),
+    };
+    let file_type = match s.format {
+        ExportFormat::Tiff8 | ExportFormat::Tiff24 | ExportFormat::Tiff32 => Some(TYPE_TIFF),
+        ExportFormat::Bmp8 | ExportFormat::Bmp24 => Some(TYPE_BMP),
+        _ => None,
     };
     let plt = match s.palette {
         PaletteKind::Adaptive | PaletteKind::WebAdaptive => 1,
@@ -202,6 +227,12 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
         Transparency::Alpha => 2,
     };
     set(&mut n, Node::int("FMT", fmt));
+    // Right after the format, as Fireworks writes them, and only with a custom one.
+    n.children.retain(|c| !c.is("MCT") && !c.is("MCC"));
+    if let Some(t) = file_type {
+        let at = n.children.iter().position(|c| c.is("FMT")).map_or(0, |i| i + 1);
+        n.children.splice(at..at, [Node::int("MCT", t), Node::int("MCC", CREATOR)]);
+    }
     set(&mut n, Node::int("CLR", clr));
     set(&mut n, Node::int("PLT", plt));
     // The color table: a custom palette's entries, otherwise the ones with something set
@@ -223,13 +254,14 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
     set(&mut n, Node::bool("AAD", s.auto_difference));
     // FireCraft's own fields, at the end (Fireworks ignores fields it doesn't know).
     n.children.retain(|c| {
-        !["FCF", "FCQ", "FCA", "FCL", "FCJ", "FCM", "FCX", "FCO", "FCP"]
+        !["FCF", "FCQ", "FCA", "FCL", "FCJ", "FCM", "FCX", "FCO", "FCP", "FCZ"]
             .iter()
             .any(|t| c.is(t))
     });
     match s.format {
         ExportFormat::WebP => n.children.push(Node::int("FCF", FC_WEBP)),
         ExportFormat::JpegXl => n.children.push(Node::int("FCF", FC_JPEG_XL)),
+        ExportFormat::Ico => n.children.push(Node::int("FCF", FC_ICO)),
         _ => {}
     }
     n.children.push(Node::int("FCQ", i64::from(s.quality.min(100))));
@@ -238,6 +270,9 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
     n.children.push(Node::bool("FCJ", s.jpeg_full_color));
     n.children.push(Node::int("FCO", i64::from(s.png_optimize.min(7))));
     n.children.push(Node::bool("FCX", s.smooth_alpha));
+    if s.ico_sizes != ExportSettings::default().ico_sizes {
+        n.children.push(Node::int("FCZ", i64::from(s.ico_sizes)));
+    }
     if s.frame_palettes {
         n.children.push(Node::bool("FCP", true));
     }
@@ -435,6 +470,41 @@ mod tests {
         let back = read(&write(&s, &[Frame::default()]));
         assert_eq!(back.palette, PaletteKind::Adaptive);
         assert_eq!(back.table, table[..2]);
+    }
+
+    #[test]
+    fn tiff_and_bmp_are_stored_as_fireworks_mx_does() {
+        // A document set to each in Fireworks MX, and its next save as a GIF.
+        for (format, kind, clr) in [
+            (ExportFormat::Tiff8, TYPE_TIFF, 0),
+            (ExportFormat::Tiff24, TYPE_TIFF, 1),
+            (ExportFormat::Tiff32, TYPE_TIFF, 2),
+            (ExportFormat::Bmp8, TYPE_BMP, 0),
+            (ExportFormat::Bmp24, TYPE_BMP, 1),
+        ] {
+            let s = ExportSettings { format, ..ExportSettings::default() };
+            let n = write(&s, &[Frame::default()]);
+            assert_eq!((n.int_of("FMT"), n.int_of("MCT"), n.int_of("CLR")), (Some(3), Some(kind), Some(clr)));
+            let tags: Vec<&str> = n.children.iter().take(4).map(Node::tag_str).collect();
+            assert_eq!(tags, ["FMT", "MCT", "MCC", "CLR"]);
+            let mut back = read(&n);
+            assert_eq!(back.format, format);
+            back.format = ExportFormat::Gif;
+            let n = write(&back, &[Frame::default()]);
+            assert!(n.child("MCT").is_none() && n.child("MCC").is_none());
+        }
+    }
+
+    #[test]
+    fn ico_keeps_its_sizes() {
+        let mut s = ExportSettings { format: ExportFormat::Ico, ..ExportSettings::default() };
+        s.set_ico_size(48, false);
+        s.set_ico_size(64, true);
+        let n = write(&s, &[Frame::default()]);
+        assert_eq!((n.int_of("FMT"), n.int_of("CLR")), (Some(2), Some(2)), "PNG 32 in Fireworks");
+        let back = read(&n);
+        assert_eq!((back.format, back.ico_sizes), (ExportFormat::Ico, s.ico_sizes));
+        assert!(back.has_ico_size(64) && !back.has_ico_size(48));
     }
 
     #[test]

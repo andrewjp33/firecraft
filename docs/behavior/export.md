@@ -15,9 +15,37 @@ Preview tab shows (the exported file decoded back, with its size). Code: `crates
 | JPEG | `jpeg-encoder` | quality (Fireworks MX's scale), smoothing, progressive, full-resolution color |
 | WebP (FireCraft) | libwebp via the `webp` crate; desktop only | quality, alpha quality, lossless |
 | JPEG XL (FireCraft) | `jixel` (pure Rust, from libjxl-tiny) | quality, alpha quality (alpha distance), lossless |
+| TIFF 8, TIFF 24, TIFF 32 | own (`export/tiff.rs`), LZW from `weezl` | TIFF 8: palette, colors, dither; matte (8, 24) |
+| BMP 8, BMP 24 | own (`export/bmp.rs`) | BMP 8: palette, colors, dither; matte |
+| ICO (FireCraft) | own (`export/ico.rs`) | the sizes in the file |
 
 The AGPL encoders `zenwebp` and `jxl-encoder` were considered and left out (FireCraft is MIT or
 Apache-2.0). The browser build has no C compiler for libwebp, so WebP export is desktop-only for now.
+
+**TIFF and BMP** (measured 2026-12-26 with files Fireworks MX exported by script and from its
+menu, which has TIFF 8/24/32 and BMP 8/24):
+
+* Fireworks MX's TIFFs are little-endian, LZW without a predictor, in strips of about 8 KB, with the
+  resolution in whole pixels per inch (118.11 pixels/cm: 299). FireCraft's are the same, except that
+  a TIFF 32 has the `ExtraSamples` tag (alpha, colors not multiplied by it), which Fireworks MX
+  leaves out though its fourth channel is just that, and a TIFF 8's palette reaches 65535, not 65280.
+* Its BMPs have the 40-byte header, no compression, and 256 palette entries in a BMP 8; FireCraft
+  writes only the entries used. Pixels per meter are `round(ppi / 2.5406 x 100)` of the whole
+  pixels per inch, and read back as `round(ppm / 100 x 2.5406)`: the constant is FirePixel's
+  finding, checked in Fireworks MX with 14 resolutions written and 21 read.
+* Neither BMPs nor a TIFF 8 have transparency: Fireworks MX ignores the setting and flattens the
+  picture. FireCraft hides it, and the color table's transparency buttons are off.
+* By script Fireworks MX also writes 32-bit BMPs (alpha in the fourth byte), and keeps an opened
+  one's format. Its menu doesn't offer them and most programs ignore that alpha; FireCraft shows
+  such a document as BMP 24.
+* Fireworks MX opens all five of FireCraft's files with every pixel the same.
+
+**ICO** holds the picture at each checked size of 16, 24, 32, 48, 64, 128 and 256 pixels (at first
+16, 32, 48 and 256). Sizes larger than the picture's longer side are left out; if none is left, the
+picture's own size is used, at most 256. A picture that isn't square is centered on a transparent
+square. Each size is averaged from the full picture, colors weighted by alpha. 256 is stored as a
+PNG, smaller sizes as 32-bit bitmaps with a mask. The Preview shows the largest size in the file.
+FireCraft doesn't open icons.
 
 **PNG optimizer.** File > Export can recompress PNG 8/24/32 losslessly with `oxipng` (MIT; an
 OptiPNG-style optimizer linking libdeflate, so desktop only): levels 1-6 are its presets 0-5, 7 its
@@ -37,8 +65,9 @@ comparing the records:
 
 | Field | Meaning |
 | --- | --- |
-| `FMTi` | 0 GIF, 1 JPEG, 2 PNG, 4 GIF animation |
-| `CLRi` | 0 indexed, 1 24 bit, 2 32 bit (PNG 8/24/32) |
+| `FMTi` | 0 GIF, 1 JPEG, 2 PNG, 3 custom, 4 GIF animation |
+| `MCTi`, `MCCi` | after `FMTi` 3 only: the file type, `TIFF` or `BMP `, and Fireworks' creator code `MKBY` |
+| `CLRi` | 0 indexed, 1 24 bit, 2 32 bit (PNG, TIFF and BMP 8/24/32) |
 | `PLTi` | 0 custom, 1 adaptive, 2 grid (Uniform), 3 monochrome (Grayscale), 4 Macintosh, 5 Windows, 6 exact, 7 Web 216 |
 | `PALv` | `FCLi` entries of an exact/custom palette (`PLNi` of them) |
 | `PLRi` | colors requested (`numEntriesRequested`) |
