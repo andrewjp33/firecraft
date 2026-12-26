@@ -1,0 +1,13 @@
+[package]
+name = "firecraft-wasm-libc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Memory and sorting for the C code (libwebp) in FireCraft's browser build"
+publish = false
+
+# Not the workspace's lints: this is the one crate with unsafe code, which C's functions need.
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

@@ -9,3 +9,8 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.x86_64-pc-windows-msvc]
 # Link the C runtime statically: no Visual C++ Redistributable (VCRUNTIME140.dll) needed.
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# C in the browser build (libwebp): clang with a small C library, see scripts/wasm-c/tool.sh.
+[env]
+CC_wasm32_unknown_unknown = { value = "scripts/wasm-c/cc", relative = true }
+AR_wasm32_unknown_unknown = { value = "scripts/wasm-c/ar", relative = true }

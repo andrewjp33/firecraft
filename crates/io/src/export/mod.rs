@@ -139,11 +139,6 @@ pub fn matte(doc: &Document, s: &ExportSettings) -> Matte {
     }
 }
 
-/// Whether this build can write `format` (WebP needs libwebp, which the browser build lacks).
-pub fn available(format: ExportFormat) -> bool {
-    format != ExportFormat::WebP || cfg!(not(target_arch = "wasm32"))
-}
-
 /// The file File > Export writes: [`export`]'s bytes, then for PNG formats the lossless PNG
 /// optimizer at the settings' level. (The Preview shows [`export`] alone, which is fast.)
 pub fn export_file(doc: &Document, s: &ExportSettings) -> Result<Vec<u8>> {
@@ -185,9 +180,6 @@ pub fn optimize_png(bytes: Vec<u8>, _level: u8) -> Vec<u8> {
 
 /// Export the document's current frame (every exported frame for an animated GIF).
 pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
-    if !available(s.format) {
-        return Err(Error::Unsupported(format!("{} export isn't available here", s.format.label())));
-    }
     let frame = doc.current_frame.min(doc.frames.len().saturating_sub(1));
     let img = doc.render(frame);
     if img.width() == 0 || img.height() == 0 {
@@ -1362,8 +1354,9 @@ fn decode_still(bytes: &[u8], format: image::ImageFormat) -> Option<RgbaImage> {
 
 // --- WebP --------------------------------------------------------------------------------------
 
-#[cfg(not(target_arch = "wasm32"))]
 fn webp(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
+    #[cfg(target_arch = "wasm32")]
+    firecraft_wasm_libc::link();
     let rgba = img.to_rgba_bytes();
     let mut config = webp::WebPConfig::new().map_err(|()| Error::Png("WebP: no encoder".into()))?;
     config.lossless = i32::from(s.lossless);
@@ -1385,11 +1378,6 @@ fn webp(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
         transparent: None,
         usage: Vec::new(),
     })
-}
-
-#[cfg(target_arch = "wasm32")]
-fn webp(_img: &RgbaImage, _s: &ExportSettings) -> Result<Exported> {
-    Err(Error::Unsupported("WebP export isn't available in the browser version yet".into()))
 }
 
 // --- JPEG XL -----------------------------------------------------------------------------------
@@ -1886,9 +1874,6 @@ mod tests {
     fn every_format_encodes_and_reads_back() {
         let d = doc();
         for f in ExportFormat::ALL {
-            if !available(f) {
-                continue;
-            }
             let e = export(&d, &with(f)).unwrap_or_else(|e| unreachable!("{f:?}: {e}"));
             assert!(!e.bytes.is_empty(), "{f:?}");
             assert_eq!((e.preview.width(), e.preview.height()), (40, 30), "{f:?}");
@@ -2325,9 +2310,6 @@ mod tests {
     fn modern_formats_honour_quality() {
         let d = doc();
         for f in [ExportFormat::WebP, ExportFormat::JpegXl] {
-            if !available(f) {
-                continue;
-            }
             let size = |q: u8, aq: u8| {
                 let s = ExportSettings {
                     quality: q,

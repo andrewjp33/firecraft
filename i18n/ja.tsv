@@ -816,7 +816,6 @@ anti-alias	Classic	クラシック
 	No Smoothing	スムージングなし
 	No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).	シンボルはありません。オブジェクトを選択してF8キーを押してください（変更 > シンボル > シンボルに変換）。
 	No Transparency	透明なし
-	Not available in the browser version yet	ブラウザー版ではまだ利用できません
 	Not for Black & White (always the same two colors) or a custom palette (one color table)	白黒（常に同じ2色）やカスタムパレット（カラーテーブル1つ）には適用されません
 	Not implemented yet	まだ実装されていません
 	Not Transparent	透明にしない

@@ -28,17 +28,19 @@ firecraft-text = { workspace = true }
 png = { workspace = true }
 weezl = { workspace = true }
 thiserror = { workspace = true }
+# WebP export: libwebp (BSD), compiled from C (for the browser build: scripts/wasm-c/tool.sh).
+webp = "0.3"
 
 # JPEG XL, colour-managed to sRGB (moxcms is pure Rust). Multi-threaded on the desktop; the browser build decodes on one thread.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jxl-oxide = { version = "0.12", features = ["moxcms"] }
-# WebP export: libwebp (BSD), compiled from C, so not in the browser build.
-webp = "0.3"
 # Lossless PNG optimization on export (OptiPNG-style levels; links libdeflate, C).
 oxipng = { version = "10.2", default-features = false, features = ["zopfli", "parallel"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 jxl-oxide = { version = "0.12", default-features = false, features = ["moxcms"] }
+# What libwebp needs of a C library.
+firecraft-wasm-libc = { workspace = true }
 
 # The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
 [dev-dependencies]

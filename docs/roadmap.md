@@ -158,8 +158,8 @@ Other items keep their numbers.
      colors' own lightness before the matte (FireCraft: after); plus its dither pattern
    - More dither types, including ones that stay stable from frame to frame in animations (with
      "Maximize colors per frame" each frame has its own table)
-   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP export; WebP and the PNG optimizer in
-     the browser build (libwebp and libdeflate need a C-to-wasm compiler)
+   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP export; the PNG optimizer in the
+     browser build (libdeflate is C: `scripts/wasm-c`, which compiles libwebp there, may do for it)
    - Per-slice optimize settings (with slices, item 9)
    - **16-bit colour (PNG 48/64 export)**: layers, effects and the renderer work in 8 bits per
      channel today (Precise colour math computes in `f64` but stores 8 bits between steps), so a

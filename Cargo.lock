@@ -1269,6 +1269,7 @@ dependencies = [
  "firecraft-fwpng",
  "firecraft-raster",
  "firecraft-text",
+ "firecraft-wasm-libc",
  "gif",
  "image",
  "jixel",
@@ -1330,6 +1331,10 @@ dependencies = [
  "instant",
  "log",
 ]
+
+[[package]]
+name = "firecraft-wasm-libc"
+version = "0.6.0"
 
 [[package]]
 name = "firecraft-web"

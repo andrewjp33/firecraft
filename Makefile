@@ -20,7 +20,7 @@ WIN_TARGET := x86_64-pc-windows-gnu
 MSVC_TARGET := x86_64-pc-windows-msvc
 WASM_TARGET := wasm32-unknown-unknown
 # FireCraft's own packages: `make clean` removes only these, keeping compiled dependencies.
-OWN_PACKAGES := firecraft firecraft-web firecraft-ui-egui firecraft-engine firecraft-io firecraft-doc firecraft-raster firecraft-fwpng
+OWN_PACKAGES := firecraft firecraft-web firecraft-ui-egui firecraft-engine firecraft-io firecraft-doc firecraft-raster firecraft-fwpng firecraft-wasm-libc
 # Fireworks documents to compare against (make parity).
 REF_DIR ?= ../ref_fw_images
 # Each `make parity` run gets its own folder here (date, time, commit), with index.html pages.

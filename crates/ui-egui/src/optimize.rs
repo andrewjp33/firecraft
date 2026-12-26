@@ -100,16 +100,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
                     if matches!(f, ExportFormat::Png8 | ExportFormat::Tiff8) {
                         ui.separator();
                     }
-                    let r = ui.add_enabled(
-                        firecraft_io::export::available(f),
-                        egui::Button::selectable(s.format == f, crate::i18n::tr_any(f.label())),
-                    );
-                    let r = if firecraft_io::export::available(f) {
-                        r
-                    } else {
-                        r.on_disabled_hover_text(tl!("Not available in the browser version yet"))
-                    };
-                    if r.clicked() {
+                    if ui.selectable_label(s.format == f, crate::i18n::tr_any(f.label())).clicked() {
                         s.format = f;
                     }
                 }
