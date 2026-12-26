@@ -1,6 +1,9 @@
-//! ICO (Windows icons and favicons; Fireworks has no such export): the picture at each chosen
-//! size in one file. 256 pixels is stored as a PNG, as Windows' own icons are, smaller sizes as
-//! 32-bit bitmaps, which every program that reads icons takes.
+//! ICO (Windows icons and favicons; Fireworks has no such export): the picture at its full size
+//! and at each chosen one in one file. From 256 pixels a size is stored as a PNG, as in Windows'
+//! own icons, smaller ones as 32-bit bitmaps, which every program that reads icons takes.
+//!
+//! The file's directory has a byte for each of a picture's sides, 256 written as 0. A larger one
+//! is written as 0 too: programs find its size in the PNG.
 
 use firecraft_doc::{ExportSettings, export::ICO_SIZES};
 use firecraft_raster::{Rgba, RgbaImage};
@@ -8,12 +11,12 @@ use firecraft_raster::{Rgba, RgbaImage};
 use super::{Exported, png_rgb, still};
 use crate::Result;
 
-/// The sizes the file gets, smallest first: the chosen ones that aren't larger than the
-/// picture's longer side; if none is left, the picture's own size (256 at most).
+/// The square sizes the file gets, smallest first: the chosen ones that aren't larger than the
+/// picture's longer side, nor the full size over again.
 fn sizes(img: &RgbaImage, s: &ExportSettings) -> Vec<u32> {
-    let side = img.width().max(img.height()).max(1);
-    let fit: Vec<u32> = ICO_SIZES.into_iter().filter(|&n| s.has_ico_size(n) && n <= side).collect();
-    if fit.is_empty() { vec![side.min(256)] } else { fit }
+    let (w, h) = (img.width(), img.height());
+    let again = |n| s.ico_full() && (w, h) == (n, n);
+    ICO_SIZES.into_iter().filter(|&n| s.has_ico_size(n) && n <= w.max(h) && !again(n)).collect()
 }
 
 /// The picture on a transparent square, in the middle (a pixel nearer the top left when it can't be).
@@ -85,14 +88,14 @@ fn shrink(img: &RgbaImage, n: u32) -> RgbaImage {
 /// A size as the icon's 32-bit bitmap: a header of twice the height, the pixels bottom row first,
 /// then a 1-bit mask of the clear pixels for programs that don't read the alpha.
 fn bitmap(img: &RgbaImage) -> Vec<u8> {
-    let n = img.width();
+    let (w, h) = (img.width(), img.height());
     let mut out = Vec::new();
-    let stride = (n as usize).div_ceil(32) * 4;
-    let size = n * n * 4 + stride as u32 * n;
-    for v in [40, n, n * 2, 1 | (32 << 16), 0, size, 0, 0, 0, 0] {
+    let stride = (w as usize).div_ceil(32) * 4;
+    let size = w * h * 4 + stride as u32 * h;
+    for v in [40, w, h * 2, 1 | (32 << 16), 0, size, 0, 0, 0, 0] {
         out.extend(v.to_le_bytes());
     }
-    let rows = || img.pixels().chunks(n.max(1) as usize).rev();
+    let rows = || img.pixels().chunks(w.max(1) as usize).rev();
     out.extend(rows().flatten().flat_map(|p| [p.b, p.g, p.r, p.a]));
     for row in rows() {
         let end = out.len() + stride;
@@ -121,7 +124,12 @@ fn preview(icon: &RgbaImage, img: &RgbaImage) -> RgbaImage {
 
 pub(super) fn ico(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
     let whole = square(img);
-    let icons: Vec<RgbaImage> = sizes(img, s).into_iter().map(|n| shrink(&whole, n)).collect();
+    let mut icons: Vec<RgbaImage> = sizes(img, s).into_iter().map(|n| shrink(&whole, n)).collect();
+    // (Also when nothing else is left.)
+    let full = s.ico_full() || icons.is_empty();
+    if full {
+        icons.push(img.clone());
+    }
     let mut out = Vec::new();
     for v in [0, 1, icons.len() as u16] {
         out.extend(v.to_le_bytes());
@@ -129,11 +137,11 @@ pub(super) fn ico(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
     let mut data = Vec::new();
     let start = 6 + 16 * icons.len();
     for icon in &icons {
-        let n = icon.width();
-        let bytes = if n >= 256 { png_rgb(icon, (72.0, false), true)? } else { bitmap(icon) };
-        // 256 is written as 0.
-        let side = u8::try_from(n).unwrap_or(0);
-        out.extend([side, side, 0, 0]);
+        let (w, h) = (icon.width(), icon.height());
+        let bytes = if w.max(h) >= 256 { png_rgb(icon, (72.0, false), true)? } else { bitmap(icon) };
+        // 256 is written as 0, and so is anything larger.
+        let side = |n: u32| u8::try_from(n).unwrap_or(0);
+        out.extend([side(w), side(h), 0, 0]);
         out.extend(1u16.to_le_bytes());
         out.extend(32u16.to_le_bytes());
         out.extend((bytes.len() as u32).to_le_bytes());
@@ -141,7 +149,7 @@ pub(super) fn ico(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
         data.extend(bytes);
     }
     out.extend(data);
-    let shown = icons.last().map_or_else(|| img.clone(), |icon| preview(icon, img));
+    let shown = icons.last().filter(|_| !full).map_or_else(|| img.clone(), |icon| preview(icon, img));
     Ok(still(out, shown))
 }
 
@@ -173,11 +181,32 @@ mod tests {
             assert_eq!((e.preview.width(), e.preview.height()), (w, h));
             entries(&e.bytes).iter().map(|e| e.0).collect::<Vec<_>>()
         };
-        assert_eq!(sizes(256, 256, &s), [16, 32, 48, 256]);
-        assert_eq!(sizes(64, 40, &s), [16, 32, 48], "none larger than the picture");
-        assert_eq!(sizes(10, 10, &s), [10], "none fits: its own size");
+        assert_eq!(sizes(256, 256, &s), [16, 32, 48, 256], "256 once");
+        assert_eq!(sizes(64, 40, &s), [16, 32, 48, 64], "none larger than the picture");
+        assert_eq!(sizes(10, 10, &s), [10]);
+        let mut chosen = s.clone();
+        chosen.set_ico_full(false);
+        assert_eq!(sizes(64, 40, &chosen), [16, 32, 48]);
+        assert_eq!(sizes(10, 10, &chosen), [10], "none fits: the full size");
         let none = ExportSettings { ico_sizes: 0, ..s };
-        assert_eq!(sizes(600, 600, &none), [256]);
+        assert_eq!(sizes(60, 60, &none), [60]);
+    }
+
+    #[test]
+    fn the_full_size_stays_as_it_is() {
+        let mut s = ExportSettings { ico_sizes: 0, ..ExportSettings::default() };
+        s.set_ico_full(true);
+        for (w, h, png) in [(300, 200, true), (30, 20, false), (20, 300, true)] {
+            let mut img = RgbaImage::new(w, h, RED);
+            img.set(3, 1, Rgba::new(10, 20, 30, 128));
+            let e = ico(&img, &s).unwrap_or_else(|e| unreachable!("{e}"));
+            assert_eq!(e.preview, img);
+            // More than 256 is 0 in the directory.
+            assert_eq!(e.bytes[6..8], [w, h].map(|n| if n > 255 { 0 } else { n as u8 }));
+            assert_eq!(entries(&e.bytes)[0].2.starts_with(b"\x89PNG"), png);
+            let back = crate::icon::pictures(&e.bytes).unwrap_or_else(|e| unreachable!("{e}"));
+            assert!(back == [img], "{w} x {h}");
+        }
     }
 
     #[test]

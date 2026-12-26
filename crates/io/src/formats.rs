@@ -153,10 +153,11 @@ pub fn open_flat(bytes: &[u8], name: Option<String>) -> Result<Document> {
 }
 
 /// An icon's sizes as a document: the largest first, and if there are several each on its own
-/// page, named by its size. It exports as an icon of the sizes it has.
+/// page, named by its size. It exports as an icon of the sizes it has (the largest as the full one).
 fn open_icon(pictures: Vec<RgbaImage>, name: Option<String>) -> Document {
     use firecraft_doc::{ExportFormat, ExportSettings, Page, export::ICO_SIZES};
     let mut export = ExportSettings { format: ExportFormat::Ico, ico_sizes: 0, ..ExportSettings::default() };
+    export.set_ico_full(true);
     for img in &pictures {
         if img.width() == img.height() && ICO_SIZES.contains(&img.width()) {
             export.set_ico_size(img.width(), true);
@@ -951,12 +952,13 @@ mod tests {
         assert_eq!(sniff(&first.bytes, None), Some(Format::Ico));
         let mut doc = open_flat(&first.bytes, Some("a.ico".into())).unwrap_or_else(|e| unreachable!("{e}"));
         let names = |d: &Document| d.pages.as_ref().map(|p| p.list.iter().map(|p| p.name.clone()).collect::<Vec<_>>());
-        assert_eq!(names(&doc), Some(vec!["48 x 48".into(), "32 x 32".into(), "16 x 16".into()]));
-        assert_eq!((doc.width, doc.export.format), (48, firecraft_doc::ExportFormat::Ico));
-        assert_eq!([16, 24, 32, 48, 64, 128, 256].map(|n| doc.export.has_ico_size(n)), [true, false, true, true, false, false, false]);
+        assert_eq!(names(&doc), Some(vec!["64 x 64".into(), "48 x 48".into(), "32 x 32".into(), "16 x 16".into()]));
+        assert_eq!((doc.width, doc.export.format), (64, firecraft_doc::ExportFormat::Ico));
+        assert_eq!([16, 24, 32, 48, 64, 128, 256].map(|n| doc.export.has_ico_size(n)), [true, false, true, true, true, false, false]);
+        assert!(doc.export.ico_full());
         let again = crate::export::export(&doc, &doc.export).unwrap_or_else(|e| unreachable!("{e}"));
         assert_eq!(open_flat(&again.bytes, None).ok().as_ref().and_then(names), names(&doc));
-        crate::show_page(&mut doc, 2);
+        crate::show_page(&mut doc, 3);
         assert_eq!((doc.width, doc.height), (16, 16));
         assert_eq!(doc.render(0).get(8, 8), Some(Rgba::new(200, 30, 60, 255)));
 

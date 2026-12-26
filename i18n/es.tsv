@@ -1171,7 +1171,8 @@ anti-alias	Classic	Clásico
 	TIFF image	Imagen TIFF
 	Icon	Icono
 	Sizes:	Tamaños:
-	The icon holds the picture at each checked size. Sizes larger than the picture are left out, and a picture that isn't square is centered on a transparent square.	El icono contiene la imagen en cada tamaño marcado. Se omiten los tamaños mayores que la imagen, y una imagen que no es cuadrada se centra en un cuadrado transparente.
+	Full size ({size})	Tamaño completo ({size})
+	The icon holds the picture at each checked size. The numbered sizes are square: a picture that isn't is centered on a transparent background. Some programs only read icons up to 256 pixels.	El icono contiene la imagen en cada tamaño marcado. Los tamaños numerados son cuadrados: una imagen que no lo es se centra en un fondo transparente. Algunos programas solo leen iconos de hasta 256 píxeles.
 	WebSnap Adaptive	WebSnap adaptable
 	WebSnap tolerance:	Tolerancia de WebSnap:
 	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Cuando los colores y su transparencia no caben todos en el número de colores, conservar cada nivel de transparencia (bordes suaves más uniformes, colores algo más toscos) en lugar de redondearla a 16 niveles como hace Fireworks MX. Cuando todo cabe, la transparencia siempre se conserva exacta.

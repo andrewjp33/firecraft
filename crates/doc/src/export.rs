@@ -289,7 +289,8 @@ pub struct ExportSettings {
     pub alpha_quality: u8,
     /// WebP / JPEG XL: lossless.
     pub lossless: bool,
-    /// ICO: the sizes in the file, a bit for each of [`ICO_SIZES`].
+    /// ICO: the sizes in the file, a bit for each of [`ICO_SIZES`] and the highest for the
+    /// picture's own (see [`ico_full`](Self::ico_full)).
     pub ico_sizes: u8,
     /// Fireworks MX's Remove Unused Colors (`PLOb`, on by default): palette entries no pixel
     /// uses are left out of the file, locked colors excepted.
@@ -334,7 +335,7 @@ impl Default for ExportSettings {
             alpha_quality: 100,
             lossless: false,
             // 16, 32, 48 and 256: what Windows and browsers look for.
-            ico_sizes: 0b100_1101,
+            ico_sizes: 0b1100_1101,
             remove_unused: true,
             table: Vec::new(),
             sort: PaletteSort::None,
@@ -370,6 +371,15 @@ impl ExportSettings {
     /// Whether an ICO export holds this size.
     pub fn has_ico_size(&self, size: u32) -> bool {
         self.ico_sizes & Self::ico_bit(size) != 0
+    }
+
+    /// Whether an ICO export holds the picture at its full size, whatever that is.
+    pub fn ico_full(&self) -> bool {
+        self.ico_sizes & 0x80 != 0
+    }
+
+    pub fn set_ico_full(&mut self, on: bool) {
+        self.ico_sizes = if on { self.ico_sizes | 0x80 } else { self.ico_sizes & 0x7F };
     }
 
     pub fn set_ico_size(&mut self, size: u32, on: bool) {

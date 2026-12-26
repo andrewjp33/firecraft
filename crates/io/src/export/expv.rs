@@ -500,11 +500,14 @@ mod tests {
         let mut s = ExportSettings { format: ExportFormat::Ico, ..ExportSettings::default() };
         s.set_ico_size(48, false);
         s.set_ico_size(64, true);
+        s.set_ico_full(false);
         let n = write(&s, &[Frame::default()]);
         assert_eq!((n.int_of("FMT"), n.int_of("CLR")), (Some(2), Some(2)), "PNG 32 in Fireworks");
         let back = read(&n);
         assert_eq!((back.format, back.ico_sizes), (ExportFormat::Ico, s.ico_sizes));
-        assert!(back.has_ico_size(64) && !back.has_ico_size(48));
+        assert!(back.has_ico_size(64) && !back.has_ico_size(48) && !back.ico_full());
+        s.set_ico_full(true);
+        assert_eq!(read(&write(&s, &[Frame::default()])).ico_sizes, s.ico_sizes);
     }
 
     #[test]

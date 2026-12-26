@@ -1169,7 +1169,8 @@ anti-alias	Classic	Klasik
 	TIFF image	TIFF görüntüsü
 	Icon	Simge
 	Sizes:	Boyutlar:
-	The icon holds the picture at each checked size. Sizes larger than the picture are left out, and a picture that isn't square is centered on a transparent square.	Simge, görüntüyü işaretlenen her boyutta içerir. Görüntüden büyük boyutlar atlanır ve kare olmayan bir görüntü saydam bir karenin ortasına yerleştirilir.
+	Full size ({size})	Tam boyut ({size})
+	The icon holds the picture at each checked size. The numbered sizes are square: a picture that isn't is centered on a transparent background. Some programs only read icons up to 256 pixels.	Simge, görüntüyü işaretlenen her boyutta içerir. Numaralı boyutlar karedir: kare olmayan bir görüntü saydam bir arka planın ortasına yerleştirilir. Bazı programlar yalnızca 256 piksele kadar olan simgeleri okur.
 	WebSnap Adaptive	WebSnap Uyarlamalı
 	WebSnap tolerance:	WebSnap toleransı:
 	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Renkler ve saydamlıkları renk sayısına sığmadığında, Fireworks MX'in yaptığı gibi 16 düzeye yuvarlamak yerine her saydamlık düzeyini koru (daha pürüzsüz yumuşak kenarlar, biraz daha kaba renkler). Her şey sığdığında saydamlık her zaman birebir korunur.

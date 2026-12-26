@@ -1171,7 +1171,8 @@ anti-alias	Classic	Classique
 	TIFF image	Image TIFF
 	Icon	Icône
 	Sizes:	Tailles :
-	The icon holds the picture at each checked size. Sizes larger than the picture are left out, and a picture that isn't square is centered on a transparent square.	L'icône contient l'image dans chaque taille cochée. Les tailles supérieures à celle de l'image sont omises, et une image qui n'est pas carrée est centrée sur un carré transparent.
+	Full size ({size})	Taille réelle ({size})
+	The icon holds the picture at each checked size. The numbered sizes are square: a picture that isn't is centered on a transparent background. Some programs only read icons up to 256 pixels.	L'icône contient l'image dans chaque taille cochée. Les tailles numérotées sont carrées : une image qui ne l'est pas est centrée sur un fond transparent. Certains programmes ne lisent que les icônes de 256 pixels au plus.
 	WebSnap Adaptive	WebSnap adaptatif
 	WebSnap tolerance:	Tolérance WebSnap :
 	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Quand les couleurs et leur transparence ne tiennent pas toutes dans le nombre de couleurs, conserver chaque niveau de transparence (bords doux plus lisses, couleurs un peu plus grossières) au lieu de l'arrondir à 16 niveaux comme le fait Fireworks MX. Quand tout tient, la transparence est toujours conservée exactement.

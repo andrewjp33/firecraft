@@ -40,11 +40,14 @@ menu, which has TIFF 8/24/32 and BMP 8/24):
   such a document as BMP 24.
 * Fireworks MX opens all five of FireCraft's files with every pixel the same.
 
-**ICO** holds the picture at each checked size of 16, 24, 32, 48, 64, 128 and 256 pixels (at first
-16, 32, 48 and 256). Sizes larger than the picture's longer side are left out; if none is left, the
-picture's own size is used, at most 256. A picture that isn't square is centered on a transparent
-square. Each size is averaged from the full picture, colors weighted by alpha. 256 is stored as a
-PNG, smaller sizes as 32-bit bitmaps with a mask. The Preview shows the largest size in the file.
+**ICO** holds the picture at its full size, square or not, and beside it at each checked size of 16,
+24, 32, 48, 64, 128 and 256 pixels (at first Full size, 16, 32, 48 and 256). Sizes larger than the
+picture's longer side, or the same as the full size, are left out and grayed; if nothing is left,
+the full size is used. In the numbered sizes a picture that isn't square is centered on a transparent
+square, averaged from the full picture, colors weighted by alpha. From 256 pixels a size is stored as
+a PNG, smaller ones as 32-bit bitmaps with a mask. An icon's directory has one byte for each side, 0
+for 256: a larger picture is written as 0 too, and its size is in its PNG, which not every program
+reads. The Preview shows the largest size in the file.
 How icons open: [opening-files.md](opening-files.md).
 
 **PNG optimizer.** File > Export can recompress PNG 8/24/32 losslessly with `oxipng` (MIT; an
@@ -83,9 +86,10 @@ comparing the records:
 | `FLPi` | animation repeats (0 forever) |
 | `FNLv` | frames: `FNMv{FNPi, FNDi (delay, 1/100 s), VISb (export)}` |
 
-FireCraft adds `FCFi` (1 WebP, 2 JPEG XL; `FMTi`/`CLRi` then say PNG 32, which Fireworks MX
+FireCraft adds `FCFi` (1 WebP, 2 JPEG XL, 3 ICO; `FMTi`/`CLRi` then say PNG 32, which Fireworks MX
 exports instead), `FCQi`/`FCAi` (quality, alpha quality), `FCLb` (lossless), `FCJb` (full-resolution
-JPEG color), `FCMi` (matte), `FCOi` (PNG optimizer level), `FCXb` (Smoother alpha). A record read from a file is kept exactly while its settings are
+JPEG color), `FCMi` (matte), `FCOi` (PNG optimizer level), `FCXb` (Smoother alpha), `FCZi` (ICO: a bit for
+each size from 16 to 256, 128 for the full size). A record read from a file is kept exactly while its settings are
 unchanged; a new document gets Fireworks MX's default record (now with its frame delays, which new
 documents didn't carry to Fireworks MX before). Fireworks MX reads FireCraft's records back as set
 (checked for GIF, JPEG, PNG 8 with alpha, animated GIF with the Windows palette, WebP).

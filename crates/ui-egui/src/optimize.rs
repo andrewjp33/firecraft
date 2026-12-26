@@ -22,7 +22,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     let id = d.id;
     let before = d.doc.export.clone();
     let mut s = before.clone();
-    let load = settings(ui, &mut s);
+    let load = settings(ui, &mut s, (d.doc.width, d.doc.height));
     // Another palette keeps the table's entries with something set (Fireworks MX keeps its
     // table, and applies it to the new palette where the colors meet).
     if s.palette != PaletteKind::Custom && before.palette == PaletteKind::Custom {
@@ -65,8 +65,9 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     }
 }
 
-/// The settings above the color table; true when Custom... asks for a palette file.
-fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
+/// The settings above the color table, for a document of this `size`; true when Custom... asks for a
+/// palette file.
+fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
         ui.label(tl!("Settings:"));
@@ -122,7 +123,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings) -> bool {
         | ExportFormat::Tiff24
         | ExportFormat::Tiff32
         | ExportFormat::Bmp24 => {}
-        ExportFormat::Ico => ico(ui, s),
+        ExportFormat::Ico => ico(ui, s, size),
         ExportFormat::WebP | ExportFormat::JpegXl => modern(ui, s),
     }
     if s.format.png() && firecraft_io::export::png_optimizer_available() {
@@ -363,16 +364,24 @@ fn jpeg(ui: &mut Ui, s: &mut ExportSettings) {
         .on_hover_text(tl!("No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files"));
 }
 
-/// The sizes in an icon.
-fn ico(ui: &mut Ui, s: &mut ExportSettings) {
+/// The sizes in an icon: the full one, and others beside it.
+fn ico(ui: &mut Ui, s: &mut ExportSettings, (w, h): (u32, u32)) {
     ui.label(tl!("Sizes:")).on_hover_text(
-        tl!("The icon holds the picture at each checked size. Sizes larger than the picture are left \
-         out, and a picture that isn't square is centered on a transparent square."),
+        tl!("The icon holds the picture at each checked size. The numbered sizes are square: a picture \
+         that isn't is centered on a transparent background. Some programs only read icons up to 256 \
+         pixels."),
     );
+    let mut full = s.ico_full();
+    let label = crate::i18n::trf("Full size ({size})", &[("size", &format!("{w} x {h}"))]);
+    if ui.checkbox(&mut full, label).changed() {
+        s.set_ico_full(full);
+    }
     egui::Grid::new("opt_ico_sizes").num_columns(4).show(ui, |ui| {
         for (i, n) in firecraft_doc::export::ICO_SIZES.into_iter().enumerate() {
-            let mut on = s.has_ico_size(n);
-            if ui.checkbox(&mut on, n.to_string()).changed() {
+            // The full size again, or more than there is: neither is a choice.
+            let (same, larger) = (full && (w, h) == (n, n), n > w.max(h));
+            let mut on = same || !larger && s.has_ico_size(n);
+            if ui.add_enabled(!same && !larger, egui::Checkbox::new(&mut on, n.to_string())).changed() {
                 s.set_ico_size(n, on);
             }
             if i % 4 == 3 {
