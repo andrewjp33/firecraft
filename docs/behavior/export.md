@@ -33,8 +33,12 @@ menu, which has TIFF 8/24/32 and BMP 8/24):
   writes only the entries used. Pixels per meter are `round(ppi / 2.5406 x 100)` of the whole
   pixels per inch, and read back as `round(ppm / 100 x 2.5406)`: the constant is FirePixel's
   finding, checked in Fireworks MX with 14 resolutions written and 21 read.
-* Neither BMPs nor a TIFF 8 have transparency: Fireworks MX ignores the setting and flattens the
-  picture. FireCraft hides it, and the color table's transparency buttons are off.
+* BMP 8 and TIFF 8 files have no transparency, though Fireworks MX looks as if they did: with Index or
+  Alpha Transparency set (its panel has no menu for it with TIFF 8, but the setting stays from another
+  format or a script), its Preview shows the clear pixels as a checkerboard, fully clear or not at
+  all (seen with TIFF 8). Its file has them white (tried without a matte), with nothing that marks the color as clear (no
+  TIFF tag, no value in the BMP palette's fourth byte), and Fireworks MX itself opens it opaque.
+  FireCraft's Preview shows the file as it will be, and the color table's transparency buttons are off.
 * By script Fireworks MX also writes 32-bit BMPs (alpha in the fourth byte), and keeps an opened
   one's format. Its menu doesn't offer them and most programs ignore that alpha; FireCraft shows
   such a document as BMP 24.
