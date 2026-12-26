@@ -399,6 +399,13 @@ Other items keep their numbers.
     16 x 16 drawn pixel by pixel. Until then only Full size is checked at first: a size that is just
     shrunk adds nothing most programs don't do themselves. Opened icons already have a page for each
     size; the export could use a page's own picture where its size matches.
+31. **Cursors (`.cur`), opening and export** (the user, 2026-12-26). The same file as an icon but for
+    type 2 in the header and a hotspot for each size, x and y from the top left, in the directory's
+    fields for planes and bits per pixel, so most of `icon.rs` and `export/ico.rs` carries over. New:
+    showing and setting the hotspot, and keeping it in the PNG. To mind when opening: a Targa can start
+    with the same bytes (`00 00 02 00`), and classic cursors invert the screen where the mask is set
+    and the color isn't black. Small cursors need item 30's hand-tuned sizes too. Animated cursors
+    (`.ani`) are another container, not part of this.
 
 ## When needed
 
