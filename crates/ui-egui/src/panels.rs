@@ -286,6 +286,19 @@ fn item_target(d: &DocState, (rect, row): (Rect, Row), dragged: Moved, y: f32) -
     }
 }
 
+/// The rows as drop places: the space between two rows is shared between them, so that a drop there
+/// counts, and the line above one row is the line below the row over it.
+fn touching(rows: &[(Rect, Row)]) -> Vec<(Rect, Row)> {
+    let mut out = rows.to_vec();
+    for i in 1..out.len() {
+        if let Some([(a, _), (b, _)]) = out.get_mut(i - 1..=i) {
+            let middle = (a.bottom() + b.top()) / 2.0;
+            (a.max.y, b.min.y) = (middle, middle);
+        }
+    }
+    out
+}
+
 fn drop_target(
     d: &firecraft_engine::DocState,
     rows: &[(Rect, Row)],
@@ -298,10 +311,8 @@ fn drop_target(
     {
         return Some(Drop::Layer(0, last.bottom()));
     }
-    let (rect, row) = rows
-        .iter()
-        .find(|(r, _)| y >= r.top() && y < r.bottom())
-        .copied()?;
+    let rows = touching(rows);
+    let (rect, row) = rows.iter().find(|(r, _)| y >= r.top() && y < r.bottom()).copied()?;
     match dragged {
         Dragged::Item(what) => item_target(d, (rect, row), what, y),
         Dragged::Layer(from) => {
@@ -2101,5 +2112,29 @@ mod tests {
         assert!(is_inside(grandchild, child));
         assert!(!is_inside(top, top));
         assert!(!is_inside(child, ElementRef::new(1, 3)));
+    }
+
+    #[test]
+    fn objects_drop_between_rows_at_one_line() {
+        use firecraft_doc::{Bitmap, Document};
+        let mut d = DocState::new(Document::new(50, 50, 72.0, None));
+        for _ in 0..3 {
+            let image = firecraft_raster::RgbaImage::new(4, 4, firecraft_raster::Rgba::WHITE);
+            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        }
+        let li = d.selection[0].layer;
+        d.selection = vec![ElementRef::new(li, 0)];
+        // Rows 23 high, 3 apart, the top object first.
+        let row = |top: f32, i| (Rect::from_x_y_ranges(0.0..=100.0, top..=top + 23.0), Row::Object(ElementRef::new(li, i)));
+        let rows = [row(100.0, 2), row(126.0, 1), row(152.0, 0)];
+        let at = |y: f32| match drop_target(&d, &rows, Dragged::Item(Moved::Selection), y) {
+            Some(Drop::Item(spot, _, line)) => Some((spot.at, line)),
+            _ => None,
+        };
+        // From the middle of the top row to the middle of the next: one place, one line.
+        for y in [113.0, 122.9, 123.0, 124.0, 125.0, 126.0, 137.0] {
+            assert_eq!(at(y), Some((2, 124.5)), "at {y}");
+        }
+        assert_eq!([99.0, 105.0, 140.0, 174.0, 176.0].map(at), [None, Some((3, 100.0)), Some((1, 150.5)), Some((0, 175.0)), None]);
     }
 }

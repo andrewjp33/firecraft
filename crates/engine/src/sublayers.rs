@@ -539,21 +539,25 @@ impl DocState {
             extract(tree, None, &is, if *i == to.layer { &mut spot } else { &mut elsewhere }, &mut moved);
         }
         let mut now: Vec<(usize, Vec<u32>)> = Vec::new();
-        for (i, mut tree, _) in trees {
+        let mut same_order = true;
+        for (i, mut tree, before) in trees {
             if i == to.layer {
                 let Some(list) = branches_in(&mut tree, spot.0) else { return };
                 let at = spot.1.min(list.len());
                 list.splice(at..at, std::mem::take(&mut moved));
             }
             if let Some(l) = changed.get_mut(i) {
-                now.push((i, l.put_tree(f, tree)));
+                let after = l.put_tree(f, tree);
+                same_order &= after == before;
+                now.push((i, after));
             }
         }
+        // (A tree says where objects are, by number, not which: hence the order too.)
         let same = |i: &usize| {
             let (Some(a), Some(b)) = (self.doc.layers.get(*i), changed.get(*i)) else { return true };
             a.tree(f) == b.tree(f)
         };
-        if layers.iter().all(same) && from.iter().all(|i| *i == to.layer) {
+        if same_order && layers.iter().all(same) && from.iter().all(|i| *i == to.layer) {
             return;
         }
         let label = match what {
@@ -888,6 +892,33 @@ mod tests {
         }
         assert_eq!(show(&d), "");
         assert!(d.doc.layers[0].sublayers.is_none());
+    }
+
+    #[test]
+    fn objects_dragged_within_their_layer_move() {
+        let mut d = DocState::new(Document::new(50, 50, 72.0, None));
+        for n in ["a", "b", "c"] {
+            d.add_element(object(n), "Add");
+        }
+        // The bottom one in between the two above, and to the top.
+        d.selection = vec![at(&d, "a")];
+        d.move_to(Dragged::Selection, spot(0, None, 2));
+        assert_eq!(show(&d), "b *a c");
+        d.move_to(Dragged::Selection, spot(0, None, 3));
+        assert_eq!(show(&d), "b c *a");
+        // Down again; dropped where it is, nothing happens (no history step).
+        d.move_to(Dragged::Selection, spot(0, None, 0));
+        assert_eq!(show(&d), "*a b c");
+        let steps = d.history.labels().count();
+        d.move_to(Dragged::Selection, spot(0, None, 0));
+        d.move_to(Dragged::Selection, spot(0, None, 1));
+        assert_eq!((show(&d).as_str(), d.history.labels().count()), ("*a b c", steps));
+        // The same inside a sublayer.
+        let mut d = sample();
+        let a = id(&d, "A");
+        d.selection = vec![at(&d, "2")];
+        d.move_to(Dragged::Selection, spot(0, Some(a), 2));
+        assert_eq!(show(&d), "1 A(3 *2 B(4)) 5");
     }
 
     #[test]
