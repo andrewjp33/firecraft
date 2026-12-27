@@ -1239,6 +1239,8 @@ impl Animation {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Element {
+    /// Which object it is, for undo to find it again. Never saved.
+    pub id: crate::ObjectId,
     pub name: Option<String>,
     pub visible: bool,
     /// Locked (Fireworks CS's per-object lock, `LCKb`): can't be selected or edited. Fireworks
@@ -1305,6 +1307,7 @@ impl Element {
 
     pub fn new(kind: ElementKind) -> Self {
         Self {
+            id: crate::ObjectId::new(),
             name: None,
             visible: true,
             locked: false,

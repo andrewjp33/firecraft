@@ -12,6 +12,7 @@ pub use crop::CropRect;
 mod fills;
 mod filters;
 mod flatten;
+mod follow;
 pub use filters::filter_image;
 mod animation;
 mod history;
@@ -718,10 +719,16 @@ impl DocState {
             firecraft_doc::settle_sublayers(&mut self.doc.layers, &before.layers);
             firecraft_io::settle_shared(&mut self.doc, before);
         }
+        self.settle_ids();
         if let Some(r) = self.make_current_after.take() {
             self.make_current(r);
         }
         self.touch();
+    }
+
+    fn settle_ids(&mut self) {
+        let frame = self.frame();
+        firecraft_doc::settle_ids(&mut self.doc.layers, frame);
     }
 
     /// What is selected now, as an undo step keeps it.
@@ -773,8 +780,7 @@ impl DocState {
         self.commit_live_edit();
         let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.undo(&self.doc, now) {
-            self.doc = d;
-            self.restore_selected(sel);
+            self.restore(d, sel);
         }
     }
 
@@ -782,14 +788,14 @@ impl DocState {
         self.commit_live_edit();
         let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.redo(&self.doc, now) {
-            self.doc = d;
-            self.restore_selected(sel);
+            self.restore(d, sel);
         }
     }
 
-    /// After undo or redo: the step's pixel selection comes back with the bitmap it applied to;
-    /// without one, the objects selected now stay selected (those that still exist).
-    fn restore_selected(&mut self, sel: Selected) {
+    /// Undo or redo to `doc`: the step's pixel selection comes back with the bitmap it applied to;
+    /// without one, the objects selected now stay selected, wherever they are in `doc` (those that
+    /// are in it).
+    fn restore(&mut self, doc: Document, sel: Selected) {
         if let Some(guides) = sel.guides {
             self.symbol_nine = guides;
         }
@@ -797,7 +803,10 @@ impl DocState {
         self.bitmap_edit = sel.editing;
         if self.pixels.is_some() || self.bitmap_edit.is_some() {
             self.selection = sel.objects;
+        } else if !self.selection.is_empty() {
+            self.selection = follow::Places::of(&self.doc).follow(&self.selection, &follow::Places::of(&doc));
         }
+        self.doc = doc;
         self.after_history();
     }
 
@@ -2124,6 +2133,7 @@ impl DocState {
     pub fn commit_live_edit(&mut self) {
         if let Some(e) = self.live_edit.take() {
             firecraft_doc::settle_sublayers(&mut self.doc.layers, &e.before.layers);
+            self.settle_ids();
             if let Some(r) = self.make_current_after.take() {
                 self.make_current(r);
             }

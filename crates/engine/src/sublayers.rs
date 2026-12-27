@@ -913,12 +913,74 @@ mod tests {
         d.move_to(Dragged::Selection, spot(0, None, 0));
         d.move_to(Dragged::Selection, spot(0, None, 1));
         assert_eq!((show(&d).as_str(), d.history.labels().count()), ("*a b c", steps));
+        // Undo and redo: it stays selected, wherever it goes; so does another one picked since.
+        d.undo();
+        assert_eq!(show(&d), "b c *a");
+        d.undo();
+        assert_eq!(show(&d), "b *a c");
+        d.selection = vec![at(&d, "c")];
+        d.undo();
+        assert_eq!(show(&d), "a b *c");
+        d.redo();
+        d.redo();
+        assert_eq!(show(&d), "b *c a");
         // The same inside a sublayer.
         let mut d = sample();
         let a = id(&d, "A");
         d.selection = vec![at(&d, "2")];
         d.move_to(Dragged::Selection, spot(0, Some(a), 2));
         assert_eq!(show(&d), "1 A(3 *2 B(4)) 5");
+    }
+
+    #[test]
+    fn undo_and_redo_keep_the_same_objects_selected() {
+        let mut d = DocState::new(Document::new(50, 50, 72.0, None));
+        for n in ["a", "b", "c"] {
+            d.add_element(object(n), "Add");
+        }
+        // One below deleted, another picked, then undone: that one, not its neighbor.
+        d.selection = vec![at(&d, "a")];
+        d.delete();
+        assert_eq!(show(&d), "b c");
+        d.selection = vec![at(&d, "b")];
+        d.undo();
+        assert_eq!(show(&d), "a *b c");
+        d.redo();
+        assert_eq!(show(&d), "*b c");
+        d.undo();
+        // To another layer and back.
+        d.new_layer();
+        d.selection = vec![at(&d, "a")];
+        d.move_to(Dragged::Selection, spot(1, None, 0));
+        assert_eq!(show(&d), "b c | *a");
+        d.undo();
+        assert_eq!(show(&d), "*a b c | ");
+        // Grouped: the group, and without it what was in it.
+        d.selection = vec![at(&d, "a"), at(&d, "c")];
+        d.group();
+        assert_eq!(show(&d), "b *new | ");
+        d.undo();
+        assert_eq!(show(&d), "*a b *c | ");
+        d.redo();
+        assert_eq!(show(&d), "b *new | ");
+        d.ungroup();
+        assert_eq!(show(&d), "b *a *c | ");
+        d.undo();
+        assert_eq!(show(&d), "b *new | ");
+        d.undo();
+        // A copy undone is gone; its original's neighbor isn't selected in its place.
+        d.selection = vec![at(&d, "a")];
+        d.duplicate(false);
+        assert_eq!(d.selection, [ElementRef::new(0, 1)]);
+        d.undo();
+        assert_eq!(show(&d), "a b c | ");
+        // The copy moved below its original, then back.
+        d.selection = vec![at(&d, "a")];
+        d.duplicate(false);
+        d.move_to(Dragged::Selection, spot(0, None, 0));
+        assert_eq!(d.selection, [ElementRef::new(0, 0)]);
+        d.undo();
+        assert_eq!(d.selection, [ElementRef::new(0, 1)]);
     }
 
     #[test]
@@ -999,7 +1061,7 @@ mod tests {
         assert_eq!(show(&d), "1 5 | B(*4 A(2 3))");
         assert!(d.doc.layers[0].sublayers.is_none());
         d.undo();
-        assert_eq!(show(&d), "B(4 A(2 3)) 1 5 | ");
+        assert_eq!(show(&d), "B(*4 A(2 3)) 1 5 | ");
     }
 
     /// Layer and sublayer names, bottom first, as in the Layers panel of frame `f`.
