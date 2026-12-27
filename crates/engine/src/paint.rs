@@ -990,7 +990,7 @@ impl DocState {
     }
 
     /// The bitmap a fill pressed at this point applies to, and which of its pixels.
-    fn bucket_mask(&self, x: f64, y: f64, opts: &ToolOptions) -> Option<(FillArea, Mask)> {
+    pub(crate) fn bucket_mask(&self, x: f64, y: f64, opts: &ToolOptions) -> Option<(FillArea, Mask)> {
         let (area, whole) = self.fill_target(x, y)?;
         let b = &area.bitmap;
         let paint = &opts.paint;
@@ -1094,11 +1094,11 @@ impl DocState {
 }
 
 /// What a fill works on (see [`DocState::fill_target`]).
-struct FillArea {
+pub(crate) struct FillArea {
     /// `None`: a new bitmap.
-    target: Option<ElementRef>,
+    pub(crate) target: Option<ElementRef>,
     /// Its pixels as the fill sees them (an edited bitmap grown to cover the selection).
-    bitmap: Bitmap,
+    pub(crate) bitmap: Bitmap,
 }
 
 /// Paint `shade(canvas x, canvas y)` through `mask` (bitmap-sized).

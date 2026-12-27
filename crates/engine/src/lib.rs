@@ -7,6 +7,8 @@ pub mod align_panel;
 mod attributes;
 mod canvas;
 pub use canvas::Anchor;
+mod content_fill;
+pub use content_fill::ContentFilled;
 mod crop;
 pub use crop::CropRect;
 mod fills;
@@ -593,6 +595,8 @@ pub struct DocState {
     /// Image stamps of the bitmaps Insert > Empty Bitmap made: a bitmap still holding one is
     /// untouched (every write gives an image a new stamp), and goes away once deselected.
     empty_bitmaps: Vec<u64>,
+    /// How many Content-Aware Fills were made: each is another variation (undo doesn't count back).
+    content_fills: u64,
     /// Bumped on every change; the UI re-renders the canvas when it moves.
     pub revision: u64,
     /// (from, to, area): the changes from revision `from` to `to` were all inside `area` (x0, y0,
@@ -643,6 +647,7 @@ impl DocState {
             live_edit: None,
             live_paint: None,
             empty_bitmaps: Vec::new(),
+            content_fills: 0,
             bitmap_edit: None,
             make_current_after: None,
             live_selection: None,

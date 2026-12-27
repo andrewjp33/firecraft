@@ -36,6 +36,9 @@ pub enum Tool {
     PaintBucket,
     /// Fireworks MX's Gradient tool (the Paint Bucket's flyout).
     Gradient,
+    /// FireCraft's Content-Aware Fill (the Paint Bucket's flyout): replaces an area with what
+    /// continues its surroundings.
+    ContentFill,
     // Vector
     Line,
     Pen,
@@ -79,6 +82,7 @@ impl Tool {
             Tool::Eyedropper => "Eyedropper tool",
             Tool::PaintBucket => "Paint Bucket tool",
             Tool::Gradient => "Gradient tool",
+            Tool::ContentFill => "Content-Aware Fill tool",
             Tool::Line => "Line tool",
             Tool::Pen => "Pen tool",
             Tool::Rectangle => "Rectangle tool",
@@ -124,7 +128,7 @@ impl Tool {
             Tool::Blur => 'R',
             Tool::RubberStamp => 'S',
             Tool::Eyedropper => 'I',
-            Tool::PaintBucket | Tool::Gradient => 'G',
+            Tool::PaintBucket | Tool::Gradient | Tool::ContentFill => 'G',
             Tool::Line => 'N',
             Tool::Pen => 'P',
             Tool::Rectangle | Tool::Ellipse | Tool::Shape(_) => 'U',
@@ -153,6 +157,7 @@ impl Tool {
                 | Tool::RubberStamp
                 | Tool::PaintBucket
                 | Tool::Gradient
+                | Tool::ContentFill
                 | Tool::Scale
                 | Tool::Crop
                 | Tool::Skew
@@ -203,6 +208,11 @@ pub struct PaintOptions {
     pub bucket_edge: Edge,
     /// Paint Bucket fills the whole pixel selection instead of the similar pixels in it.
     pub bucket_fill_selection: bool,
+    /// Content-Aware Fill: how far around the area it copies from, in pixels.
+    pub aware_reach: u32,
+    /// Content-Aware Fill without a selection: pixels replaced around the similar ones, for
+    /// their soft edge.
+    pub aware_expand: u32,
 }
 
 impl Default for PaintOptions {
@@ -225,6 +235,8 @@ impl Default for PaintOptions {
             bucket_tolerance: 32,
             bucket_edge: Edge::AntiAlias,
             bucket_fill_selection: false,
+            aware_reach: 100,
+            aware_expand: 2,
         }
     }
 }

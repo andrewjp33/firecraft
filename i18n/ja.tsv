@@ -592,6 +592,17 @@ paragraph	After:	後:
 	Fill Options	塗りのオプション
 	Fill over stroke	線の上に塗る
 	Fill Selection	選択範囲を塗りつぶす
+	Content-Aware Fill	周囲に合わせた塗りつぶし
+	Content-Aware Fill tool	周囲に合わせた塗りつぶしツール
+	Expand:	拡張:
+	Also replace this many pixels around the similar ones, for their soft edge	似たピクセルの周囲も、ぼけた縁を含めるためにこのピクセル数だけ置き換えます
+	Sample within:	サンプル範囲:
+	How many pixels around the area to copy from. Lower it if something unwanted is copied.	領域の周囲何ピクセルからコピーするかを指定します。不要なものがコピーされる場合は値を小さくしてください。
+	Click to replace the selection with its surroundings.	クリックすると、選択範囲を周囲の内容で置き換えます。
+	Select an area and click, or click a color to replace it with its surroundings.	領域を選択してクリックするか、色をクリックすると、周囲の内容で置き換えます。
+	Click again for another variation.	もう一度クリックすると、別の結果になります。
+	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	周囲に合わせた塗りつぶしはビットマップで使用します。ビットマップをクリックするか、先にその一部を選択してください。
+	Nothing is left around the area to copy from. Select less of the bitmap.	領域の周囲にコピーできる部分が残っていません。ビットマップの選択範囲を小さくしてください。
 	Fill Texture	塗りのテクスチャ
 	Fill the whole pixel selection instead of the similar pixels in it	その中の似たピクセルではなく、ピクセル選択範囲全体を塗りつぶします
 	Filters	フィルター

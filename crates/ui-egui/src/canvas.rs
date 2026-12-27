@@ -848,6 +848,7 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
         | Tool::Eyedropper
         | Tool::PaintBucket
         | Tool::Gradient
+        | Tool::ContentFill
         | Tool::Line
         | Tool::Rectangle
         | Tool::Ellipse
@@ -1348,6 +1349,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::RubberStamp
             | Tool::PaintBucket
             | Tool::Gradient
+            | Tool::ContentFill
             | Tool::Slice
             | Tool::Hotspot
             | Tool::Crop
@@ -1404,7 +1406,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Pencil => Some(crate::cursors::Cur::Pencil),
             Tool::Eyedropper => Some(crate::cursors::Cur::Eyedropper),
             // The Gradient tool shows the Paint Bucket's (Fireworks MX).
-            Tool::PaintBucket | Tool::Gradient => Some(crate::cursors::Cur::PaintBucket),
+            Tool::PaintBucket | Tool::Gradient | Tool::ContentFill => Some(crate::cursors::Cur::PaintBucket),
             Tool::Text => Some(crate::cursors::Cur::Text),
             // An open hand, also while dragging (Fireworks MX).
             Tool::Hand => Some(crate::cursors::Cur::Hand),
@@ -1747,6 +1749,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             ctx.request_repaint();
         }
     }
+    // What a Content-Aware Fill made now came to.
+    let mut filled = None;
     if resp.drag_stopped() {
         if let (Some(a), Some(b)) = (view.drag_start, drag_now.or(hover)) {
             let (ax, ay) = vp.to_doc(a);
@@ -1831,6 +1835,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     let (a, b) = shape_points(tool, (ax, ay), (bx, by), mods);
                     d.paint_bucket_drag(a, b, &options);
                 }
+                // As a click where the drag began.
+                Tool::ContentFill => filled = Some(d.content_aware_fill(ax, ay, &options)),
                 // Drag a box with the Zoom tool: zoom so the box fills the view (Alt/right-drag: out).
                 Tool::Zoom => {
                     let (w, h) = ((bx - ax).abs() as f32, (by - ay).abs() as f32);
@@ -1945,6 +1951,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // A click fills as the Paint Bucket does, with the gradient across what it fills; by a
             // selected gradient-filled object, it moves the gradient's round handle there.
             Tool::Gradient => d.gradient_click(x, y, &options),
+            Tool::ContentFill => filled = Some(d.content_aware_fill(x, y, &options)),
             // Fixed Size: a click puts the box there, its top-left pixel under the pointer
             // (Fireworks MX). Otherwise a click ends the selection.
             Tool::Marquee | Tool::OvalMarquee if options.marquee_style == firecraft_engine::MarqueeStyle::FixedSize => {
@@ -1979,6 +1986,16 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             _ => {}
         }
+    }
+    match filled {
+        Some(firecraft_engine::ContentFilled::Done) => app.status = None,
+        Some(firecraft_engine::ContentFilled::NoBitmap) => {
+            app.status = Some((tl!("Content-Aware Fill works on bitmaps: click one, or select an area of one first.").into(), false));
+        }
+        Some(firecraft_engine::ContentFilled::NothingAround) => {
+            app.status = Some((tl!("Nothing is left around the area to copy from. Select less of the bitmap.").into(), false));
+        }
+        None => {}
     }
     // The Polygon Lasso closes on a double-click (Fireworks MX), or with Enter (FireCraft).
     if tool == Tool::PolygonLasso

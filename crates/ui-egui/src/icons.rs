@@ -260,6 +260,18 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             p.add(Shape::convex_polygon(pts, Color32::from_gray(150), s));
             p.line_segment([at(0.3, 0.5), at(0.75, 0.5)], Stroke::new(2.0, Color32::WHITE));
         }
+        // The bucket pouring a sparkle.
+        Tool::ContentFill => {
+            let pts = vec![at(0.3, 0.38), at(0.6, 0.1), at(0.92, 0.42), at(0.62, 0.72)];
+            p.add(Shape::convex_polygon(pts, Color32::from_gray(220), s));
+            let (o, long, short) = (at(0.24, 0.72), w * 0.26, w * 0.075);
+            let ray = |x: f32, y: f32| o + vec2(x, y);
+            let blue = Color32::from_rgb(40, 120, 220);
+            // Two slim diamonds: egui fills convex shapes only.
+            for (a, b) in [(long, short), (short, long)] {
+                p.add(Shape::convex_polygon(vec![ray(-a, 0.0), ray(0.0, -b), ray(a, 0.0), ray(0.0, b)], blue, Stroke::NONE));
+            }
+        }
         Tool::Line => {
             p.line_segment([at(0.1, 0.9), at(0.9, 0.1)], s);
         }

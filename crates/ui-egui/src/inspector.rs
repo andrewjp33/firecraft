@@ -146,6 +146,7 @@ fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Tool::RubberStamp => rubber_stamp(app, ui),
             Tool::PaintBucket => paint_bucket(app, ui),
             Tool::Gradient => gradient_tool(app, ui),
+            Tool::ContentFill => content_fill(app, ui),
             Tool::NineSlice => crate::nine::inspector(app, ui),
             // The crop box's W, H, X and Y under the Document's name, its hint beside.
             Tool::Crop => {
@@ -616,6 +617,38 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     fill_area_fields(ui, "gradient", &mut app.session.options.paint);
     ui.separator();
     paint_mix(ui, &mut app.session.options.paint);
+}
+
+fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    use crate::tool_settings::{AWARE_EXPAND, AWARE_REACH};
+    identity(ui, Tool::ContentFill.label(), Some(Tool::ContentFill), |_| {});
+    let selected = app.session.active_doc().is_some_and(|d| d.pixels.is_some());
+    let paint = &mut app.session.options.paint;
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            // What a click takes without a selection; a selection is filled whole.
+            ui.add_enabled_ui(!selected, |ui| {
+                ui.label(tl!("Tolerance:"));
+                ui.spacing_mut().slider_width = TOLERANCE_RAIL;
+                crate::theme::slider(ui, theme::precise(Slider::new(&mut paint.bucket_tolerance, 0..=255)));
+                ui.add_space(8.0);
+                ui.label(tl!("Expand:"));
+                ui.add(DragValue::new(&mut paint.aware_expand).range(AWARE_EXPAND))
+                    .on_hover_text(tl!("Also replace this many pixels around the similar ones, for their soft edge"));
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label(tl!("Sample within:"));
+            ui.add(DragValue::new(&mut paint.aware_reach).range(AWARE_REACH))
+                .on_hover_text(tl!("How many pixels around the area to copy from. Lower it if something unwanted is copied."));
+        });
+        ui.weak(if selected {
+            tl!("Click to replace the selection with its surroundings.")
+        } else {
+            tl!("Select an area and click, or click a color to replace it with its surroundings.")
+        });
+        ui.weak(tl!("Click again for another variation."));
+    });
 }
 
 /// A selected fill's Edge: Hard Edge, Anti-Alias or Feather and its amount.

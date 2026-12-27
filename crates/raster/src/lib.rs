@@ -4,6 +4,7 @@ pub mod quantize;
 pub mod bevel;
 pub mod blend;
 pub mod colormath;
+pub mod content_fill;
 pub mod effects;
 pub mod filters;
 pub mod fwhsl;

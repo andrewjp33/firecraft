@@ -590,6 +590,17 @@ paragraph	After:	После:
 	Fill Options	Параметры заливки
 	Fill over stroke	Заливка поверх обводки
 	Fill Selection	Залить выделение
+	Content-Aware Fill	Заливка с учётом содержимого
+	Content-Aware Fill tool	Инструмент «Заливка с учётом содержимого»
+	Expand:	Расширить:
+	Also replace this many pixels around the similar ones, for their soft edge	Заменить также столько пикселей вокруг похожих, чтобы захватить их мягкий край
+	Sample within:	Брать в пределах:
+	How many pixels around the area to copy from. Lower it if something unwanted is copied.	Из скольких пикселей вокруг области копировать. Уменьшите значение, если копируется что-то лишнее.
+	Click to replace the selection with its surroundings.	Щёлкните, чтобы заменить выделение тем, что его окружает.
+	Select an area and click, or click a color to replace it with its surroundings.	Выделите область и щёлкните или щёлкните цвет, чтобы заменить его тем, что его окружает.
+	Click again for another variation.	Щёлкните ещё раз, чтобы получить другой вариант.
+	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	Заливка с учётом содержимого работает с растровыми изображениями: щёлкните изображение или сначала выделите его область.
+	Nothing is left around the area to copy from. Select less of the bitmap.	Вокруг области не осталось ничего, что можно скопировать. Выделите меньшую часть изображения.
 	Fill Texture	Текстура заливки
 	Fill the whole pixel selection instead of the similar pixels in it	Залить всё выделение пикселей, а не только похожие пиксели в нём
 	Filters	Фильтры

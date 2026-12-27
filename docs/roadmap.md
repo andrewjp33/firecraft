@@ -46,6 +46,9 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Missing Fonts, Fonts folder, saving text Fireworks MX opens ([behavior/text.md](behavior/text.md))
 - Fills: Fill Options, Edit Gradient (stops, opacity, presets), Web Dither, Pattern, handles on the
   canvas, Gradient tool, Hard/Anti-Alias/Feather edges ([behavior/gradients.md](behavior/gradients.md))
+- Content-Aware Fill tool (FireCraft's own, in the Paint Bucket's slot): replaces a pixel selection or
+  the similar pixels with what continues their surroundings
+  ([behavior/content-aware-fill.md](behavior/content-aware-fill.md))
 - Objects: clipboard (shared with Fireworks), Duplicate/Clone, Group/Ungroup, Arrange, Align,
   Rotate/Flip, Numeric Transform, names, per-object show/hide and lock, Layers panel reordering,
   Superselect/Subselect, live dragging, Modify > Flatten Selection, Merge Down and Flatten Layers

@@ -94,6 +94,37 @@ impl Mask {
         }
     }
 
+    /// Grow the selected area by `n` pixels all around, with round corners; what is added is
+    /// fully selected.
+    pub fn expand(&mut self, n: u32) {
+        let (w, h) = (self.width as usize, self.height as usize);
+        if n == 0 || w == 0 || self.data.len() < w * h {
+            return;
+        }
+        let old = self.data.clone();
+        let r = i64::from(n);
+        // For each row's selected runs, the part of each nearby row they reach.
+        for (y, row) in old.chunks_exact(w).enumerate() {
+            let mut x = 0;
+            while let Some(from) = row.iter().skip(x).position(|v| *v > 0).map(|k| x + k) {
+                let to = row.iter().skip(from).position(|v| *v == 0).map_or(w, |k| from + k);
+                for dy in -r..=r {
+                    let reach = f64::from(n).powi(2) - (dy * dy) as f64;
+                    let side = (reach + f64::from(n) * 0.5).max(0.0).sqrt() as usize;
+                    let start = (y as i64 + dy) * w as i64;
+                    if start < 0 || start >= (w * h) as i64 {
+                        continue;
+                    }
+                    let (l, t) = (start as usize + from.saturating_sub(side), start as usize + (to + side).min(w));
+                    if let Some(run) = self.data.get_mut(l..t) {
+                        run.iter_mut().filter(|v| **v == 0).for_each(|v| *v = 255);
+                    }
+                }
+                x = to;
+            }
+        }
+    }
+
     pub fn invert(&mut self) {
         self.data.iter_mut().for_each(|v| *v = 255 - *v);
     }
@@ -147,6 +178,24 @@ impl Mask {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanding_adds_a_round_rim() {
+        let mut m = Mask::new(9, 9);
+        m.set(4, 4, 200);
+        m.expand(2);
+        let rows: Vec<String> = m.data().chunks(9).map(|r| r.iter().map(|v| if *v > 0 { '#' } else { '.' }).collect()).collect();
+        let want = [".........", ".........", "...###...", "..#####..", "..#####..", "..#####..", "...###...", ".........", "........."];
+        assert_eq!(rows, want);
+        assert_eq!(m.get(4, 4), 200);
+        // At the edge, and more than the whole.
+        let mut m = Mask::new(5, 3);
+        m.set(0, 0, 255);
+        m.expand(1);
+        assert_eq!(m.data(), &[255, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        m.expand(50);
+        assert!(m.data().iter().all(|v| *v == 255));
+    }
 
     #[test]
     fn combine_modes() {

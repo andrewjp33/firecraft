@@ -592,6 +592,17 @@ paragraph	After:	Dopo:
 	Fill Options	Opzioni di riempimento
 	Fill over stroke	Riempimento sopra traccia
 	Fill Selection	Riempi selezione
+	Content-Aware Fill	Riempimento in base al contenuto
+	Content-Aware Fill tool	Strumento Riempimento in base al contenuto
+	Expand:	Espandi:
+	Also replace this many pixels around the similar ones, for their soft edge	Sostituisci anche questo numero di pixel intorno a quelli simili, per il loro bordo sfumato
+	Sample within:	Campiona entro:
+	How many pixels around the area to copy from. Lower it if something unwanted is copied.	Da quanti pixel intorno all'area copiare. Riduci il valore se viene copiato qualcosa di indesiderato.
+	Click to replace the selection with its surroundings.	Fai clic per sostituire la selezione con ciò che la circonda.
+	Select an area and click, or click a color to replace it with its surroundings.	Seleziona un'area e fai clic, oppure fai clic su un colore per sostituirlo con ciò che lo circonda.
+	Click again for another variation.	Fai di nuovo clic per ottenere un'altra variante.
+	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	Il riempimento in base al contenuto funziona sulle bitmap: fai clic su una bitmap o selezionane prima un'area.
+	Nothing is left around the area to copy from. Select less of the bitmap.	Intorno all'area non resta nulla da copiare. Seleziona una parte più piccola della bitmap.
 	Fill Texture	Texture del riempimento
 	Fill the whole pixel selection instead of the similar pixels in it	Riempi l'intera selezione di pixel invece dei soli pixel simili al suo interno
 	Filters	Filtri

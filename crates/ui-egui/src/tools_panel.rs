@@ -62,16 +62,20 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
         Tool::Lasso => &[Tool::PolygonLasso],
         Tool::Scale => &[Tool::Skew, Tool::Distort, Tool::NineSlice],
         Tool::Rectangle => &RECTANGLE_FLYOUT,
-        Tool::PaintBucket => &[Tool::Gradient],
+        Tool::PaintBucket => &[Tool::Gradient, Tool::ContentFill],
         _ => &[],
     }
+}
+
+fn text_width(ui: &egui::Ui, text: &str, font: egui::FontId) -> f32 {
+    ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, Color32::WHITE).size().x)
 }
 
 /// A caption's font: `size`, or smaller for text wider than `width` (a long word in another
 /// language on the narrow sidebar), down to 7 points.
 fn fitted(ui: &egui::Ui, text: &str, size: f32, width: f32) -> egui::FontId {
     let font = egui::FontId::proportional(size);
-    let w = ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE).size().x);
+    let w = text_width(ui, text, font.clone());
     if w <= width {
         font
     } else {
@@ -234,6 +238,10 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
     }
 }
 
+/// Where a flyout row's text starts, right of its icon.
+const FLYOUT_TEXT: f32 = 28.0;
+const FLYOUT_FONT: egui::FontId = egui::FontId::proportional(12.0);
+
 /// The slot's tools as a menu beside the button; picking one selects it, clicking elsewhere
 /// closes the menu.
 fn flyout(
@@ -250,12 +258,15 @@ fn flyout(
     let shown = area.show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 1.0);
+            let label = |t: Tool| match t.shortcut() {
+                Some(k) => format!("{}  ({k})", crate::i18n::tr_any(t.label())),
+                None => crate::i18n::tr_any(t.label()).to_owned(),
+            };
+            // Wide enough for the longest name.
+            let width = group.iter().fold(190.0f32, |w, &t| w.max(FLYOUT_TEXT + text_width(ui, &label(t), FLYOUT_FONT) + 8.0));
             for &t in group {
-                let label = match t.shortcut() {
-                    Some(k) => format!("{}  ({k})", crate::i18n::tr_any(t.label())),
-                    None => crate::i18n::tr_any(t.label()).to_owned(),
-                };
-                let (row, resp) = ui.allocate_exact_size(vec2(190.0, 22.0), Sense::click());
+                let label = label(t);
+                let (row, resp) = ui.allocate_exact_size(vec2(width, 22.0), Sense::click());
                 let p = theme::pal();
                 let current = app.session.tool == t;
                 let icon = Rect::from_min_size(row.min, vec2(22.0, 22.0));
@@ -289,10 +300,10 @@ fn flyout(
                     if resp.hovered() { p.select_text } else { p.text }
                 };
                 ui.painter().text(
-                    row.left_center() + vec2(28.0, 0.0),
+                    row.left_center() + vec2(FLYOUT_TEXT, 0.0),
                     egui::Align2::LEFT_CENTER,
                     label,
-                    egui::FontId::proportional(12.0),
+                    FLYOUT_FONT,
                     col,
                 );
                 if resp.clicked() {
