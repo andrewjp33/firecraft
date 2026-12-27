@@ -69,8 +69,7 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
 }
 
 /// Note the tool in use for its slot, which goes on showing it when another slot's tool is chosen
-/// (Fireworks MX; until FireCraft is closed, as there). The letter keys still start at a slot's first tool
-/// (also Fireworks MX, both 2026-12-27).
+/// (Fireworks MX, 2026-12-27; until FireCraft is closed, as there).
 pub fn remember(used: &mut Vec<Tool>, tool: Tool) {
     let slot = |t: Tool| {
         let mut slots = SECTIONS.iter().flat_map(|(_, tools)| tools.iter().copied());
@@ -82,6 +81,15 @@ pub fn remember(used: &mut Vec<Tool>, tool: Tool) {
     let its = slot(tool);
     used.retain(|t| slot(*t) != its);
     used.push(tool);
+}
+
+/// The tool the letter key of `tools`, a slot's, chooses: from another slot's tool the last one used of
+/// them, as Fireworks CS6 (the user's choice; MX always starts at the first), else the next one.
+pub fn key_tool(used: &[Tool], tools: &[Tool], current: Tool) -> Option<Tool> {
+    match tools.iter().position(|t| *t == current) {
+        Some(i) => tools.get((i + 1) % tools.len()).copied(),
+        None => used.iter().find(|t| tools.contains(t)).or(tools.first()).copied(),
+    }
 }
 
 /// The tool a slot shows: the one in use if it is the slot's, else the last one used of it.
@@ -476,6 +484,12 @@ mod tests {
         assert_eq!(shown_tool(&used, Tool::PaintBucket, Tool::Text), Tool::Gradient);
         assert_eq!(shown_tool(&used, Tool::Marquee, Tool::Text), Tool::OvalMarquee);
         assert_eq!(shown_tool(&used, Tool::Lasso, Tool::Text), Tool::Lasso);
+        // Its key goes back to that one, then on through the slot.
+        let slot = [Tool::PaintBucket, Tool::Gradient, Tool::ContentFill];
+        assert_eq!(key_tool(&used, &slot, Tool::Text), Some(Tool::Gradient));
+        assert_eq!(key_tool(&used, &slot, Tool::Gradient), Some(Tool::ContentFill));
+        assert_eq!(key_tool(&used, &slot, Tool::ContentFill), Some(Tool::PaintBucket));
+        assert_eq!(key_tool(&[], &slot, Tool::Text), Some(Tool::PaintBucket));
         // Back to the first one, and a tool held for a moment (never remembered).
         remember(&mut used, Tool::PaintBucket);
         remember(&mut used, Tool::PolygonLasso);

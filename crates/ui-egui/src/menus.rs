@@ -1395,7 +1395,8 @@ fn fine_step(screen_pixels: f64, zoom: f64) -> f64 {
 /// Single-letter tool keys.
 fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     let pressed = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
-    // Single-letter tool shortcuts (pressing again cycles a shared slot, as in Fireworks; keys from
+    // Single-letter tool shortcuts (the first press goes back to a shared slot's last tool, the
+    // next ones cycle it; keys from
     // Fireworks MX's shortcut file).
     let rectangles: Vec<Tool> = [Tool::Rectangle, Tool::Ellipse].into_iter().chain(ShapeKind::ALL.map(Tool::Shape)).collect();
     let letters: [(Key, &[Tool]); 19] = [
@@ -1420,12 +1421,10 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::G, &[Tool::PaintBucket, Tool::Gradient, Tool::ContentFill]),
     ];
     for (k, tools) in letters {
-        if pressed(Modifiers::NONE, k) {
-            let cur = tools.iter().position(|t| *t == app.session.tool);
-            let next = cur.map(|i| (i + 1) % tools.len()).unwrap_or(0);
-            if let Some(t) = tools.get(next) {
-                app.session.tool = *t;
-            }
+        if pressed(Modifiers::NONE, k)
+            && let Some(t) = crate::tools_panel::key_tool(&app.slot_tools, tools, app.session.tool)
+        {
+            app.session.tool = t;
         }
     }
 }
