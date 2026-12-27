@@ -603,6 +603,13 @@ paragraph	After:	Sonra:
 	Nothing is left around the area to copy from. Select a smaller area.	Alanın çevresinde kopyalanacak bir şey kalmadı. Daha küçük bir alan seçin.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Yalnızca doldurduğunuz bit eşlemden değil, görünen her şeyden kopyalar. Doldurulacak bir bit eşlem yoksa sonuç yeni bir bit eşleme konur.
 	Match Colors	Renkleri Uyumlu Hale Getir
+	Fill Transparent Pixels	Saydam Pikselleri Doldur
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Fırçayla üzerinden geçtiğiniz saydam pikselleri de doldurur. Kapalıyken saydam kalırlar, böylece kesilmiş şekiller kenarlarını korur.
+	Refine on Pause	Duraklayınca İyileştir
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Durakladığınızda veya bıraktığınızda tüm alanı yeniden doldurur; sonuç genellikle daha temiz olur. Kapalıyken sürüklerken gördüğünüz sonuç kalır.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Yalnızca saydam piksellerin üzerinden geçildi. Doldurmak için "Saydam Pikselleri Doldur" seçeneğini işaretleyin.
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	İçeriğe Duyarlı Fırça bit eşlemlerde çalışır. Diğer nesneleri kapatmak için "Tüm Belgeyi Kullan" seçeneğini işaretleyin.
+	Brush inside the selection.	Seçimin içinde fırçalayın.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Kopyalanan parçaların birleştiği yerlerdeki hafif renk farklarını giderir. Bu seçenek olmadan yalnızca birebir kopya yapılır, yeni renk oluşmaz.
 	Fill Texture	Dolgu Dokusu
 	Fill the whole pixel selection instead of the similar pixels in it	İçindeki benzer pikseller yerine piksel seçiminin tamamını doldur

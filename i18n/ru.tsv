@@ -601,6 +601,13 @@ paragraph	After:	После:
 	Nothing is left around the area to copy from. Select a smaller area.	Вокруг области не осталось ничего, что можно скопировать. Выделите область поменьше.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Копирует из всего видимого, а не только из заливаемого изображения. Если заливать нечего, результат помещается в новое растровое изображение.
 	Match Colors	Согласовать цвета
+	Fill Transparent Pixels	Заливать прозрачные пиксели
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Заливает и прозрачные пиксели, по которым вы проводите кистью. Иначе они остаются прозрачными, и вырезанные фигуры сохраняют свои края.
+	Refine on Pause	Улучшать при паузе
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Заново заливает всю область, когда вы останавливаетесь или отпускаете кнопку; обычно так получается чище. Иначе остаётся то, что вы видели при перетаскивании.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Кисть прошла только по прозрачным пикселям. Чтобы залить их, включите «Заливать прозрачные пиксели».
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Кисть с учётом содержимого работает с растровыми изображениями. Чтобы закрыть другие объекты, включите «Использовать весь документ».
+	Brush inside the selection.	Проводите кистью внутри выделения.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Сглаживает небольшие перепады цвета там, где сходятся скопированные части. Без этого делаются только точные копии, и новых цветов не появляется.
 	Fill Texture	Текстура заливки
 	Fill the whole pixel selection instead of the similar pixels in it	Залить всё выделение пикселей, а не только похожие пиксели в нём

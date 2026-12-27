@@ -62,15 +62,24 @@ raster crate.
   since, and those within 6 pixels of either (11 to 31% of the older ones per step of 8 pixels), so
   the rest of the picture stays still.
 * **When the brush rests** (0.15 s) or the button goes up, the whole area is filled again at once,
-  as Content-Aware Fill would. Of five strokes, tried with three seeds each, three came
+  as Content-Aware Fill would: the drag had to choose its first pixels while most of the area was
+  still unknown, and only ever saw thin slices of it. Of five strokes, tried with three seeds each, three came
   out clearly cleaner that way; one, over lettering, came out worse (see Limits).
+  Without **Refine on Pause** (on at first; the user's request) this is left out, and what the drag showed stays;
+  letting go then only fills what came since the last update.
 * Letting go keeps the result in one undo step ("Content-Aware Brush"). Escape during the drag puts
   everything back. Every stroke is another variation; within a stroke it stays the same one.
 * **Size** and **Edge** are the tip's, as the Rubber Stamp's (30 and 10% at first). Going over a
   pixel again adds nothing to a soft edge. **Use Entire Document** and **Match Colors** are shared with
   Content-Aware Fill and mean the same, with the same rules for a new bitmap.
 * A pixel selection limits the brush and stays as it is. Alt and Shift give the Lasso, as above.
-* Transparent pixels are left alone unless the stroke begins on one; then they are filled.
+* **Fill Transparent Pixels** (off at first): without it, transparent pixels brushed over stay as they
+  are, so a cut-out keeps its edge, and a speck beside it becomes transparent. With it they are filled
+  and transparency is never copied, also beside the bitmap up to the canvas's edge, as with
+  Content-Aware Fill. (At first it depended on the pixel
+  the stroke began on; nobody could see that, so the user had it replaced.)
+* It changes the bitmap the Rubber Stamp would. Where nothing is drawn under the press and no bitmap is
+  selected, that is the nearest one, so a stroke can begin beside a cut-out.
 
 The filling runs on another thread, one job at a time, each with all that has come since the last.
 Measured 2026-12-27 (debug build): 26 to 167 ms per update on average over a stroke, at most 41 to 439

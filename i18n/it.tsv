@@ -603,6 +603,13 @@ paragraph	After:	Dopo:
 	Nothing is left around the area to copy from. Select a smaller area.	Intorno all'area non resta nulla da copiare. Seleziona un'area più piccola.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copia da tutto ciò che è visibile, non solo dalla bitmap da riempire. Se non c'è una bitmap da riempire, il risultato va in una nuova.
 	Match Colors	Uniforma colori
+	Fill Transparent Pixels	Riempi pixel trasparenti
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Riempie anche i pixel trasparenti su cui passi. Altrimenti restano trasparenti e le forme scontornate mantengono i bordi.
+	Refine on Pause	Rifinisci alla pausa
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Riempie di nuovo tutta l'area quando ti fermi o rilasci, di solito con un risultato più pulito. Altrimenti resta ciò che hai visto trascinando.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Sono stati toccati solo pixel trasparenti. Per riempirli, seleziona "Riempi pixel trasparenti".
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Il Pennello in base al contenuto funziona sulle bitmap. Per coprire altri oggetti, seleziona "Usa l'intero documento".
+	Brush inside the selection.	Passa il pennello dentro la selezione.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Attenua le lievi differenze di colore dove le parti copiate si incontrano. Senza questa opzione vengono fatte solo copie esatte, quindi non compaiono nuovi colori.
 	Fill Texture	Texture del riempimento
 	Fill the whole pixel selection instead of the similar pixels in it	Riempi l'intera selezione di pixel invece dei soli pixel simili al suo interno

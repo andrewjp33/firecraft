@@ -28,9 +28,15 @@ pub struct ContentStroke {
     at: (i64, i64),
     /// What was brushed, and how strongly (the tip's soft edge).
     area: Mask,
-    /// What of the picture can be brushed: inside the pixel selection, and not the transparent
-    /// pixels unless the stroke began on one (they are then what is to be filled).
+    /// The pixel selection: only inside it can be brushed.
     clip: Option<Mask>,
+    /// Without Fill Transparent Pixels, the picture's transparent pixels, which stay as they are;
+    /// and whether the brush went over one.
+    clear: Option<Mask>,
+    over_clear: bool,
+    fill_transparent: bool,
+    /// Whether the whole area is filled again at once when the brush rests or the stroke ends.
+    refine: bool,
     dab: Dab,
     last: (f64, f64),
     /// Counts up as the area grows; the ones the fill has grown to and settled for.
@@ -97,6 +103,16 @@ impl ContentStroke {
                 }
             }
         }
+        if let Some(clear) = &self.clear {
+            for y in t..b {
+                for x in l..r {
+                    if clear.get(x, y) > 0 && self.area.get(x, y) > 0 {
+                        self.area.set(x, y, 0);
+                        self.over_clear = true;
+                    }
+                }
+            }
+        }
         self.version += 1;
         Some((l, t, r, b))
     }
@@ -135,20 +151,18 @@ impl DocState {
         let paint = &opts.paint;
         let (cw, ch) = (i64::from(self.doc.width), i64::from(self.doc.height));
         let whole = paint.aware_entire_document;
-        let (target, layer) = if whole { self.lay_into(x, y) } else { (self.paint_target(x, y), None) };
+        let (target, layer) = if whole { self.lay_into(x, y) } else { (self.brush_target(x, y), None) };
         let own = match target.and_then(|t| self.element(t)).map(|e| &e.kind) {
             Some(ElementKind::Bitmap(b)) => Some(b.clone()),
             _ if whole => None,
             _ => return Err(ContentFilled::NoBitmap),
         };
-        let (picture, at) = match &own {
-            Some(b) if !whole => (b.image.clone(), (b.x, b.y)),
-            _ => (self.doc.render(self.frame()), (0, 0)),
-        };
-        // With Use Entire Document a stroke can go past the bitmap's edge: it covers the canvas
+        let has_bitmap = own.is_some();
+        // With Use Entire Document or Fill Transparent Pixels a stroke can go past the bitmap's edge
+        // (which can't be seen: a bitmap is cut to what isn't transparent): it covers the canvas
         // meanwhile.
-        let (base, origin) = match &own {
-            Some(b) if !whole => (b.image.clone(), (b.x, b.y)),
+        let (base, origin) = match own {
+            Some(b) if !whole && !paint.aware_fill_transparent => (b.image, (b.x, b.y)),
             Some(b) => {
                 let (l, t) = (b.x.min(0), b.y.min(0));
                 let r = (b.x + i64::from(b.image.width())).max(cw);
@@ -159,26 +173,20 @@ impl DocState {
             }
             None => (RgbaImage::new(cw.max(1) as u32, ch.max(1) as u32, Rgba::TRANSPARENT), (0, 0)),
         };
+        let (picture, at) = if whole { (self.doc.render(self.frame()), (0, 0)) } else { (base.clone(), origin) };
         let (w, h) = (picture.width(), picture.height());
-        let mut clip = self.pixels.as_ref().map(|p| p.local(at.0, at.1, w, h));
-        let pressed = picture.get(x.floor() as i64 - at.0, y.floor() as i64 - at.1);
-        let fill_clear = pressed.is_some_and(|p| p.a == 0);
-        if !fill_clear && picture.pixels().iter().any(|p| p.a == 0) {
-            let clip = clip.get_or_insert_with(|| {
-                let mut all = Mask::new(w, h);
-                all.data_mut().fill(255);
-                all
-            });
-            for (m, p) in clip.data_mut().iter_mut().zip(picture.pixels()) {
-                if p.a == 0 {
-                    *m = 0;
-                }
+        let clip = self.pixels.as_ref().map(|p| p.local(at.0, at.1, w, h));
+        let clear = (!paint.aware_fill_transparent && picture.pixels().iter().any(|p| p.a == 0)).then(|| {
+            let mut clear = Mask::new(w, h);
+            for (m, p) in clear.data_mut().iter_mut().zip(picture.pixels()) {
+                *m = if p.a == 0 { 255 } else { 0 };
             }
-        }
+            clear
+        });
 
         let layer = layer.unwrap_or_else(|| self.writable_layer());
         self.begin_live_edit(LABEL);
-        let target = match target.filter(|_| own.is_some()) {
+        let target = match target.filter(|_| has_bitmap) {
             Some(t) => {
                 self.selection = vec![t];
                 self.set_paint_buffer(t, origin, &base);
@@ -208,17 +216,50 @@ impl DocState {
             at,
             area: Mask::new(w, h),
             clip,
+            clear,
+            over_clear: false,
+            fill_transparent: paint.aware_fill_transparent,
+            refine: paint.aware_refine,
             dab: Dab::new(f64::from(paint.aware_size.max(1)), true, f64::from(paint.aware_edge)),
             last: (x, y),
             version: 0,
             grown: 0,
             settled: 0,
             filled: picture.clone(),
-            fill: Some(GrowingFill::new(picture, fill_clear, fill)),
+            fill: Some(GrowingFill::new(picture, paint.aware_fill_transparent, fill)),
             done: None,
         }));
         self.extend_content_stroke(x, y);
         Ok(())
+    }
+
+    /// The bitmap a stroke pressed at a canvas point changes: the Rubber Stamp's, or where nothing
+    /// is drawn the nearest one (the topmost of several), so that a stroke can begin beside a
+    /// cut-out.
+    fn brush_target(&self, x: f64, y: f64) -> Option<ElementRef> {
+        let target = self.paint_target(x, y);
+        if target.is_some() || self.pixels.is_some() || self.hit_test(x, y).is_some() {
+            return target;
+        }
+        let f = self.frame();
+        let mut nearest: Option<(f64, ElementRef)> = None;
+        for (li, layer) in self.doc.layers.iter().enumerate().rev() {
+            if !layer.visible_in(f) || layer.locked || layer.web {
+                continue;
+            }
+            for (ei, e) in layer.elements(f).iter().enumerate().rev() {
+                let ElementKind::Bitmap(b) = &e.kind else { continue };
+                if !e.visible || e.locked {
+                    continue;
+                }
+                let beside = |v: f64, from: i64, size: u32| (from as f64 - v).max(v - from as f64 - f64::from(size)).max(0.0);
+                let away = beside(x, b.x, b.image.width()).hypot(beside(y, b.y, b.image.height()));
+                if nearest.is_none_or(|(best, _)| away < best) {
+                    nearest = Some((away, ElementRef::new(li, ei)));
+                }
+            }
+        }
+        nearest.map(|(_, r)| r)
     }
 
     /// Whether a Content-Aware Brush stroke is being drawn.
@@ -261,9 +302,11 @@ impl DocState {
     }
 
     /// What there is to fill now, if no job is out already: with `settle` the whole area at once,
-    /// for a brush at rest, else only what is new, so that the picture stays steady meanwhile.
+    /// for a brush at rest (if the stroke is to be refined), else only what is new, so that the
+    /// picture stays steady meanwhile.
     pub fn content_job(&mut self, settle: bool) -> Option<ContentJob> {
         let s = self.content_stroke.as_mut()?;
+        let settle = settle && s.refine;
         if s.version == if settle { s.settled } else { s.grown } {
             return None;
         }
@@ -312,10 +355,20 @@ impl DocState {
         }
         if s.done.is_none() {
             self.cancel_live_edit();
-            return match (s.area.is_empty(), self.pixels.is_some()) {
-                (false, _) => ContentFilled::NothingAround,
-                (true, true) => ContentFilled::OutsideSelection,
-                (true, false) => ContentFilled::NoBitmap,
+            let (x, y) = (s.last.0.floor() as i64, s.last.1.floor() as i64);
+            let selected = self.pixels.as_ref().is_none_or(|p| p.mask.get(x - p.x, y - p.y) > 0);
+            let on_canvas = (0..i64::from(self.doc.width)).contains(&x) && (0..i64::from(self.doc.height)).contains(&y);
+            return if !s.area.is_empty() {
+                ContentFilled::NothingAround
+            } else if s.over_clear {
+                ContentFilled::OnlyTransparent
+            } else if !selected {
+                ContentFilled::OutsideSelection
+            } else if on_canvas && !s.fill_transparent {
+                // Beside the bitmap.
+                ContentFilled::OnlyTransparent
+            } else {
+                ContentFilled::Done
             };
         }
         self.content_fills += 1;
@@ -451,8 +504,11 @@ mod tests {
     fn needs_a_bitmap_or_the_entire_document() {
         let (mut d, r) = doc();
         let mut o = options();
+        d.toggle_object_visible(r);
         d.deselect();
         assert_eq!(d.begin_content_stroke(125.5, 75.5, &o), Err(ContentFilled::NoBitmap));
+        d.undo();
+        d.deselect();
         assert!(!d.is_painting());
         // Faded, the bitmap can't take what is brushed: a new one above it does.
         o.paint.aware_entire_document = true;
@@ -474,21 +530,81 @@ mod tests {
         assert_eq!(count(&d), 1);
     }
 
-    /// Beside a cut-out shape the brush leaves the transparency alone, unless it begins there.
+    /// Fill Transparent Pixels decides, not where the stroke begins.
     #[test]
-    fn transparency_is_filled_only_from_a_press_on_it() {
-        for (y, filled) in [(20.5, false), (32.5, true)] {
-            let mut d = DocState::new(Document::new(80, 60, 72.0, None));
-            let mut image = RgbaImage::new(80, 60, Rgba::new(20, 60, 160, 255));
-            for y in 30..36 {
-                (30..50).for_each(|x| image.set(x, y, Rgba::TRANSPARENT));
+    fn transparency_is_filled_only_if_asked_for() {
+        for (fill, starts) in [(false, [20.5, 32.5]), (true, [20.5, 32.5])] {
+            for start in starts {
+                let mut d = DocState::new(Document::new(80, 60, 72.0, None));
+                let mut image = RgbaImage::new(80, 60, Rgba::new(20, 60, 160, 255));
+                for y in 30..36 {
+                    (30..50).for_each(|x| image.set(x, y, Rgba::TRANSPARENT));
+                }
+                d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+                let r = d.selection[0];
+                let mut o = options();
+                o.paint.aware_fill_transparent = fill;
+                assert_eq!(d.begin_content_stroke(40.5, start, &o), Ok(()));
+                d.extend_content_stroke(40.5, 52.5 - start);
+                assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+                assert_eq!(bitmap(&d, r).image.get(40, 32).map(|p| p.a), Some(if fill { 255 } else { 0 }));
             }
-            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
-            let r = d.selection[0];
-            assert_eq!(d.begin_content_stroke(40.5, y, &options()), Ok(()));
-            d.extend_content_stroke(40.5, 32.5);
-            assert_eq!(d.end_content_stroke(), ContentFilled::Done);
-            assert_eq!(bitmap(&d, r).image.get(40, 32).map(|p| p.a), Some(if filled { 255 } else { 0 }));
         }
+    }
+
+    /// A speck beside a cut-out goes, also when the stroke begins next to it.
+    #[test]
+    fn a_speck_on_transparency_becomes_transparent() {
+        let mut d = DocState::new(Document::new(80, 60, 72.0, None));
+        let mut image = RgbaImage::new(80, 60, Rgba::TRANSPARENT);
+        for y in 0..60 {
+            (0..20).for_each(|x| image.set(x, y, RED));
+        }
+        let clean = image.clone();
+        for y in 28..31 {
+            (58..62).for_each(|x| image.set(x, y, Rgba::new(0, 0, 0, 255)));
+        }
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        let r = d.selection[0];
+        let o = options();
+        // Not even selected.
+        d.deselect();
+        assert_eq!(d.begin_content_stroke(50.5, 29.5, &o), Ok(()));
+        d.extend_content_stroke(68.5, 29.5);
+        assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+        let b = bitmap(&d, r);
+        let alpha = |i: &RgbaImage, x: i64, y: i64| i.get(x, y).map_or(0, |p| p.a);
+        assert!((0..60).all(|y| (0..80).all(|x| alpha(&b.image, x - b.x, y - b.y) == alpha(&clean, x, y))));
+        // Nothing but transparency brushed: nothing happens, and there is a reason.
+        let steps = d.history.labels().count();
+        assert_eq!(d.begin_content_stroke(40.5, 29.5, &o), Ok(()));
+        assert_eq!(d.end_content_stroke(), ContentFilled::OnlyTransparent);
+        assert_eq!(d.history.labels().count(), steps);
+        // Asked for, it is filled there too, though the bitmap ends at the red.
+        let mut o = o;
+        o.paint.aware_fill_transparent = true;
+        assert_eq!(d.begin_content_stroke(20.5, 29.5, &o), Ok(()));
+        d.extend_content_stroke(40.5, 29.5);
+        assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+        let b = bitmap(&d, r);
+        assert_eq!(b.image.get(40 - b.x, 29 - b.y), Some(RED));
+    }
+
+    #[test]
+    fn without_refining_what_the_drag_showed_stays() {
+        let (mut d, r) = doc();
+        let mut o = options();
+        o.paint.aware_refine = false;
+        drag(&mut d, &o, 102);
+        let shown = bitmap(&d, r);
+        assert!(d.content_job(true).is_none(), "nothing more to do at rest");
+        assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+        assert!(bitmap(&d, r) == shown);
+        // What came since the last update is still filled when the button goes up.
+        let (mut d, r) = doc();
+        assert_eq!(d.begin_content_stroke(17.5, 34.5, &o), Ok(()));
+        d.extend_content_stroke(102.5, 34.5);
+        assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+        assert_eq!(red(&bitmap(&d, r)), 0);
     }
 }

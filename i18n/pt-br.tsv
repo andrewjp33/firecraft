@@ -602,6 +602,13 @@ paragraph	After:	Depois:
 	Nothing is left around the area to copy from. Select a smaller area.	Não resta nada ao redor da área para copiar. Selecione uma área menor.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copia de tudo o que está visível, não só do bitmap que você preenche. Se não houver um bitmap para preencher, o resultado vai para um novo.
 	Match Colors	Harmonizar cores
+	Fill Transparent Pixels	Preencher pixels transparentes
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Preenche também os pixels transparentes por onde você passa. Sem isso, eles continuam transparentes e as formas recortadas mantêm suas bordas.
+	Refine on Pause	Refinar ao pausar
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Preenche toda a área de novo quando você pausa ou solta, o que costuma ficar mais limpo. Sem isso, fica o que você viu ao arrastar.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	O pincel passou só por pixels transparentes. Para preenchê-los, marque "Preencher pixels transparentes".
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	O Pincel com base no conteúdo funciona em bitmaps. Para cobrir outros objetos, marque "Usar documento inteiro".
+	Brush inside the selection.	Passe o pincel dentro da seleção.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Suaviza as pequenas diferenças de cor onde as partes copiadas se encontram. Sem essa opção, só são feitas cópias exatas, e nenhuma cor nova aparece.
 	Fill Texture	Textura do preenchimento
 	Fill the whole pixel selection instead of the similar pixels in it	Preencher toda a seleção de pixels em vez de somente os pixels semelhantes dentro dela

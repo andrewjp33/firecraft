@@ -22,6 +22,8 @@ pub enum ContentFilled {
     OutsideSelection,
     /// The area leaves nothing to copy from.
     NothingAround,
+    /// Without Fill Transparent Pixels, a brush stroke over nothing else.
+    OnlyTransparent,
 }
 
 /// The step's name in the History panel.

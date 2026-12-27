@@ -220,6 +220,11 @@ pub struct PaintOptions {
     pub aware_entire_document: bool,
     /// Even out slight steps in color where copied parts meet.
     pub aware_match_colors: bool,
+    /// Content-Aware Brush: transparent pixels brushed over are filled too.
+    pub aware_fill_transparent: bool,
+    /// Content-Aware Brush: the whole area is filled again at once when the brush rests or the
+    /// button goes up. Without it what the drag showed stays.
+    pub aware_refine: bool,
     /// Content-Aware Brush: its tip's size and the softness of its edge (percent).
     pub aware_size: u32,
     pub aware_edge: u8,
@@ -249,6 +254,8 @@ impl Default for PaintOptions {
             aware_expand: 2,
             aware_entire_document: false,
             aware_match_colors: true,
+            aware_fill_transparent: false,
+            aware_refine: true,
             aware_size: 30,
             aware_edge: 10,
         }

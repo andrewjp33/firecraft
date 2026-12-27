@@ -604,6 +604,13 @@ paragraph	After:	Après :
 	Nothing is left around the area to copy from. Select a smaller area.	Il ne reste rien à copier autour de la zone. Sélectionnez une zone plus petite.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copie à partir de tout ce qui est visible, pas seulement du bitmap à remplir. S'il n'y a pas de bitmap à remplir, le résultat est placé dans un nouveau.
 	Match Colors	Harmoniser les couleurs
+	Fill Transparent Pixels	Remplir les pixels transparents
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Remplit aussi les pixels transparents sur lesquels vous passez. Sinon, ils restent transparents et les formes détourées gardent leurs bords.
+	Refine on Pause	Affiner à la pause
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Remplit de nouveau toute la zone lorsque vous marquez une pause ou relâchez, ce qui est généralement plus propre. Sinon, vous gardez ce que vous avez vu en faisant glisser.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Seuls des pixels transparents ont été peints. Pour les remplir, cochez « Remplir les pixels transparents ».
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Le Pinceau selon le contenu fonctionne sur les bitmaps. Pour couvrir d'autres objets, cochez « Utiliser tout le document ».
+	Brush inside the selection.	Peignez à l'intérieur de la sélection.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Atténue les légers écarts de couleur là où les parties copiées se rejoignent. Sans cette option, seules des copies exactes sont faites et aucune nouvelle couleur n'apparaît.
 	Fill Texture	Texture du remplissage
 	Fill the whole pixel selection instead of the similar pixels in it	Remplir toute la sélection de pixels au lieu des seuls pixels similaires qu'elle contient

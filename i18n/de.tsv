@@ -603,6 +603,13 @@ paragraph	After:	Danach:
 	Nothing is left around the area to copy from. Select a smaller area.	Rund um den Bereich ist nichts mehr zum Kopieren übrig. Wählen Sie einen kleineren Bereich aus.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Kopiert von allem Sichtbaren, nicht nur aus der Bitmap, die gefüllt wird. Gibt es keine Bitmap zum Füllen, kommt das Ergebnis in eine neue.
 	Match Colors	Farben angleichen
+	Fill Transparent Pixels	Transparente Pixel füllen
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Füllt auch die transparenten Pixel, über die Sie malen. Sonst bleiben sie transparent, sodass freigestellte Formen ihre Kanten behalten.
+	Refine on Pause	Bei Pause verfeinern
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Füllt den ganzen Bereich neu, wenn Sie innehalten oder loslassen; das sieht meist sauberer aus. Sonst bleibt, was Sie beim Ziehen gesehen haben.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Es wurden nur transparente Pixel übermalt. Um sie zu füllen, aktivieren Sie „Transparente Pixel füllen“.
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Der inhaltsbasierte Pinsel arbeitet mit Bitmaps. Um andere Objekte zu überdecken, aktivieren Sie „Gesamtes Dokument verwenden“.
+	Brush inside the selection.	Malen Sie innerhalb der Auswahl.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Gleicht leichte Farbunterschiede aus, wo die kopierten Teile aneinanderstoßen. Ohne diese Option wird nur genau kopiert, sodass keine neuen Farben entstehen.
 	Fill Texture	Füllungstextur
 	Fill the whole pixel selection instead of the similar pixels in it	Die gesamte Pixelauswahl füllen statt nur der ähnlichen Pixel darin

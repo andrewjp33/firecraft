@@ -2043,6 +2043,15 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     match filled {
         Some(firecraft_engine::ContentFilled::Done) => app.status = None,
+        Some(firecraft_engine::ContentFilled::NoBitmap) if tool == Tool::ContentBrush => {
+            app.status = Some((tl!("The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.").into(), false));
+        }
+        Some(firecraft_engine::ContentFilled::OutsideSelection) if tool == Tool::ContentBrush => {
+            app.status = Some((tl!("Brush inside the selection.").into(), false));
+        }
+        Some(firecraft_engine::ContentFilled::OnlyTransparent) => {
+            app.status = Some((tl!("Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.").into(), false));
+        }
         Some(firecraft_engine::ContentFilled::NoBitmap) => {
             app.status = Some((tl!("Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.").into(), false));
         }

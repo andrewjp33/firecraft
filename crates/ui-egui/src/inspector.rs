@@ -672,6 +672,13 @@ fn content_brush(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.end_row();
     });
     ui.separator();
+    ui.vertical(|ui| {
+        ui.checkbox(&mut paint.aware_fill_transparent, tl!("Fill Transparent Pixels"))
+            .on_hover_text(tl!("Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges."));
+        ui.checkbox(&mut paint.aware_refine, tl!("Refine on Pause"))
+            .on_hover_text(tl!("Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging."));
+    });
+    ui.separator();
     aware_fields(ui, paint);
 }
 

@@ -603,6 +603,13 @@ paragraph	After:	後:
 	Nothing is left around the area to copy from. Select a smaller area.	領域の周囲にコピーできる部分が残っていません。もっと小さい領域を選択してください。
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	塗りつぶすビットマップだけでなく、見えているものすべてからコピーします。塗りつぶすビットマップがない場合、結果は新しいビットマップに入ります。
 	Match Colors	色をなじませる
+	Fill Transparent Pixels	透明ピクセルを塗りつぶす
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	ブラシでなぞった透明ピクセルも塗りつぶします。オフの場合は透明のまま残るため、切り抜いた形の輪郭が保たれます。
+	Refine on Pause	停止時に仕上げる
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	ドラッグを止めたときやボタンを離したときに領域全体を塗り直します。通常はよりきれいになります。オフの場合は、ドラッグ中に見えていた結果がそのまま残ります。
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	透明ピクセルだけがなぞられました。塗りつぶすには「透明ピクセルを塗りつぶす」をオンにしてください。
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	周囲に合わせるブラシはビットマップに使用します。ほかのオブジェクトを覆うには「ドキュメント全体を使用」をオンにしてください。
+	Brush inside the selection.	選択範囲の内側をなぞってください。
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	コピーした部分どうしの境目のわずかな色の差をならします。オフにすると正確なコピーだけになり、新しい色は現れません。
 	Fill Texture	塗りのテクスチャ
 	Fill the whole pixel selection instead of the similar pixels in it	その中の似たピクセルではなく、ピクセル選択範囲全体を塗りつぶします

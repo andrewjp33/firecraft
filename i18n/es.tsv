@@ -604,6 +604,13 @@ paragraph	After:	Después:
 	Nothing is left around the area to copy from. Select a smaller area.	No queda nada alrededor del área de donde copiar. Seleccione un área más pequeña.
 	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copia de todo lo visible, no solo del mapa de bits que se rellena. Si no hay un mapa de bits que rellenar, el resultado va a uno nuevo.
 	Match Colors	Igualar colores
+	Fill Transparent Pixels	Rellenar píxeles transparentes
+	Also fills the transparent pixels you brush over. Without it they stay transparent, so cut-out shapes keep their edges.	Rellena también los píxeles transparentes sobre los que pasa el pincel. Si no, siguen transparentes y las formas recortadas conservan sus bordes.
+	Refine on Pause	Refinar al pausar
+	Fills the whole area again when you pause or let go, which usually looks cleaner. Without it you keep what you saw while dragging.	Vuelve a rellenar toda el área al hacer una pausa o soltar, lo que suele quedar más limpio. Si no, se conserva lo que vio al arrastrar.
+	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Solo se ha pasado el pincel sobre píxeles transparentes. Para rellenarlos, active «Rellenar píxeles transparentes».
+	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	El Pincel según el contenido funciona con mapas de bits. Para cubrir otros objetos, active «Usar todo el documento».
+	Brush inside the selection.	Pase el pincel dentro de la selección.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Suaviza las pequeñas diferencias de color donde se unen las partes copiadas. Sin esta opción solo se hacen copias exactas, por lo que no aparecen colores nuevos.
 	Fill Texture	Textura del relleno
 	Fill the whole pixel selection instead of the similar pixels in it	Rellenar toda la selección de píxeles en lugar de solo los píxeles similares que contiene
