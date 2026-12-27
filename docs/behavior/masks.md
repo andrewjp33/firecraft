@@ -336,8 +336,10 @@ MX's render, a known difference that the parity report leaves out of its average
 (circles_hi_mask2_cs6.png), without the do-nothing effect: the mask is applied once, as here. That
 save also shows that CS6 doesn't draw a Glow on the bitmap that masks (the "hi"); MX and FireCraft do.
 It is only the live effect: with the "hi" taken out of the mask, flattened (the glow becomes pixels), and
-made the same kind of alpha mask again, CS6 shows the glow (the user, 2026-12-27). Other effects on a
-masking object weren't tried in CS6. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
+made the same kind of alpha mask again, CS6 shows the glow (the user, 2026-12-27). The live
+glow works too when the "hi" is grouped on its own and that group is pasted as the mask: CS6 makes it a
+vector mask with Path Outline (the user, 2026-12-27), as any pasted group. So it is a bare bitmap as the
+mask whose Glow CS6 skips. Other effects weren't tried in CS6. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
 content and both renders at points), `mask_variant.rs`, `hide_object.rs`.
 
 ## Invert Mask (FireCraft)
