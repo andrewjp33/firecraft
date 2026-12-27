@@ -869,6 +869,8 @@ pub struct FireCraftApp {
     /// The temporary tool Ctrl, Alt or Shift gives this frame (`canvas::update_held_tool`): the canvas uses it
     /// and the Tools panel shows it, as Fireworks MX does.
     held_tool: Option<firecraft_engine::Tool>,
+    /// The last tool used of each Tools panel slot with a flyout (`tools_panel::remember`).
+    slot_tools: Vec<firecraft_engine::Tool>,
     /// Decided when the button went down and kept until it comes up: the temporary tool the
     /// keys gave then, or `Some(None)` for none (Ctrl pressed later, during a drag, is the tool's own
     /// modifier). `None` between presses.
@@ -956,6 +958,7 @@ impl FireCraftApp {
             stroke_window: None,
             prev_tool: firecraft_engine::Tool::Pointer,
             held_tool: None,
+            slot_tools: Vec::new(),
             press_tool: None,
             adopted: None,
             awaiting_pattern: None,
@@ -1594,6 +1597,7 @@ impl FireCraftApp {
         }
         prof.lap("adopt_selected_attributes");
         canvas::update_held_tool(self, ui.ctx());
+        tools_panel::remember(&mut self.slot_tools, self.session.tool);
         self.refresh_fonts();
         self.installed_fonts_progress();
         text_tool::tidy(self, ui.ctx());

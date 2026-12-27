@@ -236,6 +236,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Feather..."), "", has_pixels) {
                 app.dialogs.feather = Some(10);
             }
+            ui.separator();
             if item(ui, tl!("Expand Marquee..."), "", has_pixels) {
                 crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Expand);
             }

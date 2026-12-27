@@ -54,7 +54,7 @@ const RECTANGLE_FLYOUT: [Tool; 1 + ShapeKind::ALL.len()] = {
     tools
 };
 
-/// Tools that share a slot with a flyout alternative (shown when the slot's tool is active).
+/// Tools that share a slot with a flyout alternative.
 fn slot_alternatives(t: Tool) -> &'static [Tool] {
     match t {
         Tool::Pointer => &[Tool::SelectBehind],
@@ -66,6 +66,28 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
         Tool::PaintBucket => &[Tool::Gradient, Tool::ContentFill],
         _ => &[],
     }
+}
+
+/// Note the tool in use for its slot, which goes on showing it when another slot's tool is chosen
+/// (Fireworks MX; until FireCraft is closed, as there). The letter keys still start at a slot's first tool
+/// (also Fireworks MX, both 2026-12-27).
+pub fn remember(used: &mut Vec<Tool>, tool: Tool) {
+    let slot = |t: Tool| {
+        let mut slots = SECTIONS.iter().flat_map(|(_, tools)| tools.iter().copied());
+        slots.find(|s| *s == t || slot_alternatives(*s).contains(&t))
+    };
+    if used.contains(&tool) {
+        return;
+    }
+    let its = slot(tool);
+    used.retain(|t| slot(*t) != its);
+    used.push(tool);
+}
+
+/// The tool a slot shows: the one in use if it is the slot's, else the last one used of it.
+fn shown_tool(used: &[Tool], slot: Tool, current: Tool) -> Tool {
+    let in_slot = |t: &Tool| *t == slot || slot_alternatives(slot).contains(t);
+    std::iter::once(&current).chain(used).copied().find(|t| in_slot(t)).unwrap_or(slot)
 }
 
 fn text_width(ui: &egui::Ui, text: &str, font: egui::FontId) -> f32 {
@@ -104,15 +126,10 @@ fn section_title(ui: &mut egui::Ui, title: &str) {
 }
 
 fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
-    // A slot shows its flyout alternative when that one is the active tool. Ctrl's temporary
-    // tool shows as the active one while it's held (Fireworks MX).
+    // Ctrl's temporary tool shows as the active one while it's held (Fireworks MX).
     let current = app.held_tool.unwrap_or(app.session.tool);
     let alts = slot_alternatives(slot);
-    let shown = if alts.contains(&current) {
-        current
-    } else {
-        slot
-    };
+    let shown = shown_tool(&app.slot_tools, slot, current);
     // Right-click cycles the slot: the tool after the shown one.
     let group: Vec<Tool> = std::iter::once(slot).chain(alts.iter().copied()).collect();
     let next = group
@@ -443,4 +460,27 @@ fn colors(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             crate::fill_ui::set_tool_colors(app, tm!("Swap Colors"), stroke, fill);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_keeps_its_last_tool() {
+        let mut used = Vec::new();
+        assert_eq!(shown_tool(&used, Tool::PaintBucket, Tool::Pointer), Tool::PaintBucket);
+        for t in [Tool::Gradient, Tool::OvalMarquee, Tool::Text] {
+            remember(&mut used, t);
+        }
+        assert_eq!(shown_tool(&used, Tool::PaintBucket, Tool::Text), Tool::Gradient);
+        assert_eq!(shown_tool(&used, Tool::Marquee, Tool::Text), Tool::OvalMarquee);
+        assert_eq!(shown_tool(&used, Tool::Lasso, Tool::Text), Tool::Lasso);
+        // Back to the first one, and a tool held for a moment (never remembered).
+        remember(&mut used, Tool::PaintBucket);
+        remember(&mut used, Tool::PolygonLasso);
+        assert_eq!(shown_tool(&used, Tool::PaintBucket, Tool::PolygonLasso), Tool::PaintBucket);
+        assert_eq!(shown_tool(&used, Tool::Lasso, Tool::Lasso), Tool::Lasso);
+        assert_eq!(shown_tool(&used, Tool::Lasso, Tool::Brush), Tool::PolygonLasso);
+    }
 }
