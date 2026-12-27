@@ -192,9 +192,9 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
             StrokeKind::Inside,
         );
     }
-    // The stamp's wide base is kept clear of the flyout marker.
+    // The stamp's wide base is kept clear of the flyout marker: smaller, and a little higher.
     let at = if shown == Tool::RubberStamp {
-        r.shrink2(vec2(2.0, 1.7)).translate(vec2(-1.5, -1.0))
+        r.shrink2(vec2(2.0, 1.7)).translate(vec2(0.0, -1.5))
     } else {
         r
     };
