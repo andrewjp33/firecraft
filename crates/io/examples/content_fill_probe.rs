@@ -1,12 +1,13 @@
 //! Content-Aware Fill on a flat picture, timed.
-//! `content_fill_probe IN.png OUT.png REACH SEED x,y,w,h[,o] ...` (`o`: an ellipse in that box).
+//! `content_fill_probe IN.png OUT.png EVEN SEED x,y,w,h[,o] ...` (`o`: an ellipse in that box;
+//! EVEN: 1 evens out the joins, 0 copies exactly).
 use firecraft_raster::content_fill::{ContentFillOptions, content_fill};
 use firecraft_raster::{Mask, RgbaImage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [input, output, reach, seed, areas @ ..] = args.as_slice() else {
-        return Err("usage: IN OUT REACH SEED x,y,w,h[,o] ...".into());
+    let [input, output, even, seed, areas @ ..] = args.as_slice() else {
+        return Err("usage: IN OUT EVEN SEED x,y,w,h[,o] ...".into());
     };
     let doc = firecraft_io::open(&std::fs::read(input)?, None)?;
     let mut image: RgbaImage = firecraft_io::decode_png(&firecraft_io::export_png(&doc)?)?;
@@ -26,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let n = mask.data().iter().filter(|v| **v > 0).count();
     let start = std::time::Instant::now();
-    let done = content_fill(&mut image, &mask, ContentFillOptions { reach: reach.parse()?, seed: seed.parse()?, picture: None });
+    let done = content_fill(&mut image, &mask, ContentFillOptions { seed: seed.parse()?, even_out: even == "1", picture: None });
     println!("{done} {n} pixels {:?}", start.elapsed());
     std::fs::write(output, firecraft_io::encode_png(&image, 72.0)?)?;
     Ok(())

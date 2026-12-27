@@ -123,8 +123,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 /// The largest number the Marquee's Style takes (ratio parts, fixed width and height).
 pub const MARQUEE_MAX: u32 = 30_000;
 
-/// What Content-Aware Fill's settings take, in pixels.
-pub const AWARE_REACH: std::ops::RangeInclusive<u32> = 10..=2000;
+/// What Content-Aware Fill's Expand takes, in pixels.
 pub const AWARE_EXPAND: std::ops::RangeInclusive<u32> = 0..=50;
 
 /// `a,b`, both in `range`.
@@ -190,8 +189,10 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("bucket_tolerance", p.bucket_tolerance.to_string()),
         ("bucket_edge", edge_text(p.bucket_edge)),
         ("bucket_fill_selection", p.bucket_fill_selection.to_string()),
-        ("aware_reach", p.aware_reach.to_string()),
+        ("aware_fill_selection", p.aware_fill_selection.to_string()),
         ("aware_expand", p.aware_expand.to_string()),
+        ("aware_entire_document", p.aware_entire_document.to_string()),
+        ("aware_match_colors", p.aware_match_colors.to_string()),
         ("text_font", one_line(&t.font)),
         ("text_size", t.size.to_string()),
         ("text_bold", t.bold.to_string()),
@@ -357,10 +358,9 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "bucket_tolerance" => set(&mut p.bucket_tolerance, v),
             "bucket_edge" => p.bucket_edge = parse_edge(v).unwrap_or(p.bucket_edge),
             "bucket_fill_selection" => set(&mut p.bucket_fill_selection, v),
-            "aware_reach" => {
-                set(&mut p.aware_reach, v);
-                p.aware_reach = p.aware_reach.clamp(*AWARE_REACH.start(), *AWARE_REACH.end());
-            }
+            "aware_fill_selection" => set(&mut p.aware_fill_selection, v),
+            "aware_entire_document" => set(&mut p.aware_entire_document, v),
+            "aware_match_colors" => set(&mut p.aware_match_colors, v),
             "aware_expand" => {
                 set(&mut p.aware_expand, v);
                 p.aware_expand = p.aware_expand.min(*AWARE_EXPAND.end());
@@ -586,8 +586,10 @@ mod tests {
         o.paint.stamp_entire_document = true;
         o.paint.blend = BlendMode::ColorClassic;
         o.paint.bucket_edge = Edge::Feather(4);
-        o.paint.aware_reach = 250;
+        o.paint.aware_fill_selection = false;
         o.paint.aware_expand = 5;
+        o.paint.aware_entire_document = true;
+        o.paint.aware_match_colors = false;
         o.text_style.font = "Verdana".into();
         o.text_style.size = 30.5;
         o.text_style.bold = true;

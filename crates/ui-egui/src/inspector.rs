@@ -378,16 +378,22 @@ fn paint_bucket(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 /// What the Paint Bucket and the Gradient tool fill on a bitmap (they share it, as in Fireworks
 /// MX): the tolerance and edge of the similar pixels taken, or the whole pixel selection.
 fn fill_area_fields(ui: &mut egui::Ui, id: &str, paint: &mut firecraft_engine::PaintOptions) {
+    let selection = &mut paint.bucket_fill_selection;
+    area_fields(ui, id, &mut paint.bucket_tolerance, &mut paint.bucket_edge, selection);
+}
+
+/// The fields themselves, which Content-Aware Fill has too, with a Fill Selection of its own.
+fn area_fields(ui: &mut egui::Ui, id: &str, tolerance: &mut u8, edge: &mut Edge, fill_selection: &mut bool) {
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Tolerance:"));
             // A rail long enough for each of the 256 values to have its own point.
             ui.spacing_mut().slider_width = TOLERANCE_RAIL;
-            crate::theme::slider(ui, theme::precise(Slider::new(&mut paint.bucket_tolerance, 0..=255)));
+            crate::theme::slider(ui, theme::precise(Slider::new(tolerance, 0..=255)));
         });
         ui.horizontal(|ui| {
-            edge_combo(ui, &format!("{id}_edge"), &mut paint.bucket_edge);
-            ui.checkbox(&mut paint.bucket_fill_selection, tl!("Fill Selection"))
+            edge_combo(ui, &format!("{id}_edge"), edge);
+            ui.checkbox(fill_selection, tl!("Fill Selection"))
                 .on_hover_text(tl!("Fill the whole pixel selection instead of the similar pixels in it"));
         });
     });
@@ -620,34 +626,29 @@ fn gradient_tool(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 }
 
 fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
-    use crate::tool_settings::{AWARE_EXPAND, AWARE_REACH};
     identity(ui, Tool::ContentFill.label(), Some(Tool::ContentFill), |_| {});
-    let selected = app.session.active_doc().is_some_and(|d| d.pixels.is_some());
     let paint = &mut app.session.options.paint;
     ui.vertical(|ui| {
+        area_fields(
+            ui,
+            "content_fill",
+            &mut paint.bucket_tolerance,
+            &mut paint.bucket_edge,
+            &mut paint.aware_fill_selection,
+        );
         ui.horizontal(|ui| {
-            // What a click takes without a selection; a selection is filled whole.
-            ui.add_enabled_ui(!selected, |ui| {
-                ui.label(tl!("Tolerance:"));
-                ui.spacing_mut().slider_width = TOLERANCE_RAIL;
-                crate::theme::slider(ui, theme::precise(Slider::new(&mut paint.bucket_tolerance, 0..=255)));
-                ui.add_space(8.0);
-                ui.label(tl!("Expand:"));
-                ui.add(DragValue::new(&mut paint.aware_expand).range(AWARE_EXPAND))
-                    .on_hover_text(tl!("Also replace this many pixels around the similar ones, for their soft edge"));
-            });
-        });
-        ui.horizontal(|ui| {
-            ui.label(tl!("Sample within:"));
-            ui.add(DragValue::new(&mut paint.aware_reach).range(AWARE_REACH))
-                .on_hover_text(tl!("How many pixels around the area to copy from. Lower it if something unwanted is copied."));
-        });
-        ui.weak(if selected {
-            tl!("Click to replace the selection with its surroundings.")
-        } else {
-            tl!("Select an area and click, or click a color to replace it with its surroundings.")
+            ui.label(tl!("Expand:"));
+            ui.add(DragValue::new(&mut paint.aware_expand).range(crate::tool_settings::AWARE_EXPAND))
+                .on_hover_text(tl!("Also replace this many pixels around the similar ones, for their soft edge"));
         });
         ui.weak(tl!("Click again for another variation."));
+    });
+    ui.separator();
+    ui.vertical(|ui| {
+        ui.checkbox(&mut paint.aware_entire_document, tl!("Use Entire Document"))
+            .on_hover_text(tl!("Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one."));
+        ui.checkbox(&mut paint.aware_match_colors, tl!("Match Colors"))
+            .on_hover_text(tl!("Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear."));
     });
 }
 

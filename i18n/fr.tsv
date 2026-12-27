@@ -597,13 +597,13 @@ paragraph	After:	Après :
 	Content-Aware Fill tool	Outil Remplissage selon le contenu
 	Expand:	Étendre :
 	Also replace this many pixels around the similar ones, for their soft edge	Remplacer aussi ce nombre de pixels autour des pixels similaires, pour leur bord adouci
-	Sample within:	Échantillonner dans :
-	How many pixels around the area to copy from. Lower it if something unwanted is copied.	Nombre de pixels autour de la zone d'où copier. Diminuez-le si un élément indésirable est copié.
-	Click to replace the selection with its surroundings.	Cliquez pour remplacer la sélection par ce qui l'entoure.
-	Select an area and click, or click a color to replace it with its surroundings.	Sélectionnez une zone et cliquez, ou cliquez sur une couleur pour la remplacer par ce qui l'entoure.
 	Click again for another variation.	Cliquez de nouveau pour obtenir une autre variante.
-	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	Le remplissage selon le contenu s'applique aux bitmaps : cliquez sur un bitmap ou sélectionnez d'abord une zone de celui-ci.
-	Nothing is left around the area to copy from. Select less of the bitmap.	Il ne reste rien à copier autour de la zone. Sélectionnez une plus petite partie du bitmap.
+	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	Le remplissage selon le contenu s'applique aux bitmaps. Pour recouvrir d'autres objets, cochez « Utiliser tout le document ».
+	Click inside the selection, or check Fill Selection.	Cliquez dans la sélection ou cochez « Remplir la sélection ».
+	Nothing is left around the area to copy from. Select a smaller area.	Il ne reste rien à copier autour de la zone. Sélectionnez une zone plus petite.
+	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copie à partir de tout ce qui est visible, pas seulement du bitmap à remplir. S'il n'y a pas de bitmap à remplir, le résultat est placé dans un nouveau.
+	Match Colors	Harmoniser les couleurs
+	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Atténue les légers écarts de couleur là où les parties copiées se rejoignent. Sans cette option, seules des copies exactes sont faites et aucune nouvelle couleur n'apparaît.
 	Fill Texture	Texture du remplissage
 	Fill the whole pixel selection instead of the similar pixels in it	Remplir toute la sélection de pixels au lieu des seuls pixels similaires qu'elle contient
 	Filters	Filtres

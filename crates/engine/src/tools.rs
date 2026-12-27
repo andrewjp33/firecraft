@@ -208,11 +208,15 @@ pub struct PaintOptions {
     pub bucket_edge: Edge,
     /// Paint Bucket fills the whole pixel selection instead of the similar pixels in it.
     pub bucket_fill_selection: bool,
-    /// Content-Aware Fill: how far around the area it copies from, in pixels.
-    pub aware_reach: u32,
-    /// Content-Aware Fill without a selection: pixels replaced around the similar ones, for
-    /// their soft edge.
+    /// Content-Aware Fill (it shares the Paint Bucket's tolerance and edge): fill the whole pixel
+    /// selection instead of the similar pixels in it.
+    pub aware_fill_selection: bool,
+    /// Pixels replaced around the similar ones too, for their soft edge.
     pub aware_expand: u32,
+    /// Use Entire Document: copy from all visible objects, not just the bitmap filled.
+    pub aware_entire_document: bool,
+    /// Even out slight steps in color where copied parts meet.
+    pub aware_match_colors: bool,
 }
 
 impl Default for PaintOptions {
@@ -235,8 +239,10 @@ impl Default for PaintOptions {
             bucket_tolerance: 32,
             bucket_edge: Edge::AntiAlias,
             bucket_fill_selection: false,
-            aware_reach: 100,
+            aware_fill_selection: true,
             aware_expand: 2,
+            aware_entire_document: false,
+            aware_match_colors: true,
         }
     }
 }

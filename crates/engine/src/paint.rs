@@ -943,7 +943,7 @@ impl DocState {
 
     /// What a fill pressed at this point works on, and the pixels of it the fill can reach
     /// (`true`: all of them; otherwise only its opaque area).
-    fn fill_target(&self, x: f64, y: f64) -> Option<(FillArea, bool)> {
+    pub(crate) fn fill_target(&self, x: f64, y: f64) -> Option<(FillArea, bool)> {
         let Some(sel) = &self.pixels else {
             let target = self.pixel_target(x, y)?;
             let Some(ElementKind::Bitmap(b)) = self.element(target).map(|e| &e.kind) else {
@@ -990,7 +990,7 @@ impl DocState {
     }
 
     /// The bitmap a fill pressed at this point applies to, and which of its pixels.
-    pub(crate) fn bucket_mask(&self, x: f64, y: f64, opts: &ToolOptions) -> Option<(FillArea, Mask)> {
+    fn bucket_mask(&self, x: f64, y: f64, opts: &ToolOptions) -> Option<(FillArea, Mask)> {
         let (area, whole) = self.fill_target(x, y)?;
         let b = &area.bitmap;
         let paint = &opts.paint;
@@ -1038,8 +1038,7 @@ impl DocState {
         (!mask.is_empty()).then_some((area, mask))
     }
 
-    /// Fill `mask` of `area` with `shade`: one undo step. A new bitmap goes on top of the current
-    /// layer and becomes the bitmap being edited.
+    /// Fill `mask` of `area` with `shade`: one undo step.
     fn fill_area(
         &mut self,
         label: &str,
@@ -1059,9 +1058,16 @@ impl DocState {
             // Nothing to show (Preserve Transparency on a new bitmap, say): no empty object.
             return;
         }
+        self.put_filled(label, FillArea { target, bitmap }, None);
+    }
+
+    /// Put a filled bitmap in its place: one undo step. A new one goes on top of `layer`, or of the
+    /// current one, and becomes the bitmap being edited.
+    pub(crate) fn put_filled(&mut self, label: &str, area: FillArea, layer: Option<usize>) {
+        let FillArea { target, bitmap } = area;
         let layer = match target {
             Some(t) => t.layer,
-            None => self.writable_layer(),
+            None => layer.unwrap_or_else(|| self.writable_layer()),
         };
         self.edit(label, |s| {
             let r = match target {

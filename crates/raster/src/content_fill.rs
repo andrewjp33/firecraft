@@ -21,10 +21,11 @@ use crate::mask::Mask;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContentFillOptions {
-    /// How far around the area the pixels to copy may lie, in pixels.
-    pub reach: u32,
     /// Another seed gives another variation.
     pub seed: u64,
+    /// Even out slight steps in color where the copied parts meet. Without it every pixel is an
+    /// exact copy, so no new colors appear.
+    pub even_out: bool,
     /// The part of the image that is the picture (left, top, right, bottom): what lies around it
     /// may be filled but isn't copied. `None`: all of it.
     pub picture: Option<(i64, i64, i64, i64)>,
@@ -32,10 +33,13 @@ pub struct ContentFillOptions {
 
 impl Default for ContentFillOptions {
     fn default() -> Self {
-        Self { reach: 100, seed: 0, picture: None }
+        Self { seed: 0, even_out: true, picture: None }
     }
 }
 
+/// The pixels to copy lie at most this far around the area, or as far as its shorter side is long:
+/// what lies near fits best. Only when that is less than what is to be filled, farther.
+const NEAR: u32 = 100;
 /// How many neighbors are compared.
 const NEIGHBORS: usize = 32;
 /// The room around a level's pixels, so that a neighbor's index never leaves the buffer.
@@ -499,25 +503,44 @@ pub fn content_fill(image: &mut RgbaImage, mask: &Mask, opts: ContentFillOptions
     let Some((mx, my, mw, mh)) = mask.bounds() else {
         return false;
     };
-    let reach = opts.reach.max(1);
-    let (left, top) = (mx.saturating_sub(reach), my.saturating_sub(reach));
-    let right = (mx + mw).saturating_add(reach).min(image.width());
-    let bottom = (my + mh).saturating_add(reach).min(image.height());
     let row = image.width() as usize;
-    let at = |x: usize, y: usize| (y + top as usize) * row + x + left as usize;
     let clear_is_missing = image.pixels().iter().zip(mask.data()).any(|(p, &m)| m > 0 && p.a == 0);
-    let whole = Level::new((right - left) as usize, (bottom - top) as usize, |x, y| {
-        let p = image.pixels()[at(x, y)];
-        let (ix, iy) = (x as i64 + i64::from(left), y as i64 + i64::from(top));
+    let kind_at = |x: usize, y: usize| {
+        let (i, ix, iy) = (y * row + x, x as i64, y as i64);
         let outside = opts.picture.is_some_and(|(l, t, r, b)| ix < l || iy < t || ix >= r || iy >= b);
-        let kind = if mask.data()[at(x, y)] > 0 {
+        if mask.data()[i] > 0 {
             Kind::Target
-        } else if outside || p.a == 0 && clear_is_missing {
+        } else if outside || image.pixels()[i].a == 0 && clear_is_missing {
             Kind::Nothing
         } else {
             Kind::Source
-        };
-        (if p.a == 0 { [0; 4] } else { [p.r, p.g, p.b, p.a] }, kind)
+        }
+    };
+    let mut reach = NEAR.max(mw.min(mh));
+    let (left, top, right, bottom) = loop {
+        let (l, t) = (mx.saturating_sub(reach), my.saturating_sub(reach));
+        let r = (mx + mw).saturating_add(reach).min(image.width());
+        let b = (my + mh).saturating_add(reach).min(image.height());
+        let (mut sources, mut targets) = (0usize, 0usize);
+        for y in t..b {
+            for x in l..r {
+                match kind_at(x as usize, y as usize) {
+                    Kind::Source => sources += 1,
+                    Kind::Target => targets += 1,
+                    Kind::Nothing => {}
+                }
+            }
+        }
+        if sources >= targets || (l, t, r, b) == (0, 0, image.width(), image.height()) {
+            break (l, t, r, b);
+        }
+        reach = reach.saturating_mul(2);
+    };
+    let at = |x: usize, y: usize| (y + top as usize) * row + x + left as usize;
+    let whole = Level::new((right - left) as usize, (bottom - top) as usize, |x, y| {
+        let p = image.pixels()[at(x, y)];
+        let color = if p.a == 0 { [0; 4] } else { [p.r, p.g, p.b, p.a] };
+        (color, kind_at(x + left as usize, y + top as usize))
     });
     if whole.sources.is_empty() {
         return false;
@@ -574,7 +597,9 @@ pub fn content_fill(image: &mut RgbaImage, mask: &Mask, opts: ContentFillOptions
     }
 
     let Some(mut s) = above else { return false };
-    s.even_out();
+    if opts.even_out {
+        s.even_out();
+    }
     let pixels = image.pixels_mut();
     for &t in &s.level.targets {
         if s.from[t as usize] == UNSET {
@@ -589,7 +614,7 @@ pub fn content_fill(image: &mut RgbaImage, mask: &Mask, opts: ContentFillOptions
 }
 
 /// `share` (of 255) of `new`, the rest `old`; colors weighted by their opacity.
-fn mix(old: Rgba, new: Rgba, share: u8) -> Rgba {
+pub fn mix(old: Rgba, new: Rgba, share: u8) -> Rgba {
     if share == 255 {
         return new;
     }
@@ -636,7 +661,7 @@ mod tests {
     }
 
     const RED: Rgba = Rgba::new(255, 0, 0, 255);
-    const REACH: ContentFillOptions = ContentFillOptions { reach: 40, seed: 1, picture: None };
+    const OPTIONS: ContentFillOptions = ContentFillOptions { seed: 1, even_out: true, picture: None };
 
     #[test]
     fn a_pattern_is_continued_exactly() {
@@ -648,7 +673,7 @@ mod tests {
         let mut image = clean.clone();
         let mask = area(&image, (32, 30, 24, 18));
         blot(&mut image, &mask, RED);
-        assert!(content_fill(&mut image, &mask, REACH));
+        assert!(content_fill(&mut image, &mask, OPTIONS));
         assert_eq!(image, clean);
     }
 
@@ -662,7 +687,7 @@ mod tests {
         let mut image = before.clone();
         let mask = area(&image, (0, 25, 30, 20));
         blot(&mut image, &mask, RED);
-        assert!(content_fill(&mut image, &mask, REACH));
+        assert!(content_fill(&mut image, &mask, OPTIONS));
         for ((p, q), &m) in image.pixels().iter().zip(before.pixels()).zip(mask.data()) {
             if m == 0 {
                 assert_eq!(p, q);
@@ -678,7 +703,7 @@ mod tests {
         let mut image = picture(160, 120, sky);
         let mask = area(&image, (50, 40, 60, 40));
         blot(&mut image, &mask, RED);
-        assert!(content_fill(&mut image, &mask, REACH));
+        assert!(content_fill(&mut image, &mask, OPTIONS));
         for y in 39..81 {
             for x in 49..111 {
                 let (a, b, c) = (image.get(x, y), image.get(x + 1, y), image.get(x, y + 1));
@@ -691,12 +716,39 @@ mod tests {
     }
 
     #[test]
+    fn without_evening_out_no_new_colors_appear() {
+        let sky = |x: u32, y: u32| Rgba::new((60 + y) as u8, (100 + x / 2) as u8, 220, 255);
+        let clean = picture(160, 120, sky);
+        let mask = area(&clean, (40, 30, 80, 60));
+        let new_colors = |even_out| {
+            let mut image = clean.clone();
+            blot(&mut image, &mask, RED);
+            assert!(content_fill(&mut image, &mask, ContentFillOptions { even_out, ..OPTIONS }));
+            let around: std::collections::HashSet<[u8; 3]> =
+                clean.pixels().iter().zip(mask.data()).filter(|(_, m)| **m == 0).map(|(p, _)| [p.r, p.g, p.b]).collect();
+            image.pixels().iter().filter(|p| !around.contains(&[p.r, p.g, p.b])).count()
+        };
+        assert_eq!(new_colors(false), 0);
+        assert!(new_colors(true) > 0);
+    }
+
+    #[test]
+    fn looks_farther_when_little_is_near() {
+        // The only picture is far from the area, beyond a transparent gap.
+        let blue = Rgba::new(20, 40, 200, 255);
+        let mut image = picture(400, 20, |x, _| if x < 40 { blue } else { Rgba::TRANSPARENT });
+        let mask = area(&image, (370, 5, 10, 10));
+        assert!(content_fill(&mut image, &mask, OPTIONS));
+        assert_eq!(image.get(375, 10), Some(blue));
+    }
+
+    #[test]
     fn the_seed_decides_the_result() {
         let grain = |x: u32, y: u32| Rgba::new((Random::new(3, x.into(), y.into()).next() % 200) as u8, 90, 90, 255);
         let fill = |seed| {
             let mut image = picture(70, 70, grain);
             let mask = area(&image, (20, 20, 25, 25));
-            assert!(content_fill(&mut image, &mask, ContentFillOptions { reach: 30, seed, picture: None }));
+            assert!(content_fill(&mut image, &mask, ContentFillOptions { seed, ..OPTIONS }));
             image
         };
         assert_eq!(fill(1), fill(1));
@@ -710,14 +762,14 @@ mod tests {
         let mut image = picture(60, 60, |x, _| if x < 8 { Rgba::TRANSPARENT } else { blue });
         let hole = area(&image, (30, 25, 12, 12));
         blot(&mut image, &hole, Rgba::TRANSPARENT);
-        assert!(content_fill(&mut image, &hole, REACH));
+        assert!(content_fill(&mut image, &hole, OPTIONS));
         assert_eq!(image.get(35, 30), Some(blue));
         assert_eq!(image.get(3, 30), Some(Rgba::TRANSPARENT));
         // A red spot on a transparent background goes, and leaves no color behind.
         let mut image = picture(60, 60, |x, _| if x < 30 { blue } else { Rgba::TRANSPARENT });
         let spot = area(&image, (42, 25, 8, 8));
         blot(&mut image, &spot, RED);
-        assert!(content_fill(&mut image, &spot, REACH));
+        assert!(content_fill(&mut image, &spot, OPTIONS));
         assert_eq!(image.get(45, 28), Some(Rgba::TRANSPARENT));
     }
 
@@ -727,7 +779,7 @@ mod tests {
         let mut mask = area(&image, (15, 15, 8, 8));
         blot(&mut image, &mask, Rgba::WHITE);
         mask.set(18, 18, 128);
-        assert!(content_fill(&mut image, &mask, REACH));
+        assert!(content_fill(&mut image, &mask, OPTIONS));
         assert_eq!(image.get(17, 18), Some(Rgba::BLACK));
         assert_eq!(image.get(18, 18), Some(Rgba::new(127, 127, 127, 255)));
     }
@@ -736,15 +788,15 @@ mod tests {
     fn with_nothing_to_copy_the_picture_stays() {
         let mut image = picture(20, 20, |_, _| RED);
         let all = area(&image, (0, 0, 20, 20));
-        assert!(!content_fill(&mut image, &all, REACH));
-        assert!(!content_fill(&mut image, &Mask::new(20, 20), REACH));
-        assert!(!content_fill(&mut image, &Mask::new(5, 5), REACH));
+        assert!(!content_fill(&mut image, &all, OPTIONS));
+        assert!(!content_fill(&mut image, &Mask::new(20, 20), OPTIONS));
+        assert!(!content_fill(&mut image, &Mask::new(5, 5), OPTIONS));
         assert_eq!(image, picture(20, 20, |_, _| RED));
         // Tiny pictures and areas at the edge.
         let mut image = picture(3, 1, |_, _| Rgba::BLACK);
         let end = area(&image, (2, 0, 1, 1));
         blot(&mut image, &end, RED);
-        assert!(content_fill(&mut image, &end, REACH));
+        assert!(content_fill(&mut image, &end, OPTIONS));
         assert_eq!(image.get(2, 0), Some(Rgba::BLACK));
     }
 }

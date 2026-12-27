@@ -597,13 +597,13 @@ paragraph	After:	Después:
 	Content-Aware Fill tool	Herramienta Relleno según el contenido
 	Expand:	Expandir:
 	Also replace this many pixels around the similar ones, for their soft edge	Reemplazar también esta cantidad de píxeles alrededor de los similares, por su borde suave
-	Sample within:	Tomar muestras en:
-	How many pixels around the area to copy from. Lower it if something unwanted is copied.	De cuántos píxeles alrededor del área se copia. Reduzca el valor si se copia algo no deseado.
-	Click to replace the selection with its surroundings.	Haga clic para reemplazar la selección con lo que la rodea.
-	Select an area and click, or click a color to replace it with its surroundings.	Seleccione un área y haga clic, o haga clic en un color para reemplazarlo con lo que lo rodea.
 	Click again for another variation.	Haga clic de nuevo para obtener otra variación.
-	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	El relleno según el contenido funciona con mapas de bits: haga clic en uno o seleccione antes un área de uno.
-	Nothing is left around the area to copy from. Select less of the bitmap.	No queda nada alrededor del área de donde copiar. Seleccione una parte menor del mapa de bits.
+	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	El relleno según el contenido funciona con mapas de bits. Para cubrir otros objetos, active «Usar todo el documento».
+	Click inside the selection, or check Fill Selection.	Haga clic dentro de la selección o active «Rellenar selección».
+	Nothing is left around the area to copy from. Select a smaller area.	No queda nada alrededor del área de donde copiar. Seleccione un área más pequeña.
+	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copia de todo lo visible, no solo del mapa de bits que se rellena. Si no hay un mapa de bits que rellenar, el resultado va a uno nuevo.
+	Match Colors	Igualar colores
+	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Suaviza las pequeñas diferencias de color donde se unen las partes copiadas. Sin esta opción solo se hacen copias exactas, por lo que no aparecen colores nuevos.
 	Fill Texture	Textura del relleno
 	Fill the whole pixel selection instead of the similar pixels in it	Rellenar toda la selección de píxeles en lugar de solo los píxeles similares que contiene
 	Filters	Filtros

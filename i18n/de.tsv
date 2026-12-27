@@ -596,13 +596,13 @@ paragraph	After:	Danach:
 	Content-Aware Fill tool	Werkzeug „Inhaltsbasierte Füllung“
 	Expand:	Erweitern:
 	Also replace this many pixels around the similar ones, for their soft edge	So viele Pixel rund um die ähnlichen ebenfalls ersetzen, für deren weichen Rand
-	Sample within:	Umkreis:
-	How many pixels around the area to copy from. Lower it if something unwanted is copied.	Aus wie vielen Pixeln rund um den Bereich kopiert wird. Verringern Sie den Wert, wenn etwas Unerwünschtes kopiert wird.
-	Click to replace the selection with its surroundings.	Klicken, um die Auswahl durch ihre Umgebung zu ersetzen.
-	Select an area and click, or click a color to replace it with its surroundings.	Bereich auswählen und klicken oder auf eine Farbe klicken, um sie durch ihre Umgebung zu ersetzen.
 	Click again for another variation.	Für eine andere Variante erneut klicken.
-	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	Die inhaltsbasierte Füllung arbeitet mit Bitmaps: Klicken Sie auf eine oder wählen Sie zuerst einen Bereich darin aus.
-	Nothing is left around the area to copy from. Select less of the bitmap.	Rund um den Bereich ist nichts mehr zum Kopieren übrig. Wählen Sie weniger von der Bitmap aus.
+	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	Die inhaltsbasierte Füllung arbeitet mit Bitmaps. Um andere Objekte zu überdecken, aktivieren Sie „Gesamtes Dokument verwenden“.
+	Click inside the selection, or check Fill Selection.	Klicken Sie in die Auswahl oder aktivieren Sie „Auswahl füllen“.
+	Nothing is left around the area to copy from. Select a smaller area.	Rund um den Bereich ist nichts mehr zum Kopieren übrig. Wählen Sie einen kleineren Bereich aus.
+	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Kopiert von allem Sichtbaren, nicht nur aus der Bitmap, die gefüllt wird. Gibt es keine Bitmap zum Füllen, kommt das Ergebnis in eine neue.
+	Match Colors	Farben angleichen
+	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Gleicht leichte Farbunterschiede aus, wo die kopierten Teile aneinanderstoßen. Ohne diese Option wird nur genau kopiert, sodass keine neuen Farben entstehen.
 	Fill Texture	Füllungstextur
 	Fill the whole pixel selection instead of the similar pixels in it	Die gesamte Pixelauswahl füllen statt nur der ähnlichen Pixel darin
 	Filters	Filter

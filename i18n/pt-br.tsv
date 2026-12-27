@@ -595,13 +595,13 @@ paragraph	After:	Depois:
 	Content-Aware Fill tool	Ferramenta Preenchimento com base no conteúdo
 	Expand:	Expandir:
 	Also replace this many pixels around the similar ones, for their soft edge	Substituir também esta quantidade de pixels ao redor dos semelhantes, por causa da borda suave
-	Sample within:	Amostrar em:
-	How many pixels around the area to copy from. Lower it if something unwanted is copied.	De quantos pixels ao redor da área copiar. Diminua o valor se algo indesejado for copiado.
-	Click to replace the selection with its surroundings.	Clique para substituir a seleção pelo que está ao redor dela.
-	Select an area and click, or click a color to replace it with its surroundings.	Selecione uma área e clique, ou clique em uma cor para substituí-la pelo que está ao redor dela.
 	Click again for another variation.	Clique novamente para obter outra variação.
-	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	O preenchimento com base no conteúdo funciona em bitmaps: clique em um ou selecione antes uma área dele.
-	Nothing is left around the area to copy from. Select less of the bitmap.	Não resta nada ao redor da área para copiar. Selecione uma parte menor do bitmap.
+	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	O preenchimento com base no conteúdo funciona em bitmaps. Para cobrir outros objetos, marque "Usar documento inteiro".
+	Click inside the selection, or check Fill Selection.	Clique dentro da seleção ou marque "Preencher seleção".
+	Nothing is left around the area to copy from. Select a smaller area.	Não resta nada ao redor da área para copiar. Selecione uma área menor.
+	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Copia de tudo o que está visível, não só do bitmap que você preenche. Se não houver um bitmap para preencher, o resultado vai para um novo.
+	Match Colors	Harmonizar cores
+	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Suaviza as pequenas diferenças de cor onde as partes copiadas se encontram. Sem essa opção, só são feitas cópias exatas, e nenhuma cor nova aparece.
 	Fill Texture	Textura do preenchimento
 	Fill the whole pixel selection instead of the similar pixels in it	Preencher toda a seleção de pixels em vez de somente os pixels semelhantes dentro dela
 	Filters	Filtros

@@ -1990,10 +1990,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     match filled {
         Some(firecraft_engine::ContentFilled::Done) => app.status = None,
         Some(firecraft_engine::ContentFilled::NoBitmap) => {
-            app.status = Some((tl!("Content-Aware Fill works on bitmaps: click one, or select an area of one first.").into(), false));
+            app.status = Some((tl!("Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.").into(), false));
+        }
+        Some(firecraft_engine::ContentFilled::OutsideSelection) => {
+            app.status = Some((tl!("Click inside the selection, or check Fill Selection.").into(), false));
         }
         Some(firecraft_engine::ContentFilled::NothingAround) => {
-            app.status = Some((tl!("Nothing is left around the area to copy from. Select less of the bitmap.").into(), false));
+            app.status = Some((tl!("Nothing is left around the area to copy from. Select a smaller area.").into(), false));
         }
         None => {}
     }

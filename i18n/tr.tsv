@@ -596,13 +596,13 @@ paragraph	After:	Sonra:
 	Content-Aware Fill tool	İçeriğe Duyarlı Dolgu aracı
 	Expand:	Genişlet:
 	Also replace this many pixels around the similar ones, for their soft edge	Yumuşak kenarları için benzer piksellerin çevresindeki bu kadar pikseli de değiştir
-	Sample within:	Örnekleme alanı:
-	How many pixels around the area to copy from. Lower it if something unwanted is copied.	Alanın çevresindeki kaç pikselden kopyalanacağı. İstenmeyen bir şey kopyalanıyorsa değeri düşürün.
-	Click to replace the selection with its surroundings.	Seçimi çevresindekilerle değiştirmek için tıklayın.
-	Select an area and click, or click a color to replace it with its surroundings.	Bir alan seçip tıklayın ya da bir rengi çevresindekilerle değiştirmek için o renge tıklayın.
 	Click again for another variation.	Başka bir sonuç için yeniden tıklayın.
-	Content-Aware Fill works on bitmaps: click one, or select an area of one first.	İçeriğe Duyarlı Dolgu bit eşlemlerde çalışır: birine tıklayın ya da önce birinde bir alan seçin.
-	Nothing is left around the area to copy from. Select less of the bitmap.	Alanın çevresinde kopyalanacak bir şey kalmadı. Bit eşlemin daha küçük bir bölümünü seçin.
+	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	İçeriğe Duyarlı Dolgu bit eşlemlerde çalışır. Diğer nesneleri kapatmak için "Tüm Belgeyi Kullan" seçeneğini işaretleyin.
+	Click inside the selection, or check Fill Selection.	Seçimin içine tıklayın ya da "Seçimi Doldur" seçeneğini işaretleyin.
+	Nothing is left around the area to copy from. Select a smaller area.	Alanın çevresinde kopyalanacak bir şey kalmadı. Daha küçük bir alan seçin.
+	Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one.	Yalnızca doldurduğunuz bit eşlemden değil, görünen her şeyden kopyalar. Doldurulacak bir bit eşlem yoksa sonuç yeni bir bit eşleme konur.
+	Match Colors	Renkleri Uyumlu Hale Getir
+	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Kopyalanan parçaların birleştiği yerlerdeki hafif renk farklarını giderir. Bu seçenek olmadan yalnızca birebir kopya yapılır, yeni renk oluşmaz.
 	Fill Texture	Dolgu Dokusu
 	Fill the whole pixel selection instead of the similar pixels in it	İçindeki benzer pikseller yerine piksel seçiminin tamamını doldur
 	Filters	Filtreler

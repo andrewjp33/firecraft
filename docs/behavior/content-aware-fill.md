@@ -7,21 +7,39 @@ good, in one undo step. Code: `crates/raster/src/content_fill.rs` (the fill),
 
 ## The tool
 
+It takes the area as the Paint Bucket does (the user, 2026-12-27), and shares its Tolerance and Edge:
+
 | Situation | A click |
 |---|---|
-| A pixel selection in a bitmap | Replaces the whole selection, wherever the click is. A soft selection mixes the result with what was there |
-| No selection | Replaces the similar pixels connected to the clicked one (the Paint Bucket's Tolerance) and **Expand** pixels around them, for their soft edge |
-| No bitmap there, or a selection on empty canvas | Changes nothing and says so |
-| A selection of the whole bitmap | Changes nothing and says so: nothing is left to copy |
+| No selection | Replaces the similar pixels connected to the clicked one |
+| A pixel selection, **Fill Selection** checked (at first it is; the tool has its own) | Replaces the whole selection, wherever the click is. A soft selection mixes the result with what was there |
+| A pixel selection, Fill Selection unchecked | Replaces the similar pixels, up to the selection's edge. A click beside the selection changes nothing and says so |
+| No bitmap there, or a selection on empty canvas | Changes nothing and says so; with Use Entire Document see below |
+| Nothing left around the area | Changes nothing and says so |
 
-* **Sample within** (100 pixels at first): how far around the area it copies from, measured from the
-  area's box. Lower it when something unwanted is copied, such as lettering next to the area.
+* **Expand** (2 pixels at first) takes that many pixels around the similar ones too, for their soft edge.
+* **Edge** softens outward from there: half strength on one more pixel for Anti-alias, a feathered
+  rim for Feather. What was clicked is always replaced whole, or a ghost of it would stay.
+* **Use Entire Document**, as the Rubber Stamp's: the similar pixels are looked for in the picture as
+  it looks, and copied from it. The result goes into the bitmap being edited, selected or clicked;
+  without one (a selection on empty canvas, a click on a path or text) into a new bitmap on the
+  clicked object's or the current layer, so the objects below stay as they were. So does the result
+  over a bitmap with Live Effects, opacity, a blending mode, a mask, or a group around it, which
+  would change how it looks (a letter with effects, filled in place, stayed white).
+* **Match Colors** (on at first) evens out the joins (step 4 below). Without it every pixel is an
+  exact copy and no new colors appear, which matters for pictures with few colors (GIF, PNG 8).
 * The selection stays, and every fill is another variation: click again for another try.
 * A drag counts as a click where it began.
 * Fully transparent pixels in the area: they are what is to be filled, so transparency is never
   copied. A selection reaching past the bitmap's edge therefore extends the picture. Without any
   in the area, transparency is part of the picture and is continued like a color (removing a
   spot from a transparent background leaves it transparent).
+
+There is no setting for how far away it copies from (a first version had one, in pixels; the user
+found it confusing). It looks up to 100 pixels around the area's box, or as far as the box's shorter
+side is long, and twice as far again and again while there is less to copy than to fill. Copying
+from the whole bitmap at once took as long but was worse: on `head.png` it brought in letters
+from far away, on `tablet.png` a block of the wrong meadow.
 
 ## How it fills
 
@@ -40,7 +58,7 @@ The picture's own pixels count 3 times as much as filled ones; while going inwar
 settled do too. Without that, a fine pattern such as 4-pixel stripes lost its step deep in the area,
 because the smallest sizes blur it away.
 
-The result depends only on the pixels, the settings and the number of the fill, not on the number
+The result depends only on the pixels, the settings, and the number of the fill, not on the number
 of threads. Measured 2026-12-27 in the debug build (14 processors): 50,000 pixels 0.4 s, 700,000
 pixels (1000 x 700) 1.5 s, or 2.6 s on one thread; 2 million 11 s on one thread. The browser version
 has one thread; it was not timed.
@@ -68,4 +86,3 @@ shrinking windows around the current match, out of this code.
 * It copies single pixels in the same size and direction: it doesn't turn, scale or mirror what it
   copies, and knows nothing of what the picture shows. Large areas across several objects need
   several smaller fills.
-* It works on one bitmap. Paths and texts have to be flattened first.
