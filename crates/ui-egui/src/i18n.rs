@@ -14,7 +14,7 @@ use craft_i18n::{I18n, Lang};
 include!(concat!(env!("OUT_DIR"), "/firecraft_i18n.rs"));
 
 /// The languages FireCraft offers besides English (its catalogs cover these).
-pub const OFFERED: &[&str] = &["de", "es", "fr", "it", "ja", "ru", "tr"];
+pub const OFFERED: &[&str] = &["de", "es", "fr", "it", "ja", "pt-br", "ru", "tr"];
 
 /// The setting's value for the system's language.
 pub const AUTO: &str = "auto";
@@ -439,7 +439,11 @@ mod tests {
         assert_eq!(code(&["fr-CA"]), "fr");
         assert_eq!(code(&["de-AT"]), "de");
         assert_eq!(code(&["de-CH"]), "de");
-        assert_eq!(code(&["pt-BR", "es-MX"]), "es");
+        assert_eq!(code(&["ca-ES", "es-MX"]), "es");
+        // Brazilian Portuguese also serves the other Portuguese locales.
+        for tag in ["pt-BR", "pt_BR.UTF-8", "pt", "pt-PT"] {
+            assert_eq!(code(&[tag, "es"]), "pt-br", "{tag}");
+        }
         assert_eq!(code(&["tr_TR.UTF-8"]), "tr");
         assert_eq!(code(&["en-GB", "tr"]), "en");
         assert_eq!(code(&["ja-JP"]), "ja");

@@ -81,17 +81,21 @@ Adapted:
 ## Interface translations
 
 - `i18n/<locale>.tsv`: FireCraft's interface catalogs (German, Spanish, French, Italian, Japanese,
-  Russian, Turkish), read with the Craft apps' `craft-i18n` crate (storytold/craft-libs) in the
-  catalog format of storytold/craft-i18n. Clean room: written from the plain meaning of the
+  Brazilian Portuguese, Russian, Turkish), read with the Craft apps' `craft-i18n` crate
+  (storytold/craft-libs) in the catalog format of storytold/craft-i18n. Clean room: written from
+  the plain meaning of the
   English; no other product's localisation, string table or translated interface was consulted
   or copied.
 - The rows under "Shared with the other Craft apps" are taken from storytold/craft-i18n
   (`locales/<locale>/common.tsv` at commit 623fee1, MIT OR Apache-2.0; Japanese at commit
-  f8a564f); a few of them were reworded for FireCraft's terms.
+  f8a564f, Brazilian Portuguese at commit f0b12de); a few of them were reworded for
+  FireCraft's terms.
 - FireCraft's own rows were drafted with AI assistance (Claude) on 2026-12-13 and have not yet
   been reviewed by native speakers. The Japanese ones were contributed by motoisan: drafted with
-  AI assistance (Muse) on 2026-12-18 and reviewed by a native speaker. Rows added later, in every
-  language including Japanese (from 2026-12-19, mostly the web version's font dialogs), were
+  AI assistance (Muse) on 2026-12-18 and reviewed by a native speaker. The Brazilian Portuguese
+  ones were drafted with AI assistance (Claude) on 2026-12-26 and have not been reviewed yet. Rows
+  added later, in every language including Japanese (from 2026-12-19, mostly the web version's
+  font dialogs), were
   drafted with AI assistance (Claude) and have not been reviewed yet. Corrections are welcome.
 
 ## Third-party libraries

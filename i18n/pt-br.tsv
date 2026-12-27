@@ -1,0 +1,1416 @@
+# Português (Brasil) (pt-br) interface catalog for FireCraft.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "…" in one needs one in the other.
+#   @plural  English `one|other`; the translation lists this language's plural forms, `|`-separated.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+#
+# Clean room: every entry was written from the plain meaning of the English text in ordinary
+# computing vocabulary. No other product's localisation, string table or translated UI was
+# consulted or copied; add entries the same way.
+
+@id	language.name	Português (Brasil)
+
+# Shared with the other Craft apps (storytold/craft-i18n, locales/pt-br/common.tsv).
+	Adaptive	Adaptável
+	Add	Adicionar
+	Align	Alinhar
+	Align left	Alinhar à esquerda
+	Align right	Alinhar à direita
+	All	Todos
+	All files	Todos os arquivos
+	Angle	Ângulo
+	Angle:	Ângulo:
+	Animation	Animação
+	Anti-Alias	Suavização
+	Anti-alias	Suavização
+	Apply	Aplicar
+	Arrange	Organizar
+	Auto	Automático
+	Basic	Básico
+	Bicubic	Bicúbica
+	Bitmap	Bitmap
+	Black & White	Preto e branco
+	Blue	Azul
+	Blur	Desfoque
+	Bold	Negrito
+	Bottom	Abaixo
+	Brightness	Brilho
+	Bring Forward	Avançar um nível
+	Bring to Front	Trazer para a frente
+	Cancel	Cancelar
+	Canvas	Tela
+	Cascade	Em cascata
+	Center	Centro
+	Centimeters	Centímetros
+	Classic	Clássico
+	Clear	Limpar
+	Clear Recent Files	Limpar arquivos recentes
+	Clone	Clonar
+	Close	Fechar
+	Color	Cor
+	Color Burn	Escurecimento de cor
+	Color Dodge	Clareamento de cor
+	Colorize	Colorir
+	Colors:	Cores:
+	Cone	Cone
+	Contrast	Contraste
+	Copy	Copiar
+	Current	Atual
+	Curves	Curvas
+	Custom	Personalizado
+	Cut	Recortar
+	Darken	Escurecer
+	Dashed	Tracejado
+	Default	Padrão
+	Delete	Excluir
+	Delete Layer	Excluir camada
+	Delete Selection	Excluir seleção
+	Delete Mask	Excluir máscara
+	Depth	Profundidade
+	Deselect	Desmarcar
+	Diamond	Losango
+	Difference	Diferença
+	Direction	Direção
+	Direction:	Direção:
+	Discard	Descartar
+	Distance	Distância
+	Distort	Distorcer
+	Document	Documento
+	Done	Concluído
+	Dots	Pontos
+	Dotted	Pontilhado
+	Down	Para baixo
+	Drop Shadow	Sombra projetada
+	Duplicate	Duplicar
+	Edge	Borda
+	Edit	Editar
+	Editing	Edição
+	Ellipse	Elipse
+	Emboss	Relevo
+	Erase	Apagar
+	Exact	Exato
+	Exclusion	Exclusão
+	Exit	Sair
+	Feather	Difusão
+	File	Arquivo
+	Fill	Preenchimento
+	Fill:	Preenchimento:
+	Flip Horizontal	Inverter horizontalmente
+	Flip Vertical	Inverter verticalmente
+	Font	Fonte
+	Free Transform	Transformação livre
+	Gaussian Blur	Desfoque gaussiano
+	Glow	Brilho
+	Gradient	Gradiente
+	Graphic	Gráfico
+	Grayscale	Tons de cinza
+	Green	Verde
+	Group	Agrupar
+	Guides	Guias
+	Hard Light	Luz direta
+	Height	Altura
+	Height:	Altura:
+	Help	Ajuda
+	Hide All	Ocultar tudo
+	History	Histórico
+	Hue	Matiz
+	Image Size	Tamanho da imagem
+	Images	Imagens
+	Inches	Polegadas
+	Input:	Entrada:
+	Insert	Inserir
+	Inside	Dentro
+	Interlaced	Entrelaçado
+	Invert	Inverter
+	Invert Mask	Inverter máscara
+	Italic	Itálico
+	Justify	Justificar
+	Language	Idioma
+	Language:	Idioma:
+	Layers	Camadas
+	Left	Esquerda
+	Length	Comprimento
+	Levels	Níveis
+	Lighten	Clarear
+	Lightness	Luminosidade
+	Line	Linha
+	Linear	Linear
+	Linear Burn	Escurecimento linear
+	Locked	Bloqueado
+	Luminance	Luminância
+	Luminosity	Luminosidade
+	Magic Wand Tool	Ferramenta Varinha mágica
+	Magnification	Ampliação
+	Mask	Máscara
+	Maximize	Maximizar
+	Minimize	Minimizar
+	Modern	Moderno
+color math	High precision	Alta precisão
+color math	Classic	Clássico
+perspective	Classic	Clássica
+	High precision: Fireworks' formulas (blend modes, Hue/Saturation) computed more precisely, for smoother colors. Classic: exactly the colors Fireworks MX computes. Fireworks itself always draws with its own math.	Alta precisão: as fórmulas do Fireworks (modos de mesclagem, Matiz/saturação) calculadas com mais precisão, para cores mais suaves. Clássico: exatamente as cores que o Fireworks MX calcula. O próprio Fireworks sempre desenha com seus próprios cálculos.
+text mode	Modern	Moderno
+text mode	Legacy	Legado
+	Modify	Modificar
+	Move	Mover
+	Multiply	Multiplicar
+	Name:	Nome:
+	New Document	Novo documento
+	New Layer	Nova camada
+	New Sublayer	Nova subcamada
+	No document	Nenhum documento
+	Noise	Ruído
+	None	Nenhum
+	Normal	Normal
+	OK	OK
+	Off	Desativado
+	Offset	Deslocamento
+	Opacity	Opacidade
+	Opacity:	Opacidade:
+	Open Recent	Abrir recentes
+	Options	Opções
+	Orientation	Orientação
+	Original	Original
+	Other	Outro
+	Outline	Contorno
+	Output:	Saída:
+	Outside	Fora
+	Overlay	Sobrepor
+	Paste	Colar
+	Path	Caminho
+	Pattern	Padronagem
+	Pen	Caneta
+	Pencil	Lápis
+	Percent	Porcentagem
+	Pixels	Pixels
+	Position	Posição
+	Preferences	Preferências
+	Preset:	Predefinição:
+	Preview	Visualização
+	Properties	Propriedades
+	Radial	Radial
+	Radius	Raio
+	Radius:	Raio:
+	Random	Aleatório
+	Range	Intervalo
+	Rectangle	Retângulo
+	Red	Vermelho
+	Reflected	Refletido
+	Rename	Renomear
+	Replace	Substituir
+	Reset	Redefinir
+	Resolution:	Resolução:
+	Restore	Restaurar
+	Reverse	Inverter
+	Revert	Reverter
+	Right	Direita
+	Rotate	Girar
+	Rotate:	Girar:
+	Rotation:	Rotação:
+	Saturation	Saturação
+	Save	Salvar
+	Scale	Escala
+	Scale:	Escala:
+	Screen	Tela
+	Select	Selecionar
+	Select All	Selecionar tudo
+	Send Backward	Recuar um nível
+	Send to Back	Enviar para trás
+	Sensitivity	Sensibilidade
+	Settings:	Configurações:
+	Shadow	Sombra
+	Shape	Forma
+	Sharpen	Nitidez
+	Size	Tamanho
+	Size:	Tamanho:
+	Skew	Inclinar
+	Smoothness	Suavidade
+	Soft	Suave
+	Soft Light	Luz suave
+	Soften	Suavizar
+	Softness	Suavidade
+	Source	Origem
+	Spacing	Espaçamento
+	Spacing:	Espaçamento:
+	Square	Quadrado
+	Stretch	Esticar
+	Stroke	Traçado
+	Style	Estilo
+	Style:	Estilo:
+	Symbol	Símbolo
+	System	Sistema
+	Taper	Afunilar
+	Text	Texto
+	UPPERCASE	MAIÚSCULAS
+	lowercase	minúsculas
+	Title Case	Iniciais Maiúsculas
+	Uppercase	Maiúsculas
+	Lowercase	Minúsculas
+	Use Language for Text Case	Usar o idioma em maiúsculas e minúsculas
+	Changes case by the selected language's rules (Turkish İ and ı, for example). Off: as Fireworks CS6 does.	Troca maiúsculas e minúsculas pelas regras do idioma selecionado (İ e ı do turco, por exemplo). Desativado: como o Fireworks CS6 faz.
+	Text:	Texto:
+	Modern: for Fireworks CS4 and later, and FireCraft. Fonts keep their exact style. Legacy: for files still opened in older Fireworks versions such as MX; Fireworks CS4 and later ask to update such text. Files from older versions open as Legacy, all others as Modern.	Moderno: para o Fireworks CS4 e posteriores, e para o FireCraft. As fontes mantêm seu estilo exato. Legado: para arquivos que ainda são abertos em versões mais antigas do Fireworks, como o MX; o Fireworks CS4 e posteriores pedem para atualizar esse texto. Arquivos de versões mais antigas abrem como Legado; todos os outros, como Moderno.
+	Texture	Textura
+	Theme	Tema
+	Threshold	Limiar
+	Tint	Tonalidade
+	Tolerance:	Tolerância:
+	Tools	Ferramentas
+	Top	Acima
+	Transform	Transformar
+	Transparent	Transparente
+	Type:	Tipo:
+	Underline	Sublinhado
+	Ungroup	Desagrupar
+	Uniform	Uniforme
+	Unsharp Mask	Máscara de nitidez
+	Up	Para cima
+	Version {version}	Versão {version}
+	Vertical	Vertical
+	View	Exibir
+	Web	Web
+	Wet	Molhado
+	White	Branco
+	Width	Largura
+	Width:	Largura:
+	Window	Janela
+	Windows	Windows
+	Workspace	Espaço de trabalho
+	Zoom In	Ampliar
+	Zoom Out	Reduzir
+@plural	{n} byte|{n} bytes	{n} byte|{n} bytes
+@plural	{n} item|{n} items	{n} item|{n} itens
+
+# Key names in shortcuts, as this language's keyboards label them.
+key	Up	Cima
+key	Down	Baixo
+key	Left	Esquerda
+key	Right	Direita
+
+# FireCraft's own strings.
+	(custom)	(personalizado)
+	(Original)	(Original)
+	1 (fastest)	1 (mais rápido)
+	1-Pixel Hard	1 pixel, duro
+	1-Pixel Soft	1 pixel, suave
+	2-Up	2 vistas
+	3D Glow	Brilho 3D
+	4-Up	4 vistas
+	7 (smallest, slow)	7 (menor arquivo, lento)
+	6.5 (smallest, slow)	6,5 (menor arquivo, lento)
+	9-slice scaling guides	guias de escala de 9 fatias
+	9-slice Scaling tool	Ferramenta Escala de 9 fatias
+	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	Uma pasta de fontes .ttf ou .otf para usar além das instaladas, como fontes de backups.
+	A mask already exists. Do you want to replace the mask or add to the existing mask?	Já existe uma máscara. Deseja substituir a máscara ou adicionar à máscara existente?
+	About FireCraft	Sobre o FireCraft
+	Accent color:	Cor de destaque:
+	Add an effect	Adicionar um efeito
+	Add Color	Adicionar cor
+	Add Color to Transparency	Adicionar cor à transparência
+	Add Color...	Adicionar cor...
+	Add Effect	Adicionar efeito
+	Add Mask	Adicionar máscara
+	Add Mask (Reveal All): a white bitmap mask to paint on	Adicionar máscara (Revelar tudo): uma máscara de bitmap branca para pintar
+	Add Mask (Reveal Selection): a bitmap mask showing the marquee's area	Adicionar máscara (Revelar seleção): uma máscara de bitmap que mostra a área selecionada
+	Add Point	Adicionar ponto
+	Adding, removing, and timing frames is on the roadmap.	Adicionar, remover e definir o tempo dos quadros está nos planos.
+	Adjust Color	Ajustar cor
+	Affected by:	Afetado por:
+	Air Brush	Aerógrafo
+	Align bottom	Alinhar abaixo
+	Align bottom edge	Alinhar bordas inferiores
+	Align horizontal center	Alinhar centros horizontais
+	Align left edge	Alinhar bordas esquerdas
+	Align Points	Alinhar pontos
+	Align right edge	Alinhar bordas direitas
+	Align stroke inside	Alinhar traçado por dentro
+	Align stroke outside	Alinhar traçado por fora
+	Align top	Alinhar acima
+	Align top edge	Alinhar bordas superiores
+	Align vertical center	Alinhar centros verticais
+	Align with layer	Alinhar com a camada
+	Align:	Alinhar:
+	Alpha channel	Canal alfa
+	Alpha Quality:	Qualidade do alfa:
+	Alpha Transparency	Transparência alfa
+	Altitude	Altitude
+	An open-source web graphics editor in the spirit of Macromedia Fireworks MX.	Um editor de gráficos para a web de código aberto, no espírito do Macromedia Fireworks MX.
+	Anchor {position}	Âncora {position}
+	Anchor:	Âncora:
+	Anchors	Pontos de ancoragem
+	Anchors:	Pontos de ancoragem:
+	Animate	Animar
+	Animate Selection...	Animar seleção...
+	Animated GIF	GIF animado
+	Animated GIF WebSnap 128	GIF animado WebSnap 128
+	Anti-alias:	Suavização:
+	Anti-Aliased	Suavizada
+	Anti-aliased	Suavizada
+	Apply mask before removing?	Aplicar a máscara antes de removê-la?
+	Apply to selected anchors and control points.	Aplicar aos pontos de ancoragem e de controle selecionados.
+	Apply to the preceding control points of the selected anchors.	Aplicar aos pontos de controle anteriores dos pontos de ancoragem selecionados.
+	Apply to the succeeding control points of the selected anchors.	Aplicar aos pontos de controle seguintes dos pontos de ancoragem selecionados.
+	Applying filters will convert the selection to a bitmap. Continue?	A aplicação de filtros converterá a seleção em um bitmap. Deseja continuar?
+	Asks the browser for permission to use this computer's fonts.	Pede permissão ao navegador para usar as fontes deste computador.
+	Aspect:	Proporção:
+	Assets (Library)	Recursos (Biblioteca)
+	Attach to Path	Anexar ao caminho
+	Auto Crop	Corte automático
+	Auto Difference	Diferença automática
+	Auto Erase	Apagamento automático
+	Auto Kern	Kerning automático
+	Auto Levels	Níveis automáticos
+	B	N
+	Back to 100%: the system's display scaling	Voltar a 100%: a escala de exibição do sistema
+	Bamboo	Bambu
+	Bars	Barras
+	Baseline:	Linha de base:
+paragraph	Indent:	Recuo:
+paragraph	Before:	Antes:
+paragraph	After:	Depois:
+	Paragraph indent: moves its first line in	Recuo do parágrafo: desloca a primeira linha para dentro
+	Space before the paragraph	Espaço antes do parágrafo
+	Space after the paragraph	Espaço depois do parágrafo
+	Paragraph Indent	Recuo do parágrafo
+	Space Before Paragraph	Espaço antes do parágrafo
+	Space After Paragraph	Espaço depois do parágrafo
+	Baseline shift: raises the characters, or lowers them when negative	Deslocamento da linha de base: eleva os caracteres ou, se negativo, os abaixa
+	Basic Dash	Tracejado básico
+	Bedrock color	Cor da rocha
+	Bevel and Emboss	Chanfro e relevo
+	Bevel width	Largura do chanfro
+	Bilinear	Bilinear
+	Bit-compatible with Fireworks MX: edge strength equals Tolerance	Compatível bit a bit com o Fireworks MX: a intensidade da borda é igual à tolerância
+	Bitmap mask	Máscara de bitmap
+	Bitmap Via Copy	Bitmap por cópia
+	Bitmap Via Cut	Bitmap por recorte
+	Black, White	Preto, branco
+	Blend mode	Modo de mesclagem
+	Blue, Red, Yellow	Azul, vermelho, amarelo
+	Blue, Yellow, Blue	Azul, amarelo, azul
+	Blur More	Desfocar mais
+	Break Apart	Separar
+	Brightness/Contrast	Brilho/contraste
+	Brightness/Contrast...	Brilho/contraste...
+	Bristle	Cerdas
+	Broad Splatter	Respingo largo
+	Browse...	Procurar...
+	Brush tool	Ferramenta Pincel
+	Build the color table for the document as it is now	Criar a tabela de cores para o documento como ele está agora
+	Build-up	Acúmulo
+	Button	Botão
+	Button preset	Predefinição de botão
+	Calligraphy	Caligrafia
+	Can't paste the clipboard's attributes: {error}	Não foi possível colar os atributos da área de transferência: {error}
+	Can't paste the clipboard's image: {error}	Não foi possível colar a imagem da área de transferência: {error}
+	Can't paste the clipboard's picture: {error}	Não foi possível colar a imagem que está na área de transferência: {error}
+	Can't paste {what}	Não foi possível colar {what}
+	Can't Redo	Não é possível refazer
+	Can't Undo	Não é possível desfazer
+	Canvas Color	Cor da tela
+	Canvas Color...	Cor da tela...
+	Canvas Size	Tamanho da tela
+	Canvas Size...	Tamanho da tela...
+	Canvas:	Tela:
+	CCW	Anti-horário
+	Center Horizontal	Centralizar na horizontal
+	Center stroke on path	Centralizar traçado no caminho
+	Center Vertical	Centralizar na vertical
+	Center vertically	Centralizar verticalmente
+	Centered Horizontally	Centralizado horizontalmente
+	Centered Vertically	Centralizado verticalmente
+	Chameleon	Camaleão
+	Changing a color here makes it a two-color, opaque gradient	Alterar uma cor aqui transforma o preenchimento em um gradiente opaco de duas cores
+	Changing the Edge redoes the selection this tool just made	Alterar a borda refaz a seleção que esta ferramenta acabou de criar
+	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Alterar a tolerância ou a borda refaz a seleção que a Varinha mágica acabou de criar
+	Channel:	Canal:
+	Charcoal	Carvão
+	Chisel Hard	Cinzel duro
+	Chisel Soft	Cinzel suave
+	Choke	Contração
+	Classic Dark	Clássico escuro
+	Classic: Fireworks MX's look. Classic Dark: the same in dark greys. Modern: rounded cards, soft gradients, and a dark tool sidebar. Modern Dark: the same in dark greys.	Clássico: a aparência do Fireworks MX. Clássico escuro: a mesma em tons de cinza escuros. Moderno: cartões arredondados, gradientes suaves e uma barra lateral de ferramentas escura. Moderno escuro: o mesmo em tons de cinza escuros.
+	Click a swatch, or a color in the Preview (Esc: cancel).	Clique em uma amostra ou em uma cor da visualização (Esc: cancelar).
+	Click to select this object inside its group or mask; double-click to rename; drag to reorder it, or out of the group or mask	Clique para selecionar este objeto dentro do grupo ou da máscara; clique duas vezes para renomear; arraste para reordená-lo ou para tirá-lo do grupo ou da máscara
+	Click: zoom in    Right-click or Alt+click: zoom out	Clique: ampliar    Clique direito ou Alt+clique: reduzir
+	Clockwise	Sentido horário
+	Close mask objects	Recolher objetos da máscara
+	Close Path	Fechar caminho
+	Close {name}	Recolher {name}
+	Cobalt Blue	Azul-cobalto
+	Color Fill	Preenchimento de cor
+	Color math:	Cálculo de cores:
+	Files from Fireworks open with Classic color math and perspective symbols, so they look as saved. Each setting can be changed per document in the Property inspector.	Os arquivos do Fireworks abrem com o cálculo de cores e os símbolos em perspectiva no modo clássico, para que apareçam como foram salvos. Cada configuração pode ser alterada por documento no inspetor de propriedades.
+	Color Overlay	Sobreposição de cor
+	Color table	Tabela de cores
+	Colored Pencil	Lápis de cor
+	Coming soon (Preview works)	Em breve (a visualização funciona)
+	Commands	Comandos
+	Complementary	Complementar
+	Cone - Inverted	Cone - Invertido
+	Confetti	Confete
+	Constrain Proportions	Restringir proporções
+	Current Page Only	Somente a página atual
+	Pages of another shape will be stretched to this size.	As páginas com outra proporção serão esticadas para este tamanho.
+	Scale Attributes	Redimensionar atributos
+	Strokes, fills, and effects scale with the objects. Off: they stay as they were.	Os traçados, preenchimentos e efeitos são redimensionados com os objetos. Desativado: ficam como estavam.
+	Scale strokes and effects	Redimensionar traçados e efeitos
+	When objects are scaled, rotated, skewed, distorted, or resized, their strokes and effects follow. Numeric Transform has its own choice, and Image Size always scales them.	Quando os objetos são redimensionados, girados, inclinados ou distorcidos, seus traçados e efeitos os acompanham. A Transformação numérica tem sua própria opção, e Tamanho da imagem sempre os redimensiona.
+	Scale textures	Redimensionar texturas
+	Scale Textures	Redimensionar texturas
+	Textures of strokes and fills scale and turn with their objects, Image Size included. Off: they keep their size and only move, as in Fireworks.	As texturas de traçados e preenchimentos são redimensionadas e giradas com seus objetos, inclusive em Tamanho da imagem. Desativado: mantêm seu tamanho e apenas se movem, como no Fireworks.
+	Textures scale and turn with the objects, for this transform only. Preferences > Scale textures sets what this starts with.	As texturas são redimensionadas e giradas com os objetos, somente nesta transformação. O valor inicial vem de Preferências > Redimensionar texturas.
+	Continue Path	Continuar caminho
+	Contour	Contorno
+	Convert Marquee to Path	Converter seleção em caminho
+	Convert Marquee to Path...	Converter seleção em caminho...
+	Convert Path to Marquee	Converter caminho em seleção
+	Convert Path to Marquee...	Converter caminho em seleção...
+	Convert Point	Converter ponto
+	Convert to Alpha	Converter em alfa
+	Convert to Paths	Converter em caminhos
+	Convert to Symbol	Converter em símbolo
+	Convert to Symbol...	Converter em símbolo...
+	Copper	Cobre
+	Copy HEX value	Copiar valor HEX
+	Copy RGB value	Copiar valor RGB
+	Copy shared data from "{layer}" to the current frame or to all frames?	Copiar os dados compartilhados de "{layer}" para o quadro atual ou para todos os quadros?
+	Corner angle:	Ângulo do canto:
+	Could not drag and drop.\nAlthough symbols may contain other symbols, a symbol can not contain a copy of itself.	Não foi possível arrastar e soltar.\nEmbora os símbolos possam conter outros símbolos, um símbolo não pode conter uma cópia de si mesmo.
+	Could not load the palette {file}: {error}	Não foi possível carregar a paleta {file}: {error}
+	Could not open {file}: {error}	Não foi possível abrir {file}: {error}
+	Could not read {file}: {error}	Não foi possível ler {file}: {error}
+	Could not revert to {file}: {error}	Não foi possível reverter para {file}: {error}
+	Could not save the palette: {error}	Não foi possível salvar a paleta: {error}
+	Counter-clockwise	Sentido anti-horário
+	Crayon	Giz de cera
+	Creamy	Cremoso
+	Crisp Anti-Alias	Suavização nítida
+	Crop Document	Cortar documento
+	Crop Selected Bitmap	Cortar bitmap selecionado
+	Crop the bitmap	Cortar o bitmap
+	Crop the document	Cortar o documento
+	Crop tool	Ferramenta Cortar
+	Current Size:	Tamanho atual:
+	Curves...	Curvas...
+	Custom...	Personalizado...
+	CW	Horário
+	Dark Marker	Marcador escuro
+	Darken deep areas	Escurecer áreas profundas
+	Dashed:	Tracejado:
+	Defaults	Padrões
+	Delete Color	Excluir cor
+	Delete Effect	Excluir efeito
+	Delete Mask...	Excluir máscara...
+	Delete Points	Excluir pontos
+	Delete the selected effect	Excluir o efeito selecionado
+	Delete the symbol and its instances	Excluir o símbolo e suas instâncias
+	Detach from Path	Desanexar do caminho
+	Disable Mask	Desativar máscara
+	Distort tool	Ferramenta Distorcer
+	Distribute bottom edge	Distribuir bordas inferiores
+	Distribute Heights	Distribuir alturas
+	Distribute horizontal center	Distribuir centros horizontais
+	Distribute left edge	Distribuir bordas esquerdas
+	Distribute right edge	Distribuir bordas direitas
+	Distribute top edge	Distribuir bordas superiores
+	Distribute vertical center	Distribuir centros verticais
+	Distribute Widths	Distribuir larguras
+	Distribute:	Distribuir:
+	Dither:	Pontilhamento:
+	Documents in Tabs	Documentos em guias
+	Don't show again	Não mostrar novamente
+	Double Dash	Tracejado duplo
+	Double-click to rename	Clique duas vezes para renomear
+	Double-click to rename; drag to move (also to another layer, or into a group or mask)	Clique duas vezes para renomear; arraste para mover (também para outra camada ou para dentro de um grupo ou máscara)
+	Double-click to rename; drag to reorder	Clique duas vezes para renomear; arraste para reordenar
+	Double-click to rename; drag to reorder; Ctrl-click or Shift-click to select several	Clique duas vezes para renomear; arraste para reordenar; Ctrl+clique ou Shift+clique para selecionar várias
+	Drag a box: zoom to fit it    Ctrl+wheel: zoom at the pointer	Arrastar uma caixa: ajustar o zoom a ela    Ctrl+roda do mouse: zoom no ponteiro
+	Drag a handle to resize (Shift: keep proportions, Alt: from the center, Ctrl: sub-pixel sizes).	Arraste uma alça para redimensionar (Shift: manter as proporções, Alt: a partir do centro, Ctrl: tamanhos de subpixel).
+	Drag a side handle to slant; a corner handle to taper (perspective).	Arraste uma alça lateral para inclinar; uma alça de canto para afunilar (perspectiva).
+	Click to fill, drag to set the gradient's start and direction.	Clique para preencher, arraste para definir o início e a direção do gradiente.
+	Drag any corner or side handle freely.	Arraste livremente qualquer alça de canto ou lateral.
+	Drag any corner or side handle freely.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Arraste livremente qualquer alça de canto ou lateral.\nDentro da caixa: mover (Ctrl: subpixel). Fora: girar (Shift: passos de 15 graus).
+	Drag inside the box to move by whole pixels (Ctrl: sub-pixel), outside it to rotate (Shift: 15 degree steps) about the pivot. Drag the pivot to move it: it snaps to the box's corners, sides, and center (Ctrl: no snapping; Shift: grab the handle under the pivot).	Arraste dentro da caixa para mover em pixels inteiros (Ctrl: subpixel) e fora dela para girar em torno do pivô (Shift: passos de 15 graus). Arraste o pivô para movê-lo: ele se encaixa nos cantos, nos lados e no centro da caixa (Ctrl: sem encaixe; Shift: pegar a alça sob o pivô).
+	Drag on the canvas to draw a crop box.	Arraste na tela para desenhar uma caixa de corte.
+	Drag onto the canvas to place an instance; double-click to rename	Arraste para a tela para colocar uma instância; clique duas vezes para renomear
+	Drag to move it up or down the list	Arraste para movê-lo para cima ou para baixo na lista
+	Drag to scroll the view    Mouse wheel: scroll	Arrastar: rolar a exibição    Roda do mouse: rolar
+	Draw fill color over stroke	Desenhar a cor de preenchimento sobre o traçado
+	Draw only outside selection	Desenhar somente fora da seleção
+	Draw the mask path's fill and stroke under the objects	Desenhar o preenchimento e o traçado do caminho da máscara sob os objetos
+	Each frame gets its own color table (up to the Colors count), made for the pixels it draws, so the animation can show more than 256 colors in all. With Auto Crop and Auto Difference each table only has to cover what changed. With Web 216, Windows, or Macintosh and fewer colors than the palette has, each frame takes the palette's entries that fit it best. Takes longer to export. With dithering, areas a frame redraws can shimmer between frames (Auto Difference leaves unchanged pixels alone).	Cada quadro tem sua própria tabela de cores (até o número de cores definido), criada para os pixels que ele desenha, de modo que a animação pode mostrar mais de 256 cores no total. Com Corte automático e Diferença automática, cada tabela só precisa cobrir o que mudou. Com Web 216, Windows ou Macintosh e menos cores do que a paleta tem, cada quadro usa as entradas da paleta que melhor se adaptam a ele. A exportação demora mais. Com pontilhamento, as áreas que um quadro redesenha podem tremular entre os quadros (Diferença automática não altera os pixels que não mudaram).
+	Each frame only covers the area that changed since the previous frame	Cada quadro cobre somente a área que mudou desde o quadro anterior
+	Edge coverage from the image itself, independent of Tolerance	Cobertura da borda a partir da própria imagem, independente da tolerância
+	Edge effect:	Efeito de borda:
+	Edge mode	Modo de borda
+	Edge shape	Forma da borda
+	Edge texture:	Textura da borda:
+	Edge width	Largura da borda
+	Edge:	Borda:
+	Edit Bitmap	Editar bitmap
+	Edit Color	Editar cor
+	Edit Color...	Editar cor...
+	Edit Effect	Editar efeito
+	Edit Gradient	Editar gradiente
+	Edit Parameter	Editar parâmetro
+	Edit settings	Editar configurações
+	Edit Stroke	Editar traçado
+	Edit Symbol	Editar símbolo
+	Edit Symbol...	Editar símbolo...
+	Edit Text	Editar texto
+	Edit the effect: {where}	Editar o efeito: {where}
+	Edit...	Editar...
+	Edited (was {color})	Editada (antes {color})
+	Editor...	Editor...
+	Effect On/Off	Ativar/desativar efeito
+	Effects:	Efeitos:
+	Ellipse tool	Ferramenta Elipse
+	Emerald Green	Verde-esmeralda
+	Empty Bitmap	Bitmap vazio
+	Enable 9-slice scaling guides	Ativar guias de escala de 9 fatias
+	Enable Mask	Ativar máscara
+	Eraser tool	Ferramenta Borracha
+	Escape removes the box. Dragging past the canvas makes it bigger.	Esc remove a caixa. Arrastar para além da tela a aumenta.
+	Evenly	Uniformemente
+	Exit Bitmap Mode	Sair do modo de bitmap
+	Export failed: {error}	Falha ao exportar: {error}
+	Export optimizes the PNG further (smaller than shown).	A exportação otimiza ainda mais o PNG (menor do que o mostrado).
+	Export...	Exportar...
+	Exported {file}	{file} exportado
+	Eyedropper tool	Ferramenta Conta-gotas
+	Feather Selection	Difundir seleção
+	Feather...	Difundir...
+	Feature size	Tamanho dos detalhes
+	Felt Tip	Caneta hidrográfica
+	File > New ({new})   |   File > Open ({open})   |   or drop a PNG here	Arquivo > Novo ({new})   |   Arquivo > Abrir ({open})   |   ou solte um PNG aqui
+	Fill Edge	Borda do preenchimento
+	Fill Options	Opções de preenchimento
+	Fill over stroke	Preenchimento sobre o traçado
+	Fill Selection	Preencher seleção
+	Fill Texture	Textura do preenchimento
+	Fill the whole pixel selection instead of the similar pixels in it	Preencher toda a seleção de pixels em vez de somente os pixels semelhantes dentro dela
+	Filters	Filtros
+	Find Edges	Localizar bordas
+	Finish editing the symbol and return to the document	Concluir a edição do símbolo e voltar ao documento
+anti-alias	Smooth	Suave
+	FireCraft couldn't detect the system's dark or light mode, so the theme stays as chosen.	O FireCraft não conseguiu detectar o modo claro ou escuro do sistema, então o tema permanece como escolhido.
+	Fireworks (FireCraft's own)	Fireworks (próprios do FireCraft)
+	Fireworks compatibility	Compatibilidade com o Fireworks
+	Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project.	Fireworks é uma marca comercial da Adobe. O FireCraft é um projeto independente, desenvolvido em sala limpa.
+anti-alias	Classic	Clássica
+	Fireworks PNG	PNG do Fireworks
+	Fireworks' blue, #3399FF	Azul do Fireworks, #3399FF
+	Fireworks' textures found.	Texturas do Fireworks encontradas.
+	Fireworks' textures not found: FireCraft's built-in textures and those in documents are offered.	Texturas do Fireworks não encontradas: são oferecidas as texturas integradas do FireCraft e as dos documentos.
+	Fireworks' textures: set its folder\nin Edit > Preferences	Texturas do Fireworks: defina a pasta\nem Editar > Preferências
+	Fireworks: FireCraft's own cursors, the same on every system (black Pointer, white Subselection, rotate, resize...). System: the system's cursors where one exists.	Fireworks: os cursores próprios do FireCraft, iguais em todos os sistemas (Ponteiro preto, Subseleção branca, girar, redimensionar...). Sistema: os cursores do sistema, quando existirem.
+	First frame	Primeiro quadro
+	Fit All	Ajustar tudo
+	Fixed Ratio	Proporção fixa
+	Fixed Size	Tamanho fixo
+	Flat	Plano
+	Flatten Layers	Achatar camadas
+	Flatten Selection	Achatar seleção
+	Flow rate:	Fluxo:
+	Fluid Splatter	Respingo fluido
+	Folders	Pastas
+	Folds	Dobras
+	Fonts folder:	Pasta de fontes:
+	Frame 1	Moldura 1
+	Frame 2	Moldura 2
+	Frame delay (1/100 s)	Duração do quadro (1/100 s)
+	Frame {n}	Quadro {n}
+	Frames	Quadros
+	Pages, Frames, and History	Páginas, quadros e histórico
+	Pages	Páginas
+	New Page	Nova página
+	Duplicate Page	Duplicar página
+	Rename Page	Renomear página
+	Delete Page	Excluir página
+	Move Page	Mover página
+	Move 9-slice Guide	Mover guia de 9 fatias
+	{name} [Master Page]	{name} [Página mestra]
+	Master Page	Página mestra
+	Link to Master Page	Vincular à página mestra
+	Unlink From Master Page	Desvincular da página mestra
+	Set As Master Page	Definir como página mestra
+	Set Master Page	Definir página mestra
+	Reset Master Page	Redefinir página mestra
+	Export Pages...	Exportar páginas...
+	Export Selected Pages...	Exportar páginas selecionadas...
+	Linked to the master page: it has its size, resolution, and canvas	Vinculada à página mestra: tem o mesmo tamanho, resolução e tela
+	Shared with other pages	Compartilhada com outras páginas
+	Add Master Page Layer	Adicionar camada da página mestra
+	Share Layer To Pages...	Compartilhar camada com páginas...
+	Share Layer To Pages	Compartilhar camada com páginas
+	Share Layer To All Pages	Compartilhar camada com todas as páginas
+	Exclude Shared Layer	Remover camada compartilhada da página
+	Detach Shared Layer	Separar camada compartilhada
+	Pages that have this layer:	Páginas que têm esta camada:
+	No page would have this layer. Keep a copy of it on the current page, not shared?	Nenhuma página teria esta camada. Manter uma cópia dela na página atual, sem compartilhar?
+	The folder has files with the same names. Replace them?	A pasta contém arquivos com os mesmos nomes. Substituí-los?
+	The master page: the other pages show its objects	A página mestra: as outras páginas mostram seus objetos
+	Page {n}	Página {n}
+	Page {n} of {count}	Página {n} de {count}
+	{name} Copy	{name} cópia
+	Frames:	Quadros:
+	from {width} x {height}  |  result stays Fireworks MX compatible	de {width} x {height}  |  o resultado continua compatível com o Fireworks MX
+	Full-resolution color	Cor em resolução total
+	Fur	Pelo
+	Gaussian	Gaussiano
+	Gaussian Blur...	Desfoque gaussiano...
+	GIF Adaptive 256	GIF adaptável 256
+	GIF image	Imagem GIF
+	Gloss contour	Contorno do brilho
+	Gradient or pattern (kept; drawn as a color)	Gradiente ou padronagem (preservado; desenhado como uma cor)
+	Gradient Overlay	Sobreposição de gradiente
+	Gradient tool	Ferramenta Gradiente
+	Graphite	Grafite
+	Group as Mask	Agrupar como máscara
+	Group the pasted objects with the mask	Agrupar os objetos colados com a máscara
+	H	A
+	Half Round	Meia-cana
+	Halftone Dots	Pontos de meio-tom
+	Halftone Lines	Linhas de meio-tom
+	Hand tool	Ferramenta Mão
+	Handles resize by whole pixels: Shift keeps proportions, Alt scales from the center, Ctrl gives sub-pixel sizes.\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps). Pivot: drag to move (Ctrl: no snapping).	As alças redimensionam em pixels inteiros: Shift mantém as proporções, Alt redimensiona a partir do centro, Ctrl permite tamanhos de subpixel.\nDentro da caixa: mover (Ctrl: subpixel). Fora: girar (Shift: passos de 15 graus). Pivô: arraste para mover (Ctrl: sem encaixe).
+	Hard Dash	Tracejado duro
+	Hard Edge	Borda dura
+	Hard Line	Linha dura
+	Hard Rounded	Arredondado duro
+	Harsh Wet	Molhado áspero
+	Heavy	Pesado
+	Heavy Dash	Tracejado pesado
+	Height scale	Escala da altura
+	Height: scales the selection, keeping its top	Altura: redimensiona a seleção, mantendo o lado superior
+	Hide Panels	Ocultar painéis
+	Hide Selection	Ocultar seleção
+	Highlight brightness	Brilho do realce
+	Highlight color	Cor do realce
+	Highlight mode	Modo do realce
+	Highlight opacity	Opacidade do realce
+	Highlight size	Tamanho do realce
+	Highlighted	Realçado
+	Highlighter	Marca-texto
+	Horizontal, left to right	Horizontal, da esquerda para a direita
+	Horizontal, right to left	Horizontal, da direita para a esquerda
+	Horizontal:	Horizontal:
+	How far the path may stray from the marquee's edge: less follows it more closely, with more points	Quanto o caminho pode se afastar da borda da seleção: menos a segue mais de perto, com mais pontos
+	How large the whole interface is drawn. 100%: as the system's display scaling draws it.	O tamanho em que toda a interface é desenhada. 100%: como a escala de exibição do sistema a desenha.
+	Hue/Saturation	Matiz/saturação
+	Hue/Saturation...	Matiz/saturação...
+	I	I
+	Ignore specks under:	Ignorar partículas menores que:
+	Image Size...	Tamanho da imagem...
+	in pixels	em pixels
+	In the Parameters panel (Shift+click to remove it)	No painel Parâmetros (Shift+clique para removê-lo)
+	Inclination	Inclinação
+	Index Transparency	Transparência indexada
+	Ink amount	Quantidade de tinta
+	Ink amount:	Quantidade de tinta:
+	Inner Bevel	Chanfro interno
+	Inner Glow	Brilho interno
+	Inner Shadow	Sombra interna
+	Input Levels:	Níveis de entrada:
+	Insert Empty Bitmap	Inserir bitmap vazio
+	Insert Instance	Inserir instância
+	Inset	Rebaixado
+	Inset Emboss	Relevo rebaixado
+	Inside marquee	Dentro da seleção
+	Installed Fonts	Fontes instaladas
+	Instance Properties	Propriedades da instância
+	Interpolation:	Interpolação:
+	Invalid selection. Please try again.	Seleção inválida. Tente novamente.
+	Invert the mask: what it shows is hidden and the rest shows. A vector mask becomes a bitmap mask (pixels can't invert a path). Press again to invert back	Inverter a máscara: o que ela mostra fica oculto e o restante aparece. Uma máscara vetorial se torna uma máscara de bitmap (os pixels não podem inverter um caminho). Pressione novamente para desfazer a inversão
+	Invert the mask: what it shows is hidden and the rest shows. Press again to invert back	Inverter a máscara: o que ela mostra fica oculto e o restante aparece. Pressione novamente para desfazer a inversão
+	Inverted	Invertido
+	Islands and holes smaller than this are left out	Ilhas e buracos menores que isto são ignorados
+	It shows the content by its alpha channel.	Ela mostra o conteúdo de acordo com seu canal alfa.
+	It shows the content by its grayscale.	Ela mostra o conteúdo de acordo com seus tons de cinza.
+	It shows the content inside its path outline.	Ela mostra o conteúdo dentro do contorno do seu caminho.
+	JavaScript commands (Fireworks API) are on the roadmap.	Os comandos em JavaScript (API do Fireworks) estão nos planos.
+	Jitter	Variação
+	JPEG - Better Quality	JPEG - Melhor qualidade
+	JPEG - Smaller File	JPEG - Arquivo menor
+	JPEG image	Imagem JPEG
+	JPEG XL image	Imagem JPEG XL
+	AVIF image	Imagem AVIF
+	Justified	Justificado
+	Justified Vertically	Justificado verticalmente
+	Justify vertically	Justificar verticalmente
+	Keep the mask and the objects as separate objects (several objects as a group), as Modify > Ungroup does	Manter a máscara e os objetos como objetos separados (vários objetos como um grupo), como faz Modificar > Desagrupar
+	Keep what shows now, as a bitmap	Manter o que aparece agora, como um bitmap
+	Kept in the file; FireCraft doesn't render this effect yet	Preservado no arquivo; o FireCraft ainda não renderiza este efeito
+	Kerning:	Kerning:
+	Knock out	Vazar
+	Larger	Maior
+	Lasso tool	Ferramenta Laço
+	Last frame	Último quadro
+	Layer Change	Alteração de camada
+	Layer knocks out drop shadow	A camada vaza a sombra projetada
+	Leading:	Entrelinha:
+	Leave palette colors no pixel uses out of the file (locked colors stay), as Fireworks MX does by default. Off: the whole palette is written, e.g. for images that must share one.	Não gravar no arquivo as cores da paleta que nenhum pixel usa (as cores bloqueadas permanecem), como o Fireworks MX faz por padrão. Desativado: a paleta inteira é gravada, por exemplo, para imagens que precisam compartilhar a mesma paleta.
+	Levels...	Níveis...
+	Light Marker	Marcador claro
+	Line tool	Ferramenta Linha
+	Linear Dodge	Clareamento linear
+	Link Mask	Vincular máscara
+	Link with layer	Vincular à camada
+	Linked: the mask moves with the objects. Click to unlink	Vinculada: a máscara se move com os objetos. Clique para desvincular
+	Live marquee	Seleção dinâmica
+	Load a palette: a color table (.act), or the colors of a GIF or PNG 8	Carregar uma paleta: uma tabela de cores (.act) ou as cores de um GIF ou PNG 8
+	Load Palette...	Carregar paleta...
+	Lock Color	Bloquear cor
+	Lock/Unlock Layer	Bloquear/desbloquear camada
+	Lock/Unlock Object	Bloquear/desbloquear objeto
+	Loops:	Repetições:
+	Lossless	Sem perdas
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Recompressão sem perdas na exportação, como os níveis -o do OptiPNG: níveis mais altos testam mais filtros, profundidades de bits e reduções de paleta e comprimem mais. O 7 acrescenta o Zopfli e pode demorar muito em imagens grandes. Os pixels nunca mudam.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 6.5 adds Zopfli and can take a long time on large images; level 7, in the desktop version, makes some images slightly smaller still. The pixels never change.	Recompressão sem perdas na exportação, como os níveis -o do OptiPNG: níveis mais altos testam mais filtros, profundidades de bits e reduções de paleta e comprimem mais. O 6,5 acrescenta o Zopfli e pode demorar muito em imagens grandes; o nível 7, na versão para desktop, deixa algumas imagens ainda um pouco menores. Os pixels nunca mudam.
+	Lumpy	Granuloso
+	Magic Wand tool	Ferramenta Varinha mágica
+	Maintain Appearance	Manter aparência
+	Maintain Appearance keeps the text as saved. Text you edit uses a replacement font.	Manter aparência preserva o texto como foi salvo. O texto que você editar usa uma fonte substituta.
+	Margin	Margem
+	Marquee tool	Ferramenta Seleção retangular
+	Mask Fill and Stroke	Preenchimento e traçado da máscara
+	Mask Mode	Modo da máscara
+	Mask:	Máscara:
+	Match height	Igualar altura
+	Match Size:	Igualar tamanho:
+	Match width	Igualar largura
+	Match width and height	Igualar largura e altura
+	Matte:	Fundo:
+	Maximize colors per frame	Maximizar cores por quadro
+	Merge Down	Mesclar para baixo
+	Missing Fonts	Fontes ausentes
+	Modern Dark	Moderno escuro
+	Modify Canvas	Modificar tela
+	Modify Marquee	Modificar seleção
+	Mouse highlight	Realce do mouse
+	Move down (applied later)	Mover para baixo (aplicado depois)
+	Move Fill Handle	Mover alça de preenchimento
+	Move Handle	Mover alça
+	Move Parameter	Mover parâmetro
+	Move Points	Mover pontos
+	Move up (applied earlier)	Mover para cima (aplicado antes)
+	Move:	Mover:
+	Nearest Neighbor	Vizinho mais próximo
+	New Bitmap Image	Nova imagem de bitmap
+	New Bitmap Via Copy	Novo bitmap por cópia
+	New Bitmap Via Cut	Novo bitmap por recorte
+	New documents:	Novos documentos:
+	New Image	Nova imagem
+	New Size:	Novo tamanho:
+	New...	Novo...
+	Next frame (Ctrl+Page Down)	Próximo quadro (Ctrl+Page Down)
+	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Sem subamostragem de croma (como o Fireworks MX grava JPEGs); desativado: arquivos 4:2:0 menores
+	No control for this setting yet	Ainda não há controle para esta configuração
+	No document is open.	Nenhum documento está aberto.
+	No document open. File > New ({new}) or File > Open ({open}), or drop a PNG here.	Nenhum documento aberto. Use Arquivo > Novo ({new}) ou Arquivo > Abrir ({open}), ou solte um PNG aqui.
+	No effects. Click + to add one.	Nenhum efeito. Clique em + para adicionar um.
+	No files opened or saved yet	Nenhum arquivo aberto ou salvo ainda
+	No Fill	Sem preenchimento
+	No Smoothing	Sem suavização
+	No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol).	Nenhum símbolo. Selecione objetos e pressione F8 (Modificar > Símbolo > Converter em símbolo).
+	No Transparency	Sem transparência
+	Not for Black & White (always the same two colors) or a custom palette (one color table)	Não disponível para Preto e branco (sempre as mesmas duas cores) nem para uma paleta personalizada (uma única tabela de cores)
+	Not implemented yet	Ainda não implementado
+	Not Transparent	Não transparente
+	Numeric Transform	Transformação numérica
+	Numeric Transform...	Transformação numérica...
+	Off:	Desativado:
+	Off: check the box to use it.	Desativado: marque a caixa para usá-lo.
+	Offset X	Deslocamento X
+	Offset Y	Deslocamento Y
+	Oil	Óleo
+	On:	Ativado:
+	On: objects follow the pointer when dragged, scaled, rotated, skewed, or distorted. Off: only their outline or box moves and the canvas redraws when you let go (lighter on slower computers).	Ativado: os objetos seguem o ponteiro ao serem arrastados, redimensionados, girados, inclinados ou distorcidos. Desativado: somente o contorno ou a caixa se move, e a tela é redesenhada quando você solta (mais leve em computadores mais lentos).
+	Opacity {percent}%	Opacidade {percent}%
+	Open a document and select objects to scale.	Abra um documento e selecione os objetos que deseja redimensionar.
+	Open documents in tabs (instead of separate document windows)	Abrir documentos em guias (em vez de janelas de documento separadas)
+	Open mask objects	Expandir objetos da máscara
+	Open the symbol in the Symbol Editor	Abrir o símbolo no Editor de símbolos
+	Open the symbol in the Symbol Editor (or double-click the instance)	Abrir o símbolo no Editor de símbolos (ou clique duas vezes na instância)
+	Open {name}	Expandir {name}
+	Open...	Abrir...
+	Optimize	Otimizar
+	Optimize and Align	Otimizar e alinhar
+	Optimize PNG:	Otimizar PNG:
+	Options menu	Menu de opções
+	Other...	Outra...
+	Outer Bevel	Chanfro externo
+	Outer Glow	Brilho externo
+	Outline in red the object the Pointer (or Subselection tool) would select under the mouse.	Contornar em vermelho o objeto que o Ponteiro (ou a ferramenta Subseleção) selecionaria sob o mouse.
+	Output Levels:	Níveis de saída:
+	Outside marquee	Fora da seleção
+	Oval Marquee tool	Ferramenta Seleção elíptica
+	Overall opacity	Opacidade geral
+	Paint Bucket tool	Ferramenta Balde de tinta
+	Paint Splatter	Respingo de tinta
+	Palette	Paleta
+	Palette colors this close to a Web 216 color snap to it	As cores da paleta que estiverem próximas assim de uma cor da Web 216 se ajustam a ela
+	Palettes	Paletas
+	Panels (Optimize, Layers, Frames, History...)	Painéis (Otimizar, Camadas, Quadros, Histórico...)
+	Parameter	Parâmetro
+	Parameters	Parâmetros
+	Part of the Craft family of apps. MIT OR Apache-2.0.	Parte da família de aplicativos Craft. MIT OR Apache-2.0.
+	Paste as Mask	Colar como máscara
+	Paste Attributes	Colar atributos
+	Paste Inside	Colar dentro
+	Pastel	Pastel
+	Pastels	Tons pastel
+	Path outline	Contorno do caminho
+	Pattern Overlay	Sobreposição de padronagem
+	Pattern:	Padronagem:
+	Patterns folder:	Pasta de padronagens:
+	Pen tool	Ferramenta Caneta
+	Pencil tool	Ferramenta Lápis
+	Perspective symbols:	Símbolos em perspectiva:
+	Pillow Emboss	Relevo almofadado
+	Pixel Dimensions:	Dimensões em pixels:
+	Pixel radius	Raio em pixels
+	Pixel correct	Correta por pixel
+	Pixel correct: the whole symbol is warped in true perspective, and a 9-slice symbol stretches with everything in it. Classic: as Fireworks draws them. Paths and gradient handles are moved instead, and text in a 9-slice symbol keeps its size.	Correta por pixel: o símbolo inteiro é deformado em perspectiva real, e um símbolo de 9 fatias se estica com tudo o que contém. Clássica: como o Fireworks os desenha. Em vez disso, os caminhos e as alças de gradiente são movidos, e o texto em um símbolo de 9 fatias mantém seu tamanho.
+	pixels	pixels
+	Pixels a frame doesn't change are left transparent, so the file is smaller	Os pixels que um quadro não altera ficam transparentes, para que o arquivo seja menor
+	Pixels/cm	Pixels/cm
+	Pixels/Inch	Pixels/polegada
+	Place an instance in the middle of the canvas	Colocar uma instância no meio da tela
+	Placement	Posicionamento
+	Plain	Normal
+	Play/Stop	Reproduzir/parar
+	Please select an object with a stroke first.	Primeiro, selecione um objeto com traçado.
+	PNG image	Imagem PNG
+	Pointer tool	Ferramenta Ponteiro
+	Polygon Lasso tool	Ferramenta Laço poligonal
+	Popularity	Popularidade
+	Precise	Preciso
+	Preferences...	Preferências...
+	Preserve Transparency	Preservar transparência
+	Pressing on a pixel of the stroke color draws in the fill color	Pressionar sobre um pixel da cor do traçado desenha na cor de preenchimento
+	Pressure:	Pressão:
+	Preview shows the export and its file size.	A visualização mostra a exportação e o tamanho do arquivo.
+	Previous frame (Ctrl+Page Up)	Quadro anterior (Ctrl+Page Up)
+	Print Size:	Tamanho de impressão:
+	Progressive JPEG	JPEG progressivo
+	Quality of the transparency (100 keeps it exact)	Qualidade da transparência (100 a mantém exata)
+	Quality of the transparency (100 keeps it almost exact)	Qualidade da transparência (100 a mantém quase exata)
+	Quality:	Qualidade:
+	Quill	Pena
+	Quit FireCraft	Sair do FireCraft
+	Quit Without Saving	Sair sem salvar
+	Raised	Elevado
+	Raised Emboss	Relevo elevado
+	Rake	Ancinho
+	Random seed	Semente aleatória
+	Random:	Aleatório:
+	ratio	proporção
+	Read Dark Mode from System	Seguir o modo escuro do sistema
+	Read dark mode from system	Seguir o modo escuro do sistema
+	Rebuild	Recriar
+	Rebuild Color Table	Recriar tabela de cores
+	Rebuild to show the colors	Recrie para mostrar as cores
+	Rectangle Roundness	Arredondamento do retângulo
+	Rectangle roundness:	Arredondamento do retângulo:
+	Rectangle tool	Ferramenta Retângulo
+	Red, Blue	Vermelho, azul
+	Red, Green, Blue	Vermelho, verde, azul
+	Redo {step}	Refazer {step}
+	Remove All Edits	Remover todas as edições
+	Remove Animation	Remover animação
+	Remove Color from Transparency	Remover cor da transparência
+	Remove Edit	Remover edição
+	Remove from the Parameters panel (the setting keeps its value)	Remover do painel Parâmetros (a configuração mantém seu valor)
+	Remove Parameter	Remover parâmetro
+	Remove the mask; the objects show whole	Remover a máscara; os objetos aparecem por inteiro
+	Remove unused colors	Remover cores não usadas
+	Rename Parameter	Renomear parâmetro
+	Reorder Effects	Reordenar efeitos
+	Repeat Filter	Repetir filtro
+	Repeat {filter}	Repetir {filter}
+	Replace Fonts	Substituir fontes
+	Replace the instance with the symbol's objects	Substituir a instância pelos objetos do símbolo
+	Replay	Reproduzir novamente
+	Replaying steps is on the roadmap	A reprodução de etapas está nos planos
+	Resample Image	Reamostrar imagem
+	Reset Guides	Redefinir guias
+	Resize	Redimensionar
+	Resize Text	Redimensionar texto
+	Restore (show documents in windows)	Restaurar (mostrar documentos em janelas)
+	Reveal All	Revelar tudo
+	Reveal Selection	Revelar seleção
+	Reverse Direction	Inverter direção
+	Revert to the last saved version of "{name}"?	Reverter para a última versão salva de "{name}"?
+	Ribbon	Fita
+	Ring	Anel
+	Ripples	Ondulações
+	Rotate 180°	Girar 180°
+	Rotate 90° CCW	Girar 90° no sentido anti-horário
+	Rotate 90° CW	Girar 90° no sentido horário
+	Rotate Around Path	Girar ao redor do caminho
+	Rough	Áspero
+	Round	Redondo
+	Rounds off pixel steps before the curves are fitted	Arredonda os degraus de pixels antes de ajustar as curvas
+	Ruffle	Babado
+	Satin	Acetinado
+	Save As...	Salvar como...
+	Save failed: {error}	Falha ao salvar: {error}
+	Save Palette...	Salvar paleta...
+	Saved the palette as {file}	Paleta salva como {file}
+	Scale to:	Redimensionar para:
+	Scale tool	Ferramenta Escala
+	Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly.	As instâncias redimensionadas mantêm o tamanho dos cantos (Fireworks CS). O Fireworks MX abre o arquivo e redimensiona o símbolo da forma comum.
+	Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them.	As instâncias redimensionadas mantêm o tamanho dos cantos (Fireworks CS); mova as guias no Editor de símbolos. O Fireworks MX as ignora.
+	Scaling:	Escala:
+	Scatter	Dispersão
+	Seamless tile	Ladrilho contínuo
+	Select Behind tool	Ferramenta Selecionar atrás
+	Select Inverse	Inverter seleção
+	Select one or more objects first.	Primeiro, selecione um ou mais objetos.
+	Select one or more objects, then drag the guides and the corner handle.	Selecione um ou mais objetos e arraste as guias e a alça do canto.
+	Select Pixels	Selecionar pixels
+	Select Transparent Color	Selecionar cor transparente
+	Set every setting back to its default	Restaurar todas as configurações para o padrão
+	Set the default pixel transformation algorithm: how bitmaps are resampled when objects are scaled, rotated, skewed, or distorted. Image Size has its own choice.	Define o algoritmo padrão de transformação de pixels: como os bitmaps são reamostrados quando os objetos são redimensionados, girados, inclinados ou distorcidos. Tamanho da imagem tem sua própria opção.
+	Settings...	Configurações...
+	Shade interior	Sombrear o interior
+	Shadow and Glow	Sombra e brilho
+	Shadow color	Cor da sombra
+	Shadow mode	Modo da sombra
+	Shadow opacity	Opacidade da sombra
+	Share This Layer	Compartilhar esta camada
+	Shared across frames	Compartilhada entre quadros
+	Sharing layer "{layer}" will delete any objects on that layer in frames other than the current frame. OK to proceed?	Compartilhar a camada "{layer}" excluirá todos os objetos dessa camada nos quadros que não sejam o atual. Deseja prosseguir?
+	Sharpen amount (%)	Intensidade da nitidez (%)
+	Sharpen More	Mais nitidez
+	Shift+click a value's name in an effect's settings to show it here.	Shift+clique no nome de um valor nas configurações de um efeito para mostrá-lo aqui.
+	Shift+click: show in the Parameters panel	Shift+clique: mostrar no painel Parâmetros
+	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: adicionar à seleção   Alt: subtrair   Shift+Alt: interseção
+	Shift: square   Alt: from the center	Shift: quadrado   Alt: a partir do centro
+	Show fill and stroke	Mostrar preenchimento e traçado
+	Show Font	Mostrar fonte
+	Show object	Mostrar objeto
+	Show objects while moving them	Mostrar os objetos ao movê-los
+	Show or hide the mask and the objects it masks	Mostrar ou ocultar a máscara e os objetos que ela mascara
+	Show or hide the objects in this group	Mostrar ou ocultar os objetos deste grupo
+	Show or hide the objects the mask is made of	Mostrar ou ocultar os objetos que compõem a máscara
+	Show Panels	Mostrar painéis
+	Show Size & Color	Mostrar tamanho e cor
+	Show Swatch Feedback	Mostrar marcas nas amostras
+	Show/Hide Layer	Mostrar/ocultar camada
+	Show/Hide Object	Mostrar/ocultar objeto
+	Show/hide this effect	Mostrar/ocultar este efeito
+	Side handle: slant. Corner handle: taper (perspective).\nInside the box: move (Ctrl: sub-pixel). Outside: rotate (Shift: 15 degree steps).	Alça lateral: inclinar. Alça de canto: afunilar (perspectiva).\nDentro da caixa: mover (Ctrl: subpixel). Fora: girar (Shift: passos de 15 graus).
+	Silver	Prata
+	Skew Horizontal	Inclinar na horizontal
+	Skew tool	Ferramenta Inclinar
+	Skew Vertical	Inclinar na vertical
+	Sloped	Inclinado
+	Smaller	Menor
+	Smear color from edges	Espalhar a cor a partir das bordas
+	Smooth	Suave
+	Smooth Anti-Alias	Suavização suave
+	Smooth Neon	Neon suave
+	Smoother alpha	Alfa mais suave
+	Smoothing:	Suavização:
+	Smooths the edges of the lines you draw	Suaviza as bordas das linhas que você desenha
+	Snap to Web Safe	Ajustar à cor segura para web
+	Soft Line	Linha suave
+	Soft Rounded	Arredondado suave
+	Softer	Mais suave
+	Solid	Sólido
+	Sort by Luminance	Ordenar por luminância
+	Sort by Popularity	Ordenar por popularidade
+	Sort by:	Ordenar por:
+	Source:	Origem:
+	Space between objects: Evenly, or a gap in pixels	Espaço entre os objetos: Uniformemente, ou um intervalo em pixels
+	Space evenly horizontally	Espaçar uniformemente na horizontal
+	Space evenly vertically	Espaçar uniformemente na vertical
+	Space:	Espaço:
+	Spectrum	Espectro
+	Speed:	Velocidade:
+	Splatter	Respingo
+	Spread	Expansão
+	Squares	Quadrados
+	Starburst	Explosão estelar
+	Strands	Fios
+	Stretch each of red, green, and blue to the full range	Estender cada um dos canais vermelho, verde e azul para o intervalo completo
+	Stretch vertically	Esticar verticalmente
+	Stretched	Esticado
+	Stretched Vertically	Esticado verticalmente
+	Stroke centered	Traçado centralizado
+	Stroke Edge	Borda do traçado
+	Stroke Emboss	Relevo do traçado
+	Stroke inside	Traçado por dentro
+	Stroke Options...	Opções de traçado...
+	Stroke outside	Traçado por fora
+	Stroke Placement	Posicionamento do traçado
+	Stroke Position	Posição do traçado
+	Stroke property:	Propriedade do traçado:
+	Stroke Size	Tamanho do traçado
+	Stroke Texture	Textura do traçado
+	Strong Anti-Alias	Suavização forte
+	Subselect	Subselecionar
+	Subselection tool	Ferramenta Subseleção
+	Superselect	Superselecionar
+	Symbol Properties	Propriedades do símbolo
+	Symbol: {name}	Símbolo: {name}
+	System color picker	Seletor de cores do sistema
+	System language ({language})	Idioma do sistema ({language})
+	Technique	Técnica
+	Text Align	Alinhamento do texto
+	Text Anti-Alias	Suavização do texto
+	Text Baseline	Linha de base do texto
+	Text Change	Alteração de texto
+	Text Color	Cor do texto
+	Text Editor	Editor de texto
+	Text Font	Fonte do texto
+	Text Kerning	Kerning do texto
+	Text Leading	Entrelinha do texto
+	Text Offset	Deslocamento do texto
+	Text offset:	Deslocamento do texto:
+	Text Orientation	Orientação do texto
+	Text Scale	Escala do texto
+	Text Size	Tamanho do texto
+	Text Style	Estilo do texto
+	Text tool	Ferramenta Texto
+	Texture:	Textura:
+	Textured	Texturizado
+	Textured Bristle	Cerdas texturizadas
+	Textures folder:	Pasta de texturas:
+	The animation of this symbol extends beyond the last frame of the document.\nAutomatically add new frames?	A animação deste símbolo se estende além do último quadro do documento.\nAdicionar novos quadros automaticamente?
+	The browser didn't let FireCraft read the clipboard ({error}). Ctrl+V pastes without asking.	O navegador não permitiu que o FireCraft lesse a área de transferência ({error}). Ctrl+V cola sem pedir permissão.
+	The clipboard has no picture to paste.	A área de transferência não contém nenhuma imagem para colar.
+	The clipboard holds a picture, not objects: there are no attributes to paste.	A área de transferência contém uma imagem, não objetos: não há atributos para colar.
+	The color of selected modes and toggles (and in the Classic themes of the current list row and menu item). Text on it turns black on light colors so it stays readable.	A cor dos modos e botões selecionados (e, nos temas clássicos, da linha de lista e do item de menu atuais). O texto sobre ela fica preto em cores claras para continuar legível.
+	The color semi-transparent edges are blended onto where the format can't keep them (for an image going on that background color). None (as in Fireworks MX): edges keep their own color, and fully transparent areas become the canvas color, or white.	A cor sobre a qual as bordas semitransparentes são mescladas quando o formato não consegue preservá-las (para uma imagem que será usada sobre essa cor de fundo). Nenhum (como no Fireworks MX): as bordas mantêm sua própria cor, e as áreas totalmente transparentes recebem a cor da tela ou branco.
+	The Configuration/Patterns folder of an installed Fireworks (MX to CS6).	A pasta Configuration/Patterns de um Fireworks instalado (do MX ao CS6).
+	The Configuration/Textures folder of an installed Fireworks (MX to CS6). Empty: FireCraft looks in the usual install folders.	A pasta Configuration/Textures de um Fireworks instalado (do MX ao CS6). Vazio: o FireCraft procura nas pastas de instalação habituais.
+	The mask shows the objects by its brightness: white shows, black hides	A máscara mostra os objetos de acordo com seu brilho: branco mostra, preto oculta
+	The mask shows the objects inside its path, ignoring its fill and stroke	A máscara mostra os objetos dentro do seu caminho, ignorando seu preenchimento e traçado
+	The mask shows the objects where it is opaque	A máscara mostra os objetos onde ela é opaca
+	The objects this mask is made of, grouped by their own mask: click to select them all	Os objetos que compõem esta máscara, agrupados por sua própria máscara: clique para selecionar todos
+	The pasted objects become the mask	Os objetos colados se tornam a máscara
+	The pattern is drawn with a FireCraft stand-in: the original patterns can't be shipped	A padronagem é desenhada com uma substituta do FireCraft: as padronagens originais não podem ser distribuídas
+	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Os limites da seleção. Redimensionar ou mover os pixels selecionados a partir daqui ainda não está disponível.
+	The texture makes the fill transparent instead of lighter	A textura torna o preenchimento transparente em vez de mais claro
+	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	A Camada da Web contém objetos de ponto ativo e fatia. Ela não pode ser renomeada, descompartilhada, duplicada nem excluída.
+	Theme:	Tema:
+	These documents have unsaved changes:	Estes documentos têm alterações não salvas:
+	Thick	Grosso
+	Thin	Fino
+	This document uses fonts that aren't on this computer.	Este documento usa fontes que não estão neste computador.
+	This effect has no settings FireCraft can edit yet.	Este efeito ainda não tem configurações que o FireCraft possa editar.
+	this file can't be opened again from here	este arquivo não pode ser aberto novamente a partir daqui
+	This mask's own mask is linked: its objects move together. Click to unlink	A máscara desta máscara está vinculada: seus objetos se movem juntos. Clique para desvincular
+	This mask's own mask is unlinked: its objects move alone. Click to link	A máscara desta máscara está desvinculada: seus objetos se movem sozinhos. Clique para vincular
+	This session uses {scale}% from the --ui-scale launch option (saved setting: {saved}%). Choosing a scale here applies and saves it.	Esta sessão usa {scale}% da opção de inicialização --ui-scale (configuração salva: {saved}%). Escolher uma escala aqui a aplica e a salva.
+	Tile Horizontal	Lado a lado na horizontal
+	Tile Vertical	Lado a lado na vertical
+	Times the animation plays; 0 = forever	Número de vezes que a animação é reproduzida; 0 = para sempre
+	Tip spacing:	Espaçamento das pontas:
+	Tips:	Pontas:
+	To Canvas	À tela
+	To Canvas:	À tela:
+	To paste text, click in a text block with the Text tool, then paste.	Para colar texto, clique em um bloco de texto com a ferramenta Texto e depois cole.
+	Tool cursors:	Cursores das ferramentas:
+	Toothpaste	Pasta de dente
+	Torn Paper	Papel rasgado
+	Toxic Waste	Lixo tóxico
+	Transparent fill	Preenchimento transparente
+	Triple Dash	Tracejado triplo
+	Turn this effect on or off	Ativar ou desativar este efeito
+	Turns sharper than this become corners (180°: none)	Curvas mais fechadas que isto se tornam cantos (180°: nenhuma)
+	U	S
+	UI Scale:	Escala da interface:
+	Undo Steps:	Etapas de desfazer:
+	Undo {step}	Desfazer {step}
+	Unlink Mask	Desvincular máscara
+	Unlinked: the objects move without their mask. Click to link	Desvinculada: os objetos se movem sem a máscara. Clique para vincular
+	Unlock All Colors	Desbloquear todas as cores
+	Unlock Color	Desbloquear cor
+	Unnatural	Não natural
+	Unsharp Mask...	Máscara de nitidez...
+	Unsorted	Sem ordenação
+	Use global light (120°)	Usar luz global (120°)
+	Use Installed Fonts...	Usar fontes instaladas...
+	Loading fonts...	Carregando fontes...
+	Loading fonts: {done} of {total}	Carregando fontes: {done} de {total}
+	Only {kept} of the {total} font files in your Fonts folder were kept in this browser: their import didn't finish. To keep them all, choose the folder again in Edit > Preferences (Fonts folder).	Somente {kept} dos {total} arquivos de fonte da sua pasta Fonts foram guardados neste navegador: a importação não foi concluída. Para guardar todos, escolha a pasta novamente em Editar > Preferências (Pasta de fontes).
+	Keeping fonts in this browser: {done} of {total}	Guardando fontes neste navegador: {done} de {total}
+	This browser didn't let FireCraft keep your fonts for later visits ({error}). They can be used until the page is closed.	Este navegador não permitiu que o FireCraft guardasse suas fontes para visitas futuras ({error}). Elas podem ser usadas até a página ser fechada.
+	FireCraft couldn't read the fonts kept in this browser ({error}). Choose the Fonts folder again in Edit > Preferences (Fonts folder).	O FireCraft não conseguiu ler as fontes guardadas neste navegador ({error}). Escolha a pasta de fontes novamente em Editar > Preferências (Pasta de fontes).
+	This happens once: FireCraft keeps your fonts in this browser for later visits.	Isto acontece uma única vez: o FireCraft guarda suas fontes neste navegador para visitas futuras.
+	Use the light or dark version of the theme (Classic or Classic Dark, Modern or Modern Dark) as the system's dark mode is set, switching when it changes.	Usar a versão clara ou escura do tema (Clássico ou Clássico escuro, Moderno ou Moderno escuro) conforme o modo escuro do sistema, alternando quando ele mudar.
+	Variation:	Variação:
+	Vector	Vetor
+	Vector mask	Máscara vetorial
+	Vector mask (path outline)	Máscara vetorial (contorno do caminho)
+	Vein color	Cor dos veios
+	Vein coverage	Cobertura dos veios
+	Vein roughness	Aspereza dos veios
+	Vein size	Tamanho dos veios
+	Vein thickness	Espessura dos veios
+	Vertical, left to right	Vertical, da esquerda para a direita
+	Vertical, right to left	Vertical, da direita para a esquerda
+	Vertical:	Vertical:
+	Violet, Orange	Violeta, laranja
+	Viscous Alien Paint	Tinta alienígena viscosa
+	W	L
+	Watercolor	Aquarela
+	Waves	Ondas
+	Wavy Gravy	Molho ondulado
+	Web Dither	Pontilhamento web
+	Web safe	Segura para web
+	WebP image	Imagem WebP
+	BMP image	Imagem BMP
+	TIFF image	Imagem TIFF
+	Icon	Ícone
+	Sizes:	Tamanhos:
+	Full size ({size})	Tamanho completo ({size})
+	The icon holds the picture at each checked size. The numbered sizes are square: a picture that isn't is centered on a transparent background. Some programs only read icons up to 256 pixels.	O ícone contém a imagem em cada tamanho marcado. Os tamanhos numerados são quadrados: uma imagem que não seja quadrada é centralizada sobre um fundo transparente. Alguns programas só leem ícones de até 256 pixels.
+	WebSnap Adaptive	WebSnap adaptável
+	WebSnap tolerance:	Tolerância do WebSnap:
+	When the colors and their transparency don't all fit the color count, keep every transparency level (smoother soft edges, colors a little coarser) instead of rounding it to 16 levels as Fireworks MX does. When everything fits, transparency is always kept exactly.	Quando as cores e sua transparência não cabem todas no número de cores, manter todos os níveis de transparência (bordas suaves mais uniformes, cores um pouco menos precisas) em vez de arredondá-la para 16 níveis, como faz o Fireworks MX. Quando tudo cabe, a transparência é sempre mantida com exatidão.
+	White Neon	Neon branco
+	White Neon Off-Center	Neon branco descentralizado
+	White, Black	Branco, preto
+	Width: scales the selection, keeping its left side	Largura: redimensiona a seleção, mantendo o lado esquerdo
+	Yarn	Fio de lã
+	Zoom tool	Ferramenta Zoom
+	{action} (click a swatch, or the Preview)	{action} (clique em uma amostra ou na visualização)
+	{action}: Enter or double-click.	{action}: Enter ou clique duplo.
+	{current} of {limit} steps	{current} de {limit} etapas
+	{effect} on {object}	{effect} em {object}
+	{effect} on {object}, in symbol {symbol}	{effect} em {object}, no símbolo {symbol}
+	{mask} ({name}): {mode} Click to select it; double-click to rename it.	{mask} ({name}): {mode} Clique para selecioná-la; clique duas vezes para renomeá-la.
+	{mask}: click to select the mask	{mask}: clique para selecionar a máscara
+	{mask}: click to select this mask's mask	{mask}: clique para selecionar a máscara desta máscara
+	{panel} Options	Opções de {panel}
+	{points} in {contours}	{points} em {contours}
+@plural	Group: {n} object|Group: {n} objects	Grupo: {n} objeto|Grupo: {n} objetos
+@plural	{n} color|{n} colors	{n} cor|{n} cores
+@plural	{n} contour|{n} contours	{n} contorno|{n} contornos
+@plural	{n} installed font family available.|{n} installed font families available.	{n} família de fontes instalada disponível.|{n} famílias de fontes instaladas disponíveis.
+@plural	{n} object|{n} objects	{n} objeto|{n} objetos
+@plural	{n} pixel|{n} pixels	{n} pixel|{n} pixels
+@plural	{n} point|{n} points	{n} ponto|{n} pontos
+@plural	{n} stop|{n} stops	{n} parada de cor|{n} paradas de cor
+	Brush Tool	Ferramenta Pincel
+	Colors	Cores
+	Default stroke/fill colors	Cores padrão de traçado/preenchimento
+	Eraser Tool	Ferramenta Borracha
+	No fill	Sem preenchimento
+	Pencil Tool	Ferramenta Lápis
+	Rubber Stamp Tool	Ferramenta Carimbo
+	Press and hold for more tools (right-click: {tool})	Mantenha pressionado para ver mais ferramentas (clique direito: {tool})
+	Set Default Colors	Definir cores padrão
+	Swap Colors	Trocar cores
+	Swap stroke/fill colors	Trocar cores de traçado/preenchimento
+	not yet implemented	ainda não implementado
+	W:	L:
+	H:	A:
+	Alter Path	Alterar caminho
+	Batch Process...	Processar em lote...
+	Blur tool	Ferramenta Desfoque
+	Border Marquee...	Criar borda da seleção...
+	Check Spelling...	Verificar ortografia...
+	Combine Paths	Combinar caminhos
+	Contract Marquee...	Contrair seleção...
+	Duplicate Layer...	Duplicar camada...
+	Duplicate Layer	Duplicar camada
+	Number:	Número:
+	Insert new layer:	Inserir nova camada:
+	At the top	No topo
+	Before current layer	Antes da camada atual
+	After current layer	Depois da camada atual
+	At the bottom	Na base
+	Edit Mask	Editar máscara
+	Exit Full Screen Mode	Sair do modo de tela cheia
+	Expand Marquee...	Expandir seleção...
+	Export Preview...	Visualização da exportação...
+	Export Select Slice...	Exportar fatia selecionada...
+	Export Wizard...	Assistente de exportação...
+	Find and Replace...	Localizar e substituir...
+	Fit Canvas	Ajustar tela
+	Fit Selection	Ajustar à seleção
+	Freeform tool	Ferramenta Forma livre
+	From Web Layer	Da Camada da Web
+	Grid	Grade
+	HTML Setup...	Configuração de HTML...
+	Hide Edges	Ocultar bordas
+	Import...	Importar...
+	Insert Hotspot	Inserir ponto ativo
+	Insert New Button...	Inserir novo botão...
+	Insert New Symbol...	Inserir novo símbolo...
+	Insert Slice	Inserir fatia
+	Keyboard Shortcuts...	Atalhos de teclado...
+	Knife tool	Ferramenta Faca
+	Layer	Camada
+	Layer {n}	Camada {n}
+	Libraries	Bibliotecas
+	Lock All	Bloquear tudo
+	Manage Saved Commands...	Gerenciar comandos salvos...
+	Pop-up Menu	Menu pop-up
+	Preview in Browser	Visualizar no navegador
+	Print...	Imprimir...
+	Reconstitute Table...	Reconstituir tabela...
+	Rectangle Hotspot tool	Ferramenta Ponto ativo retangular
+	Restore Selection	Restaurar seleção
+	Rubber Stamp tool	Ferramenta Carimbo
+	Alt+click to copy from another place	Alt+clique para copiar de outro lugar
+	Click where to copy from	Clique no local de onde copiar
+	Copies from everything visible, not just from the bitmap you paint on	Copia de tudo o que está visível, não só do bitmap em que você pinta
+	Source Aligned	Origem alinhada
+	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	A origem se move com o ponteiro de um traço para outro; caso contrário, cada traço copia novamente do mesmo lugar
+	Use Entire Document	Usar documento inteiro
+	Rulers	Réguas
+	Run Script...	Executar script...
+	Save Selection	Salvar seleção
+	Save a Copy...	Salvar uma cópia...
+	Scan	Digitalizar
+	Select Similar	Selecionar semelhantes
+	Selective JPEG	JPEG seletivo
+	Show All	Mostrar tudo
+	Single Layer Editing	Edição de camada única
+	Slice tool	Ferramenta Fatia
+	Smooth Marquee...	Suavizar seleção...
+	Spelling Setup...	Configuração de ortografia...
+	Thumbnail Options...	Opções de miniatura...
+	Tween Instances...	Interpolar instâncias...
+	Unlock All	Desbloquear tudo
+	Untitled-1.png	Sem título-1.png
+	Update HTML...	Atualizar HTML...
+	Web Layer	Camada da Web
+	Untitled-{n}.png	Sem título-{n}.png
+	Fireworks' patterns: set its folder\nin Edit > Preferences	Padronagens do Fireworks: defina a pasta\nem Editar > Preferências
+	Shows how to choose the folder with this computer's fonts.	Mostra como escolher a pasta com as fontes deste computador.
+	Choose Folder...	Escolher pasta...
+	Use Your Own Fonts	Usar suas próprias fontes
+	**This browser** doesn't let websites use your installed fonts, so you need to hand them over once:	**Este navegador** não permite que sites usem as fontes instaladas, então você precisa fornecê-las uma vez:
+	Open File Explorer (Windows key + E).	Abra o Explorador de Arquivos (tecla Windows + E).
+	Click the address bar at the top, paste **{path}**, and press Enter.	Clique na barra de endereços na parte superior, cole **{path}** e pressione Enter.
+	Find the **Fonts** folder and drag it onto this page. Or copy it, come back here, and press Ctrl+V.	Localize a pasta **Fonts** e arraste-a para esta página. Ou copie-a, volte para cá e pressione Ctrl+V.
+	Click **Choose Folder...** below.	Clique em **Escolher pasta...** abaixo.
+	In the window that opens, press Cmd+Shift+G, paste **{path}**, and press Return.	Na janela que se abre, pressione Cmd+Shift+G, cole **{path}** e pressione Return.
+	Choose the **Fonts** folder. If the browser asks about uploading, allow it: nothing is sent.	Escolha a pasta **Fonts**. Se o navegador perguntar sobre o envio, permita: nada é enviado.
+	In the window that opens, press Ctrl+L, paste **{path}**, and click the button at the bottom right. Don't press Enter: it cancels.	Na janela que se abre, pressione Ctrl+L, cole **{path}** e clique no botão no canto inferior direito. Não pressione Enter: isso cancela.
+	If the browser asks about uploading, allow it: nothing is sent.	Se o navegador perguntar sobre o envio, permita: nada é enviado.
+	Copy {path}	Copiar {path}
+	Your fonts are only read, never changed or uploaded. FireCraft keeps a copy in this browser.	Suas fontes são apenas lidas, nunca alteradas nem enviadas. O FireCraft guarda uma cópia neste navegador.
+	Chrome, Edge, and FireCraft for the desktop don't need these steps.	O Chrome, o Edge e o FireCraft para desktop não precisam destas etapas.
+	Drop the Fonts folder here	Solte a pasta Fonts aqui
+	Not Now	Agora não
+	Fonts for This Document	Fontes para este documento
+	This document is missing required fonts for some characters. Suggested font pack:	Faltam neste documento fontes necessárias para alguns caracteres. Pacote de fontes sugerido:
+	Japanese	Japonês
+	Korean	Coreano
+	Chinese	Chinês
+	{language}: {font} ({size} MB)	{language}: {font} ({size} MB)
+	{font} could not be downloaded: {error}	Não foi possível baixar {font}: {error}
+	Downloading...	Baixando...
+	Download ({size} MB)	Baixar ({size} MB)
+	Free fonts (SIL Open Font License). This browser keeps them for later visits.	Fontes gratuitas (SIL Open Font License). Este navegador as guarda para visitas futuras.
+	Creative	Criativo
+	Fade Image...	Esmaecer imagem...
+	Fade Image	Esmaecer imagem
+	The left side fades out	O lado esquerdo se esmaece
+	The right side fades out	O lado direito se esmaece
+	The top fades out	A parte superior se esmaece
+	The bottom fades out	A parte inferior se esmaece
+	Fades out from the center in a circle	Esmaece a partir do centro em um círculo
+	Fades out from the center in an ellipse	Esmaece a partir do centro em uma elipse
+	Fades out from the center in a rectangle	Esmaece a partir do centro em um retângulo
+	Fades out in waves	Esmaece em ondas
+	Replaces the object's mask.	Substitui a máscara do objeto.
+	Star tool	Ferramenta Estrela
+	Star	Estrela
+	Beveled Rectangle tool	Ferramenta Retângulo biselado
+	Chamfer Rectangle tool	Ferramenta Retângulo com chanfro côncavo
+	Rounded Rectangle tool	Ferramenta Retângulo arredondado
+	Beveled Rectangle	Retângulo biselado
+	Chamfer Rectangle	Retângulo com chanfro côncavo
+	Rounded Rectangle	Retângulo arredondado
+	Corner size (click: next corner type; Alt: this corner only)	Tamanho do canto (clique: próximo tipo de canto; Alt: somente este canto)
+	L-Shape tool	Ferramenta Forma em L
+	Smart Polygon tool	Ferramenta Polígono inteligente
+	Spiral tool	Ferramenta Espiral
+	L-Shape	Forma em L
+	Smart Polygon	Polígono inteligente
+	Spiral	Espiral
+	Roundness	Arredondamento
+	Thickness	Espessura
+	Inner polygon (drag from the center)	Polígono interno (arraste a partir do centro)
+	Inner polygon	Polígono interno
+	Size and rotation	Tamanho e rotação
+	Sides: {n}	Lados: {n}
+	Sections: {n}	Seções: {n}
+	Click to open or close the spiral	Clique para abrir ou fechar a espiral
+	Turns: {n}	Voltas: {n}
+	Arrow Line tool	Ferramenta Linha com seta
+	Connector Line tool	Ferramenta Linha conectora
+	Doughnut tool	Ferramenta Rosca
+	Pie tool	Ferramenta Pizza
+	Arrow Line	Linha com seta
+	Connector Line	Linha conectora
+	Doughnut	Rosca
+	Pie	Pizza
+	Head: {n} of 5 (click for the next)	Ponta: {n} de 5 (clique para a próxima)
+	Click to turn (drag: the middle)	Clique para virar (arraste: o meio)
+	Start	Início
+	End	Fim
+	Corners	Cantos
+	Click to reset	Clique para redefinir
+	Cut (drag around the edge)	Corte (arraste ao redor da borda)
+	Arrow tool	Ferramenta Seta
+	Measure Tool	Ferramenta Medida
+	Arrow	Seta
+	Length (up or down: the shaft)	Comprimento (para cima ou para baixo: a haste)
+	Tail	Cauda
+	Head size	Tamanho da cabeça
+	Tip	Ponta
+	Length: {n} px	Comprimento: {n} px
+	Drag to move it across	Arraste para movê-la transversalmente
+	Corners (Alt: one corner)	Cantos (Alt: um canto)
+	Size and rotation (Alt: rotation only)	Tamanho e rotação (Alt: somente rotação)
+	Sides: {n} (Alt: split)	Lados: {n} (Alt: dividir)
+	Cut (drag around the edge; Alt: add a cut)	Corte (arraste ao redor da borda; Alt: adicionar um corte)
+	Edit Auto Shape	Editar forma automática
+	{name} Auto Shape	Forma automática {name}
+	Outer radius	Raio externo
+	Inner radius	Raio interno
+	Outer roundness	Arredondamento externo
+	Inner roundness	Arredondamento interno
+	Points: {n}	Pontas: {n}
+	Average	Média
+	Dissolve	Dissolver
+	Inverse Color Burn	Escurecimento de cor inverso
+	Soft Burn	Escurecimento suave
+	Inverse Color Dodge	Clareamento de cor inverso
+	Soft Dodge	Clareamento suave
+	Fuzzy Light	Luz difusa
+	Vivid Light	Luz brilhante
+	Linear Light	Luz linear
+	Pin Light	Luz pontual
+	Hard Mix	Mistura sólida
+	Negation	Negação
+	Hue (classic)	Matiz (clássico)
+	Saturation (classic)	Saturação (clássico)
+	Color (classic)	Cor (clássico)
+	Luminosity (classic)	Luminosidade (clássico)
+	Reflect	Refletir
+	Freeze	Congelar
+	Heat	Aquecer
+	Additive	Aditivo
+	Subtractive	Subtrativo
+	Subtract	Subtrair
+	Interpolation	Interpolação
+	Stamp	Carimbo
+	XOR	XOR
+	Erase (classic)	Apagar (clássico)
+	Tint (classic)	Tonalidade (clássico)

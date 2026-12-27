@@ -1223,6 +1223,7 @@ impl FireCraftApp {
             "fr" => 0x0c,
             "it" => 0x10,
             "ja" => 0x11,
+            "pt-br" => 0x16,
             "ru" => 0x19,
             "tr" => 0x1f,
             _ => 0,
