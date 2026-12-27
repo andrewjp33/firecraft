@@ -334,7 +334,10 @@ the mask was applied and the background got darker"). circles_hi_mask2.png stays
 MX's render, a known difference that the parity report leaves out of its average (the user,
 2026-12-27: later versions fixed the bug). The user opened and saved the file in CS6
 (circles_hi_mask2_cs6.png), without the do-nothing effect: the mask is applied once, as here. That
-save also shows that CS6 doesn't draw a Glow on the bitmap that masks (the "hi"); MX and FireCraft do. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
+save also shows that CS6 doesn't draw a Glow on the bitmap that masks (the "hi"); MX and FireCraft do.
+It is only the live effect: with the "hi" taken out of the mask, flattened (the glow becomes pixels), and
+made the same kind of alpha mask again, CS6 shows the glow (the user, 2026-12-27). Other effects on a
+masking object weren't tried in CS6. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
 content and both renders at points), `mask_variant.rs`, `hide_object.rs`.
 
 ## Invert Mask (FireCraft)
