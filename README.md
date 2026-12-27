@@ -42,33 +42,28 @@ Or [build it from source](#build-and-run).
 FireCraft opens, edits and saves real Fireworks documents, and draws most of them very close to how
 Fireworks MX does. It is in active development. Vector and bitmap editing, text, fills, strokes, effects,
 masks, symbols (animation symbols included), opening common image formats and exporting (the
-Optimize panel: GIF, JPEG, PNG, WebP, JPEG XL) are in place. Frame editing, slices and some tools
-are not yet ([what's next](#not-done-yet)).
+Optimize panel: GIF, JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO) are in place. Frame editing,
+slices and some tools are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 126 Fireworks reference files, scored against Fireworks' own render of each
-file (22 December 2026): 82 match 100%, 19 more are above 99%, 17 are between 90% and 99%, and 8
-are below 90%. The average is 97.6%. Every file survives the lossless round trip and a FireCraft
+**Rendering parity** on 128 Fireworks reference files, scored against Fireworks' own render of each
+file (27 December 2026): 88 match 100%, 23 more are above 99%, 16 are between 90% and 99%, and 1
+is below 90%. The average is 99.0%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
-- **Pages and sublayers** (like CS6): added a Pages panel with thumbnails, a master page,
-  layers shared between pages, and export for each page. Also added sublayers in the Layers panel.
-  Documents created in CS6 keep all their pages and sublayers when saved.
-- **Auto Shapes**: the 13 shapes from the Rectangle tool's flyout (Star, Arrow, Pie,
-  Spiral, the Measure Tool...), with their handles.
-- **Emoji and typing in any language**: added support for color emoji, also in perspective and with
-  strokes; input methods (Japanese, Korean, Chinese...) right on the canvas; fonts listed by their names
-  in your language.
-- **Fade Image command** (Commands > Creative), easy masking, similar to Auto Vector Mask.
-- **Fonts in Safari and Firefox**: handing over the Fonts folder now shows its progress and can be cancelled,
-  and the fonts are kept for later visits.
-- **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and Japanese
-  (Help > Language), starting in the system's or browser's language.
-- **Fallback fonts**: characters a font lacks (such as Japanese characters typed in Arial) are drawn
-  with another system fallback font, as MX does on Windows, instead of as boxes.
+- **Content-Aware Fill** (in the Paint Bucket's flyout) and **Content-Aware Brush** (in the Rubber
+  Stamp's): click or brush over something, and what surrounds it takes its place, updating while
+  you drag.
+- **Rubber Stamp tool**, painting as Fireworks MX's does.
+- **Expand Marquee and Contract Marquee** (Select menu), with a live preview, and soft edges stay soft.
+- **More file formats**: AVIF and Windows icons (ICO) can be opened and exported; TIFF and BMP, which
+  FireCraft could already open, can now be exported too.
+- **Smaller files from the browser version**: WebP export and the PNG optimizer work there now.
+- **Closer to Fireworks**: bevels, glows, scaled and turned symbols, transformed text, and CS6's blend modes.
+- **Brazilian Portuguese** interface.
 
 ### Only in FireCraft
 
@@ -81,8 +76,10 @@ Things no version of Fireworks has:
   documents open in Fireworks MX's own modes, so they look as they were saved.
 - **9-slice symbols that keep their slices under any transform**: rotated, skewed, distorted or
   in perspective ([docs/behavior/nine-slice.md](docs/behavior/nine-slice.md)).
-- **More formats**: open and export **WebP** and **JPEG XL**; animated WebPs and PNGs open as
-  frames; a lossless **PNG optimizer** (OptiPNG-style levels) on export.
+- **Content-Aware Fill and Brush**: replace a selection, similar colors, or what you brush over with
+  what continues its surroundings ([docs/behavior/content-aware-fill.md](docs/behavior/content-aware-fill.md)).
+- **More formats**: open and export **WebP**, **AVIF**, and **JPEG XL**; open and export icons
+  (ICO); animated WebPs and PNGs open as frames; a lossless **PNG optimizer** (OptiPNG-style levels) on export.
 - **Better exports**: PNG 8 keeps transparency exactly whenever the colors fit (*Smoother alpha*
   for when they don't); **Maximize colors per frame** for animated GIFs, with each frame's
   best-fitting colors.
@@ -125,13 +122,14 @@ Things no version of Fireworks has:
 - **Optimize panel and Export**: GIF, animated GIF, JPEG, PNG 8/24/32 with Fireworks MX's palettes
   (Adaptive, WebSnap, Web 216, Exact, Windows, Macintosh, Grayscale, Uniform: the fixed ones pixel
   for pixel as Fireworks MX exports them), dither, transparency and matte, Auto Crop/Auto
-  Difference for animations, kept in the document as Fireworks MX keeps them; plus **WebP** and
-  **JPEG XL** with Quality and Alpha Quality, and a lossless **PNG optimizer**. The Preview tab
+  Difference for animations, kept in the document as Fireworks MX keeps them; plus **WebP**,
+  **AVIF**, and **JPEG XL** with Quality and Alpha Quality, TIFF, BMP, and ICO, and a
+  lossless **PNG optimizer**. The Preview tab
   shows the export, its file size and, for animations, the current frame. The **color table**
   shows the palette and edits it as Fireworks MX's does (edit, lock, make transparent, snap to web
   safe, add and delete colors; custom palettes; Load/Save Palette as `.act`), saved in the document
   so Fireworks MX reads the same table ([docs/behavior/export.md](docs/behavior/export.md#the-color-table)).
-- **Opening images**: PNG, JPEG, GIF, BMP, TIFF, Targa, WebP and JPEG XL open as Fireworks MX
+- **Opening images**: PNG, JPEG, GIF, BMP, TIFF, Targa, ICO, WebP, AVIF, and JPEG XL open as Fireworks MX
   opens them (a Background layer with the image; animated GIFs, WebPs and PNGs as frames;
   the file's resolution and palette kept for re-export). Saving never overwrites the original: it
   asks for a `.png` name; **File > Open Recent** lists the last 10 files, as Fireworks MX does,
@@ -185,8 +183,8 @@ Things no version of Fireworks has:
   - Cursors for every tool, drawn like Fireworks MX's; tool options and each effect's settings
     kept between sessions.
   - The canvas, cursors and splash screen follow the display's scaling (high-resolution screens).
-  - **Interface languages**: English, German, Spanish, French, Italian, Russian, Turkish, and
-    Japanese (Help > Language), starting in the system's or browser's language.
+  - **Interface languages**: English, German, Spanish, French, Italian, Brazilian Portuguese,
+    Russian, Turkish, and Japanese (Help > Language), starting in the system's or browser's language.
 - **Tools** ([docs/behavior/paths.md](docs/behavior/paths.md)):
   - Selection: Pointer (click a symbol's stroke or glow; drag a band on empty canvas; Alt+drag
     duplicates), Select Behind, **Subselection** (points of one or several paths, members inside
@@ -194,18 +192,20 @@ Things no version of Fireworks has:
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
   - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
-    **Rubber Stamp**, Paint Bucket, Gradient, with Fireworks' brush tips and sensitivities
+    **Rubber Stamp**, Content-Aware Brush, Paint Bucket, Gradient, Content-Aware Fill, with
+    Fireworks' brush tips and sensitivities
     ([docs/behavior/painting.md](docs/behavior/painting.md)).
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
     rectangle primitives with roundness), Ellipse, **Text**, and Fireworks CS's 13 **Auto Shapes**
     ([docs/behavior/auto-shapes.md](docs/behavior/auto-shapes.md)); Fireworks' Shift and Alt
     handle controls in the Pen and Subselection tools.
-  - Holding Ctrl gives the Pointer temporarily.
+  - Holding Ctrl gives the Pointer temporarily; Alt gives the Eyedropper with the Brush, Pencil, Line,
+    Paint Bucket, and Gradient.
   - Eyedropper, Hand, Zoom; tool keys as in Fireworks (G, E, Y...).
 - **Bitmap editing** ([docs/behavior/selection.md](docs/behavior/selection.md)): bitmap mode
   (double-click, Exit Bitmap Mode), marquees that stay across bitmaps, the Marquee's Normal,
-  Fixed Ratio and Fixed Size styles, Live marquee (Fireworks CS), Delete, Feather, Select
-  Inverse, Convert Marquee to Path and Convert Path to Marquee (Fireworks CS,
+  Fixed Ratio and Fixed Size styles, Live marquee (Fireworks CS), Delete, Feather, Expand and
+  Contract Marquee, Select Inverse, Convert Marquee to Path and Convert Path to Marquee (Fireworks CS,
   [docs/behavior/marquee-path.md](docs/behavior/marquee-path.md)), Edit > Insert > Bitmap via
   Cut/Copy and Empty Bitmap, New Bitmap Image, filling or painting a marquee on empty canvas
   into a new bitmap.
@@ -265,8 +265,9 @@ Things no version of Fireworks has:
 From [docs/roadmap.md](docs/roadmap.md), roughly in order:
 - Combine/Alter Path, Knife, Polygon/Star.
 - Blur, Sharpen, Dodge, Burn, and Smudge.
-- Export: 2-Up/4-Up previews, GIF loss, animated WebP; WebP and the PNG
-  optimizer in the browser version; 16-bit (PNG 64) export, which needs a 16-bit pipeline.
+- Border and Smooth Marquee.
+- Export: 2-Up/4-Up previews, GIF loss, animated WebP; 16-bit (PNG 64) export, which needs a
+  16-bit pipeline.
 - Editing frames (adding, removing, timing) in the Frames panel.
 - Slices, hotspots and HTML export.
 - Styles.
@@ -291,7 +292,7 @@ New documents use FireCraft's improved drawing by default: *High precision* colo
 Property inspector). Files from Fireworks open in the Fireworks MX modes, so they look as they
 were saved. A FireCraft file keeps its modes in data Fireworks ignores, so Fireworks MX draws it
 with its own rules, which can differ slightly from FireCraft's improved modes. If Fireworks MX
-re-saves the file, it drops that data (and FireCraft's WebP/JPEG XL export settings): the file then
+re-saves the file, it drops that data (and FireCraft's WebP/AVIF/JPEG XL export settings): the file then
 opens in FireCraft in the Fireworks MX modes. Effects are kept whole, including FireCraft's
 Grayscale, which Fireworks MX shows as its own desaturation, and the Parameters panel's settings
 ([docs/fireworks-png.md](docs/fireworks-png.md#data-that-survives-a-fireworks-mx-re-save-tested-2026-11-10)).
@@ -322,8 +323,8 @@ make size         # disk used by target/ and dist/
 ```
 
 WebP export (libwebp) and the PNG optimizer (libdeflate) compile C code: the Linux build uses the
-system C compiler, `make windows` the mingw one and `make windows-msvc` clang-cl; the browser
-build leaves them out.
+system C compiler, `make windows` the mingw one, `make windows-msvc` clang-cl, and the browser
+build clang (`sudo apt install clang llvm`).
 
 Finished binaries are copied to `dist/` (release builds: `dist/linux-release/`,
 `dist/windows-release/`, `dist/macos-release/`; web: `dist/web/`). Cargo's `target/` holds the compiled dependencies,
@@ -412,7 +413,7 @@ crates/
   stroke     L0  Fireworks' brush engine (adapted from FirePixel, Apache-2.0)
   text       L0  fonts, layout and rasterizing with Fireworks MX's rules (adapted from FirePixel)
   doc        L1  document model: canvas, layers, frames, bitmap/path/text/group elements
-  io         L2  Document <-> Fireworks PNG; opening images; export (GIF, JPEG, PNG, WebP, JPEG XL)
+  io         L2  Document <-> Fireworks PNG; opening images; export (GIF, JPEG, PNG, WebP, AVIF, JPEG XL...)
   engine     L3  session, tools, selection, commands, undo history
   sysclip    --  system clipboard ("PNG" format shared with Fireworks): X11 and Win32
   ui-egui    L4  the Fireworks-style workspace (egui); only talks to engine
