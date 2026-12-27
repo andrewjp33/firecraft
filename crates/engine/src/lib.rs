@@ -554,6 +554,23 @@ impl PixelSelection {
     }
 }
 
+/// Select > Expand Marquee or Contract Marquee.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarqueeResize {
+    Expand,
+    Contract,
+}
+
+impl MarqueeResize {
+    /// The undo step's name and the dialog's title.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Expand => "Expand Marquee",
+            Self::Contract => "Contract Marquee",
+        }
+    }
+}
+
 /// (from, to, area) of [`DocState::paint_damage`]: revisions, and the area as (x0, y0, x1, y1).
 pub type PaintDamage = (u64, u64, (i64, i64, i64, i64));
 
@@ -1209,6 +1226,49 @@ impl DocState {
         sel.cover((l, t, r, b));
         sel.mask.feather(radius);
         self.select_step("Feather", |s| s.pixels = Some(sel));
+    }
+
+    /// The pixel selection with its edge moved out or in by `n` pixels; `None`: nothing is left of
+    /// it (or there is none). It grows as far as the canvas or its bitmap goes.
+    pub fn marquee_resized(&self, how: MarqueeResize, n: u32) -> Option<PixelSelection> {
+        let mut sel = self.pixels.clone()?;
+        match how {
+            MarqueeResize::Contract => sel.mask.shrink(n),
+            MarqueeResize::Expand => {
+                let (l, t, w, h) = sel.mask.bounds()?;
+                let (l, t, n) = (sel.x + i64::from(l), sel.y + i64::from(t), i64::from(n));
+                let (r, b) = (l + i64::from(w), t + i64::from(h));
+                let mut room = (0, 0, i64::from(self.doc.width), i64::from(self.doc.height));
+                if let Some(ElementKind::Bitmap(b)) = sel.target.and_then(|t| self.element(t)).map(|e| &e.kind) {
+                    let (r, e) = (b.x + i64::from(b.image.width()), b.y + i64::from(b.image.height()));
+                    room = (room.0.min(b.x), room.1.min(b.y), room.2.max(r), room.3.max(e));
+                }
+                // As far as it reaches, and never less than it was.
+                sel.cover((
+                    (l - n).max(room.0).min(l),
+                    (t - n).max(room.1).min(t),
+                    (r + n).min(room.2).max(r),
+                    (b + n).min(room.3).max(b),
+                ));
+                sel.mask.grow(n as u32);
+            }
+        }
+        (!sel.mask.is_empty()).then_some(sel)
+    }
+
+    /// Select > Expand Marquee and Contract Marquee, by `n` pixels. If nothing is left, nothing is
+    /// selected but the bitmap.
+    pub fn resize_marquee(&mut self, how: MarqueeResize, n: u32) {
+        let Some(target) = self.pixels.as_ref().map(|p| p.target) else { return };
+        let next = self.marquee_resized(how, n);
+        self.select_step(how.label(), |s| {
+            if next.is_none()
+                && let Some(t) = target
+            {
+                s.selection = vec![t];
+            }
+            s.pixels = next;
+        });
     }
 
     /// Select > Deselect, clicking empty canvas: nothing selected. Ending a pixel selection is
@@ -2909,6 +2969,41 @@ mod tests {
 
     fn undo_steps(d: &DocState) -> usize {
         d.history.labels().count()
+    }
+
+    #[test]
+    fn expand_and_contract_marquee() {
+        let mut d = DocState::new(Document::new(100, 80, 72.0, None));
+        let image = RgbaImage::new(100, 80, Rgba::BLACK);
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        let bitmap = d.selection[0];
+        let o = ToolOptions::default();
+        d.marquee((10.0, 20.0, 40.0, 50.0), false, &o, Combine::Replace);
+        let bounds = |d: &DocState| {
+            let p = d.pixels.as_ref()?;
+            let (l, t, w, h) = p.mask.bounds()?;
+            Some((p.x + i64::from(l), p.y + i64::from(t), w, h))
+        };
+        assert_eq!(bounds(&d), Some((10, 20, 30, 30)));
+        d.resize_marquee(MarqueeResize::Expand, 5);
+        assert_eq!(bounds(&d), Some((5, 15, 40, 40)));
+        assert_eq!(d.history.labels().last(), Some("Expand Marquee"));
+        // As far as the canvas goes.
+        d.resize_marquee(MarqueeResize::Expand, 20);
+        assert_eq!(bounds(&d), Some((0, 0, 65, 75)));
+        // From the canvas's edge too (Fireworks MX).
+        d.resize_marquee(MarqueeResize::Contract, 3);
+        assert_eq!(bounds(&d), Some((3, 3, 59, 69)));
+        assert!(d.pixels.as_ref().is_some_and(|p| p.target == Some(bitmap)));
+        d.undo();
+        d.undo();
+        d.undo();
+        assert_eq!(bounds(&d), Some((10, 20, 30, 30)));
+        // Nothing left.
+        d.resize_marquee(MarqueeResize::Contract, 15);
+        assert!(d.pixels.is_none() && d.selection == [bitmap]);
+        d.undo();
+        assert_eq!(bounds(&d), Some((10, 20, 30, 30)));
     }
 
     #[test]

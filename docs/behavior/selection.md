@@ -387,3 +387,25 @@ marquee without one.
 * Unmeasured: what MX does when a vector object's row is clicked with a marquee active (FireCraft
   ends the marquee and selects the object, with no undo step), and whether tools other than the
   Pointer also end bitmap editing.
+
+## Expand and Contract Marquee
+
+Select > Expand Marquee... and Contract Marquee..., also under Modify Marquee in the canvas's context
+menu. Measured in Fireworks MX on 2026-12-27 with `dom.selectAdjustPixelSel("expand", n)` (also
+"contract", "border", "smooth") on nine masks set with `dom.setPixelMask`, 1 to 25 pixels, read back by
+deleting the selected pixels.
+
+| | Fireworks MX | FireCraft |
+|---|---|---|
+| Expand by 1 to 4, Contract by 1 to 13 | The edge moves by exactly that; corners pointing outward are rounded when expanding, and stay sharp when contracting | The same, with MX's discs up to 4: a pixel grows to 3x3, 5x5, then 7x7 and 9x9 without their corners |
+| Expand by 5 and more, Contract by 16 | Expands 1 pixel too far (up to 2 for 25); contracts by 15 for 16 | Exactly the amount, round corners |
+| Small parts | A single pixel grows to 9 pixels across for 4 and 5, but only 7 for 6 and 7: MX seems to blur and cut off. Contracting widens a one-pixel hole too little in the same way | Every part grows alike |
+| Soft edges | Become hard | Stay as soft as they were; the edge moves |
+| Contract at the canvas's edge | Moves in from there too | The same |
+| Nothing left | The marquee goes | The same; the bitmap stays selected |
+| Dialog | Starts at 10, at least 1, no preview | Starts at 10, then the last amount used (each command its own; kept with the tool settings), 1 to 250, the marching ants show the result meanwhile |
+
+Expanding goes as far as the canvas, or the bitmap being edited if that is larger. Each is one undo step,
+"Expand Marquee" or "Contract Marquee" (the names of MX's dialogs; MX's step names were not looked at).
+Code: `Mask::grow` and `Mask::shrink` in `crates/raster/src/mask.rs` (4000 x 3000 pixels: 17 to 183 ms),
+`DocState::resize_marquee`. Border and Smooth Marquee are still to come.

@@ -454,11 +454,12 @@ mod tests {
         assert_eq!(red(&bitmap(&d, r)), 0, "gone before the button is up");
         assert!(step(&mut d, true), "at rest it is filled at once");
         assert!(!step(&mut d, true) && !step(&mut d, false), "and then there is nothing to do");
-        let shown = bitmap(&d, r);
+        let shown = d.doc.render(0);
         assert_eq!(d.end_content_stroke(), ContentFilled::Done);
         assert!(!d.is_painting());
-        assert!(bitmap(&d, r) == shown, "what was shown is what stays");
-        assert!((0..60).all(|y| (0..100).all(|x| shown.image.get(x, y) == Some(stripes(y)))));
+        assert!(d.doc.render(0) == shown, "what was shown is what stays");
+        let after = bitmap(&d, r);
+        assert!((0..60).all(|y| (0..100).all(|x| after.image.get(x, y) == Some(stripes(y)))));
         assert_eq!(d.history.labels().count(), steps + 1);
         d.undo();
         assert!(bitmap(&d, r) == before);
@@ -566,7 +567,8 @@ mod tests {
         }
         d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
         let r = d.selection[0];
-        let o = options();
+        let mut o = options();
+        o.paint.aware_fill_transparent = false;
         // Not even selected.
         d.deselect();
         assert_eq!(d.begin_content_stroke(50.5, 29.5, &o), Ok(()));
@@ -581,7 +583,6 @@ mod tests {
         assert_eq!(d.end_content_stroke(), ContentFilled::OnlyTransparent);
         assert_eq!(d.history.labels().count(), steps);
         // Asked for, it is filled there too, though the bitmap ends at the red.
-        let mut o = o;
         o.paint.aware_fill_transparent = true;
         assert_eq!(d.begin_content_stroke(20.5, 29.5, &o), Ok(()));
         d.extend_content_stroke(40.5, 29.5);
@@ -592,14 +593,14 @@ mod tests {
 
     #[test]
     fn without_refining_what_the_drag_showed_stays() {
-        let (mut d, r) = doc();
+        let (mut d, _) = doc();
         let mut o = options();
         o.paint.aware_refine = false;
         drag(&mut d, &o, 102);
-        let shown = bitmap(&d, r);
+        let shown = d.doc.render(0);
         assert!(d.content_job(true).is_none(), "nothing more to do at rest");
         assert_eq!(d.end_content_stroke(), ContentFilled::Done);
-        assert!(bitmap(&d, r) == shown);
+        assert!(d.doc.render(0) == shown);
         // What came since the last update is still filled when the button goes up.
         let (mut d, r) = doc();
         assert_eq!(d.begin_content_stroke(17.5, 34.5, &o), Ok(()));

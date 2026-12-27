@@ -761,8 +761,8 @@ fn dock_resize_line(ui: &egui::Ui, dock: egui::Rect) {
 }
 
 /// What a large marquee's traced outline is for: the document revision, the mask's position and
-/// size.
-type AntsKey = (u64, i64, i64, u32, u32);
+/// size, and a dialog's preview of it.
+type AntsKey = (u64, i64, i64, u32, u32, u32);
 
 /// Per-document view state kept by the UI.
 #[derive(Clone, Default)]

@@ -1,5 +1,6 @@
 //! Modal-style dialogs: New Document, Canvas Size, colour pickers, Preferences, About.
 
+use firecraft_engine::{MarqueeResize, PixelSelection};
 use firecraft_text::font::borrow::Cjk;
 use egui::{Color32, DragValue};
 use firecraft_engine::DocState;
@@ -56,6 +57,8 @@ pub struct Dialogs {
     pub feather: Option<u32>,
     /// Modify > Convert Path to Marquee: the Edge being chosen.
     pub path_marquee: Option<firecraft_raster::Edge>,
+    /// Select > Expand Marquee or Contract Marquee: the amount being chosen, previewed on the canvas.
+    pub marquee_by: Option<MarqueeBy>,
     /// Select > Convert Marquee to Path: the fit being chosen, previewed on the canvas.
     pub marquee_path: Option<Box<MarqueePath>>,
     /// Commands > Creative > Fade Image, previewed on the canvas.
@@ -135,6 +138,7 @@ impl Dialogs {
             || self.feather.is_some()
             || self.path_marquee.is_some()
             || self.marquee_path.is_some()
+            || self.marquee_by.is_some()
             || self.fade.is_some()
             || self.numeric.is_some()
             || self.convert_symbol.is_some()
@@ -530,6 +534,7 @@ impl Default for Dialogs {
             feather: None,
             path_marquee: None,
             marquee_path: None,
+            marquee_by: None,
             fade: None,
             numeric: None,
             numeric_mode: NumericMode::Scale,
@@ -1330,6 +1335,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     path_to_marquee(app, ctx);
     marquee_to_path(app, ctx);
+    marquee_by(app, ctx);
     crate::fade_dialog::show(app, ctx);
     if app.dialogs.prefs {
         preferences(app, ctx);
@@ -1744,6 +1750,78 @@ impl MarqueePath {
                 self.fitted = Some((self.opts, c.clone()));
                 c
             }
+        }
+    }
+}
+
+/// Select > Expand Marquee or Contract Marquee.
+#[derive(Clone, Debug)]
+pub struct MarqueeBy {
+    /// The document it is for.
+    pub doc: u64,
+    pub how: MarqueeResize,
+    by: u32,
+    /// The marquee it would become (`None`: nothing left), and the amount that is for.
+    pub shown: Option<(u32, Option<std::sync::Arc<PixelSelection>>)>,
+    /// Not drawn yet: the field takes the keyboard.
+    fresh: bool,
+}
+
+impl MarqueeBy {
+    pub fn open(app: &mut FireCraftApp, how: MarqueeResize) {
+        let o = &app.session.options;
+        let by = if how == MarqueeResize::Expand { o.expand_by } else { o.contract_by };
+        if let Some(d) = app.session.active_doc() {
+            app.dialogs.marquee_by = Some(MarqueeBy { doc: d.id, how, by, shown: None, fresh: true });
+        }
+    }
+}
+
+fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(dl) = app.dialogs.marquee_by.as_mut() else { return };
+    let (mut ok, mut cancel) = (false, false);
+    let expand = dl.how == MarqueeResize::Expand;
+    // Movable, off the preview.
+    egui::Window::new(if expand { tl!("Expand Marquee") } else { tl!("Contract Marquee") })
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center() + egui::vec2(220.0, 0.0))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(if expand { tl!("Expand By:") } else { tl!("Contract By:") });
+                let max = crate::tool_settings::MARQUEE_BY;
+                let field = ui.add(DragValue::new(&mut dl.by).range(max).speed(0.2)).id;
+                if std::mem::take(&mut dl.fresh) {
+                    // With its number selected, to be typed over.
+                    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field).unwrap_or_default();
+                    state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&dl.by.to_string())));
+                    state.store(ui.ctx(), field);
+                    ui.memory_mut(|m| m.request_focus(field));
+                }
+                ui.label(tl!("pixels"));
+            });
+            ui.horizontal(|ui| {
+                ok = ui.button(tl!("OK")).clicked();
+                cancel = ui.button(tl!("Cancel")).clicked();
+            });
+        });
+    ok |= ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let (id, how, by) = (dl.doc, dl.how, dl.by);
+    if dl.shown.as_ref().is_none_or(|(n, _)| *n != by) {
+        let d = app.session.docs.iter().find(|d| d.id == id);
+        dl.shown = d.map(|d| (by, d.marquee_resized(how, by).map(std::sync::Arc::new)));
+        ctx.request_repaint();
+    }
+    if ok || cancel {
+        app.dialogs.marquee_by = None;
+    }
+    if ok && !cancel {
+        let o = &mut app.session.options;
+        *(if expand { &mut o.expand_by } else { &mut o.contract_by }) = by;
+        if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == id) {
+            d.resize_marquee(how, by);
         }
     }
 }

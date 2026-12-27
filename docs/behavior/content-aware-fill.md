@@ -73,7 +73,7 @@ raster crate.
   pixel again adds nothing to a soft edge. **Use Entire Document** and **Match Colors** are shared with
   Content-Aware Fill and mean the same, with the same rules for a new bitmap.
 * A pixel selection limits the brush and stays as it is. Alt and Shift give the Lasso, as above.
-* **Fill Transparent Pixels** (off at first): without it, transparent pixels brushed over stay as they
+* **Fill Transparent Pixels** (on at first, the user's choice): without it, transparent pixels brushed over stay as they
   are, so a cut-out keeps its edge, and a speck beside it becomes transparent. With it they are filled
   and transparency is never copied, also beside the bitmap up to the canvas's edge, as with
   Content-Aware Fill. (At first it depended on the pixel

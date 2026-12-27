@@ -236,8 +236,12 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Feather..."), "", has_pixels) {
                 app.dialogs.feather = Some(10);
             }
-            todo(ui, tl!("Expand Marquee..."), "");
-            todo(ui, tl!("Contract Marquee..."), "");
+            if item(ui, tl!("Expand Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Expand);
+            }
+            if item(ui, tl!("Contract Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Contract);
+            }
             todo(ui, tl!("Border Marquee..."), "");
             todo(ui, tl!("Smooth Marquee..."), "");
             // Fireworks CS (not in MX).
@@ -722,8 +726,12 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
         todo(ui, tl!("Select Similar"), "");
         ui.menu_button(tl!("Modify Marquee"), |ui| {
-            todo(ui, tl!("Expand Marquee..."), "");
-            todo(ui, tl!("Contract Marquee..."), "");
+            if item(ui, tl!("Expand Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Expand);
+            }
+            if item(ui, tl!("Contract Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Contract);
+            }
             todo(ui, tl!("Border Marquee..."), "");
             todo(ui, tl!("Smooth Marquee..."), "");
         });

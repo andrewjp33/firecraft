@@ -254,7 +254,7 @@ impl Default for PaintOptions {
             aware_expand: 2,
             aware_entire_document: false,
             aware_match_colors: true,
-            aware_fill_transparent: false,
+            aware_fill_transparent: true,
             aware_refine: true,
             aware_size: 30,
             aware_edge: 10,
@@ -329,6 +329,9 @@ pub struct ToolOptions {
     /// Modify > Convert Path to Marquee's Edge (Fireworks CS6's `ConvertMarqueeMode` and
     /// `ConvertMarqueeAmount`; Anti-alias by default).
     pub path_marquee_edge: Edge,
+    /// Select > Expand Marquee and Contract Marquee: the last amounts, pixels.
+    pub expand_by: u32,
+    pub contract_by: u32,
     /// Select > Convert Marquee to Path's fit (FireCraft's options; its dialog).
     pub trace: firecraft_raster::trace::TraceOptions,
     /// Commands > Creative > Fade Image's last choice.
@@ -409,6 +412,8 @@ impl Default for ToolOptions {
             marquee_live: true,
             lasso_edge: Edge::AntiAlias,
             lasso_live: true,
+            expand_by: 10,
+            contract_by: 10,
             path_marquee_edge: Edge::AntiAlias,
             trace: firecraft_raster::trace::TraceOptions::default(),
             fade: crate::Fade::default(),

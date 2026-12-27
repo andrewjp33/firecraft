@@ -1087,9 +1087,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         .marquee_path
         .as_ref()
         .and_then(|m| m.fitted.as_ref().map(|(_, c)| (m.doc, c.clone())));
+    // Expand or Contract Marquee's: what the marquee would become.
+    let marquee_by = app.dialogs.marquee_by.as_ref().and_then(|m| m.shown.clone().map(|s| (m.doc, m.how, s)));
     let Some(d) = app.session.docs.get_mut(index) else {
         return;
     };
+    let resized = marquee_by.as_ref().filter(|(doc, ..)| *doc == d.id).map(|(_, how, (n, sel))| {
+        (sel.as_deref(), 2 * n + u32::from(*how == firecraft_engine::MarqueeResize::Expand))
+    });
     let view = app.views.entry(d.id).or_default();
     let tool = if space { Tool::Hand } else { app.held_tool.unwrap_or(app.session.tool) };
     // The Pointer chosen (not Ctrl's temporary one, whose Ctrl is taken): Ctrl moves exactly.
@@ -1517,7 +1522,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         )
     {
         if !view.preview {
-            pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
+            pixel_selection_ants(&p, d, resized, view, vp, (0.0, 0.0));
         }
         return;
     }
@@ -1529,7 +1534,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::NineSlice | Tool::Scale | Tool::Skew | Tool::Distort | Tool::Pen | Tool::Subselect | Tool::Crop
         )
     {
-        pixel_selection_ants(&p, d, view, vp, (0.0, 0.0));
+        pixel_selection_ants(&p, d, resized, view, vp, (0.0, 0.0));
     }
     // A selected (or edited) text block's resize handles, with the Pointer, Subselection and Text
     // tools (Fireworks MX), over the object underneath.
@@ -2158,7 +2163,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             }
             _ => (0.0, 0.0),
         };
-        pixel_selection_ants(&p, d, view, vp, (dx, dy));
+        pixel_selection_ants(&p, d, resized, view, vp, (dx, dy));
     }
     // What the Content-Aware Brush has gone over.
     if let Some((outline, (x, y))) = brushing.borrow().outline().filter(|_| !view.preview) {
@@ -2433,14 +2438,24 @@ fn checkerboard(p: &egui::Painter, r: Rect) {
 /// Draw the 50% contour of `mask` (offset by the bitmap position) as alternating dashes.
 /// The pixel selection's marching ants, offset by (`dx`, `dy`) canvas pixels (a marquee being
 /// dragged), with every tool.
-fn pixel_selection_ants(p: &egui::Painter, d: &DocState, view: &mut View, vp: Viewport, (dx, dy): (f64, f64)) {
-    let Some(sel) = &d.pixels else { return };
+/// `instead`: a dialog's preview of what the selection would become (`None`: of nothing left), with a
+/// number telling it from others.
+fn pixel_selection_ants(
+    p: &egui::Painter,
+    d: &DocState,
+    instead: Option<(Option<&firecraft_engine::PixelSelection>, u32)>,
+    view: &mut View,
+    vp: Viewport,
+    (dx, dy): (f64, f64),
+) {
+    let (sel, preview) = instead.unwrap_or((d.pixels.as_ref(), 0));
+    let Some(sel) = sel else { return };
     let ctx = p.ctx();
     let phase = (ctx.input(|i| i.time) * 8.0) as usize;
     if sel.mask.width() as i64 * sel.mask.height() as i64 > ANTS_PER_EDGE_MAX {
         // Too many pixels to walk every frame: ants along the traced outline, traced again
         // only when the document (and so maybe the selection) changes.
-        let key = (d.revision, sel.x, sel.y, sel.mask.width(), sel.mask.height());
+        let key = (d.revision, sel.x, sel.y, sel.mask.width(), sel.mask.height(), preview);
         let outline = match &view.ants {
             Some((k, o)) if *k == key => o.clone(),
             _ => {

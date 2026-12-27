@@ -123,6 +123,9 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 /// The largest number the Marquee's Style takes (ratio parts, fixed width and height).
 pub const MARQUEE_MAX: u32 = 30_000;
 
+/// Select > Expand Marquee and Contract Marquee: the amounts, pixels.
+pub const MARQUEE_BY: std::ops::RangeInclusive<u32> = 1..=250;
+
 /// What Content-Aware Fill's Expand takes, in pixels.
 pub const AWARE_EXPAND: std::ops::RangeInclusive<u32> = 0..=50;
 
@@ -168,6 +171,8 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("lasso_edge", edge_text(o.lasso_edge)),
         ("lasso_live", o.lasso_live.to_string()),
         ("path_marquee_edge", edge_text(o.path_marquee_edge)),
+        ("expand_by", o.expand_by.to_string()),
+        ("contract_by", o.contract_by.to_string()),
         ("trace_tolerance", o.trace.tolerance.to_string()),
         ("trace_corner_angle", o.trace.corner_angle.to_string()),
         ("trace_smoothing", o.trace.smoothing.to_string()),
@@ -193,7 +198,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("aware_expand", p.aware_expand.to_string()),
         ("aware_entire_document", p.aware_entire_document.to_string()),
         ("aware_match_colors", p.aware_match_colors.to_string()),
-        ("aware_fill_transparent", p.aware_fill_transparent.to_string()),
+        ("aware_transparent", p.aware_fill_transparent.to_string()),
         ("aware_refine", p.aware_refine.to_string()),
         ("aware_size", p.aware_size.to_string()),
         ("aware_edge", p.aware_edge.to_string()),
@@ -311,6 +316,14 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "marquee_live" => set(&mut o.marquee_live, v),
             "lasso_edge" => o.lasso_edge = parse_edge(v).unwrap_or(o.lasso_edge),
             "lasso_live" => set(&mut o.lasso_live, v),
+            "expand_by" => {
+                set(&mut o.expand_by, v);
+                o.expand_by = o.expand_by.clamp(*MARQUEE_BY.start(), *MARQUEE_BY.end());
+            }
+            "contract_by" => {
+                set(&mut o.contract_by, v);
+                o.contract_by = o.contract_by.clamp(*MARQUEE_BY.start(), *MARQUEE_BY.end());
+            }
             "path_marquee_edge" => o.path_marquee_edge = parse_edge(v).unwrap_or(o.path_marquee_edge),
             "trace_tolerance" => set(&mut o.trace.tolerance, v),
             "trace_corner_angle" => set(&mut o.trace.corner_angle, v),
@@ -365,7 +378,7 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "aware_fill_selection" => set(&mut p.aware_fill_selection, v),
             "aware_entire_document" => set(&mut p.aware_entire_document, v),
             "aware_match_colors" => set(&mut p.aware_match_colors, v),
-            "aware_fill_transparent" => set(&mut p.aware_fill_transparent, v),
+            "aware_transparent" => set(&mut p.aware_fill_transparent, v),
             "aware_refine" => set(&mut p.aware_refine, v),
             "aware_size" => {
                 set(&mut p.aware_size, v);
@@ -579,6 +592,8 @@ mod tests {
             lasso_edge: Edge::Feather(12),
             lasso_live: false,
             path_marquee_edge: Edge::Feather(6),
+            expand_by: 7,
+            contract_by: 3,
             trace: firecraft_raster::trace::TraceOptions {
                 tolerance: 1.25,
                 corner_angle: 75.0,
@@ -604,7 +619,7 @@ mod tests {
         o.paint.aware_expand = 5;
         o.paint.aware_entire_document = true;
         o.paint.aware_match_colors = false;
-        o.paint.aware_fill_transparent = true;
+        o.paint.aware_fill_transparent = false;
         o.paint.aware_refine = false;
         o.paint.aware_size = 64;
         o.paint.aware_edge = 35;
