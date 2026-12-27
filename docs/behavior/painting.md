@@ -180,11 +180,18 @@ Measured in Fireworks MX on 2026-12-27 (a picture of four plain colors):
 
 * **Alt with the Paint Bucket or Gradient tool** gives the Eyedropper for as long as it's held: its
   cursor, and a click makes the color under it the fill color. The Gradient tool keeps its gradient;
-  the Tools panel's fill box shows the picked color. (With the Brush, Pencil and Line tools it picks
-  the stroke color, not built; the Rectangle tool's Alt draws from the center.)
+  the Tools panel's fill box shows the picked color. (The Rectangle tool's Alt draws from the center.)
+* **Alt with the Brush, Pencil or Line tool** picks the stroke color. Really Fireworks MX picks into
+  whichever color box is active, and choosing the Brush or Pencil makes that the stroke's; the Line
+  tool leaves it, so after a rectangle was filled its Alt picked a fill color. FireCraft has no active
+  color box: the Line always picks the color it draws in, and the Eyedropper tool itself the fill's.
+* **The cursor** has a small square right of its tip for the fill color, a small wave for the stroke
+  color.
 * **A drag** picks the color where it is let go. The Eyedropper tool itself does the same.
 * **A selected path** takes the color as its fill, with all of them; a selected bitmap stays as it is.
-  A path with a gradient fill keeps the gradient, with the color under it.
+  A path with a gradient fill keeps the gradient, with the color under it. FireCraft's Line gives a
+  selected path its stroke color; its Brush and Pencil leave paths alone (choosing them in Fireworks
+  MX deselects paths).
 
 FireCraft does the same: `alt_shift_tool` in canvas.rs, `ToolOptions::pick_fill`. The color shows in
 the fill box during the drag, and a selected path or text takes it at the end, as one undo step. With

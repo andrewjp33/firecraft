@@ -596,7 +596,6 @@ paragraph	After:	後:
 	Content-Aware Fill tool	周囲に合わせた塗りつぶしツール
 	Expand:	拡張:
 	Also replace this many pixels around the similar ones, for their soft edge	似たピクセルの周囲も、ぼけた縁を含めるためにこのピクセル数だけ置き換えます
-	Click again for another variation.	もう一度クリックすると、別の結果になります。
 	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	周囲に合わせた塗りつぶしはビットマップで使用します。ほかのオブジェクトを覆うには「ドキュメント全体を使用」をオンにしてください。
 	Click inside the selection, or check Fill Selection.	選択範囲の中をクリックするか、「選択範囲を塗りつぶす」をオンにしてください。
 	Nothing is left around the area to copy from. Select a smaller area.	領域の周囲にコピーできる部分が残っていません。もっと小さい領域を選択してください。

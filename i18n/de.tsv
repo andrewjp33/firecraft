@@ -596,7 +596,6 @@ paragraph	After:	Danach:
 	Content-Aware Fill tool	Werkzeug „Inhaltsbasierte Füllung“
 	Expand:	Erweitern:
 	Also replace this many pixels around the similar ones, for their soft edge	So viele Pixel rund um die ähnlichen ebenfalls ersetzen, für deren weichen Rand
-	Click again for another variation.	Für eine andere Variante erneut klicken.
 	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	Die inhaltsbasierte Füllung arbeitet mit Bitmaps. Um andere Objekte zu überdecken, aktivieren Sie „Gesamtes Dokument verwenden“.
 	Click inside the selection, or check Fill Selection.	Klicken Sie in die Auswahl oder aktivieren Sie „Auswahl füllen“.
 	Nothing is left around the area to copy from. Select a smaller area.	Rund um den Bereich ist nichts mehr zum Kopieren übrig. Wählen Sie einen kleineren Bereich aus.

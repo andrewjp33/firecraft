@@ -641,7 +641,6 @@ fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.add(DragValue::new(&mut paint.aware_expand).range(crate::tool_settings::AWARE_EXPAND))
                 .on_hover_text(tl!("Also replace this many pixels around the similar ones, for their soft edge"));
         });
-        ui.weak(tl!("Click again for another variation."));
     });
     ui.separator();
     ui.vertical(|ui| {

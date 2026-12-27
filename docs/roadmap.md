@@ -271,13 +271,9 @@ Other items keep their numbers.
     - **Slice and Hotspot tools** (item 9): the marquee's thin cross (`Cur::Marquee(Badge::None)`)
     - **Polygon/Star tool** (item 1): the thin cross, as the Rectangle and Ellipse
     - Modifier behaviours behind some of MX's cursors (Ctrl's temporary Pointer or Subselection
-      tool is done: [behavior/objects.md](behavior/objects.md#selecting)), not built:
-      - **Alt** with the Brush, Pencil and Line tools shows the eyedropper (with a small wave) and
-        picks the **stroke** color under it (measured 2026-12-27; with the Paint Bucket and
-        Gradient tools it picks the fill color, which is done:
-        [behavior/painting.md](behavior/painting.md#picking-colors)). `alt_shift_tool` in canvas.rs
-        is the place; the Eyedropper then needs to know which color it picks.
-      Build the behaviour first, then show its cursor.
+      tool is done: [behavior/objects.md](behavior/objects.md#selecting)): **Alt**'s Eyedropper with
+      the Brush, Pencil, Line, Paint Bucket and Gradient tools is done too (2026-12-27,
+      [behavior/painting.md](behavior/painting.md#picking-colors)).
 19. **File > Save a Copy...**: save the document to another Fireworks PNG while it stays as it is
     (same file name, unsaved changes still marked, Save still going to its own file). Measure
     Fireworks MX first: the name it suggests, whether the copy joins Open Recent, and what it does

@@ -594,7 +594,6 @@ paragraph	After:	После:
 	Content-Aware Fill tool	Инструмент «Заливка с учётом содержимого»
 	Expand:	Расширить:
 	Also replace this many pixels around the similar ones, for their soft edge	Заменить также столько пикселей вокруг похожих, чтобы захватить их мягкий край
-	Click again for another variation.	Щёлкните ещё раз, чтобы получить другой вариант.
 	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	Заливка с учётом содержимого работает с растровыми изображениями. Чтобы закрыть другие объекты, включите «Использовать весь документ».
 	Click inside the selection, or check Fill Selection.	Щёлкните внутри выделения или включите «Залить выделение».
 	Nothing is left around the area to copy from. Select a smaller area.	Вокруг области не осталось ничего, что можно скопировать. Выделите область поменьше.

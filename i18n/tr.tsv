@@ -596,7 +596,6 @@ paragraph	After:	Sonra:
 	Content-Aware Fill tool	İçeriğe Duyarlı Dolgu aracı
 	Expand:	Genişlet:
 	Also replace this many pixels around the similar ones, for their soft edge	Yumuşak kenarları için benzer piksellerin çevresindeki bu kadar pikseli de değiştir
-	Click again for another variation.	Başka bir sonuç için yeniden tıklayın.
 	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	İçeriğe Duyarlı Dolgu bit eşlemlerde çalışır. Diğer nesneleri kapatmak için "Tüm Belgeyi Kullan" seçeneğini işaretleyin.
 	Click inside the selection, or check Fill Selection.	Seçimin içine tıklayın ya da "Seçimi Doldur" seçeneğini işaretleyin.
 	Nothing is left around the area to copy from. Select a smaller area.	Alanın çevresinde kopyalanacak bir şey kalmadı. Daha küçük bir alan seçin.

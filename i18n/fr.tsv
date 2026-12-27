@@ -597,7 +597,6 @@ paragraph	After:	Après :
 	Content-Aware Fill tool	Outil Remplissage selon le contenu
 	Expand:	Étendre :
 	Also replace this many pixels around the similar ones, for their soft edge	Remplacer aussi ce nombre de pixels autour des pixels similaires, pour leur bord adouci
-	Click again for another variation.	Cliquez de nouveau pour obtenir une autre variante.
 	Content-Aware Fill works on bitmaps. To cover other objects, check Use Entire Document.	Le remplissage selon le contenu s'applique aux bitmaps. Pour recouvrir d'autres objets, cochez « Utiliser tout le document ».
 	Click inside the selection, or check Fill Selection.	Cliquez dans la sélection ou cochez « Remplir la sélection ».
 	Nothing is left around the area to copy from. Select a smaller area.	Il ne reste rien à copier autour de la zone. Sélectionnez une zone plus petite.

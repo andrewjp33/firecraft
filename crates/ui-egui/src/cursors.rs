@@ -92,8 +92,8 @@ pub enum Cur {
     Pen(Badge),
     /// The Pencil: a pencil, its point (the hotspot) bottom left.
     Pencil,
-    /// The Eyedropper: a dropper, its tip (the hotspot) bottom left.
-    Eyedropper,
+    /// The Eyedropper: a dropper, its tip (the hotspot) bottom left, a badge right of the tip.
+    Eyedropper(Badge),
     /// The Paint Bucket and Gradient tools: a tipped bucket pouring, the hotspot where the paint
     /// lands.
     PaintBucket,
@@ -127,8 +127,11 @@ pub enum Badge {
     Caret,
     /// The Pen: join another path's end.
     Join,
-    /// The Polygon Lasso: close the polygon (over its first corner), a small solid square.
+    /// The Polygon Lasso: close the polygon (over its first corner); the Eyedropper: picks the
+    /// fill color. A small solid square.
     Square,
+    /// The Eyedropper: picks the stroke color, a small wave.
+    Wave,
 }
 
 impl Badge {
@@ -162,7 +165,7 @@ impl Cur {
             | Cur::PolygonLasso(_)
             | Cur::Pen(_)
             | Cur::Pencil
-            | Cur::Eyedropper
+            | Cur::Eyedropper(_)
             | Cur::PaintBucket
             | Cur::Precise
             | Cur::Target => egui::CursorIcon::Crosshair,
@@ -376,6 +379,14 @@ fn design(cur: Cur) -> Design {
             Badge::Plus => vec![across, bar(x, y - 2.0, x + 1.0, y + 3.0)],
             Badge::Minus => vec![across],
             Badge::Square => vec![bar(x - 1.0, y - 1.0, x + 3.0, y + 3.0)],
+            // One wave: up on the left, down on the right.
+            Badge::Wave => vec![
+                px(-3.0, 0.0),
+                bar(x - 2.0, y - 1.0, x, y),
+                px(0.0, 0.0),
+                bar(x + 1.0, y + 1.0, x + 3.0, y + 2.0),
+                px(3.0, 0.0),
+            ],
             Badge::Cross => (-2..=2).flat_map(|k| [px(k as f32, k as f32), px(k as f32, -k as f32)]).collect(),
             // A small round ring: a 5 x 5 square without its corners.
             Badge::Ring => vec![
@@ -564,7 +575,7 @@ fn design(cur: Cur) -> Design {
         }
         // The Eyedropper: a white glass tube from the tip (bottom left, the hotspot) up to a black
         // collar and bulb.
-        Cur::Eyedropper => {
+        Cur::Eyedropper(b) => {
             let t = (3.5, 20.5);
             let u = (std::f32::consts::FRAC_1_SQRT_2, -std::f32::consts::FRAC_1_SQRT_2);
             let n = (-u.1, u.0);
@@ -572,7 +583,7 @@ fn design(cur: Cur) -> Design {
             const TUBE: f32 = 9.5; // tip to collar
             Design {
                 parts: vec![Part::Poly(vec![at(0.0, 0.0), at(2.0, 1.3), at(TUBE, 1.3), at(TUBE, -1.3), at(2.0, -1.3)])],
-                accents: vec![
+                accents: badge(b, 15.0, 18.0).into_iter().chain([
                     Part::Poly(vec![at(TUBE, 2.6), at(TUBE + 1.5, 2.6), at(TUBE + 1.5, -2.6), at(TUBE, -2.6)]),
                     Part::Poly(vec![
                         at(TUBE + 1.5, 1.9),
@@ -582,7 +593,7 @@ fn design(cur: Cur) -> Design {
                         at(TUBE + 5.0, -1.9),
                         at(TUBE + 1.5, -1.9),
                     ]),
-                ],
+                ]).collect(),
                 backdrop: Vec::new(),
                 hot: (3.0, 20.0),
                 light: true,
@@ -985,7 +996,9 @@ mod tests {
         // The other tools' cursors: hotspots where they act, drawn black and white.
         for (cur, hot) in [
             (Cur::Pencil, [3, 20]),
-            (Cur::Eyedropper, [3, 20]),
+            (Cur::Eyedropper(Badge::None), [3, 20]),
+            (Cur::Eyedropper(Badge::Square), [3, 20]),
+            (Cur::Eyedropper(Badge::Wave), [3, 20]),
             (Cur::PaintBucket, [4, 19]),
             (Cur::Text, [11, 12]),
             (Cur::Hand, [12, 12]),

@@ -862,17 +862,24 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
     }
 }
 
-/// The tool Alt or Shift gives for as long as it's held. With the Paint Bucket and Gradient tools
-/// Alt gives the Eyedropper (measured in Fireworks MX). With Content-Aware Fill they give the
+/// The tool Alt or Shift gives for as long as it's held. With the Paint Bucket, Gradient, Brush,
+/// Pencil and Line tools Alt gives the Eyedropper (measured in Fireworks MX), picking the color
+/// they work with (`picks_stroke`). With Content-Aware Fill they give the
 /// Lasso, whose own keys those are: Alt takes away from the selection, Shift adds to it, both
 /// intersect; so what still needs touching up after a fill is selected without changing tools (the
 /// user's request, 2026-12-27).
 fn alt_shift_tool(tool: Tool, alt: bool, shift: bool) -> Option<Tool> {
     match tool {
-        Tool::PaintBucket | Tool::Gradient if alt => Some(Tool::Eyedropper),
+        Tool::PaintBucket | Tool::Gradient | Tool::Brush | Tool::Pencil | Tool::Line if alt => Some(Tool::Eyedropper),
         Tool::ContentFill if alt || shift => Some(Tool::Lasso),
         _ => None,
     }
+}
+
+/// Whether the Eyedropper picks the stroke color with `tool` chosen (Alt held): the color the Brush,
+/// Pencil and Line tools draw in. Otherwise it picks the fill color.
+fn picks_stroke(tool: Tool) -> bool {
+    matches!(tool, Tool::Brush | Tool::Pencil | Tool::Line)
 }
 
 /// The temporary tool Ctrl, Alt or Shift gives this frame, if any, into `app.held_tool`. Held anywhere
@@ -1422,7 +1429,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 Some(crate::cursors::Cur::Marquee(badge))
             }
             Tool::Pencil => Some(crate::cursors::Cur::Pencil),
-            Tool::Eyedropper => Some(crate::cursors::Cur::Eyedropper),
+            // Alt's says which color it picks (Fireworks MX).
+            Tool::Eyedropper => Some(crate::cursors::Cur::Eyedropper(match app.held_tool {
+                None => crate::cursors::Badge::None,
+                Some(_) if picks_stroke(app.session.tool) => crate::cursors::Badge::Wave,
+                Some(_) => crate::cursors::Badge::Square,
+            })),
             // The Gradient tool shows the Paint Bucket's (Fireworks MX).
             Tool::PaintBucket | Tool::Gradient | Tool::ContentFill => Some(crate::cursors::Cur::PaintBucket),
             Tool::Text => Some(crate::cursors::Cur::Text),
@@ -1893,9 +1905,18 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             let shown = d.doc.render_cached(d.doc.current_frame, &mut view.cache.borrow_mut());
             let picked = shown.get(x.floor() as i64, y.floor() as i64);
             if let Some(c) = picked {
-                app.session.options.pick_fill(c);
-                if done && d.selected_fill().is_some() {
-                    d.set_fill_color(Some(c));
+                if picks_stroke(app.session.tool) {
+                    app.session.options.stroke = Some(c);
+                    // The Brush and Pencil paint pixels: a path that's still selected isn't theirs
+                    // (choosing them in Fireworks MX deselects it).
+                    if done && app.session.tool == Tool::Line && d.selected_fill().is_some() {
+                        d.set_stroke_color(Some(c));
+                    }
+                } else {
+                    app.session.options.pick_fill(c);
+                    if done && d.selected_fill().is_some() {
+                        d.set_fill_color(Some(c));
+                    }
                 }
                 ctx.request_repaint();
             }
@@ -2738,9 +2759,16 @@ mod shape_tests {
     /// Ctrl's temporary tool, as Fireworks MX gives it (measured 2026-12-06).
     #[test]
     fn alt_and_shift_give_the_fill_tools_theirs() {
-        for t in [Tool::PaintBucket, Tool::Gradient] {
+        for (t, stroke) in [
+            (Tool::PaintBucket, false),
+            (Tool::Gradient, false),
+            (Tool::Brush, true),
+            (Tool::Pencil, true),
+            (Tool::Line, true),
+        ] {
             assert_eq!(alt_shift_tool(t, true, false), Some(Tool::Eyedropper), "{t:?}");
             assert_eq!(alt_shift_tool(t, false, true), None, "{t:?}");
+            assert_eq!(picks_stroke(t), stroke, "{t:?}");
         }
         for (alt, shift) in [(true, false), (false, true), (true, true)] {
             assert_eq!(alt_shift_tool(Tool::ContentFill, alt, shift), Some(Tool::Lasso));
