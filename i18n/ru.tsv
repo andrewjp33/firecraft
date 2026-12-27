@@ -299,6 +299,7 @@ key	Right	Вправо
 	3D Glow	Объёмное свечение
 	4-Up	4 вида
 	7 (smallest, slow)	7 (меньше всего, медленно)
+	6.5 (smallest, slow)	6,5 (меньше всего, медленно)
 	9-slice scaling guides	направляющие масштабирования по 9 фрагментам
 	9-slice Scaling tool	Инструмент «Масштабирование по 9 фрагментам»
 	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	Папка со шрифтами .ttf или .otf, которые используются наряду с установленными, например шрифты из резервных копий.
@@ -768,6 +769,7 @@ anti-alias	Classic	Классическое
 	Loops:	Повторы:
 	Lossless	Без потерь
 	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Сжатие без потерь при экспорте, как уровни -o в OptiPNG: более высокие уровни перебирают больше фильтров, глубин цвета и сокращений палитры и сжимают сильнее. Уровень 7 добавляет Zopfli и на больших изображениях может работать долго. Пиксели никогда не меняются.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 6.5 adds Zopfli and can take a long time on large images; level 7, in the desktop version, makes some images slightly smaller still. The pixels never change.	Сжатие без потерь при экспорте, как уровни -o в OptiPNG: более высокие уровни перебирают больше фильтров, глубин цвета и сокращений палитры и сжимают сильнее. Уровень 6,5 добавляет Zopfli и на больших изображениях может работать долго; уровень 7 в версии для компьютера делает некоторые изображения ещё немного меньше. Пиксели никогда не меняются.
 	Lumpy	Комковатый
 	Magic Wand tool	Инструмент «Волшебная палочка»
 	Maintain Appearance	Сохранить вид

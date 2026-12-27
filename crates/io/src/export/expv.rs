@@ -19,6 +19,7 @@
 //! MX keeps the table it last built for every palette; FireCraft reads it as the palette of a
 //! custom one (`PLTi` 0) and otherwise takes only its locked colors.
 
+use firecraft_doc::export::PNG_LEVEL_6_5;
 use firecraft_doc::{ExportFormat, ExportSettings, Frame, PaletteEntry, PaletteKind, Transparency};
 use firecraft_fwpng::Node;
 use firecraft_raster::Rgba;
@@ -95,7 +96,7 @@ pub(crate) fn read(exp: &Node) -> ExportSettings {
         websnap_tolerance: byte("AST", d.websnap_tolerance),
         dither: byte("PLD", 0).min(100),
         transparency,
-        png_optimize: byte("FCO", d.png_optimize).min(7),
+        png_optimize: byte("FCO", d.png_optimize).min(PNG_LEVEL_6_5),
         smooth_alpha: exp.bool_of("FCX").unwrap_or(false),
         matte: int("FCM").map(|v| {
             let v = v as u32;
@@ -275,7 +276,7 @@ pub(crate) fn write(s: &ExportSettings, frames: &[Frame]) -> Node {
     n.children.push(Node::int("FCA", i64::from(s.alpha_quality.min(100))));
     n.children.push(Node::bool("FCL", s.lossless));
     n.children.push(Node::bool("FCJ", s.jpeg_full_color));
-    n.children.push(Node::int("FCO", i64::from(s.png_optimize.min(7))));
+    n.children.push(Node::int("FCO", i64::from(s.png_optimize.min(PNG_LEVEL_6_5))));
     n.children.push(Node::bool("FCX", s.smooth_alpha));
     if s.ico_sizes != ExportSettings::default().ico_sizes {
         n.children.push(Node::int("FCZ", i64::from(s.ico_sizes)));
@@ -390,7 +391,7 @@ mod tests {
                 colors: 64,
                 dither: 37,
                 transparency: Transparency::Alpha,
-                png_optimize: 5,
+                png_optimize: PNG_LEVEL_6_5,
                 smooth_alpha: true,
                 interlaced: true,
                 remove_unused: false,

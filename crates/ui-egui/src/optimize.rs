@@ -3,8 +3,9 @@
 //! PNG 8, TIFF 8, BMP 8) the color table.
 
 use egui::{DragValue, Slider, Ui};
-use firecraft_doc::export::PRESETS;
+use firecraft_doc::export::{PNG_LEVEL_6_5, PRESETS};
 use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
+use firecraft_io::export::{PNG_LEVELS, png_level};
 use firecraft_raster::Rgba;
 
 use crate::FireCraftApp;
@@ -51,7 +52,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
                     line += &format!("  {}", crate::i18n::trn(*colors as u64, "{n} color", "{n} colors"));
                 }
                 ui.label(line);
-                if s.format.png() && s.png_optimize > 0 && firecraft_io::export::png_optimizer_available() {
+                if s.format.png() && s.png_optimize > 0 {
                     ui.weak(tl!("Export optimizes the PNG further (smaller than shown)."));
                 }
             }
@@ -120,7 +121,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
         ExportFormat::Ico => ico(ui, s, size),
         ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Avif => modern(ui, s),
     }
-    if s.format.png() && firecraft_io::export::png_optimizer_available() {
+    if s.format.png() {
         png_optimizer(ui, s);
     }
     load
@@ -314,20 +315,30 @@ fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
         0 => tl!("Off").to_owned(),
         1 => tl!("1 (fastest)").to_owned(),
         7 => tl!("7 (smallest, slow)").to_owned(),
+        // (The browser version's strongest; the desktop version has it only in documents from there.)
+        PNG_LEVEL_6_5 if PNG_LEVELS.contains(&l) => tl!("6.5 (smallest, slow)").to_owned(),
+        PNG_LEVEL_6_5 => "6.5".to_owned(),
         l => l.to_string(),
     };
     ui.horizontal(|ui| {
-        ui.label(tl!("Optimize PNG:")).on_hover_text(
+        ui.label(tl!("Optimize PNG:")).on_hover_text(if PNG_LEVELS.contains(&7) {
             tl!("Lossless recompression on export, like OptiPNG's -o levels: higher levels try more \
              filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and \
-             can take a long time on large images. The pixels never change."),
-        );
+             can take a long time on large images. The pixels never change.")
+        } else {
+            tl!("Lossless recompression on export, like OptiPNG's -o levels: higher levels try more \
+             filters, bit depths, and palette reductions and compress harder. 6.5 adds Zopfli and \
+             can take a long time on large images; level 7, in the desktop version, makes some \
+             images slightly smaller still. The pixels never change.")
+        });
         crate::theme::combo("opt_png_level")
-            .selected_text(label(s.png_optimize))
+            .selected_text(label(png_level(s.png_optimize)))
             .width(120.0)
             .show_ui(ui, |ui| {
-                for l in 0..=7u8 {
-                    ui.selectable_value(&mut s.png_optimize, l, label(l));
+                for l in PNG_LEVELS {
+                    if ui.selectable_label(png_level(s.png_optimize) == l, label(l)).clicked() {
+                        s.png_optimize = l;
+                    }
                 }
             });
     });

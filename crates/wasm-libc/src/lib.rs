@@ -1,5 +1,5 @@
-//! The C library functions libwebp needs in the browser build, where Rust has none: memory from
-//! Rust's allocator, and sorting. The headers in `scripts/wasm-c/include` name them. (Rust's own
+//! The C library functions libwebp and libdeflate need in the browser build, where Rust has none:
+//! memory from Rust's allocator, and sorting. The headers in `scripts/wasm-c/include` name them. (Rust's own
 //! runtime has `memcpy`, `log`, `pow` and the like.) Compiled for tests too, unused elsewhere.
 #![cfg(any(target_arch = "wasm32", test))]
 

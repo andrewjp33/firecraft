@@ -34,7 +34,7 @@ the Linux version's, byte for byte (2026-12-26: 7 settings of Quality, Alpha Qua
   the original (SSIM 0.923 for 0.955 on the larger photo at 80).
 * The picture is always split into up to 8 parts, so that the file doesn't depend on the computer's
   number of processors. The browser version's files are the same too.
-* It is the slowest format: 1280 x 720 took 0.6 s on the desktop, 3.5 s in the browser (one thread).
+* It is the slowest format: 1280 x 720 took 0.6 s on the desktop, 2.5 s in the browser (one thread).
 
 **TIFF and BMP** (measured 2026-12-26 with files Fireworks MX exported by script and from its
 menu, which has TIFF 8/24/32 and BMP 8/24):
@@ -74,8 +74,14 @@ and a blank page for larger ones.
 How icons open: [opening-files.md](opening-files.md).
 
 **PNG optimizer.** File > Export can recompress PNG 8/24/32 losslessly with `oxipng` (MIT; an
-OptiPNG-style optimizer linking libdeflate, so desktop only): levels 1-6 are its presets 0-5, 7 its
-strongest with Zopfli. The Preview shows the plain encoding (fast); the export is smaller.
+OptiPNG-style optimizer linking libdeflate, in C, compiled for the browser build as libwebp is):
+levels 1-6 are its presets 0-5, 7 its strongest with Zopfli. 7 is for the smallest file at any cost in time, so Zopfli runs for every filter:
+running it only for the one a quick compression finds best is up to 8 times faster, but made 5 of 41
+pictures larger (up to 0.32%, 2026-12-26). That is level 6.5 (`FCOi` 8), which the browser version has
+instead of 7: it has one thread and can't cancel, and 7 took it 17 s for 400 x 225. It takes about 0.6 s
+for 1280 x 720 at level 3, 2 s at 6, and 8 s at 6.5, and its files are the same as the desktop's. A
+document set to 7 exports at 6.5 there and keeps its 7. The desktop version uses 6.5 for a document set
+to it, but doesn't list it. The Preview shows the plain encoding (fast); the export is smaller.
 
 Sizes on the PNG 8 references (pixel-identical in every case; the reference files themselves had
 been through OptiPNG, so they're not Fireworks MX's sizes): Fireworks MX re-exporting them (Adaptive,

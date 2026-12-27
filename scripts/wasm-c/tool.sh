@@ -22,6 +22,6 @@ for dir in $FIRECRAFT_WASM_LLVM "" /opt/homebrew/opt/llvm/bin /usr/local/opt/llv
         esac
     done
 done
-echo "No clang that can write WebAssembly was found (needed for WebP export in the browser build)." >&2
+echo "No clang that can write WebAssembly was found (needed for WebP export and the PNG optimizer in the browser build)." >&2
 echo "Debian and Ubuntu: sudo apt install clang llvm. macOS: brew install llvm." >&2
 exit 1

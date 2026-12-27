@@ -1,4 +1,4 @@
-// The C library for the browser build: only what libwebp uses. See ../tool.sh.
+// The C library for the browser build: only what libwebp and libdeflate use. See ../tool.sh.
 #pragma once
 #include <stddef.h>
 

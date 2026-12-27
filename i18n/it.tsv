@@ -301,6 +301,7 @@ key	Right	Destra
 	3D Glow	Bagliore 3D
 	4-Up	4 viste
 	7 (smallest, slow)	7 (più piccolo, lento)
+	6.5 (smallest, slow)	6,5 (più piccolo, lento)
 	9-slice scaling guides	guide di ridimensionamento a 9 sezioni
 	9-slice Scaling tool	Strumento Ridimensionamento a 9 sezioni
 	A folder of .ttf or .otf fonts to use besides the installed ones, such as fonts from backups.	Una cartella di font .ttf o .otf da usare oltre a quelli installati, ad esempio font provenienti da backup.
@@ -770,6 +771,7 @@ anti-alias	Classic	Classico
 	Loops:	Ripetizioni:
 	Lossless	Senza perdita
 	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 7 adds Zopfli and can take a long time on large images. The pixels never change.	Ricompressione senza perdita in esportazione, come i livelli -o di OptiPNG: i livelli più alti provano più filtri, profondità di bit e riduzioni della tavolozza e comprimono di più. 7 aggiunge Zopfli e può richiedere molto tempo con immagini grandi. I pixel non cambiano mai.
+	Lossless recompression on export, like OptiPNG's -o levels: higher levels try more filters, bit depths, and palette reductions and compress harder. 6.5 adds Zopfli and can take a long time on large images; level 7, in the desktop version, makes some images slightly smaller still. The pixels never change.	Ricompressione senza perdita in esportazione, come i livelli -o di OptiPNG: i livelli più alti provano più filtri, profondità di bit e riduzioni della tavolozza e comprimono di più. 6,5 aggiunge Zopfli e può richiedere molto tempo con immagini grandi; il livello 7, nella versione desktop, riduce ancora un po' alcune immagini. I pixel non cambiano mai.
 	Lumpy	Grumoso
 	Magic Wand tool	Strumento Bacchetta magica
 	Maintain Appearance	Mantieni aspetto

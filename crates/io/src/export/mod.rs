@@ -9,6 +9,7 @@ mod tiff;
 
 use std::borrow::Cow;
 
+use firecraft_doc::export::PNG_LEVEL_6_5;
 use firecraft_doc::{Document, ExportFormat, ExportSettings, PaletteKind, Transparency};
 use firecraft_raster::quantize::{self, Entry};
 use firecraft_raster::{Rgba, RgbaImage};
@@ -150,32 +151,41 @@ pub fn export_file(doc: &Document, s: &ExportSettings) -> Result<Vec<u8>> {
     })
 }
 
-/// Whether this build has the PNG optimizer (it links libdeflate, which the browser build lacks).
-pub fn png_optimizer_available() -> bool {
-    cfg!(not(target_arch = "wasm32"))
+/// The PNG optimizer levels to choose from. The browser version has [`PNG_LEVEL_6_5`] instead of 7:
+/// it has one thread and can't cancel, and 7 would freeze the page for minutes.
+pub const PNG_LEVELS: [u8; 8] =
+    if cfg!(target_arch = "wasm32") { [0, 1, 2, 3, 4, 5, 6, PNG_LEVEL_6_5] } else { [0, 1, 2, 3, 4, 5, 6, 7] };
+
+/// The level this build uses for a document's: the browser version takes 7 as [`PNG_LEVEL_6_5`]
+/// (the document keeps its 7).
+pub fn png_level(level: u8) -> u8 {
+    let level = level.min(PNG_LEVEL_6_5);
+    if level == 7 && !PNG_LEVELS.contains(&7) { PNG_LEVEL_6_5 } else { level }
 }
 
 /// Losslessly recompress a PNG (oxipng, an OptiPNG-style optimizer): level 1-6 are its presets
 /// 0-5 (filters, bit depth, color type and palette reductions, deflate effort), 7 its strongest
-/// preset with Zopfli deflate (much slower). 0 or an error keeps the file as it is.
-#[cfg(not(target_arch = "wasm32"))]
+/// preset with Zopfli deflate (much slower), and [`PNG_LEVEL_6_5`] the same with Zopfli only for
+/// one filter. 0 or an error keeps the file as it is.
 pub fn optimize_png(bytes: Vec<u8>, level: u8) -> Vec<u8> {
+    let level = png_level(level);
     if level == 0 {
         return bytes;
     }
-    let mut opts = oxipng::Options::from_preset(level.min(7).saturating_sub(1).min(6));
+    #[cfg(target_arch = "wasm32")]
+    firecraft_wasm_libc::link();
+    let mut opts = oxipng::Options::from_preset(level.min(7) - 1);
     if level >= 7 {
         opts.deflater = oxipng::Deflater::Zopfli(oxipng::ZopfliOptions::default());
+        // 7 is for the smallest file, whatever time it takes: Zopfli for every filter. 6.5 runs it
+        // only for the one a quick compression finds best: up to 8 times faster, but 5 of 41
+        // pictures were larger, up to 0.32% (2026-12-26).
+        opts.fast_evaluation = level == PNG_LEVEL_6_5;
     }
     match oxipng::optimize_from_memory(&bytes, &opts) {
         Ok(smaller) if smaller.len() < bytes.len() => smaller,
         _ => bytes,
     }
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn optimize_png(bytes: Vec<u8>, _level: u8) -> Vec<u8> {
-    bytes
 }
 
 /// Export the document's current frame (every exported frame for an animated GIF).
@@ -2276,14 +2286,14 @@ mod tests {
 
     #[test]
     fn png_optimizer_shrinks_without_changing_pixels() {
-        if !png_optimizer_available() {
-            return;
-        }
         let d = doc();
-        for f in [ExportFormat::Png8, ExportFormat::Png24, ExportFormat::Png32] {
+        // (The browser version takes 7 as 6.5.)
+        assert_eq!([0, 6, 7, PNG_LEVEL_6_5, 200].map(png_level), [0, 6, 7, PNG_LEVEL_6_5, PNG_LEVEL_6_5]);
+        let formats = [ExportFormat::Png8, ExportFormat::Png24, ExportFormat::Png32];
+        for (f, level) in formats.into_iter().flat_map(|f| [(f, 3), (f, PNG_LEVEL_6_5), (f, 7)]) {
             let plain = export(&d, &with(f)).unwrap_or_else(|e| unreachable!("{e}"));
             let s = ExportSettings {
-                png_optimize: 3,
+                png_optimize: level,
                 ..with(f)
             };
             let small = export_file(&d, &s).unwrap_or_else(|e| unreachable!("{e}"));

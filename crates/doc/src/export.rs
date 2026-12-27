@@ -265,6 +265,7 @@ pub struct ExportSettings {
     pub interlaced: bool,
     /// PNG exports: lossless optimization after encoding, like OptiPNG's -o levels: 0 off,
     /// 1 (fast) to 7 (slowest, smallest).
+    /// Or [`PNG_LEVEL_6_5`].
     pub png_optimize: u8,
     /// Animated GIF: times to play, 0 = forever.
     pub loops: u16,
@@ -352,6 +353,11 @@ impl Default for ExportSettings {
 
 /// The sizes an ICO export offers, in pixels (square).
 pub const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
+
+/// The PNG optimizer's level between 6 and 7 ([`ExportSettings::png_optimize`]): the browser
+/// version's strongest, until it can do 7 in the background. (FireCraft versions that don't know it
+/// take it for 7.)
+pub const PNG_LEVEL_6_5: u8 = 8;
 
 /// The Optimize panel's saved settings (Fireworks MX's presets, and FireCraft's for its own
 /// formats).

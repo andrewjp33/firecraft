@@ -158,8 +158,8 @@ Other items keep their numbers.
      colors' own lightness before the matte (FireCraft: after); plus its dither pattern
    - More dither types, including ones that stay stable from frame to frame in animations (with
      "Maximize colors per frame" each frame has its own table)
-   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP and AVIF export; AVIF in HDR (tone mapping when opened); the PNG optimizer in the
-     browser build (libdeflate is C: `scripts/wasm-c`, which compiles libwebp there, may do for it)
+   - GIF Loss (lossy LZW); Selective JPEG quality; animated WebP and AVIF export; AVIF in HDR
+     (tone mapping when opened)
    - Per-slice optimize settings (with slices, item 9)
    - **16-bit colour (PNG 48/64 export)**: layers, effects and the renderer work in 8 bits per
      channel today (Precise colour math computes in `f64` but stores 8 bits between steps), so a
@@ -406,6 +406,10 @@ Other items keep their numbers.
     with the same bytes (`00 00 02 00`), and classic cursors invert the screen where the mask is set
     and the color isn't black. Small cursors need item 30's hand-tuned sizes too. Animated cursors
     (`.ani`) are another container, not part of this.
+32. **Long exports in the browser: in the background, with Cancel** (the user, 2026-12-26), on several
+    threads where the browser and the server allow it. Today an export freezes the page. Then the PNG
+    optimizer's level 7 can come to the browser version, which has 6.5 until then
+    ([behavior/export.md](behavior/export.md)), and AVIF's Preview needn't wait for the mouse button.
 
 ## When needed
 

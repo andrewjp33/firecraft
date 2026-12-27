@@ -102,7 +102,7 @@ jobs:
         with:
           tool: trunk
 
-      # Compiles libwebp to WebAssembly (scripts/wasm-c/tool.sh).
+      # Compiles libwebp and libdeflate to WebAssembly (scripts/wasm-c/tool.sh).
       - name: Install clang
         if: matrix.kind == 'web'
         run: sudo apt-get update && sudo apt-get install -y clang llvm

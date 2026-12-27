@@ -112,8 +112,30 @@ opt-level = 3
 [profile.wasm-release.package.firecraft-text]
 opt-level = 3
 
-# WebP export (libwebp, in C).
+# Encoders and decoders: WebP (libwebp, in C), the PNG optimizer (with libdeflate, in C) and AVIF,
+# which takes half as long this way and isn't larger.
 [profile.wasm-release.package.libwebp-sys]
+opt-level = 3
+
+[profile.wasm-release.package.libdeflate-sys]
+opt-level = 3
+
+[profile.wasm-release.package.oxipng]
+opt-level = 3
+
+[profile.wasm-release.package.zopfli]
+opt-level = 3
+
+[profile.wasm-release.package.ravif]
+opt-level = 3
+
+[profile.wasm-release.package.rav1e]
+opt-level = 3
+
+[profile.wasm-release.package.v_frame]
+opt-level = 3
+
+[profile.wasm-release.package.sqzer-rav1d]
 opt-level = 3
 
 # The Craft suite's egui/winit fork (same pins as PhotoCraft), so craft-ui and FireCraft agree.
