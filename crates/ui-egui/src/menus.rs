@@ -1407,7 +1407,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::B, &[Tool::Brush]),
         (Key::Y, &[Tool::Pencil]),
         (Key::E, &[Tool::Eraser]),
-        (Key::S, &[Tool::RubberStamp]),
+        (Key::S, &[Tool::RubberStamp, Tool::ContentBrush]),
         (Key::G, &[Tool::PaintBucket, Tool::Gradient, Tool::ContentFill]),
     ];
     for (k, tools) in letters {

@@ -73,6 +73,8 @@ enum Kind {
     Nothing,
     Source,
     Target,
+    /// Filled before and staying as it is ([`GrowingFill`]): compared with, but never copied.
+    Kept,
 }
 
 /// The picture around the area at one size, with [`PAD`] pixels of nothing around it.
@@ -87,6 +89,8 @@ struct Level {
     kind: Vec<Kind>,
     sources: Vec<u32>,
     targets: Vec<u32>,
+    /// The kept pixels, and where each was copied from ([`UNSET`]: not at this level).
+    kept: Vec<(u32, u32)>,
 }
 
 impl Level {
@@ -101,6 +105,7 @@ impl Level {
             kind: vec![Kind::Nothing; n],
             sources: Vec::new(),
             targets: Vec::new(),
+            kept: Vec::new(),
         };
         for y in 0..h {
             for x in 0..w {
@@ -109,6 +114,7 @@ impl Level {
                 match l.kind[i] {
                     Kind::Source => l.sources.push(i as u32),
                     Kind::Target => l.targets.push(i as u32),
+                    Kind::Kept => l.kept.push((i as u32, UNSET)),
                     Kind::Nothing => {}
                 }
             }
@@ -127,14 +133,16 @@ impl Level {
     /// Half the size. A pixel is part of the area if any of the four it stands for is, and can be
     /// copied from if all four can.
     fn half(&self) -> Self {
-        Self::new(self.w.div_ceil(2), self.h.div_ceil(2), |x, y| {
+        let mut half = Self::new(self.w.div_ceil(2), self.h.div_ceil(2), |x, y| {
             let mut sum = [0u32; 4];
             let mut sources = 0;
+            let mut kept = false;
             for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let i = self.index(2 * x + dx, 2 * y + dy);
                 match self.kind[i] {
                     Kind::Target => return ([0; 4], Kind::Target),
-                    Kind::Source => {
+                    Kind::Source | Kind::Kept => {
+                        kept |= self.kind[i] == Kind::Kept;
                         sources += 1;
                         for (s, v) in sum.iter_mut().zip(self.px[i]) {
                             *s += u32::from(v);
@@ -146,8 +154,25 @@ impl Level {
             if sources < 4 {
                 return ([0; 4], Kind::Nothing);
             }
-            (sum.map(|s| ((s + 2) / 4) as u8), Kind::Source)
-        })
+            (sum.map(|s| ((s + 2) / 4) as u8), if kept { Kind::Kept } else { Kind::Source })
+        });
+        // A small pixel comes from where one of its four came from, if that can be copied from.
+        let from: Vec<(usize, u32)> = self
+            .kept
+            .iter()
+            .filter(|(_, from)| *from != UNSET)
+            .map(|&(i, from)| {
+                let ((x, y), (sx, sy)) = (self.position(i as usize), self.position(from as usize));
+                (half.index(x / 2, y / 2), half.index(sx / 2, sy / 2) as u32)
+            })
+            .filter(|&(_, from)| half.kind[from as usize] == Kind::Source)
+            .collect();
+        for (i, from) in from {
+            if let Ok(k) = half.kept.binary_search_by_key(&(i as u32), |&(i, _)| i) {
+                half.kept[k].1 = from;
+            }
+        }
+        half
     }
 
     /// The area's pixels in rings, from its border inward.
@@ -159,7 +184,7 @@ impl Level {
             .targets
             .iter()
             .copied()
-            .filter(|&t| around.iter().any(|&d| self.kind[beside(t, d)] == Kind::Source))
+            .filter(|&t| around.iter().any(|&d| matches!(self.kind[beside(t, d)], Kind::Source | Kind::Kept)))
             .collect();
         ring.iter().for_each(|&t| reached[t as usize] = true);
         let mut rings = Vec::new();
@@ -233,12 +258,13 @@ impl<'a> Solver<'a> {
         let mut around: Vec<(isize, isize)> =
             (-r..=r).flat_map(|y| (-r..=r).map(move |x| (x, y))).filter(|&p| p != (0, 0)).collect();
         around.sort_by_key(|&(x, y)| (x * x + y * y, y, x));
-        let from = level
+        let mut from: Vec<u32> = level
             .kind
             .iter()
             .enumerate()
             .map(|(i, k)| if *k == Kind::Source { i as u32 } else { UNSET })
             .collect();
+        level.kept.iter().for_each(|&(i, f)| from[i as usize] = f);
         Self {
             level,
             px: level.px.clone(),
@@ -263,13 +289,14 @@ impl<'a> Solver<'a> {
         for &d in &self.around {
             let i = t.wrapping_add_signed(d);
             let from = self.from[i];
-            if from == UNSET {
+            if from == UNSET && self.level.kind[i] != Kind::Kept {
                 continue;
             }
             near[n] = (d, self.px[i], self.weight[i]);
             n += 1;
             let c = (from as usize).wrapping_add_signed(-d);
-            if count < tried.len()
+            if from != UNSET
+                && count < tried.len()
                 && self.level.kind.get(c) == Some(&Kind::Source)
                 && !tried[..count].contains(&(c as u32))
             {
@@ -379,7 +406,8 @@ impl Solver<'_> {
         }
         let (sp, sq) = (sp as usize, sq as usize);
         let (beyond, before) = (sp.wrapping_add_signed(d), sq.wrapping_add_signed(-d));
-        if beyond == sq {
+        // (A kept pixel's color was evened out before: that is the step to it.)
+        if beyond == sq && self.level.kind[q] != Kind::Kept {
             return Some([0.0; 3]);
         }
         let (a, b) = (self.px[p], self.px[q]);
@@ -516,34 +544,76 @@ pub fn content_fill(image: &mut RgbaImage, mask: &Mask, opts: ContentFillOptions
             Kind::Source
         }
     };
+    let Some(filled) = solve((image.width(), image.height()), (mx, my, mw, mh), kind_at, |i| image.pixels()[i], |_| UNSET, opts)
+    else {
+        return false;
+    };
+    let pixels = image.pixels_mut();
+    for (i, color, _) in filled {
+        pixels[i] = mix(pixels[i], color, mask.data()[i]);
+    }
+    true
+}
+
+/// The pixels [`solve`] filled: each one's index in the image, its color, and the index of the one
+/// it was copied from.
+type Filled = Vec<(usize, Rgba, u32)>;
+
+/// Find what to put into the targets, which all lie in the box (left, top, width, height), in an
+/// image of `size`. `kind_at(x, y)` says what a pixel is, `color_at` its color, and `kept_from` where
+/// a kept one was copied from (the last two by its index in the image). `None`: nothing to copy.
+fn solve(
+    (width, height): (u32, u32),
+    (mx, my, mw, mh): (u32, u32, u32, u32),
+    kind_at: impl Fn(usize, usize) -> Kind,
+    color_at: impl Fn(usize) -> Rgba,
+    kept_from: impl Fn(usize) -> u32,
+    opts: ContentFillOptions,
+) -> Option<Filled> {
+    let row = width as usize;
     let mut reach = NEAR.max(mw.min(mh));
     let (left, top, right, bottom) = loop {
         let (l, t) = (mx.saturating_sub(reach), my.saturating_sub(reach));
-        let r = (mx + mw).saturating_add(reach).min(image.width());
-        let b = (my + mh).saturating_add(reach).min(image.height());
+        let r = (mx + mw).saturating_add(reach).min(width);
+        let b = (my + mh).saturating_add(reach).min(height);
         let (mut sources, mut targets) = (0usize, 0usize);
         for y in t..b {
             for x in l..r {
                 match kind_at(x as usize, y as usize) {
                     Kind::Source => sources += 1,
                     Kind::Target => targets += 1,
-                    Kind::Nothing => {}
+                    Kind::Nothing | Kind::Kept => {}
                 }
             }
         }
-        if sources >= targets || (l, t, r, b) == (0, 0, image.width(), image.height()) {
+        if sources >= targets || (l, t, r, b) == (0, 0, width, height) {
             break (l, t, r, b);
         }
         reach = reach.saturating_mul(2);
     };
     let at = |x: usize, y: usize| (y + top as usize) * row + x + left as usize;
-    let whole = Level::new((right - left) as usize, (bottom - top) as usize, |x, y| {
-        let p = image.pixels()[at(x, y)];
+    let mut whole = Level::new((right - left) as usize, (bottom - top) as usize, |x, y| {
+        let p = color_at(at(x, y));
         let color = if p.a == 0 { [0; 4] } else { [p.r, p.g, p.b, p.a] };
         (color, kind_at(x + left as usize, y + top as usize))
     });
     if whole.sources.is_empty() {
-        return false;
+        return None;
+    }
+    for k in 0..whole.kept.len() {
+        let i = whole.kept[k].0 as usize;
+        let (x, y) = whole.position(i);
+        let from = kept_from(at(x, y));
+        if from == UNSET {
+            continue;
+        }
+        let (sx, sy) = (from as usize % row, from as usize / row);
+        if (left as usize..right as usize).contains(&sx) && (top as usize..bottom as usize).contains(&sy) {
+            let c = whole.index(sx - left as usize, sy - top as usize);
+            if whole.kind[c] == Kind::Source {
+                whole.kept[k].1 = c as u32;
+            }
+        }
     }
 
     // Smaller and smaller, until the area is only a few pixels deep.
@@ -596,21 +666,153 @@ pub fn content_fill(image: &mut RgbaImage, mask: &Mask, opts: ContentFillOptions
         above = Some(s);
     }
 
-    let Some(mut s) = above else { return false };
+    let mut s = above?;
     if opts.even_out {
         s.even_out();
     }
-    let pixels = image.pixels_mut();
-    for &t in &s.level.targets {
-        if s.from[t as usize] == UNSET {
-            continue;
-        }
-        let (x, y) = s.level.position(t as usize);
-        let i = at(x, y);
+    let place = |i: u32| {
+        let (x, y) = s.level.position(i as usize);
+        at(x, y)
+    };
+    let filled = s.level.targets.iter().filter(|&&t| s.from[t as usize] != UNSET).map(|&t| {
         let [r, g, b, a] = s.px[t as usize];
-        pixels[i] = mix(pixels[i], Rgba::new(r, g, b, a), mask.data()[i]);
+        (place(t), Rgba::new(r, g, b, a), place(s.from[t as usize]) as u32)
+    });
+    Some(filled.collect())
+}
+
+/// A fill whose area grows bit by bit, as under a brush. What is filled already stays as it is,
+/// so the picture is steady and a step takes only as long as what is new; but pixels copied from a
+/// place that has come to belong to the area since, and those beside new ones, are found again.
+#[derive(Clone, Debug)]
+pub struct GrowingFill {
+    picture: RgbaImage,
+    /// With the filled pixels in place.
+    filled: RgbaImage,
+    /// Where each filled pixel was copied from ([`UNSET`]: not in the area so far).
+    from: Vec<u32>,
+    /// Transparent pixels in the area are missing ones to fill, not part of the picture.
+    fill_clear: bool,
+    opts: ContentFillOptions,
+}
+
+/// How far around new pixels those filled before are found again.
+const MARGIN: usize = 6;
+
+impl GrowingFill {
+    pub fn new(picture: RgbaImage, fill_clear: bool, opts: ContentFillOptions) -> Self {
+        let from = vec![UNSET; picture.pixels().len()];
+        Self { filled: picture.clone(), picture, from, fill_clear, opts }
     }
-    true
+
+    /// The picture with the area as filled so far, at full strength.
+    pub fn filled(&self) -> &RgbaImage {
+        &self.filled
+    }
+
+    /// Fill what `area` (image-sized; never less than before) has more than so far. Returns the box
+    /// that changed (left, top, right, bottom), or `None` if nothing did: there is nothing new, or
+    /// nothing left to copy.
+    pub fn grow(&mut self, area: &Mask) -> Option<(u32, u32, u32, u32)> {
+        let (w, h) = (self.picture.width(), self.picture.height());
+        if (area.width(), area.height()) != (w, h) {
+            return None;
+        }
+        let (l, t, bw, bh) = area.bounds()?;
+        let row = w as usize;
+        let (l, t, bw, bh) = (l as usize, t as usize, bw as usize, bh as usize);
+        let inside = |i: usize| area.data()[i] > 0;
+        // What to find again, in the area's box.
+        let mut again = vec![false; bw * bh];
+        for y in 0..bh {
+            for x in 0..bw {
+                let i = (t + y) * row + l + x;
+                again[y * bw + x] = inside(i) && (self.from[i] == UNSET || inside(self.from[i] as usize));
+            }
+        }
+        spread(&mut again, bw, MARGIN);
+        let again = |x: usize, y: usize| {
+            (l..l + bw).contains(&x) && (t..t + bh).contains(&y) && again[(y - t) * bw + x - l]
+        };
+        let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+        for y in t..t + bh {
+            for x in l..l + bw {
+                if again(x, y) && inside(y * row + x) {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+                }
+            }
+        }
+        if x0 >= x1 {
+            return None;
+        }
+        let kind_at = |x: usize, y: usize| match self.kind(area, x, y) {
+            Kind::Target if !again(x, y) => Kind::Kept,
+            kind => kind,
+        };
+        let filled = solve(
+            (w, h),
+            (x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32),
+            kind_at,
+            |i| self.filled.pixels()[i],
+            |i| self.from[i],
+            self.opts,
+        )?;
+        let pixels = self.filled.pixels_mut();
+        for (i, color, from) in filled {
+            pixels[i] = color;
+            self.from[i] = from;
+        }
+        Some((x0 as u32, y0 as u32, x1 as u32, y1 as u32))
+    }
+
+    /// Fill the whole area again at once, as [`content_fill`] would if it had been selected from
+    /// the start. For when the area has stopped growing: decisions made while little of it was
+    /// known are made again. (It fitted together better than what grew on every stroke tried, 15
+    /// of them.) Returns the box that changed.
+    pub fn settle(&mut self, area: &Mask) -> Option<(u32, u32, u32, u32)> {
+        let (w, h) = (self.picture.width(), self.picture.height());
+        if (area.width(), area.height()) != (w, h) {
+            return None;
+        }
+        let (l, t, bw, bh) = area.bounds()?;
+        let pixels = self.picture.pixels();
+        let filled = solve((w, h), (l, t, bw, bh), |x, y| self.kind(area, x, y), |i| pixels[i], |_| UNSET, self.opts)?;
+        let out = self.filled.pixels_mut();
+        for (i, color, from) in filled {
+            out[i] = color;
+            self.from[i] = from;
+        }
+        Some((l, t, l + bw, t + bh))
+    }
+
+    fn kind(&self, area: &Mask, x: usize, y: usize) -> Kind {
+        let (i, ix, iy) = (y * self.picture.width() as usize + x, x as i64, y as i64);
+        let outside = self.opts.picture.is_some_and(|(l, t, r, b)| ix < l || iy < t || ix >= r || iy >= b);
+        if area.data()[i] > 0 {
+            Kind::Target
+        } else if outside || self.fill_clear && self.picture.pixels()[i].a == 0 {
+            Kind::Nothing
+        } else {
+            Kind::Source
+        }
+    }
+}
+
+/// Set what lies within `n` rows and columns of a set cell, in rows of `w`.
+fn spread(cells: &mut [bool], w: usize, n: usize) {
+    let h = cells.len() / w.max(1);
+    let mut line = |start: usize, step: usize, len: usize| {
+        let set: Vec<usize> = (0..len).filter(|k| cells[start + step * k]).collect();
+        let mut next = 0;
+        for k in set {
+            for j in next.max(k.saturating_sub(n))..(k + n + 1).min(len) {
+                cells[start + step * j] = true;
+                next = j + 1;
+            }
+        }
+    };
+    (0..h).for_each(|y| line(y * w, 1, w));
+    (0..w).for_each(|x| line(x, w, h));
 }
 
 /// `share` (of 255) of `new`, the rest `old`; colors weighted by their opacity.
@@ -798,5 +1000,42 @@ mod tests {
         blot(&mut image, &end, RED);
         assert!(content_fill(&mut image, &end, OPTIONS));
         assert_eq!(image.get(2, 0), Some(Rgba::BLACK));
+    }
+
+    /// A growing area leaves nothing of a scratch, though the first steps could only copy more of
+    /// it, keeps still where it is done, and settles to the same as filling it at once.
+    #[test]
+    fn a_growing_fill_drops_what_it_copied_too_early() {
+        let clean = picture(160, 60, |_, y| if y % 8 < 4 { Rgba::new(20, 60, 160, 255) } else { Rgba::new(230, 230, 210, 255) });
+        let mut image = clean.clone();
+        let scratch = area(&image, (10, 28, 140, 3));
+        blot(&mut image, &scratch, RED);
+        let mut fill = GrowingFill::new(image.clone(), false, OPTIONS);
+        let mut steady = 0;
+        for x in (0..=148).step_by(6) {
+            let before = fill.filled().clone();
+            let changed = fill.grow(&area(&image, (4, 24, x + 6, 11)));
+            assert!(changed.is_some());
+            if x > 60 && (0..60).all(|y| (0..x - 40).all(|x| before.get(x, y) == fill.filled().get(x, y))) {
+                steady += 1;
+            }
+        }
+        let whole = area(&image, (4, 24, 150, 11));
+        assert_eq!(fill.grow(&whole), None, "nothing new");
+        assert!(*fill.filled() == clean, "all of the scratch is gone");
+        assert!(steady > 8, "{steady} of 14 steps left the far end alone");
+        assert!(fill.settle(&whole).is_some());
+        assert!(content_fill(&mut image, &whole, OPTIONS));
+        assert!(*fill.filled() == image);
+    }
+
+    #[test]
+    fn a_growing_fill_with_nothing_left_to_copy_stays() {
+        let image = picture(20, 20, |_, _| RED);
+        let mut fill = GrowingFill::new(image.clone(), false, OPTIONS);
+        let all = area(&image, (0, 0, 20, 20));
+        assert_eq!((fill.grow(&all), fill.settle(&all)), (None, None));
+        assert_eq!((fill.grow(&Mask::new(20, 20)), fill.grow(&Mask::new(3, 3))), (None, None));
+        assert!(*fill.filled() == image);
     }
 }

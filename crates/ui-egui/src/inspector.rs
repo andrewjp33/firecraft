@@ -147,6 +147,7 @@ fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             Tool::PaintBucket => paint_bucket(app, ui),
             Tool::Gradient => gradient_tool(app, ui),
             Tool::ContentFill => content_fill(app, ui),
+            Tool::ContentBrush => content_brush(app, ui),
             Tool::NineSlice => crate::nine::inspector(app, ui),
             // The crop box's W, H, X and Y under the Document's name, its hint beside.
             Tool::Crop => {
@@ -643,6 +644,11 @@ fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         });
     });
     ui.separator();
+    aware_fields(ui, paint);
+}
+
+/// What the Content-Aware tools have in common.
+fn aware_fields(ui: &mut egui::Ui, paint: &mut firecraft_engine::PaintOptions) {
     ui.vertical(|ui| {
         ui.checkbox(&mut paint.aware_entire_document, tl!("Use Entire Document"))
             .on_hover_text(tl!("Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one."));
@@ -651,6 +657,22 @@ fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         // They give the Lasso (`canvas::alt_shift_tool`).
         ui.weak(tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect"));
     });
+}
+
+/// The Content-Aware Brush: its tip as the Rubber Stamp's.
+fn content_brush(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    identity(ui, Tool::ContentBrush.label(), Some(Tool::ContentBrush), |_| {});
+    let paint = &mut app.session.options.paint;
+    egui::Grid::new("content_brush_tip").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Size:"));
+        tip_size(ui, &mut paint.aware_size);
+        ui.end_row();
+        ui.label(tl!("Edge:"));
+        ui.add(DragValue::new(&mut paint.aware_edge).range(0..=100).suffix("%"));
+        ui.end_row();
+    });
+    ui.separator();
+    aware_fields(ui, paint);
 }
 
 /// A selected fill's Edge: Hard Edge, Anti-Alias or Feather and its amount.

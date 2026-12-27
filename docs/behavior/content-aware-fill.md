@@ -1,9 +1,9 @@
-# Content-Aware Fill
+# Content-Aware Fill and Content-Aware Brush
 
 FireCraft's own tool (asked for by the user, 2026-12-27); Fireworks has none. It shares the Paint
 Bucket's slot, after the Gradient tool (G cycles through them), and changes a bitmap's pixels for
 good, in one undo step. Code: `crates/raster/src/content_fill.rs` (the fill),
-`crates/engine/src/content_fill.rs` (the tool).
+`crates/engine/src/content_fill.rs` (the tool). The [brush](#the-brush) fills the same way.
 
 ## The tool
 
@@ -46,6 +46,39 @@ keep only what still needs touching up selected, and fill again: Alt+drag takes 
 selection, Shift+drag adds to it (or starts one), both together keep what lies in both. They are the
 Lasso's own keys, with its Edge setting and cursors, and the Tools panel shows it. The keys count when
 the button goes down; they can be let go during the drag. A click with one held does nothing.
+
+## The brush
+
+The Content-Aware Brush (the user's idea, 2026-12-27) shares the Rubber Stamp's slot (S cycles through
+them). It is dragged like the Rubber Stamp, but finds what to copy by itself. Code:
+`crates/engine/src/content_brush.rs`, `crates/ui-egui/src/content_brush.rs`, and `GrowingFill` in the
+raster crate.
+
+* Everything brushed since the button went down is one area, shown with marching ants, and all of it
+  can change again until the button is up. The fill always starts from the original pixels and never
+  copies from the area: brushing along a scratch, the first steps may copy more scratch, which goes
+  once that is brushed over too.
+* **During the drag** only new pixels are filled, those that had copied from what has been brushed
+  since, and those within 6 pixels of either (11 to 31% of the older ones per step of 8 pixels), so
+  the rest of the picture stays still.
+* **When the brush rests** (0.15 s) or the button goes up, the whole area is filled again at once,
+  as Content-Aware Fill would. Of five strokes, tried with three seeds each, three came
+  out clearly cleaner that way; one, over lettering, came out worse (see Limits).
+* Letting go keeps the result in one undo step ("Content-Aware Brush"). Escape during the drag puts
+  everything back. Every stroke is another variation; within a stroke it stays the same one.
+* **Size** and **Edge** are the tip's, as the Rubber Stamp's (30 and 10% at first). Going over a
+  pixel again adds nothing to a soft edge. **Use Entire Document** and **Match Colors** are shared with
+  Content-Aware Fill and mean the same, with the same rules for a new bitmap.
+* A pixel selection limits the brush and stays as it is. Alt and Shift give the Lasso, as above.
+* Transparent pixels are left alone unless the stroke begins on one; then they are filled.
+
+The filling runs on another thread, one job at a time, each with all that has come since the last.
+Measured 2026-12-27 (debug build): 26 to 167 ms per update on average over a stroke, at most 41 to 439
+ms, on pictures up to 1039 x 502. On 4000 x 3000 pixels with a 60 pixel tip the UI's own part was at
+most 16 ms at a time, and letting go without a rest took 0.8 s. The browser version has no threads: jobs
+run in between, each followed by a pause of one and a half times its length. It was not timed.
+
+`crates/io/examples/content_brush_probe.rs` brushes along given points on any picture.
 
 ## How it fills
 
@@ -92,3 +125,5 @@ shrinking windows around the current match, out of this code.
 * It copies single pixels in the same size and direction: it doesn't turn, scale or mirror what it
   copies, and knows nothing of what the picture shows. Large areas across several objects need
   several smaller fills.
+* The same kind of thing right beside the area is likely to be copied into it: brushing out the word
+  FINAL in "FINAL PROJECT" gave more Ps, as they fit the P next to it perfectly.

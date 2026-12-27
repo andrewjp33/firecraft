@@ -62,6 +62,7 @@ fn slot_alternatives(t: Tool) -> &'static [Tool] {
         Tool::Lasso => &[Tool::PolygonLasso],
         Tool::Scale => &[Tool::Skew, Tool::Distort, Tool::NineSlice],
         Tool::Rectangle => &RECTANGLE_FLYOUT,
+        Tool::RubberStamp => &[Tool::ContentBrush],
         Tool::PaintBucket => &[Tool::Gradient, Tool::ContentFill],
         _ => &[],
     }

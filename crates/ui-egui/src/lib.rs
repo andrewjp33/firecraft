@@ -21,6 +21,7 @@
 pub mod i18n;
 mod align_panel;
 mod canvas;
+mod content_brush;
 mod crop_tool;
 mod size_dialogs;
 pub mod cursors;
@@ -774,6 +775,8 @@ struct View {
     /// A large marquee's outline for its marching ants, and the document revision and mask
     /// position it was traced for.
     ants: Option<(AntsKey, std::rc::Rc<firecraft_raster::trace::Outline>)>,
+    /// The Content-Aware Brush stroke in progress.
+    brushing: std::rc::Rc<std::cell::RefCell<content_brush::Brushing>>,
     /// Each object's rendered pixels, so moving or editing one object doesn't re-render the
     /// others.
     cache: std::rc::Rc<std::cell::RefCell<firecraft_doc::RenderCache>>,

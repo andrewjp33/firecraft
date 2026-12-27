@@ -7,7 +7,9 @@ pub mod align_panel;
 mod attributes;
 mod canvas;
 pub use canvas::Anchor;
+mod content_brush;
 mod content_fill;
+pub use content_brush::{ContentJob, ContentWork};
 pub use content_fill::ContentFilled;
 mod crop;
 pub use crop::CropRect;
@@ -584,6 +586,8 @@ pub struct DocState {
     live_edit: Option<LiveEdit>,
     /// The Brush, Pencil or Eraser stroke being drawn.
     live_paint: Option<paint::LivePaint>,
+    /// The Content-Aware Brush stroke being drawn.
+    content_stroke: Option<Box<content_brush::ContentStroke>>,
     /// The bitmap double-clicked into bitmap mode (Fireworks MX: "Edit Bitmap"), while it has no
     /// pixel selection yet; it counts while it stays selected.
     pub bitmap_edit: Option<ElementRef>,
@@ -646,6 +650,7 @@ impl DocState {
             symbol_nine: None,
             live_edit: None,
             live_paint: None,
+            content_stroke: None,
             empty_bitmaps: Vec::new(),
             content_fills: 0,
             bitmap_edit: None,
@@ -1703,7 +1708,7 @@ impl DocState {
         if self.bitmap_edit.is_some_and(|r| !self.selection.contains(&r)) {
             self.bitmap_edit = None;
         }
-        if self.empty_bitmaps.is_empty() || self.live_paint.is_some() || self.live_edit.is_some() {
+        if self.empty_bitmaps.is_empty() || self.is_painting() || self.live_edit.is_some() {
             return;
         }
         let f = self.frame();

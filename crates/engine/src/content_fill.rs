@@ -2,7 +2,7 @@
 //! click, or the pixel selection, are replaced by what continues their surroundings. It takes the
 //! area as the Paint Bucket does; see docs/behavior/content-aware-fill.md.
 
-use firecraft_doc::{Bitmap, ElementKind};
+use firecraft_doc::{Bitmap, Element, ElementKind};
 use firecraft_raster::content_fill::{ContentFillOptions, content_fill, mix};
 use firecraft_raster::blend::BlendMode;
 use firecraft_raster::mask::Combine;
@@ -10,7 +10,7 @@ use firecraft_raster::wand::magic_wand;
 use firecraft_raster::{AntiAliasStyle, Edge, Mask, Rgba, RgbaImage, WandOptions};
 
 use crate::paint::FillArea;
-use crate::{DocState, PaintOptions, ToolOptions};
+use crate::{DocState, ElementRef, PaintOptions, ToolOptions};
 
 /// What a Content-Aware Fill came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +138,15 @@ impl DocState {
         if content_fill(&mut b.image, &mask, fill) { Ok(area) } else { Err(ContentFilled::NothingAround) }
     }
 
+    /// The bitmap that pixels of the picture as it looks can be laid into at a canvas point (`None`:
+    /// a new one), and the layer it is on.
+    pub(crate) fn lay_into(&self, x: f64, y: f64) -> (Option<ElementRef>, Option<usize>) {
+        let target = self.paint_target(x, y);
+        let layer = target.or_else(|| self.hit_test(x, y)).map(|r| r.layer);
+        let plain = |e: &Element| e.effects.is_empty() && e.opacity >= 100.0 && e.blend == BlendMode::Normal;
+        (target.filter(|t| !t.is_nested() && self.element(*t).is_some_and(plain)), layer)
+    }
+
     /// An area of the picture as it looks, filled from all of it, laid into the bitmap being
     /// edited, selected or clicked, else into a new one on the layer returned (`None`: the current
     /// one). A bitmap that shows its pixels changed (effects, opacity, a blending mode, a mask or
@@ -159,17 +168,7 @@ impl DocState {
         if !content_fill(&mut picture, &whole, fill) {
             return Err(ContentFilled::NothingAround);
         }
-        let target = match &self.pixels {
-            Some(p) => p.target,
-            None => self.pixel_target(x, y),
-        };
-        let layer = target.or_else(|| self.hit_test(x, y)).map(|r| r.layer);
-        let target = target.filter(|t| {
-            !t.is_nested()
-                && self.element(*t).is_some_and(|e| {
-                    e.effects.is_empty() && e.opacity >= 100.0 && e.blend == BlendMode::Normal
-                })
-        });
+        let (target, layer) = self.lay_into(x, y);
         let own = match target.and_then(|t| self.element(t)).map(|e| &e.kind) {
             Some(ElementKind::Bitmap(b)) => Some(b),
             _ => None,
@@ -202,10 +201,9 @@ impl DocState {
 
 #[cfg(test)]
 mod tests {
-    use firecraft_doc::{Document, Element};
+    use firecraft_doc::Document;
 
     use super::*;
-    use crate::ElementRef;
 
     const RED: Rgba = Rgba::new(255, 0, 0, 255);
 

@@ -264,13 +264,14 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
         Tool::ContentFill => {
             let pts = vec![at(0.3, 0.38), at(0.6, 0.1), at(0.92, 0.42), at(0.62, 0.72)];
             p.add(Shape::convex_polygon(pts, Color32::from_gray(220), s));
-            let (o, long, short) = (at(0.24, 0.72), w * 0.26, w * 0.075);
-            let ray = |x: f32, y: f32| o + vec2(x, y);
-            let blue = Color32::from_rgb(40, 120, 220);
-            // Two slim diamonds: egui fills convex shapes only.
-            for (a, b) in [(long, short), (short, long)] {
-                p.add(Shape::convex_polygon(vec![ray(-a, 0.0), ray(0.0, -b), ray(a, 0.0), ray(0.0, b)], blue, Stroke::NONE));
-            }
+            sparkle(p, at(0.24, 0.72), w * 0.26);
+        }
+        // A brush over a sparkle.
+        Tool::ContentBrush => {
+            p.line_segment([at(0.9, 0.08), at(0.62, 0.4)], Stroke::new(2.5, c));
+            let tip = vec![at(0.66, 0.5), at(0.52, 0.36), at(0.4, 0.5), at(0.36, 0.68), at(0.54, 0.62)];
+            p.add(Shape::convex_polygon(tip, Color32::from_gray(220), s));
+            sparkle(p, at(0.24, 0.74), w * 0.24);
         }
         Tool::Line => {
             p.line_segment([at(0.1, 0.9), at(0.9, 0.1)], s);
@@ -403,6 +404,16 @@ pub enum Glyph {
     Shared,
     /// A layer shared with other pages: a sheet of paper between two arrows.
     SharedPages,
+}
+
+/// The Content-Aware tools' blue four-pointed sparkle, `long` from its middle to its tips.
+fn sparkle(p: &egui::Painter, o: Pos2, long: f32) {
+    let short = long * 0.29;
+    // Two slim diamonds: egui fills convex shapes only.
+    for (a, b) in [(long, short), (short, long)] {
+        let tips = vec![o + vec2(-a, 0.0), o + vec2(0.0, -b), o + vec2(a, 0.0), o + vec2(0.0, b)];
+        p.add(Shape::convex_polygon(tips, Color32::from_rgb(40, 120, 220), Stroke::NONE));
+    }
 }
 
 /// A layer's folder filling `r`.

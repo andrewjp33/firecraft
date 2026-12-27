@@ -193,6 +193,8 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("aware_expand", p.aware_expand.to_string()),
         ("aware_entire_document", p.aware_entire_document.to_string()),
         ("aware_match_colors", p.aware_match_colors.to_string()),
+        ("aware_size", p.aware_size.to_string()),
+        ("aware_edge", p.aware_edge.to_string()),
         ("text_font", one_line(&t.font)),
         ("text_size", t.size.to_string()),
         ("text_bold", t.bold.to_string()),
@@ -361,6 +363,14 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "aware_fill_selection" => set(&mut p.aware_fill_selection, v),
             "aware_entire_document" => set(&mut p.aware_entire_document, v),
             "aware_match_colors" => set(&mut p.aware_match_colors, v),
+            "aware_size" => {
+                set(&mut p.aware_size, v);
+                p.aware_size = p.aware_size.clamp(1, 999);
+            }
+            "aware_edge" => {
+                set(&mut p.aware_edge, v);
+                p.aware_edge = p.aware_edge.min(100);
+            }
             "aware_expand" => {
                 set(&mut p.aware_expand, v);
                 p.aware_expand = p.aware_expand.min(*AWARE_EXPAND.end());
@@ -590,6 +600,8 @@ mod tests {
         o.paint.aware_expand = 5;
         o.paint.aware_entire_document = true;
         o.paint.aware_match_colors = false;
+        o.paint.aware_size = 64;
+        o.paint.aware_edge = 35;
         o.text_style.font = "Verdana".into();
         o.text_style.size = 30.5;
         o.text_style.bold = true;

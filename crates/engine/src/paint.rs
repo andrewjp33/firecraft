@@ -157,6 +157,11 @@ impl Dab {
         });
     }
 
+    /// Cells per side.
+    pub(crate) fn width(&self) -> i32 {
+        self.cells as i32
+    }
+
     /// Call `f` for each run of cells the dab at mouse pixel `p` covers of the `w` x `h` plane:
     /// the plane's pixels, and their covers unless they are all fully covered.
     fn runs<T>(&self, p: (f64, f64), plane: &mut [T], w: i64, h: i64, mut f: impl FnMut(&mut [T], Option<&[f64]>)) {
@@ -195,6 +200,18 @@ impl Dab {
             }
         };
         (start(p.0), start(p.1))
+    }
+
+    /// Raise `cover` to the dab's at mouse pixel `p`: going over a pixel again adds nothing.
+    pub(crate) fn raise(&self, p: (f64, f64), cover: &mut [u8], w: i64, h: i64) {
+        self.runs(p, cover, w, h, |cells, covers| match covers {
+            None => cells.fill(255),
+            Some(covers) => {
+                for (v, &c) in cells.iter_mut().zip(covers) {
+                    *v = (*v).max((c * 255.0).round() as u8);
+                }
+            }
+        });
     }
 
     pub(crate) fn bounds(&self, p: (f64, f64)) -> Area {
@@ -523,12 +540,12 @@ fn percent(p: u8) -> u8 {
 
 impl DocState {
     pub fn is_painting(&self) -> bool {
-        self.live_paint.is_some()
+        self.live_paint.is_some() || self.content_stroke.is_some()
     }
 
     /// The bitmap a stroke pressed at (`x`, `y`) paints into: the one with the pixel selection,
     /// the selected one, the one under the press; `None`: a new bitmap.
-    fn paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
+    pub(crate) fn paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         match &self.pixels {
             // A marquee drawn with no bitmap being edited: a new bitmap.
             Some(p) => p.target,
@@ -551,7 +568,7 @@ impl DocState {
         opts: &ToolOptions,
         copy_from: Option<(i64, i64)>,
     ) -> bool {
-        if self.live_paint.is_some() || (tool == PaintTool::RubberStamp) != copy_from.is_some() {
+        if self.is_painting() || (tool == PaintTool::RubberStamp) != copy_from.is_some() {
             return false;
         }
         let paint = &opts.paint;
@@ -711,7 +728,7 @@ impl DocState {
         true
     }
 
-    fn set_paint_buffer(&mut self, target: ElementRef, origin: (i64, i64), image: &RgbaImage) {
+    pub(crate) fn set_paint_buffer(&mut self, target: ElementRef, origin: (i64, i64), image: &RgbaImage) {
         if let Some(Element {
             kind: ElementKind::Bitmap(b),
             ..
@@ -771,15 +788,16 @@ impl DocState {
             b.image.copy_from(&part, l, t);
             at = Some((b.x, b.y));
         }
+        self.touch_part(at.map(|(bx, by)| (area.0 + bx, area.1 + by, area.2 + bx, area.3 + by)));
+    }
+
+    /// Only this part of the canvas changed (the bitmap painted on may be as big as the canvas).
+    pub(crate) fn touch_part(&mut self, area: Option<Area>) {
         let before = self.revision;
         self.touch();
-        // Only this part of the canvas changed (the bitmap may be as big as the canvas).
-        self.paint_damage = at.map(|(bx, by)| {
-            let area = (area.0 + bx, area.1 + by, area.2 + bx, area.3 + by);
-            match self.paint_damage {
-                Some((from, to, a)) if to == before => (from, self.revision, union(Some(a), area)),
-                _ => (before, self.revision, area),
-            }
+        self.paint_damage = area.map(|area| match self.paint_damage {
+            Some((from, to, a)) if to == before => (from, self.revision, union(Some(a), area)),
+            _ => (before, self.revision, area),
         });
     }
 
@@ -817,7 +835,7 @@ impl DocState {
 
     /// Abandon the stroke (Esc): the document returns to how it was.
     pub fn cancel_paint(&mut self) {
-        if self.live_paint.take().is_some() {
+        if self.live_paint.take().is_some() | self.content_stroke.take().is_some() {
             self.cancel_live_edit();
         }
     }

@@ -592,6 +592,8 @@ paragraph	After:	後:
 	Fill Options	塗りのオプション
 	Fill over stroke	線の上に塗る
 	Fill Selection	選択範囲を塗りつぶす
+	Content-Aware Brush	周囲に合わせるブラシ
+	Content-Aware Brush tool	周囲に合わせるブラシツール
 	Content-Aware Fill	周囲に合わせた塗りつぶし
 	Content-Aware Fill tool	周囲に合わせた塗りつぶしツール
 	Expand:	拡張:

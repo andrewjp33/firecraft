@@ -845,6 +845,7 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
         | Tool::Eraser
         | Tool::Blur
         | Tool::RubberStamp
+        | Tool::ContentBrush
         | Tool::Eyedropper
         | Tool::PaintBucket
         | Tool::Gradient
@@ -864,14 +865,14 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
 
 /// The tool Alt or Shift gives for as long as it's held. With the Paint Bucket, Gradient, Brush,
 /// Pencil and Line tools Alt gives the Eyedropper (measured in Fireworks MX), picking the color
-/// they work with (`picks_stroke`). With Content-Aware Fill they give the
+/// they work with (`picks_stroke`). With the Content-Aware tools they give the
 /// Lasso, whose own keys those are: Alt takes away from the selection, Shift adds to it, both
 /// intersect; so what still needs touching up after a fill is selected without changing tools (the
 /// user's request, 2026-12-27).
 fn alt_shift_tool(tool: Tool, alt: bool, shift: bool) -> Option<Tool> {
     match tool {
         Tool::PaintBucket | Tool::Gradient | Tool::Brush | Tool::Pencil | Tool::Line if alt => Some(Tool::Eyedropper),
-        Tool::ContentFill if alt || shift => Some(Tool::Lasso),
+        Tool::ContentFill | Tool::ContentBrush if alt || shift => Some(Tool::Lasso),
         _ => None,
     }
 }
@@ -1372,6 +1373,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::Pencil
             | Tool::Eraser
             | Tool::RubberStamp
+            | Tool::ContentBrush
             | Tool::PaintBucket
             | Tool::Gradient
             | Tool::ContentFill
@@ -1682,6 +1684,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if let Some(kind) = paint_tool(tool) {
         paint_input(d, kind, &mut app.session.stamp, resp, &options, mods, vp);
     }
+    // What a Content-Aware Fill or a brush stroke came to.
+    let brushing = view.brushing.clone();
+    let mut filled =
+        crate::content_brush::input(&mut brushing.borrow_mut(), d, tool == Tool::ContentBrush, resp, &options, vp);
     if resp.drag_started() {
         // The press position, not the current one (which is already past the drag threshold).
         view.drag_start = ctx
@@ -1779,8 +1785,6 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             ctx.request_repaint();
         }
     }
-    // What a Content-Aware Fill made now came to.
-    let mut filled = None;
     if resp.drag_stopped() {
         if let (Some(a), Some(b)) = (view.drag_start, drag_now.or(hover)) {
             let (ax, ay) = vp.to_doc(a);
@@ -2079,6 +2083,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         Tool::Brush if options.stroke.is_some() => Some((options.stroke_size as f32, true)),
         Tool::Eraser => Some((options.paint.eraser_size as f32, options.paint.eraser_round)),
         Tool::RubberStamp => Some((options.paint.stamp_size as f32, true)),
+        Tool::ContentBrush => Some((options.paint.aware_size as f32, true)),
         _ => None,
     };
     // The Rubber Stamp picking its source (a click with none yet, or Alt held) shows a target.
@@ -2087,7 +2092,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if resp.hovered() {
             crate::cursors::set(&ctx, crate::cursors::Cur::Target, app.prefs.cursor_style);
         }
-    } else if paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil)
+    } else if (tool == Tool::ContentBrush || paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil))
         && (resp.hovered() || resp.dragged())
     {
         match (tip, hover) {
@@ -2146,13 +2151,17 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         };
         pixel_selection_ants(&p, d, view, vp, (dx, dy));
     }
+    // What the Content-Aware Brush has gone over.
+    if let Some((outline, (x, y))) = brushing.borrow().outline().filter(|_| !view.preview) {
+        outline_ants(&p, &outline, x as f64, y as f64, vp, (ctx.input(|i| i.time) * 8.0) as usize);
+    }
     if let Some((id, contours)) = &path_preview
         && *id == d.id
     {
         path_preview_overlay(&p, contours, vp);
     }
     // Fireworks shows no selection box while a painting tool is active.
-    if !view.preview && paint_tool(tool).is_none() {
+    if !view.preview && paint_tool(tool).is_none() && tool != Tool::ContentBrush {
         // Object selection: light-blue bounds with corner handles.
         let drag_offset = match (tool, dragging, view.drag_start, drag_now) {
             (Tool::Pointer, true, Some(a), Some(b)) if view.live_move.is_none() && !view.band => b - a,
@@ -2772,6 +2781,7 @@ mod shape_tests {
         }
         for (alt, shift) in [(true, false), (false, true), (true, true)] {
             assert_eq!(alt_shift_tool(Tool::ContentFill, alt, shift), Some(Tool::Lasso));
+            assert_eq!(alt_shift_tool(Tool::ContentBrush, alt, shift), Some(Tool::Lasso));
             assert_eq!(alt_shift_tool(Tool::Lasso, alt, shift), None);
         }
         assert_eq!(alt_shift_tool(Tool::ContentFill, false, false), None);

@@ -49,6 +49,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
 - Content-Aware Fill tool (FireCraft's own, in the Paint Bucket's slot): replaces a pixel selection or
   the similar pixels with what continues their surroundings
   ([behavior/content-aware-fill.md](behavior/content-aware-fill.md))
+- Content-Aware Brush tool (FireCraft's own, in the Rubber Stamp's slot): what is brushed over is replaced
+  while dragging, inside marching ants ([behavior/content-aware-fill.md](behavior/content-aware-fill.md#the-brush))
 - Objects: clipboard (shared with Fireworks), Duplicate/Clone, Group/Ungroup, Arrange, Align,
   Rotate/Flip, Numeric Transform, names, per-object show/hide and lock, Layers panel reordering,
   Superselect/Subselect, live dragging, Modify > Flatten Selection, Merge Down and Flatten Layers

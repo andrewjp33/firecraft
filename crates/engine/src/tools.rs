@@ -32,6 +32,7 @@ pub enum Tool {
     Eraser,
     Blur,
     RubberStamp,
+    ContentBrush,
     Eyedropper,
     PaintBucket,
     /// Fireworks MX's Gradient tool (the Paint Bucket's flyout).
@@ -79,6 +80,7 @@ impl Tool {
             Tool::Eraser => "Eraser tool",
             Tool::Blur => "Blur tool",
             Tool::RubberStamp => "Rubber Stamp tool",
+            Tool::ContentBrush => "Content-Aware Brush tool",
             Tool::Eyedropper => "Eyedropper tool",
             Tool::PaintBucket => "Paint Bucket tool",
             Tool::Gradient => "Gradient tool",
@@ -126,7 +128,7 @@ impl Tool {
             Tool::Pencil => 'Y',
             Tool::Eraser => 'E',
             Tool::Blur => 'R',
-            Tool::RubberStamp => 'S',
+            Tool::RubberStamp | Tool::ContentBrush => 'S',
             Tool::Eyedropper => 'I',
             Tool::PaintBucket | Tool::Gradient | Tool::ContentFill => 'G',
             Tool::Line => 'N',
@@ -155,6 +157,7 @@ impl Tool {
                 | Tool::Pencil
                 | Tool::Eraser
                 | Tool::RubberStamp
+                | Tool::ContentBrush
                 | Tool::PaintBucket
                 | Tool::Gradient
                 | Tool::ContentFill
@@ -217,6 +220,9 @@ pub struct PaintOptions {
     pub aware_entire_document: bool,
     /// Even out slight steps in color where copied parts meet.
     pub aware_match_colors: bool,
+    /// Content-Aware Brush: its tip's size and the softness of its edge (percent).
+    pub aware_size: u32,
+    pub aware_edge: u8,
 }
 
 impl Default for PaintOptions {
@@ -243,6 +249,8 @@ impl Default for PaintOptions {
             aware_expand: 2,
             aware_entire_document: false,
             aware_match_colors: true,
+            aware_size: 30,
+            aware_edge: 10,
         }
     }
 }
