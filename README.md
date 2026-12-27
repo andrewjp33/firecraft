@@ -55,15 +55,15 @@ save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md)
 Highlights of recent work (the full list is in the release notes):
 
 - **Content-Aware Fill** (in the Paint Bucket's flyout) and **Content-Aware Brush** (in the Rubber
-  Stamp's): click or brush over something, and what surrounds it takes its place, updating while
-  you drag.
-- **Rubber Stamp tool**, painting as Fireworks MX's does.
-- **Expand Marquee and Contract Marquee** (Select menu), with a live preview, and soft edges stay soft.
-- **More file formats**: AVIF and Windows icons (ICO) can be opened and exported; TIFF and BMP, which
-  FireCraft could already open, can now be exported too.
-- **Smaller files from the browser version**: WebP export and the PNG optimizer work there now.
-- **Closer to Fireworks**: bevels, glows, scaled and turned symbols, transformed text, and CS6's blend modes.
-- **Brazilian Portuguese** interface.
+  Stamp's): click or brush over something, and it smartly fills from matching content.
+- **Rubber Stamp tool**, now implemented and painting like MX.
+- **Pages and sublayers** (like CS6): a Pages panel with thumbnails, a master page,
+  layers shared between pages, and export for each page. Also sublayers in the Layers panel.
+- **More file formats**: AVIF and icons (ICO) can be opened and exported; TIFF and BMP, which
+  FireCraft could already open, can now be optimized and exported too.
+- **Better compatibility**: matching bevels, glows, scaled and turned symbols, transformed text,
+  and CS6's blend modes.
+- **Brazilian Portuguese** language added.
 
 ### Only in FireCraft
 
