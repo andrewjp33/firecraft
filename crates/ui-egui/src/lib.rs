@@ -863,11 +863,11 @@ pub struct FireCraftApp {
     stroke_window: Option<fill_ui::StrokeWindow>,
     /// The tool at the last update: switching to the Pointer ends bitmap editing.
     prev_tool: firecraft_engine::Tool,
-    /// The temporary tool Ctrl gives this frame (`canvas::update_held_tool`): the canvas uses it
+    /// The temporary tool Ctrl, Alt or Shift gives this frame (`canvas::update_held_tool`): the canvas uses it
     /// and the Tools panel shows it, as Fireworks MX does.
     held_tool: Option<firecraft_engine::Tool>,
-    /// Decided when the button went down and kept until it comes up: the temporary tool Ctrl
-    /// gave then, or `Some(None)` for none (Ctrl pressed later, during a drag, is the tool's own
+    /// Decided when the button went down and kept until it comes up: the temporary tool the
+    /// keys gave then, or `Some(None)` for none (Ctrl pressed later, during a drag, is the tool's own
     /// modifier). `None` between presses.
     press_tool: Option<Option<firecraft_engine::Tool>>,
     /// The fill and stroke of the selected object the tools last took on.

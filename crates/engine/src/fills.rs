@@ -367,8 +367,23 @@ impl ToolOptions {
     /// the fill has become since the tool was chosen).
     pub fn with_tool_gradient(&self) -> ToolOptions {
         let mut o = self.clone();
-        o.fill_for_gradient_tool();
+        if o.fill_gradient.is_none() {
+            o.fill_gradient = Some(o.gradient_tool.clone());
+            o.fill_category.clone_from(&o.gradient_category);
+            o.fill.get_or_insert(Rgba::new(0x99, 0x99, 0x99, 255));
+        }
         o
+    }
+
+    /// A color picked from the canvas (the Eyedropper) becomes the fill, a plain one, so the fill
+    /// box shows it and the Paint Bucket pours it. A gradient it had stays the Gradient tool's.
+    pub fn pick_fill(&mut self, color: Rgba) {
+        if let Some(g) = self.fill_gradient.take() {
+            self.gradient_tool = g;
+            self.gradient_category.clone_from(&self.fill_category);
+        }
+        self.fill_category = "fc_Solid".into();
+        self.fill = Some(color);
     }
 
     /// The Gradient tool chosen: it works with the tools' fill, so a fill that isn't a gradient

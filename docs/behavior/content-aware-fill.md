@@ -41,6 +41,12 @@ side is long, and twice as far again and again while there is less to copy than 
 from the whole bitmap at once took as long but was worse: on `head.png` it brought in letters
 from far away, on `tablet.png` a block of the wrong meadow.
 
+**Alt and Shift give the Lasso** for as long as they're held (the user's request, 2026-12-27), to fill,
+keep only what still needs touching up selected, and fill again: Alt+drag takes away from the
+selection, Shift+drag adds to it (or starts one), both together keep what lies in both. They are the
+Lasso's own keys, with its Edge setting and cursors, and the Tools panel shows it. The keys count when
+the button goes down; they can be let go during the drag. A click with one held does nothing.
+
 ## How it fills
 
 1. The picture around the area is halved until the area is at most 3 pixels deep (at most 7 sizes,

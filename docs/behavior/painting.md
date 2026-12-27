@@ -173,3 +173,22 @@ Same gestures, flattened result compared with Fireworks MX's:
 | Pencil (3 strokes), Brush (1-Pixel Anti-Aliased, diagonal) | identical |
 | Eraser, size 13 | identical along the stroke; 93 pixels differ at the rounded ends, at most 34 levels |
 | Paint Bucket around that erased shape | 127 more pixels differ, on its soft outline, about 2 levels |
+
+## Picking colors
+
+Measured in Fireworks MX on 2026-12-27 (a picture of four plain colors):
+
+* **Alt with the Paint Bucket or Gradient tool** gives the Eyedropper for as long as it's held: its
+  cursor, and a click makes the color under it the fill color. The Gradient tool keeps its gradient;
+  the Tools panel's fill box shows the picked color. (With the Brush, Pencil and Line tools it picks
+  the stroke color, not built; the Rectangle tool's Alt draws from the center.)
+* **A drag** picks the color where it is let go. The Eyedropper tool itself does the same.
+* **A selected path** takes the color as its fill, with all of them; a selected bitmap stays as it is.
+  A path with a gradient fill keeps the gradient, with the color under it.
+
+FireCraft does the same: `alt_shift_tool` in canvas.rs, `ToolOptions::pick_fill`. The color shows in
+the fill box during the drag, and a selected path or text takes it at the end, as one undo step. With
+nothing selected and a gradient or pattern in the fill box, the fill becomes a plain color, so the
+Paint Bucket pours what was picked (not measured in MX with nothing selected). As with Ctrl's Pointer,
+what is held when the button goes down counts until it comes up. Holding Alt and dragging moves
+windows in many Linux desktops, before FireCraft sees it.

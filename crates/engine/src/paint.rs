@@ -1763,6 +1763,24 @@ mod tests {
         assert!(solid.fill_gradient.is_some(), "choosing the tool makes the fill a gradient");
     }
 
+    /// A color picked with Alt held is the Paint Bucket's; the Gradient tool keeps its gradient.
+    #[test]
+    fn a_picked_color_leaves_the_gradient_tool_its_gradient() {
+        let mut d = doc();
+        let mut o = options();
+        o.set_fill_category("fc_Radial");
+        let gradient = o.tool_gradient();
+        let green = Rgba::new(30, 180, 80, 255);
+        o.pick_fill(green);
+        assert_eq!(o.tool_gradient(), gradient);
+        let with = o.with_tool_gradient();
+        assert_eq!((with.fill_category.as_str(), with.fill_gradient), ("fc_Radial", Some(gradient)));
+        let r = add_bitmap(&mut d, 0, 0, 40, 40, Rgba::new(10, 10, 10, 255));
+        d.paint_bucket(20.5, 20.5, &o);
+        assert_eq!(bitmap(&d, r).image.get(3, 3), Some(green));
+        assert_eq!(bitmap(&d, r).image.get(20, 20), Some(green));
+    }
+
     /// A Gradient tool click fills as the bucket does (the similar pixels, or the pixel
     /// selection), with the gradient across what it fills and the fill's texture.
     #[test]

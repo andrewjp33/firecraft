@@ -862,18 +862,34 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
     }
 }
 
-/// The temporary tool Ctrl gives this frame, if any, into `app.held_tool`. Ctrl held anywhere
+/// The tool Alt or Shift gives for as long as it's held. With the Paint Bucket and Gradient tools
+/// Alt gives the Eyedropper (measured in Fireworks MX). With Content-Aware Fill they give the
+/// Lasso, whose own keys those are: Alt takes away from the selection, Shift adds to it, both
+/// intersect; so what still needs touching up after a fill is selected without changing tools (the
+/// user's request, 2026-12-27).
+fn alt_shift_tool(tool: Tool, alt: bool, shift: bool) -> Option<Tool> {
+    match tool {
+        Tool::PaintBucket | Tool::Gradient if alt => Some(Tool::Eyedropper),
+        Tool::ContentFill if alt || shift => Some(Tool::Lasso),
+        _ => None,
+    }
+}
+
+/// The temporary tool Ctrl, Alt or Shift gives this frame, if any, into `app.held_tool`. Held anywhere
 /// counts (Fireworks MX switches the Tools panel to the Pointer whether the mouse is over the
 /// canvas, a panel or the empty workspace). Whether it applies is decided when the button goes
 /// down and holds until it comes up: a drag begun with Ctrl stays the Pointer's when Ctrl is let
 /// go, and Ctrl pressed during a drag is the tool's own modifier (a rectangle drawn sub-pixel).
 /// A Polygon Lasso half drawn and a text block being edited keep their tool, Ctrl+click adding
 /// a corner (Fireworks MX). Neither in bitmap mode: Fireworks MX's Ctrl there moves pixels, not
-/// objects (roadmap item 3).
+/// objects (roadmap item 3). Alt's and Shift's tools (`alt_shift_tool`) follow the same rule at the
+/// press, in bitmap mode too; Ctrl goes before them.
 pub(crate) fn update_held_tool(app: &mut FireCraftApp, ctx: &egui::Context) {
-    let (ctrl, pressed, down, released) = ctx.input(|i| {
+    let (ctrl, alt, shift, pressed, down, released) = ctx.input(|i| {
         (
             i.modifiers.ctrl || i.modifiers.command,
+            i.modifiers.alt,
+            i.modifiers.shift,
             i.pointer.primary_pressed(),
             i.pointer.primary_down(),
             i.pointer.primary_released(),
@@ -885,7 +901,11 @@ pub(crate) fn update_held_tool(app: &mut FireCraftApp, ctx: &egui::Context) {
         Tool::Text => app.text_tool.busy(),
         _ => false,
     } || app.session.active_doc().is_some_and(|d| d.in_bitmap_mode());
-    let now = ctrl_tool(tool).filter(|_| ctrl && !busy);
+    let now = if ctrl {
+        ctrl_tool(tool).filter(|_| !busy)
+    } else {
+        alt_shift_tool(tool, alt, shift)
+    };
     if pressed {
         app.press_tool = Some(now);
     } else if !down && !released {
@@ -1067,12 +1087,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // The Pointer chosen (not Ctrl's temporary one, whose Ctrl is taken): Ctrl moves exactly.
     let pointer_chosen = tool == Tool::Pointer && app.held_tool.is_none();
     // A Polygon Lasso being drawn goes when another tool is chosen (Fireworks MX); a Lasso
-    // drawing lasts as long as its drag. (Space's Hand keeps it.)
-    let keep_lasso = match app.session.tool {
-        Tool::PolygonLasso => true,
-        Tool::Lasso => view.drag_start.is_some(),
-        _ => false,
-    };
+    // drawing, also Content-Aware Fill's with Alt or Shift, lasts as long as its drag. (Space's
+    // Hand keeps it.)
+    let keep_lasso = app.session.tool == Tool::PolygonLasso
+        || app.held_tool.unwrap_or(app.session.tool) == Tool::Lasso && view.drag_start.is_some();
     if !keep_lasso {
         view.lasso = None;
     }
@@ -1863,6 +1881,26 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         view.marquee_drag = false;
         view.band = false;
     }
+    // The Eyedropper picks for as long as the button is down, so a drag goes on to the color under
+    // it when it's let go; that one the selected paths and texts take too (Fireworks MX).
+    if tool == Tool::Eyedropper {
+        let done = resp.clicked() || resp.drag_stopped_by(egui::PointerButton::Primary);
+        let (down, moved) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_pressed() || i.pointer.is_moving()));
+        if (done || down && moved && resp.is_pointer_button_down_on())
+            && let Some(pos) = resp.interact_pointer_pos()
+        {
+            let (x, y) = vp.to_doc(pos);
+            let shown = d.doc.render_cached(d.doc.current_frame, &mut view.cache.borrow_mut());
+            let picked = shown.get(x.floor() as i64, y.floor() as i64);
+            if let Some(c) = picked {
+                app.session.options.pick_fill(c);
+                if done && d.selected_fill().is_some() {
+                    d.set_fill_color(Some(c));
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
     if dragging && tool == Tool::Hand {
         view.pan += resp.drag_delta();
     }
@@ -1974,15 +2012,6 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             Tool::Zoom => {
                 let f = if mods.alt { 0.5 } else { 2.0 };
                 zoom_at(d, view, rect, Some(pos), f);
-            }
-            Tool::Eyedropper => {
-                if let Some(px) = d
-                    .doc
-                    .render(d.doc.current_frame)
-                    .get(x.floor() as i64, y.floor() as i64)
-                {
-                    app.session.options.fill = Some(px);
-                }
             }
             _ => {}
         }
@@ -2707,6 +2736,19 @@ mod shape_tests {
     }
 
     /// Ctrl's temporary tool, as Fireworks MX gives it (measured 2026-12-06).
+    #[test]
+    fn alt_and_shift_give_the_fill_tools_theirs() {
+        for t in [Tool::PaintBucket, Tool::Gradient] {
+            assert_eq!(alt_shift_tool(t, true, false), Some(Tool::Eyedropper), "{t:?}");
+            assert_eq!(alt_shift_tool(t, false, true), None, "{t:?}");
+        }
+        for (alt, shift) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(alt_shift_tool(Tool::ContentFill, alt, shift), Some(Tool::Lasso));
+            assert_eq!(alt_shift_tool(Tool::Lasso, alt, shift), None);
+        }
+        assert_eq!(alt_shift_tool(Tool::ContentFill, false, false), None);
+    }
+
     #[test]
     fn ctrl_gives_fireworks_mx_temporary_tool() {
         for t in [Tool::Brush, Tool::Marquee, Tool::PolygonLasso, Tool::Text, Tool::Rectangle, Tool::Hand, Tool::Zoom] {

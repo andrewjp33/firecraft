@@ -649,6 +649,8 @@ fn content_fill(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             .on_hover_text(tl!("Copies from everything visible, not just from the bitmap you fill. Without a bitmap to fill, the result goes into a new one."));
         ui.checkbox(&mut paint.aware_match_colors, tl!("Match Colors"))
             .on_hover_text(tl!("Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear."));
+        // They give the Lasso (`canvas::alt_shift_tool`).
+        ui.weak(tl!("Shift: add to selection   Alt: subtract   Shift+Alt: intersect"));
     });
 }
 
