@@ -402,4 +402,67 @@ mod tests {
         assert_eq!(count(&d), 3);
         assert_eq!(d.doc.render(0).get(65, 45), Some(stripes(55, 40)));
     }
+
+    /// Without Use Entire Document neither the fill nor the brush ever makes an object, whatever is
+    /// selected and wherever the click is: they change the bitmap they copy from.
+    #[test]
+    fn without_the_entire_document_never_a_new_bitmap() {
+        let mut seed = 11u32;
+        let mut rnd = move |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        let count = |d: &DocState| {
+            fn all(e: &Element) -> usize {
+                1 + match &e.kind {
+                    ElementKind::Group(c) => c.iter().map(all).sum(),
+                    ElementKind::Masked { content, .. } => content.iter().map(all).sum(),
+                    _ => 0,
+                }
+            }
+            d.doc.layers.iter().flat_map(|l| l.elements(0)).map(all).sum::<usize>()
+        };
+        let mut filled = 0;
+        for _ in 0..12 {
+            let (mut d, _) = doc();
+            for (x, y, alpha) in [(50, 40, 255), (5, 50, 120)] {
+                let mut image = RgbaImage::new(40, 30, Rgba::TRANSPARENT);
+                for y in 0..30 {
+                    (0..40).for_each(|x| image.set(x, y, Rgba { a: alpha, ..stripes(x, y) }));
+                }
+                d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x, y, image })), "Add");
+            }
+            let mut o = ToolOptions::default();
+            for _ in 0..60 {
+                let (x, y) = (f64::from(rnd(140)) - 9.5, f64::from(rnd(110)) - 9.5);
+                let before = count(&d);
+                match rnd(12) {
+                    0 => d.deselect(),
+                    1 => d.selection = d.hit_test(x, y).into_iter().collect(),
+                    2 | 3 => d.marquee((x, y, x + 25.0, y + 20.0), rnd(2) == 0, &o, Combine::Replace),
+                    4 => d.magic_wand(x, y, &o, Combine::Replace),
+                    5 => d.select_all(),
+                    6 => d.undo(),
+                    7 => {
+                        o.paint.aware_fill_selection = rnd(2) == 0;
+                        o.paint.aware_fill_transparent = rnd(2) == 0;
+                    }
+                    8 => {
+                        if d.begin_content_stroke(x, y, &o).is_ok() {
+                            d.extend_content_stroke(x + 12.0, y + 5.0);
+                            d.end_content_stroke();
+                        }
+                        assert_eq!(count(&d), before, "a stroke at {x},{y}");
+                    }
+                    _ => {
+                        filled += u32::from(d.content_aware_fill(x, y, &o) == ContentFilled::Done);
+                        assert_eq!(count(&d), before, "a fill at {x},{y}");
+                    }
+                }
+            }
+        }
+        assert!(filled > 40, "{filled} fills");
+    }
 }

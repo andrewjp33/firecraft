@@ -192,9 +192,15 @@ fn tool_button(app: &mut FireCraftApp, ui: &mut egui::Ui, slot: Tool) {
             StrokeKind::Inside,
         );
     }
+    // The stamp's wide base is kept clear of the flyout marker.
+    let at = if shown == Tool::RubberStamp {
+        r.shrink2(vec2(2.0, 1.7)).translate(vec2(-1.5, -1.0))
+    } else {
+        r
+    };
     // Classic's dark ink on light buttons already shows them black and white.
-    if !((p.modern || p.dark) && icons::paint_pointer_bw(ui.painter(), r, shown)) {
-        icons::paint_ink(ui.painter(), r, shown, ink);
+    if !((p.modern || p.dark) && icons::paint_pointer_bw(ui.painter(), at, shown)) {
+        icons::paint_ink(ui.painter(), at, shown, ink);
     }
     if !alts.is_empty() {
         // Flyout marker.
