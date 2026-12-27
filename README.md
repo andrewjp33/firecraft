@@ -56,7 +56,7 @@ Highlights of recent work (the full list is in the release notes):
 
 - **Content-Aware Fill** (in the Paint Bucket's flyout) and **Content-Aware Brush** (in the Rubber
   Stamp's): click or brush over something, and it smartly fills from matching content.
-- **Rubber Stamp tool**, now implemented and painting like MX.
+- **Rubber Stamp tool**: now implemented and painting like MX.
 - **Pages and sublayers** (like CS6): a Pages panel with thumbnails, a master page,
   layers shared between pages, and export for each page. Also sublayers in the Layers panel.
 - **More file formats**: AVIF and icons (ICO) can be opened and exported; TIFF and BMP, which
