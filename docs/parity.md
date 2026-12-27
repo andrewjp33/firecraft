@@ -79,14 +79,19 @@ black floor was a Glow of width 0 over soft shadows inside the symbol, which MX 
 ([behavior/effects.md](behavior/effects.md)): 64.9 to 89.8%, and 97.4% with instances' bitmaps
 scaled as MX does ([behavior/symbols.md](behavior/symbols.md)).
 
-As of 2026-12-27 (v0.6.1): 128 Fireworks-saved reference files average 99.0%: 88 match 100%, 23
-more are above 99%, 16 are between 90% and 99% and 1 is below 90% (circles_hi_mask2.png, 56.4%: MX's
-double mask, above); all 186 files round-trip losslessly and re-open to the same render after a
-FireCraft save. Of v0.6.0's files 20 score better, mostly from bevels, glows, and scaled and turned
-symbols drawn as MX draws them (mechscene3.png 64.9 to 97.4%, head.png 81.9 to 100%, bolBadge.png 84.8
-to 100%, mechscene2_loop2.png 89.7 to 99.96%, bolWNWide.png 82.1 to 91.6%), and one is 0.02 points
-lower (Animations.png, 99.90%). Themes.png no longer counts (its stored image is empty, above), which
-alone adds about half a point to the average; three files are new, all above 99.9%.
+circles_hi_mask2.png shows MX's double mask, a bug CS6 fixed and FireCraft leaves out on purpose
+([behavior/masks.md](behavior/masks.md)). Since 2026-12-27 the report lists it as "SHOWS A FIREWORKS MX
+BUG" without counting it (56.4%), and the same file saved by CS6, circles_hi_mask2_cs6.png, counts
+instead (95.4%: the masks match; CS6 leaves out the Glow on the "hi" mask, which MX and FireCraft draw).
+
+As of 2026-12-27 (v0.6.1): 128 Fireworks-saved reference files average 99.3%: 88 match 100%, 23
+more are above 99% and 17 are between 90% and 99%; all 187 files round-trip losslessly and re-open
+to the same render after a FireCraft save. Of v0.6.0's files 19 that still count score better, mostly
+from bevels, glows, and scaled and turned symbols drawn as MX draws them (mechscene3.png 64.9 to 97.4%,
+head.png 81.9 to 100%, bolBadge.png 84.8 to 100%, mechscene2_loop2.png 89.7 to 99.96%, bolWNWide.png 82.1
+to 91.6%), and one is 0.02 points lower (Animations.png, 99.90%). Two files no longer count: Themes.png
+(its stored image is empty) and circles_hi_mask2.png, both above; without them v0.6.0's average would have
+been 98.5%. Three more files are new, all above 99.9%.
 
 As of 2026-12-22 (v0.6.0): 126 Fireworks-saved reference files average 97.6%: 82 match 100%, 19
 more are above 99%, 17 are between 90% and 99% and 8 are below 90%; all 180 files round-trip

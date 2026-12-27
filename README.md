@@ -46,8 +46,8 @@ Optimize panel: GIF, JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO) are in plac
 slices and some tools are not yet ([what's next](#not-done-yet)).
 
 **Rendering parity** on 128 Fireworks reference files, scored against Fireworks' own render of each
-file (27 December 2026): 88 match 100%, 23 more are above 99%, 16 are between 90% and 99%, and 1
-is below 90%. The average is 99.0%. Every file survives the lossless round trip and a FireCraft
+file (27 December 2026): 88 match 100%, 23 more are above 99%, and 17 are between 90% and 99%.
+The average is 99.3%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added

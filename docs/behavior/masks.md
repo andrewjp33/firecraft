@@ -331,7 +331,10 @@ FireCraft 56% alike). Measured with scripts (`~/Documents/work/probes/mask_greys
 **FireCraft keeps the linear (CS6) behaviour, by the user's choice** (an MX-compatible option could
 apply the doubling under the rule above) ("It was not expected when
 the mask was applied and the background got darker"). circles_hi_mask2.png stays at 56% against
-MX's render, a known difference. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
+MX's render, a known difference that the parity report leaves out of its average (the user,
+2026-12-27: later versions fixed the bug). The user opened and saved the file in CS6
+(circles_hi_mask2_cs6.png), without the do-nothing effect: the mask is applied once, as here. That
+save also shows that CS6 doesn't draw a Glow on the bitmap that masks (the "hi"); MX and FireCraft do. Probe tools: `crates/io/examples/mask_probe_pixels.rs` (mask,
 content and both renders at points), `mask_variant.rs`, `hide_object.rs`.
 
 ## Invert Mask (FireCraft)

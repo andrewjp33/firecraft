@@ -226,6 +226,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if blank {
             notes += "STORED IMAGE IS EMPTY (re-save it in Fireworks to compare; not a parity test); ";
         }
+        let mx_bug = MX_BUGS.iter().find(|(file, _)| *file == name);
+        if let Some((_, why)) = mx_bug {
+            notes += &format!("SHOWS A FIREWORKS MX BUG ({why}; not a parity test); ");
+        }
         if (fw.width(), fw.height()) != (ours.width(), ours.height()) {
             notes += &format!(
                 "size fw {}x{} vs ours {}x{}; ",
@@ -264,7 +268,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             matched,
             mean,
             save_ok,
-            plain: blank || (frame_ref.is_none() && (doc.raw.is_none() || not_fireworks.is_some())),
+            plain: blank || mx_bug.is_some() || (frame_ref.is_none() && (doc.raw.is_none() || not_fireworks.is_some())),
             failed: false,
             notes,
         });
@@ -362,11 +366,20 @@ struct Row {
     mean: f64,
     save_ok: bool,
     /// Not a parity test, only listed: a plain PNG (no Fireworks data), or a file another
-    /// program saved (its stored image is that program's render, not Fireworks'), or an empty one.
+    /// program saved (its stored image is that program's render, not Fireworks'), an empty one, or one
+    /// of `MX_BUGS`.
     plain: bool,
     failed: bool,
     notes: String,
 }
+
+/// Files whose stored image shows a bug of Fireworks MX that later versions fixed and FireCraft
+/// leaves out on purpose, and why. Only where the same file saved by the later version is there to
+/// compare with instead.
+const MX_BUGS: &[(&str, &str)] = &[(
+    "circles_hi_mask2.png",
+    "it applies the mask twice, fixed by CS6: see circles_hi_mask2_cs6.png",
+)];
 
 /// The program a PNG's `tEXt` "Software" entry names (Fireworks writes "Macromedia Fireworks
 /// MX", "Adobe Fireworks CS5"...; FireCraft writes none).
