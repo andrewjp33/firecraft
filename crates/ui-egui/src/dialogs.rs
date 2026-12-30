@@ -1764,15 +1764,13 @@ pub struct MarqueeBy {
     by: u32,
     /// The marquee it would become (`None`: nothing left), and the amount that is for.
     pub shown: Option<(u32, Option<std::sync::Arc<PixelSelection>>)>,
-    /// Not drawn yet: the field takes the keyboard.
-    fresh: bool,
 }
 
 impl MarqueeBy {
     pub fn open(app: &mut FireCraftApp, how: MarqueeResize) {
         let by = *Self::last(&mut app.session.options, how);
         if let Some(d) = app.session.active_doc() {
-            app.dialogs.marquee_by = Some(MarqueeBy { doc: d.id, how, by, shown: None, fresh: true });
+            app.dialogs.marquee_by = Some(MarqueeBy { doc: d.id, how, by, shown: None });
         }
     }
 
@@ -1785,6 +1783,51 @@ impl MarqueeBy {
             MarqueeResize::Smooth => &mut o.smooth_by,
         }
     }
+}
+
+/// A dialog's only number: dragged to change it, as every number box, and typing goes into it
+/// without a click first, over what it says. (A box that has the keyboard can't be dragged.)
+fn amount_box(ui: &mut egui::Ui, value: &mut u32, range: std::ops::RangeInclusive<u32>) -> egui::Response {
+    use egui::text::{CCursor, CCursorRange};
+    use egui::text_edit::TextEditState;
+    // The id the box is about to get.
+    let id = ui.next_auto_id();
+    let select = |ui: &egui::Ui, chars: CCursorRange| {
+        let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+        state.cursor.set_char_range(Some(chars));
+        state.store(ui.ctx(), id);
+    };
+    let (mut typed, mut erase) = (0, false);
+    if ui.memory(|m| m.focused().is_none()) {
+        // Up and Down step it without giving it the keyboard: egui would move that on to the next
+        // widget in the arrow's direction.
+        let (up, down) = ui.input_mut(|i| {
+            for e in &i.events {
+                match e {
+                    egui::Event::Text(t) if t.starts_with(|c: char| c.is_ascii_digit()) => typed += t.chars().count(),
+                    egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => erase = true,
+                    _ => {}
+                }
+            }
+            let mut count = |key| i.count_and_consume_key(egui::Modifiers::NONE, key) as u32;
+            (count(egui::Key::ArrowUp), count(egui::Key::ArrowDown))
+        });
+        if up != down {
+            *value = value.saturating_add(up).saturating_sub(down).clamp(*range.start(), *range.end());
+        }
+    }
+    if typed > 0 || erase {
+        select(ui, CCursorRange::select_all_str(&value.to_string()));
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+    // As fast as Opacity. Whole numbers go at a quarter of that by default, and then Up and Down
+    // add too little to count.
+    let box_ = ui.add(DragValue::new(value).range(range).speed(1.0));
+    if typed > 0 {
+        // Getting the keyboard selected it all again: go on after what was typed.
+        select(ui, CCursorRange::one(CCursor::new(typed)));
+    }
+    box_
 }
 
 fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
@@ -1805,15 +1848,7 @@ fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(amount);
-                let max = crate::tool_settings::MARQUEE_BY;
-                let field = ui.add(DragValue::new(&mut dl.by).range(max).speed(0.2)).id;
-                if std::mem::take(&mut dl.fresh) {
-                    // With its number selected, to be typed over.
-                    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field).unwrap_or_default();
-                    state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&dl.by.to_string())));
-                    state.store(ui.ctx(), field);
-                    ui.memory_mut(|m| m.request_focus(field));
-                }
+                amount_box(ui, &mut dl.by, crate::tool_settings::MARQUEE_BY);
                 ui.label(tl!("pixels"));
             });
             ui.horizontal(|ui| {
@@ -1904,5 +1939,80 @@ fn marquee_to_path(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
     } else if cancel {
         app.dialogs.marquee_path = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Key, Modifiers, Pos2, Rect, vec2};
+
+    /// The marquee dialogs' number box, through `frames` of events: the number after each, and
+    /// where the box is.
+    fn amounts(value: &mut u32, frames: Vec<Vec<Event>>) -> (Vec<u32>, Rect) {
+        let ctx = egui::Context::default();
+        let mut place = Rect::NOTHING;
+        let mut seen = Vec::new();
+        for (i, events) in frames.into_iter().enumerate() {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 200.0))),
+                time: Some(i as f64 * 0.1),
+                events,
+                ..Default::default()
+            };
+            // With a widget above and below, which the arrow keys could go to.
+            let mut out = ctx.run_ui(input, |ui| {
+                let _ = ui.button("above");
+                place = amount_box(ui, value, 1..=250).rect;
+                let _ = ui.button("below");
+            });
+            out.textures_delta.clear();
+            seen.push(*value);
+        }
+        (seen, place)
+    }
+
+    fn typed(text: &str) -> Vec<Event> {
+        vec![Event::Text(text.to_owned())]
+    }
+
+    fn key(key: Key) -> Vec<Event> {
+        vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]
+    }
+
+    #[test]
+    fn a_marquee_amount_is_typed_without_a_click() {
+        let (seen, _) = amounts(&mut 10, vec![vec![], typed("2"), typed("4"), vec![]]);
+        assert_eq!(seen, [10, 2, 24, 24]);
+        let (seen, _) = amounts(&mut 10, vec![vec![], typed("12"), typed("5"), key(Key::Backspace), vec![]]);
+        assert_eq!(seen, [10, 12, 125, 12, 12]);
+        // Letters are nothing to it.
+        let (seen, _) = amounts(&mut 10, vec![vec![], typed("v"), vec![]]);
+        assert_eq!(seen, [10, 10, 10]);
+        let (seen, _) = amounts(&mut 10, vec![vec![], key(Key::ArrowUp), vec![], key(Key::ArrowDown), key(Key::ArrowDown)]);
+        assert_eq!(seen, [10, 11, 11, 10, 9]);
+        // Also once something is typed (egui keeps arrow keys in a box from its second frame on).
+        let up = || key(Key::ArrowUp);
+        let (seen, _) = amounts(&mut 10, vec![vec![], typed("7"), vec![], up(), up(), key(Key::ArrowDown)]);
+        assert_eq!(seen, [10, 7, 7, 8, 9, 8]);
+        let (seen, _) = amounts(&mut 1, vec![vec![], key(Key::ArrowDown), vec![]]);
+        assert_eq!(seen, [1, 1, 1]);
+    }
+
+    #[test]
+    fn a_marquee_amount_is_dragged() {
+        let (_, place) = amounts(&mut 10, vec![vec![], vec![]]);
+        let at = place.center();
+        let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let to = |dx: f32| vec![Event::PointerMoved(at + vec2(dx, 0.0))];
+        let frames = vec![vec![], to(0.0), vec![button(at, true)], to(20.0), to(40.0), to(-300.0), vec![button(at - vec2(300.0, 0.0), false)]];
+        let (seen, _) = amounts(&mut 10, frames);
+        assert!(seen[3] > 10 && seen[4] > seen[3], "{seen:?}");
+        assert_eq!((seen[5], seen[6]), (1, 1), "no less than 1");
     }
 }

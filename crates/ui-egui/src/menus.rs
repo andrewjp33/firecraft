@@ -1065,8 +1065,9 @@ const TRANSFORM_KEY: &str = if cfg!(target_arch = "wasm32") {
 };
 
 pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
-    // A colour pop-up takes the keyboard (typed HEX/RGB values, Enter, Esc).
-    if crate::fpui::color_picker::any_open(ctx) {
+    // A colour pop-up takes the keyboard (typed HEX/RGB values, Enter, Esc), and so do the marquee
+    // commands' dialogs, whose number is typed without a click into its box.
+    if crate::fpui::color_picker::any_open(ctx) || app.dialogs.marquee_by.is_some() {
         return;
     }
     // Text formatting keys work while text is being edited too.

@@ -410,6 +410,10 @@ Expanding goes as far as the canvas, or the bitmap being edited if that is large
 Code: `Mask::grow` and `Mask::shrink` in `crates/raster/src/mask.rs` (4000 x 3000 pixels: 17 to 183 ms),
 `DocState::resize_marquee`.
 
+In this dialog and Border and Smooth Marquee's, the number is dragged to change it, as Opacity is (Shift:
+slower), or typed, also without clicking into the box first; Up and Down step it. The app's keyboard
+shortcuts are off while one of them is open; holding Space still pans.
+
 ## Border Marquee
 
 Select > Border Marquee..., also under Modify Marquee in the canvas's context menu: a soft band along the
