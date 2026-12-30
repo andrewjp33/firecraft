@@ -6,6 +6,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux_dark;
+mod placement;
 mod report;
 mod splash;
 mod system_fonts;
@@ -231,6 +232,9 @@ fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> efra
         "FireCraft",
         native_options(renderer),
         Box::new(move |cc| {
+            if let Some(window) = cc.winit_window() {
+                placement::keep_on_screen(window);
+            }
             #[cfg(target_os = "linux")]
             linux_dark::start(&cc.egui_ctx);
             firecraft_ui_egui::theme::install_fonts(&cc.egui_ctx);
