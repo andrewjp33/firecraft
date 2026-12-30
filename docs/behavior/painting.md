@@ -144,6 +144,11 @@ nothing, but a paused one goes on with the new tip.
 * The Edge goes from 0 to 100% by the same steps (Photoshop's by quarters; the user wanted it finer). It is
   a softness, so Shift+`]` makes the tip softer; Photoshop's keys change the hardness, where Shift+`]`
   makes it harder. The user prefers it this way round.
+* **Alt+right-drag** on the canvas changes the size pixel by pixel, right for larger and left for smaller (after
+  Photoshop's; the user's request, 2026-12-30). It takes one canvas pixel of drag for each pixel of size, zoomed out
+  one screen pixel. The tip shows where the drag began. Alt can be let go once it has begun, and Alt+right-click
+  opens no context menu with these tools. Many Linux window managers (MATE's among them) keep Alt+drag for
+  moving and resizing windows: Ctrl+Alt+right-drag does the same.
 * On keyboards without the brackets there (German, French...), the two keys right of P do the same.
 
 ## Pausing a stroke

@@ -714,10 +714,11 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
     if resp.is_pointer_button_down_on() || resp.clicked() || resp.secondary_clicked() {
         app.session.active = index;
     }
+    let sizing = crate::tip_keys::drag_size(app, index, &resp);
     canvas(app, ui, index, rect, &resp);
     // Right-click: Fireworks MX's context menu (not with the Zoom tool: its right-click zooms
-    // out).
-    if app.session.tool != Tool::Zoom {
+    // out; nor when it changed a brush's size).
+    if app.session.tool != Tool::Zoom && !sizing {
         egui::Popup::context_menu(&resp)
             .style(theme::menu_popup_style())
             .show(|ui| crate::menus::context_menu(app, ui));
@@ -893,6 +894,14 @@ fn picks_stroke(tool: Tool) -> bool {
 /// objects (roadmap item 3). Alt's and Shift's tools (`alt_shift_tool`) follow the same rule at the
 /// press, in bitmap mode too; Ctrl goes before them.
 pub(crate) fn update_held_tool(app: &mut FireCraftApp, ctx: &egui::Context) {
+    // Alt with the right button is changing the tip's size, whatever is held by now.
+    if app.size_drag.is_some() {
+        if ctx.input(|i| i.pointer.secondary_down() || i.pointer.secondary_released()) {
+            app.held_tool = None;
+            return;
+        }
+        app.size_drag = None;
+    }
     let (ctrl, alt, shift, pressed, down, released) = ctx.input(|i| {
         (
             i.modifiers.ctrl || i.modifiers.command,
@@ -1681,13 +1690,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         let (dx, dy) = if constrain { constrain_move(dx, dy) } else { (dx, dy) };
         if exact { (dx, dy) } else { (dx.round(), dy.round()) }
     };
-    if let Some(kind) = paint_tool(tool) {
+    let sizing = app.size_drag.as_ref().filter(|s| s.doc == d.id).map(|s| s.from);
+    if let Some(kind) = paint_tool(tool).filter(|_| sizing.is_none()) {
         paint_input(d, kind, &mut app.session.stamp, resp, &options, mods, vp);
     }
     // What a Content-Aware Fill or a brush stroke came to.
     let brushing = view.brushing.clone();
     let mut filled =
-        crate::content_brush::input(&mut brushing.borrow_mut(), d, tool == Tool::ContentBrush, resp, &options, vp);
+        crate::content_brush::input(&mut brushing.borrow_mut(), d, tool == Tool::ContentBrush && sizing.is_none(), resp, &options, vp);
     if resp.drag_started() {
         // The press position, not the current one (which is already past the drag threshold).
         view.drag_start = ctx
@@ -2095,9 +2105,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         Tool::ContentBrush => Some((options.paint.aware_size as f32, true)),
         _ => None,
     };
+    // While its size is dragged it stays where that began.
+    let hover = sizing.or(hover);
     // The Rubber Stamp picking its source (a click with none yet, or Alt held) shows a target.
     let free = !d.is_painting() || d.stroke_paused();
-    let picking = tool == Tool::RubberStamp && free && (mods.alt || !app.session.stamp.is_set());
+    let picking = tool == Tool::RubberStamp && free && sizing.is_none() && (mods.alt || !app.session.stamp.is_set());
     if picking {
         if resp.hovered() {
             crate::cursors::set(&ctx, crate::cursors::Cur::Target, app.prefs.cursor_style);
@@ -2115,7 +2127,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     px.rect(cx + x, cy + y, cx + x + 1, cy + y + 1, theme::HANDLE_BLUE);
                 }
                 px.paint(&p);
-                if half <= 2 {
+                if half <= 2 && sizing.is_none() {
                     crate::cursors::set(&ctx, crate::cursors::Cur::Precise, app.prefs.cursor_style);
                 } else {
                     ctx.set_cursor_icon(egui::CursorIcon::None);

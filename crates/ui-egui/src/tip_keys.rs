@@ -1,10 +1,11 @@
 //! `[` and `]`: the painting tools' tip smaller and larger, and with Shift its Edge lower and
 //! higher (the user's request, after Photoshop's keys; Fireworks has none). See
-//! docs/behavior/painting.md, "Size and Edge keys".
+//! docs/behavior/painting.md, "Size and Edge keys". Dragging with Alt and the right button changes
+//! the size too, pixel by pixel.
 
 use std::ops::RangeInclusive;
 
-use egui::{Event, Key};
+use egui::{Event, Key, PointerButton, Pos2};
 use firecraft_engine::{Tool, ToolOptions};
 
 /// The next size (or Edge, in percent) up or down: always a multiple of the step there, so that
@@ -79,6 +80,68 @@ pub fn shortcuts(tool: Tool, options: &mut ToolOptions, ctx: &egui::Context) {
     }
 }
 
+/// The tip's size being dragged with Alt and the right button.
+pub struct SizeDrag {
+    /// The document it began on, and with which tool.
+    pub doc: u64,
+    tool: Tool,
+    /// Where it began: the tip shows there meanwhile.
+    pub from: Pos2,
+    last: f32,
+    /// Not rounded.
+    size: f64,
+}
+
+impl SizeDrag {
+    /// The pointer went to `x` with the canvas at `zoom` (1: 100%): as many pixels of size as it
+    /// went over canvas pixels, zoomed out no more than screen pixels. Past the ends it turns back at
+    /// once.
+    fn follow(&mut self, x: f32, zoom: f32, max: u32) -> u32 {
+        self.size += f64::from((x - self.last) / zoom.max(1.0));
+        self.size = self.size.clamp(1.0, f64::from(max));
+        self.last = x;
+        self.size.round() as u32
+    }
+}
+
+/// Dragging the size on the canvas `resp` of the document `index`: right makes the tip larger, left
+/// smaller. It begins as the right button goes down with Alt held (Ctrl too: many Linux window
+/// managers keep Alt+drag for themselves), and Alt can then be let go. Whether the right button is
+/// taken by it this frame.
+pub fn drag_size(app: &mut crate::FireCraftApp, index: usize, resp: &egui::Response) -> bool {
+    let tool = app.session.tool;
+    let Some(d) = app.session.docs.get(index) else { return false };
+    let options = &mut app.session.options;
+    let has_tip = tool != Tool::Brush || options.stroke.is_some();
+    let Some((size, max, _)) = tip(tool, options).filter(|_| has_tip) else { return false };
+    let (press, x, down) = resp.ctx.input(|i| {
+        let press = i.events.iter().find_map(|e| match e {
+            Event::PointerButton { pos, button: PointerButton::Secondary, pressed: true, modifiers } if modifiers.alt => {
+                Some(*pos)
+            }
+            _ => None,
+        });
+        let free = !i.pointer.primary_down();
+        (press.filter(|_| free), i.pointer.latest_pos().map(|p| p.x), i.pointer.secondary_down())
+    });
+    if let Some(from) = press
+        && resp.hovered()
+        && (!d.is_painting() || d.stroke_paused())
+    {
+        app.size_drag = Some(SizeDrag { doc: d.id, tool, from, last: from.x, size: f64::from(*size) });
+        // Not the Eyedropper, or what else Alt gives.
+        app.held_tool = None;
+    }
+    let Some(drag) = app.size_drag.as_mut().filter(|s| s.doc == d.id && s.tool == tool) else { return false };
+    if let Some(x) = x {
+        *size = drag.follow(x, d.zoom, max);
+    }
+    if !down {
+        app.size_drag = None;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use egui::Modifiers;
@@ -111,6 +174,19 @@ mod tests {
             assert_eq!(next(w[1], false, 0..=100), w[0], "down from {}", w[1]);
         }
         assert_eq!((next(0, false, 0..=100), next(100, true, 0..=100)), (0, 100));
+    }
+
+    #[test]
+    fn a_drag_changes_the_size_pixel_by_pixel() {
+        let mut drag = SizeDrag { doc: 1, tool: Tool::Brush, from: Pos2::new(50.0, 0.0), last: 50.0, size: 13.0 };
+        assert_eq!(drag.follow(51.0, 1.0, 999), 14);
+        assert_eq!(drag.follow(40.0, 0.25, 999), 3, "zoomed out as at 100%");
+        // At 400% it takes four screen pixels, however they come.
+        assert_eq!([41.0, 42.0, 43.0, 44.0].map(|x| drag.follow(x, 4.0, 999)), [3, 4, 4, 4]);
+        // It stops at the ends, and turns back at once.
+        assert_eq!(drag.follow(-300.0, 1.0, 999), 1);
+        assert_eq!(drag.follow(-298.0, 1.0, 999), 3);
+        assert_eq!((drag.follow(5000.0, 1.0, 999), drag.follow(4990.0, 1.0, 999)), (999, 989));
     }
 
     #[test]

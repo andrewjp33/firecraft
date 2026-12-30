@@ -876,6 +876,8 @@ pub struct FireCraftApp {
     /// keys gave then, or `Some(None)` for none (Ctrl pressed later, during a drag, is the tool's own
     /// modifier). `None` between presses.
     press_tool: Option<Option<firecraft_engine::Tool>>,
+    /// The painting tool's size being dragged with Alt and the right button.
+    size_drag: Option<tip_keys::SizeDrag>,
     /// The fill and stroke of the selected object the tools last took on.
     adopted: Option<(Option<firecraft_doc::Fill>, Option<firecraft_doc::Stroke>)>,
     /// Where a pattern file chosen with Other... goes, once the browser delivers it.
@@ -961,6 +963,7 @@ impl FireCraftApp {
             held_tool: None,
             slot_tools: Vec::new(),
             press_tool: None,
+            size_drag: None,
             adopted: None,
             awaiting_pattern: None,
             patterns: Default::default(),

@@ -19,7 +19,7 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Hard and Anti-alias), Magic Wand (Classic + Smooth anti-alias), Live marquee for all of them
   (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
   Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Rubber Stamp, Paint Bucket ([behavior/painting.md](behavior/painting.md))
-- `[` and `]` change the painting tools' tip size, with Shift its Edge, after Photoshop's keys
+- `[` and `]` change the painting tools' tip size, with Shift its Edge, and Alt+right-drag the size, as in Photoshop
   ([behavior/painting.md](behavior/painting.md#size-and-edge-keys)); P pauses a stroke, which the next
   press goes on with ([behavior/painting.md](behavior/painting.md#pausing-a-stroke))
 - Select > Expand Marquee, Contract Marquee, Border Marquee, and Smooth Marquee, previewed while the

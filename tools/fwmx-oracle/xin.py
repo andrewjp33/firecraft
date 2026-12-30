@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Minimal XTest input driver for the oracle harness (no xdotool needed).
 
-Usage: xin.py click X Y | rclick X Y | move X Y | down | up | key KEYSYM | kdown KEYSYM | kup KEYSYM
+Usage: xin.py click X Y | rclick X Y | move X Y | down | up | rdown | rup | key KEYSYM | kdown KEYSYM | kup KEYSYM
        | combo Control_L+q | focus | dclick X Y | type TEXT | resize W H | sleep SECONDS
        | scroll N (wheel notches, + up, - down) ...
 (resize: the top-level window under the pointer, e.g. to simulate the main window growing)
@@ -34,8 +34,8 @@ def type_text(text):
     for ch in text:
         name = {" ": "space", "_": "underscore", "-": "minus"}.get(ch, ch)
         key(name)
-def button(down):
-    xt.XTestFakeButtonEvent(ctypes.c_void_p(d), 1, 1 if down else 0, 0); flush(); time.sleep(0.15)
+def button(down, b=1):
+    xt.XTestFakeButtonEvent(ctypes.c_void_p(d), b, 1 if down else 0, 0); flush(); time.sleep(0.15)
 def scroll(n, delay=0.05):
     # Wheel notches: positive scrolls up (X button 4), negative down (button 5).
     b = 4 if n > 0 else 5
@@ -82,6 +82,8 @@ while a:
     elif c == "kup": keyev(a.pop(0), False)
     elif c == "down": button(True)
     elif c == "up": button(False)
+    elif c == "rdown": button(True, 3)
+    elif c == "rup": button(False, 3)
     elif c == "key": key(a.pop(0))
     elif c == "focus": focus()
     elif c == "resize": resize(int(a.pop(0)), int(a.pop(0)))
