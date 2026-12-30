@@ -1245,8 +1245,12 @@ anti-alias	Classic	Классическое
 	Contract By:	Сжать на:
 	Contract Marquee	Сжать выделение
 	Contract Marquee...	Сжать выделение...
+	Crop	Обрезать
 	Duplicate Layer...	Дублировать слой...
 	Duplicate Layer	Дублировать слой
+	Intersect	Пересечение
+	Join	Соединить
+	Join Paths	Соединить контуры
 	Number:	Количество:
 	Insert new layer:	Вставить новый слой:
 	At the top	В самый верх
@@ -1284,6 +1288,7 @@ anti-alias	Classic	Классическое
 	Pop-up Menu	Всплывающее меню
 	Preview in Browser	Просмотр в браузере
 	Print...	Печать...
+	Punch	Вырезать отверстие
 	Reconstitute Table...	Восстановить таблицу...
 	Rectangle Hotspot tool	Инструмент «Прямоугольная горячая точка»
 	Restore Selection	Восстановить выделение
@@ -1292,7 +1297,10 @@ anti-alias	Classic	Классическое
 	Click where to copy from	Щёлкните место, откуда копировать
 	Copies from everything visible, not just from the bitmap you paint on	Копирует со всего видимого, а не только с растра, на котором вы рисуете
 	Source Aligned	Источник следует за указателем
+	Split	Разделить
+	Split Paths	Разделить контуры
 	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Источник перемещается вместе с указателем от штриха к штриху; иначе каждый штрих снова копирует из того же места
+	Union	Объединение
 	Use Entire Document	Использовать весь документ
 	Rulers	Линейки
 	Run Script...	Выполнить сценарий...

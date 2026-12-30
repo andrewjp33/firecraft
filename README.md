@@ -198,7 +198,7 @@ Things no version of Fireworks has:
   - Vector: Line, **Pen** (Fireworks MX's curve drawing and point editing), Rectangle (Fireworks
     rectangle primitives with roundness), Ellipse, **Text**, and Fireworks CS's 13 **Auto Shapes**
     ([docs/behavior/auto-shapes.md](docs/behavior/auto-shapes.md)); Fireworks' Shift and Alt
-    handle controls in the Pen and Subselection tools.
+    handle controls in the Pen and Subselection tools; **Combine Paths** > Join and Split.
   - Holding Ctrl gives the Pointer temporarily; Alt gives the Eyedropper with the Brush, Pencil, Line,
     Paint Bucket, and Gradient.
   - Eyedropper, Hand, Zoom; tool keys as in Fireworks (G, E, Y...).
@@ -263,7 +263,7 @@ Things no version of Fireworks has:
 ### Not done yet
 
 From [docs/roadmap.md](docs/roadmap.md), roughly in order:
-- Combine/Alter Path, Knife, Polygon/Star.
+- Combine Paths' Union, Intersect, Punch and Crop; Alter Path, Knife, Polygon/Star.
 - Blur, Sharpen, Dodge, Burn, and Smudge.
 - Border and Smooth Marquee.
 - Export: 2-Up/4-Up previews, GIF loss, animated WebP; 16-bit (PNG 64) export, which needs a

@@ -1245,8 +1245,12 @@ anti-alias	Classic	Klasik
 	Contract By:	Daraltma miktarı:
 	Contract Marquee	Seçimi Daralt
 	Contract Marquee...	Seçimi Daralt...
+	Crop	Kırp
 	Duplicate Layer...	Katmanı Çoğalt...
 	Duplicate Layer	Katmanı Çoğalt
+	Intersect	Kesişim
+	Join	Bağla
+	Join Paths	Yolları Bağla
 	Number:	Sayı:
 	Insert new layer:	Yeni katmanı ekle:
 	At the top	En üste
@@ -1284,6 +1288,7 @@ anti-alias	Classic	Klasik
 	Pop-up Menu	Açılır Menü
 	Preview in Browser	Tarayıcıda Önizle
 	Print...	Yazdır...
+	Punch	Delik Aç
 	Reconstitute Table...	Tabloyu Yeniden Oluştur...
 	Rectangle Hotspot tool	Dikdörtgen Etkin Nokta aracı
 	Restore Selection	Seçimi Geri Yükle
@@ -1292,7 +1297,10 @@ anti-alias	Classic	Klasik
 	Click where to copy from	Kopyalanacak yere tıklayın
 	Copies from everything visible, not just from the bitmap you paint on	Yalnızca üzerine boyadığınız bitmap'ten değil, görünen her şeyden kopyalar
 	Source Aligned	Hizalı Kaynak
+	Split	Ayır
+	Split Paths	Yolları Ayır
 	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Kaynak, darbeden darbeye işaretçiyle birlikte hareket eder; aksi takdirde her darbe yeniden aynı yerden kopyalar
+	Union	Birleşim
 	Use Entire Document	Tüm Belgeyi Kullan
 	Rulers	Cetveller
 	Run Script...	Betik Çalıştır...

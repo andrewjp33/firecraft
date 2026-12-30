@@ -303,7 +303,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     app.session.tool = Tool::Pointer;
                 }
             }
-            todo(ui, tl!("Combine Paths"), "");
+            ui.menu_button(tl!("Combine Paths"), |ui| combine_items(app, ui));
             todo(ui, tl!("Alter Path"), "");
             ui.separator();
             if item(ui, tl!("Group"), "Ctrl+G", has_objects) {
@@ -1092,6 +1092,7 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     crate::text_menu::command_shortcuts(app, ctx);
     crate::effects_ui::filter_shortcuts(app, ctx);
     object_shortcuts(app, ctx);
+    combine_shortcuts(app, ctx);
     file_edit_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
@@ -1101,6 +1102,43 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         crate::tip_keys::shortcuts(app.session.tool, &mut app.session.options, ctx);
     }
     tool_shortcuts(app, ctx);
+}
+
+/// Modify > Combine Paths.
+fn combine_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+    let can_join = app.session.active_doc().is_some_and(|d| d.can_join_paths());
+    let can_split = app.session.active_doc().is_some_and(|d| d.can_split_paths());
+    if item(ui, tl!("Join"), "Ctrl+J", can_join) {
+        join_paths(app);
+    }
+    if item(ui, tl!("Split"), "Ctrl+Shift+J", can_split) {
+        with_doc(app, |d| d.split_paths());
+    }
+    ui.separator();
+    todo(ui, tl!("Union"), "");
+    todo(ui, tl!("Intersect"), "");
+    todo(ui, tl!("Punch"), "");
+    todo(ui, tl!("Crop"), "");
+}
+
+/// Modify > Combine Paths > Join: two open paths with an end point selected in each (Subselection
+/// and Pen tools) are connected there.
+fn join_paths(app: &mut FireCraftApp) {
+    let point_tool = matches!(app.session.tool, Tool::Subselect | Tool::Pen);
+    let i = app.session.active;
+    if let Some(d) = app.session.docs.get_mut(i) {
+        crate::path_tool::join(&mut app.path_edit, d, point_tool);
+    }
+}
+
+/// Modify > Combine Paths' keys: Split's first, as Join's also matches with Shift held.
+fn combine_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let pressed = |m: Modifiers| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, Key::J)));
+    if pressed(Modifiers::COMMAND | Modifiers::SHIFT) {
+        with_doc(app, |d| d.split_paths());
+    } else if pressed(Modifiers::COMMAND) {
+        join_paths(app);
+    }
 }
 
 /// Clipboard and object commands (duplicate, group, arrange, align, rotate). They go first: a

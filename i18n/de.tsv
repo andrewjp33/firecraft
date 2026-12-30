@@ -1248,8 +1248,12 @@ anti-alias	Classic	Klassisch
 	Contract By:	Verkleinern um:
 	Contract Marquee	Auswahl verkleinern
 	Contract Marquee...	Auswahl verkleinern...
+	Crop	Zuschneiden
 	Duplicate Layer...	Ebene duplizieren...
 	Duplicate Layer	Ebene duplizieren
+	Intersect	Schnittmenge bilden
+	Join	Verbinden
+	Join Paths	Pfade verbinden
 	Number:	Anzahl:
 	Insert new layer:	Neue Ebene einfügen:
 	At the top	Ganz oben
@@ -1287,6 +1291,7 @@ anti-alias	Classic	Klassisch
 	Pop-up Menu	Popup-Menü
 	Preview in Browser	Vorschau im Browser
 	Print...	Drucken...
+	Punch	Ausstanzen
 	Reconstitute Table...	Tabelle wiederherstellen...
 	Rectangle Hotspot tool	Rechteck-Hotspot-Werkzeug
 	Restore Selection	Auswahl wiederherstellen
@@ -1295,7 +1300,10 @@ anti-alias	Classic	Klassisch
 	Click where to copy from	Klicken Sie auf die Stelle, von der kopiert werden soll
 	Copies from everything visible, not just from the bitmap you paint on	Kopiert von allem Sichtbaren, nicht nur aus der Bitmap, auf die Sie malen
 	Source Aligned	Quelle mitführen
+	Split	Teilen
+	Split Paths	Pfade teilen
 	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	Die Quelle bewegt sich von Strich zu Strich mit dem Zeiger mit; sonst kopiert jeder Strich wieder von derselben Stelle
+	Union	Vereinigen
 	Use Entire Document	Gesamtes Dokument verwenden
 	Rulers	Lineale
 	Run Script...	Skript ausführen...

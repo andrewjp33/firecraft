@@ -7,6 +7,7 @@ pub mod align_panel;
 mod attributes;
 mod canvas;
 pub use canvas::Anchor;
+mod combine;
 mod content_brush;
 mod content_fill;
 pub use content_brush::{ContentJob, ContentWork};

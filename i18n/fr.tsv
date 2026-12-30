@@ -1247,8 +1247,12 @@ anti-alias	Classic	Classique
 	Contract By:	Contracter de :
 	Contract Marquee	Contracter la sélection
 	Contract Marquee...	Contracter la sélection...
+	Crop	Recadrer
 	Duplicate Layer...	Dupliquer le calque...
 	Duplicate Layer	Dupliquer le calque
+	Intersect	Intersection
+	Join	Joindre
+	Join Paths	Joindre les tracés
 	Number:	Nombre :
 	Insert new layer:	Insérer le nouveau calque :
 	At the top	Tout en haut
@@ -1286,6 +1290,7 @@ anti-alias	Classic	Classique
 	Pop-up Menu	Menu contextuel
 	Preview in Browser	Aperçu dans le navigateur
 	Print...	Imprimer...
+	Punch	Perforer
 	Reconstitute Table...	Reconstituer le tableau...
 	Rectangle Hotspot tool	Outil Zone réactive rectangulaire
 	Restore Selection	Restaurer la sélection
@@ -1294,7 +1299,10 @@ anti-alias	Classic	Classique
 	Click where to copy from	Cliquez à l'endroit à copier
 	Copies from everything visible, not just from the bitmap you paint on	Copie depuis tout ce qui est visible, pas seulement depuis le bitmap sur lequel vous peignez
 	Source Aligned	Source alignée
+	Split	Diviser
+	Split Paths	Diviser les tracés
 	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	La source suit le pointeur d'un trait à l'autre ; sinon, chaque trait copie de nouveau depuis le même endroit
+	Union	Union
 	Use Entire Document	Utiliser tout le document
 	Rulers	Règles
 	Run Script...	Exécuter un script...

@@ -96,13 +96,14 @@ Rendering parity on real files is tracked in [parity.md](parity.md).
 
 Other items keep their numbers.
 
-1. **Paths, stage 2**: Modify > Combine Path (Join, Split, Union, Intersect, Punch, Crop), Alter
-   Path (Simplify, Expand Stroke, Inset Path), Freeform and Reshape Area, Knife, Redraw Path,
+1. **Paths, stage 2**: Modify > Combine Paths (Union, Intersect, Punch, Crop; Join and Split are
+   done, [behavior/paths.md](behavior/paths.md#combine-paths-join-and-split)), Alter Path
+   (Simplify, Expand Stroke, Inset Path), Freeform and Reshape Area, Knife, Redraw Path,
    Polygon/Star tool, and the Auto Shape tools that share the shapes' flyout in Fireworks CS (item 28)
    - The boolean core is there (`crates/doc/src/pathops`, from FirePixel's `fp-vector` pathops,
      used for emoji outlines); its node placement (0.005 px grid) is still to check against
-     Fireworks MX. FirePixel's `pathops` also has compound shapes, Expand Stroke, Inset Path,
-     Simplify and Join/Split to start the rest from
+     Fireworks MX. FirePixel's `pathops` also has compound shapes, Expand Stroke, Inset Path
+     and Simplify to start the rest from
 2. **Group members, the rest**: Group, Ungroup, Break Apart and Convert to Symbol work for members
    that share one group or mask (and the Layers panel lists, selects and drags them); members from
    different groups or masks still do nothing

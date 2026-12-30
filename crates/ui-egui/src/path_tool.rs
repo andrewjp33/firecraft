@@ -327,6 +327,22 @@ pub fn selected_points(edit: &mut PathEdit, d: &DocState) -> Vec<(ElementRef, Ve
     edit.all_points()
 }
 
+/// Modify > Combine Paths > Join, at the selected end points if `use_points` (a tool that shows
+/// them). The points where two paths were connected stay selected, as in Fireworks.
+pub fn join(edit: &mut PathEdit, d: &mut DocState, use_points: bool) {
+    edit.sync(d);
+    if !d.can_join_paths() {
+        return;
+    }
+    let points = if use_points { edit.all_points() } else { Vec::new() };
+    let joints = d.join_paths(&points);
+    edit.clear_points();
+    edit.pen = None;
+    edit.target = d.selection.first().copied();
+    edit.points = joints;
+    edit.revision = d.revision;
+}
+
 /// Nudge the selected points (arrow keys), in every path that has some, as one step. Whether
 /// it did.
 pub fn nudge(edit: &mut PathEdit, d: &mut DocState, dx: f64, dy: f64) -> bool {

@@ -95,6 +95,45 @@ scripting API; `path_tool.rs`'s tests replay them with the same values.
   a selected point still pulls out its handle.
 * Selected objects that aren't paths show their bounds.
 
+## Combine Paths: Join and Split
+
+Modify > Combine Paths > Join (Ctrl+J) and Split (Ctrl+Shift+J). Measured in Fireworks MX and
+CS6 on 2026-12-30 through their scripting API (`dom.joinPaths()`, `dom.splitPaths()`), and Split
+through MX's menu too. The two agree except where noted. Code: `crates/engine/src/combine.rs`.
+Union, Intersect, Punch and Crop are not built yet.
+
+**Join**
+
+* The selected paths become one path with all their contours. The fill is even-odd, so where two
+  overlap there's a hole.
+* It takes the **bottom** path's attributes (fill, stroke, opacity, blend mode, effects, gradient
+  handles), whatever the order they were selected in. It has no name.
+* It goes on **top of the current layer**, also when the paths came from other layers.
+* Contours are listed from the topmost path down.
+* An open path on its own is closed (and goes to the top, without its name).
+* Two open paths with an end point selected in each (Subselection tool) are connected there: the
+  top path's points, leading up to its selected end, then the bottom path's from its own. If both
+  ends of a path are selected, its first point counts. The two points stay selected. With an end
+  selected in only one of them, or with three or more paths, they are joined as separate contours.
+* Paths in selected groups are taken out of them, at any depth, and so are single members picked
+  with the Subselection tool. What else is in the group (text, bitmaps) stays; an empty group goes.
+* Text, bitmaps and symbol instances in the selection are left as they are, and deselected.
+
+**Split**
+
+* Each contour becomes a path of its own, without a name, on top of the current layer, the first
+  contour topmost. Gradient handles stay where they were on the whole path; FireCraft keeps the
+  texture origin too (not measured: the probes had no textures).
+* Only the **topmost part is selected** afterwards (MX and CS6).
+* With several paths selected, a lower path's parts end up above a higher one's. Paths with one
+  contour stay where they are. A selected group is left alone; a path picked inside a group leaves it.
+* **Opacity, blend mode and effects**: Fireworks MX resets them (100%, Normal, none); CS6 gives
+  them to every part. FireCraft does as CS6 (the user's choice, 2026-12-30: it keeps the look).
+
+**Departures from both**: Fireworks also takes paths out of masked objects and drops the mask;
+FireCraft leaves masked objects alone. Join is grayed out for a single closed path (Fireworks only
+moves it to the top and removes its name), and hidden or locked members of a group stay in it.
+
 ## Rectangle primitives
 
 Rectangles drawn with the Rectangle tool are Fireworks rectangle primitives (see

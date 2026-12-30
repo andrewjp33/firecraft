@@ -1247,8 +1247,12 @@ anti-alias	Classic	Clásico
 	Contract By:	Contraer:
 	Contract Marquee	Contraer selección
 	Contract Marquee...	Contraer selección...
+	Crop	Recortar
 	Duplicate Layer...	Duplicar capa...
 	Duplicate Layer	Duplicar capa
+	Intersect	Intersección
+	Join	Unir
+	Join Paths	Unir trazados
 	Number:	Número:
 	Insert new layer:	Insertar la nueva capa:
 	At the top	Arriba del todo
@@ -1286,6 +1290,7 @@ anti-alias	Classic	Clásico
 	Pop-up Menu	Menú emergente
 	Preview in Browser	Vista previa en el navegador
 	Print...	Imprimir...
+	Punch	Perforar
 	Reconstitute Table...	Reconstruir tabla...
 	Rectangle Hotspot tool	Herramienta Zona activa rectangular
 	Restore Selection	Restaurar selección
@@ -1294,7 +1299,10 @@ anti-alias	Classic	Clásico
 	Click where to copy from	Haga clic en el lugar del que copiar
 	Copies from everything visible, not just from the bitmap you paint on	Copia de todo lo visible, no solo del mapa de bits en el que pinta
 	Source Aligned	Origen alineado
+	Split	Dividir
+	Split Paths	Dividir trazados
 	The source moves along with the pointer from stroke to stroke; otherwise every stroke copies from the same place again	El origen se mueve con el puntero de un trazo a otro; si no, cada trazo vuelve a copiar del mismo lugar
+	Union	Unión
 	Use Entire Document	Usar todo el documento
 	Rulers	Reglas
 	Run Script...	Ejecutar script...

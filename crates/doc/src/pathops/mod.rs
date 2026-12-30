@@ -1,6 +1,7 @@
 //! Path operations on Bezier contours: for now the boolean operations (union, intersection,
 //! difference), which keep the paths' curves. Used inside FireCraft (an emoji's outline is the
-//! union of its colored layers); Modify > Combine Paths is still to come.
+//! union of its colored layers); Modify > Combine Paths' Union,
+//! Intersect, Punch and Crop are still to come (Join and Split are in the engine's `combine.rs`).
 //!
 //! Adapted from FirePixel (https://github.com/Zignixx/firepixel, Apache-2.0, v0.2.24):
 //! `fp-vector/src/pathops/boolean.rs` and `geom.rs`, and `CubicBez` from `fp-geom/src/bezier.rs`.
