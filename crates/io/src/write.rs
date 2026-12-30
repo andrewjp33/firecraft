@@ -1900,16 +1900,29 @@ fn write_rect(n: &mut Node, r: &RectShape, origin: (f64, f64)) {
 }
 
 fn same_geometry(old: &Node, new: &Node) -> bool {
-    let pts = |n: &Node| -> Vec<(i64, i64)> {
+    // Each contour: whether it's closed, and its points with their handles (one that isn't
+    // stored is at its point).
+    let contours = |n: &Node| -> Vec<(bool, Vec<[f64; 6]>)> {
         n.children_tagged("PBP")
-            .flat_map(|c| c.children_tagged("PBT").collect::<Vec<_>>())
-            .map(|p| {
-                let r = |t: &str| (p.float_of(t).unwrap_or(0.0) * 100.0).round() as i64;
-                (r("XLC"), r("YLC"))
+            .map(|c| {
+                let points = c
+                    .children_tagged("PBT")
+                    .map(|p| {
+                        let (x, y) = (p.float_of("XLC").unwrap_or(0.0), p.float_of("YLC").unwrap_or(0.0));
+                        let or = |t: &str, at: f64| p.float_of(t).unwrap_or(at);
+                        [x, y, or("XPC", x), or("YPC", y), or("XSC", x), or("YSC", y)]
+                    })
+                    .collect();
+                (c.bool_of("ISC").unwrap_or(false), points)
             })
             .collect()
     };
-    pts(old) == pts(new)
+    let near = |a: &[f64; 6], b: &[f64; 6]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.005);
+    let (old, new) = (contours(old), contours(new));
+    old.len() == new.len()
+        && old.iter().zip(&new).all(|((closed, a), (closed_now, b))| {
+            closed == closed_now && a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(a, b))
+        })
 }
 
 /// Solid fill preset as Fireworks MX writes it.
@@ -2083,6 +2096,41 @@ mod tests {
         };
         doc.layers[0].cells[0].push(Element::new(ElementKind::Path(path)));
         doc
+    }
+
+    /// Edits of an opened path that leave its anchor points where they were are saved too: a
+    /// closed or opened contour, a bent handle, two contours connected into one (Combine
+    /// Paths > Join) or one taken apart. They used to count as no change.
+    #[test]
+    fn edits_that_keep_the_points_are_saved() {
+        fn path(doc: &mut Document) -> &mut Path {
+            let last = doc.layers[0].cells[0].last_mut().expect("an object");
+            match &mut last.kind {
+                ElementKind::Path(p) => p,
+                other => panic!("not a path: {other:?}"),
+            }
+        }
+        fn saved_with(doc: &Document, edit: impl Fn(&mut Path)) -> (Document, Path) {
+            let mut doc = doc.clone();
+            edit(path(&mut doc));
+            let edited = path(&mut doc).clone();
+            let mut back = crate::open(&crate::save_fireworks_png(&doc).unwrap(), None).unwrap();
+            assert_eq!(path(&mut back).contours, edited.contours);
+            (back, edited)
+        }
+        let opened = crate::open(&crate::save_fireworks_png(&sample()).unwrap(), None).unwrap();
+        saved_with(&opened, |p| p.contours[0].closed = false);
+        saved_with(&opened, |p| p.contours[0].points[1].succ = (12.0, -7.0));
+        let line = |x: f64| Contour {
+            closed: false,
+            points: vec![BezierPoint::corner(x, 20.0), BezierPoint::corner(x + 30.0, 20.0)],
+        };
+        let (two, _) = saved_with(&opened, |p| p.contours = vec![line(10.0), line(60.0)]);
+        let (one, _) = saved_with(&two, |p| {
+            let mut second = p.contours.remove(1);
+            p.contours[0].points.append(&mut second.points);
+        });
+        saved_with(&one, |p| p.contours = vec![line(10.0), line(60.0)]);
     }
 
     #[test]
