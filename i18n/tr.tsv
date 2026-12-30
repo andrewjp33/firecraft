@@ -829,6 +829,8 @@ anti-alias	Classic	Klasik
 	New Size:	Yeni Boyut:
 	New...	Yeni...
 	Next frame (Ctrl+Page Down)	Sonraki kare (Ctrl+Page Down)
+	No	Hayır
+	Yes	Evet
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Renk alt örneklemesi yok (Fireworks MX JPEG'leri böyle yazar); kapalı: daha küçük 4:2:0 dosyaları
 	No control for this setting yet	Bu ayar için henüz bir denetim yok
 	No document is open.	Açık belge yok.
@@ -923,8 +925,6 @@ anti-alias	Classic	Klasik
 	Quality of the transparency (100 keeps it almost exact)	Saydamlık kalitesi (100 onu neredeyse birebir korur)
 	Quality:	Kalite:
 	Quill	Tüy Kalem
-	Quit FireCraft	FireCraft'tan Çık
-	Quit Without Saving	Kaydetmeden Çık
 	Raised	Kabarık
 	Raised Emboss	Kabarık Kabartma
 	Rake	Tırmık
@@ -982,6 +982,7 @@ anti-alias	Classic	Klasik
 	Save As...	Farklı Kaydet...
 	Save failed: {error}	Kaydetme başarısız: {error}
 	Save Palette...	Paleti Kaydet...
+	Save changes to {name}?	{name} belgesindeki değişiklikler kaydedilsin mi?
 	Saved the palette as {file}	Palet {file} olarak kaydedildi
 	Scale to:	Ölçek:
 	Scale tool	Ölçek aracı
@@ -1121,7 +1122,6 @@ anti-alias	Classic	Klasik
 	The texture makes the fill transparent instead of lighter	Doku, dolguyu açmak yerine saydamlaştırır
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Web Katmanı etkin nokta ve dilim nesneleri içerir. Yeniden adlandırılamaz, paylaşımı kaldırılamaz, çoğaltılamaz veya silinemez.
 	Theme:	Tema:
-	These documents have unsaved changes:	Bu belgelerde kaydedilmemiş değişiklikler var:
 	Thick	Kalın
 	Thin	İnce
 	This document uses fonts that aren't on this computer.	Bu belge, bu bilgisayarda bulunmayan yazı tipleri kullanıyor.

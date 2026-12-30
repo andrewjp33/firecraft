@@ -90,7 +90,7 @@ fn tabs(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         app.prefs.tabs = false;
     }
     if let Some(i) = close {
-        app.session.close(i);
+        app.request_close(i);
         return;
     }
     let i = app.session.active;
@@ -548,7 +548,7 @@ fn windows(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         }
     }
     if let Some(i) = close {
-        app.session.close(i);
+        app.request_close(i);
     }
 }
 

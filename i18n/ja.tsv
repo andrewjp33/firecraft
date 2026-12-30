@@ -829,6 +829,8 @@ anti-alias	Classic	クラシック
 	New Size:	新しいサイズ:
 	New...	新規...
 	Next frame (Ctrl+Page Down)	次のフレーム (Ctrl+Page Down)
+	No	いいえ
+	Yes	はい
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	色差サブサンプリングなし（Fireworks MXがJPEGを書き出す方式）; オフ: より小さい4:2:0ファイル
 	No control for this setting yet	この設定のコントロールはまだありません
 	No document is open.	開いているドキュメントがありません。
@@ -923,8 +925,6 @@ anti-alias	Classic	クラシック
 	Quality of the transparency (100 keeps it almost exact)	透明度の画質（100でほぼ正確に保持）
 	Quality:	画質:
 	Quill	羽根ペン
-	Quit FireCraft	FireCraftを終了
-	Quit Without Saving	保存せずに終了
 	Raised	浮き出し
 	Raised Emboss	浮き出しエンボス
 	Rake	熊手
@@ -982,6 +982,7 @@ anti-alias	Classic	クラシック
 	Save As...	名前を付けて保存...
 	Save failed: {error}	保存に失敗しました: {error}
 	Save Palette...	パレットを保存...
+	Save changes to {name}?	{name}への変更を保存しますか？
 	Saved the palette as {file}	パレットを {file} として保存しました
 	Scale to:	拡大・縮小率:
 	Scale tool	拡大・縮小ツール
@@ -1123,7 +1124,6 @@ anti-alias	Classic	クラシック
 	The texture makes the fill transparent instead of lighter	テクスチャにより、塗りが明るくなるのではなく透明になります
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Webレイヤーにはホットスポットとスライスのオブジェクトが含まれます。名前の変更、共有の解除、複製、削除はできません。
 	Theme:	テーマ:
-	These documents have unsaved changes:	次のドキュメントには未保存の変更があります:
 	Thick	太線
 	Thin	細い
 	This document uses fonts that aren't on this computer.	このドキュメントは、このコンピューターにないフォントを使用しています。

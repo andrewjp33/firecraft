@@ -829,6 +829,8 @@ anti-alias	Classic	Klassisch
 	New Size:	Neue Größe:
 	New...	Neu...
 	Next frame (Ctrl+Page Down)	Nächster Frame (Strg+Bild ab)
+	No	Nein
+	Yes	Ja
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Keine Chroma-Unterabtastung (so schreibt Fireworks MX JPEGs); aus: kleinere 4:2:0-Dateien
 	No control for this setting yet	Für diese Einstellung gibt es noch kein Bedienelement
 	No document is open.	Kein Dokument geöffnet.
@@ -923,8 +925,6 @@ anti-alias	Classic	Klassisch
 	Quality of the transparency (100 keeps it almost exact)	Qualität der Transparenz (100 erhält sie fast exakt)
 	Quality:	Qualität:
 	Quill	Federkiel
-	Quit FireCraft	FireCraft beenden
-	Quit Without Saving	Beenden ohne Speichern
 	Raised	Erhaben
 	Raised Emboss	Relief erhaben
 	Rake	Rechen
@@ -982,6 +982,7 @@ anti-alias	Classic	Klassisch
 	Save As...	Speichern unter...
 	Save failed: {error}	Speichern fehlgeschlagen: {error}
 	Save Palette...	Palette speichern...
+	Save changes to {name}?	Änderungen an {name} speichern?
 	Saved the palette as {file}	Palette als {file} gespeichert
 	Scale to:	Skalieren auf:
 	Scale tool	Skalierungswerkzeug
@@ -1123,7 +1124,6 @@ anti-alias	Classic	Klassisch
 	The texture makes the fill transparent instead of lighter	Die Textur macht die Füllung transparent statt heller
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Die Web-Ebene enthält Hotspot- und Slice-Objekte. Sie kann nicht umbenannt, getrennt, dupliziert oder gelöscht werden.
 	Theme:	Design:
-	These documents have unsaved changes:	Diese Dokumente enthalten nicht gespeicherte Änderungen:
 	Thick	Dick
 	Thin	Dünn
 	This document uses fonts that aren't on this computer.	Dieses Dokument verwendet Schriften, die auf diesem Computer nicht vorhanden sind.

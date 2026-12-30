@@ -15,7 +15,7 @@ use crate::fpui::color_picker::{self as cp, ColorChoice, Footer};
 /// A text object being edited.
 pub struct Editing {
     /// The document it belongs to: several canvases share this tool.
-    doc: u64,
+    pub(crate) doc: u64,
     pub r: ElementRef,
     pub caret: usize,
     pub anchor: usize,

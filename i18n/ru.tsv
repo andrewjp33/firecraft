@@ -827,6 +827,8 @@ anti-alias	Classic	Классическое
 	New Size:	Новый размер:
 	New...	Создать...
 	Next frame (Ctrl+Page Down)	Следующий кадр (Ctrl+Page Down)
+	No	Нет
+	Yes	Да
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Без субдискретизации цветности (так Fireworks MX записывает JPEG); выкл.: файлы 4:2:0 меньшего размера
 	No control for this setting yet	Для этого параметра пока нет элемента управления
 	No document is open.	Нет открытых документов.
@@ -921,8 +923,6 @@ anti-alias	Classic	Классическое
 	Quality of the transparency (100 keeps it almost exact)	Качество прозрачности (100 сохраняет её почти точно)
 	Quality:	Качество:
 	Quill	Гусиное перо
-	Quit FireCraft	Выйти из FireCraft
-	Quit Without Saving	Выйти без сохранения
 	Raised	Выпуклый
 	Raised Emboss	Выпуклый рельеф
 	Rake	Грабли
@@ -980,6 +980,7 @@ anti-alias	Classic	Классическое
 	Save As...	Сохранить как...
 	Save failed: {error}	Не удалось сохранить: {error}
 	Save Palette...	Сохранить палитру...
+	Save changes to {name}?	Сохранить изменения в {name}?
 	Saved the palette as {file}	Палитра сохранена как {file}
 	Scale to:	Масштаб:
 	Scale tool	Инструмент «Масштабирование»
@@ -1120,7 +1121,6 @@ anti-alias	Classic	Классическое
 	The texture makes the fill transparent instead of lighter	Текстура делает заливку прозрачной, а не светлее
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Веб-слой содержит объекты горячих точек и фрагментов. Его нельзя переименовать, сделать необщим, дублировать или удалить.
 	Theme:	Тема:
-	These documents have unsaved changes:	В этих документах есть несохранённые изменения:
 	Thick	Толстый
 	Thin	Тонкий
 	This document uses fonts that aren't on this computer.	В этом документе используются шрифты, которых нет на этом компьютере.

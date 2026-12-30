@@ -828,6 +828,8 @@ anti-alias	Classic	Clássica
 	New Size:	Novo tamanho:
 	New...	Novo...
 	Next frame (Ctrl+Page Down)	Próximo quadro (Ctrl+Page Down)
+	No	Não
+	Yes	Sim
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Sem subamostragem de croma (como o Fireworks MX grava JPEGs); desativado: arquivos 4:2:0 menores
 	No control for this setting yet	Ainda não há controle para esta configuração
 	No document is open.	Nenhum documento está aberto.
@@ -922,8 +924,6 @@ anti-alias	Classic	Clássica
 	Quality of the transparency (100 keeps it almost exact)	Qualidade da transparência (100 a mantém quase exata)
 	Quality:	Qualidade:
 	Quill	Pena
-	Quit FireCraft	Sair do FireCraft
-	Quit Without Saving	Sair sem salvar
 	Raised	Elevado
 	Raised Emboss	Relevo elevado
 	Rake	Ancinho
@@ -981,6 +981,7 @@ anti-alias	Classic	Clássica
 	Save As...	Salvar como...
 	Save failed: {error}	Falha ao salvar: {error}
 	Save Palette...	Salvar paleta...
+	Save changes to {name}?	Salvar as alterações em {name}?
 	Saved the palette as {file}	Paleta salva como {file}
 	Scale to:	Redimensionar para:
 	Scale tool	Ferramenta Escala
@@ -1121,7 +1122,6 @@ anti-alias	Classic	Clássica
 	The texture makes the fill transparent instead of lighter	A textura torna o preenchimento transparente em vez de mais claro
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	A Camada da Web contém objetos de ponto ativo e fatia. Ela não pode ser renomeada, descompartilhada, duplicada nem excluída.
 	Theme:	Tema:
-	These documents have unsaved changes:	Estes documentos têm alterações não salvas:
 	Thick	Grosso
 	Thin	Fino
 	This document uses fonts that aren't on this computer.	Este documento usa fontes que não estão neste computador.

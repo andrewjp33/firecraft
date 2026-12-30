@@ -2989,6 +2989,10 @@ impl Session {
     pub fn close(&mut self, i: usize) {
         if i < self.docs.len() {
             self.docs.remove(i);
+            // The active document stays active when one before it closes.
+            if i < self.active {
+                self.active -= 1;
+            }
             self.active = self.active.min(self.docs.len().saturating_sub(1));
         }
     }
@@ -3001,6 +3005,21 @@ mod tests {
 
     fn undo_steps(d: &DocState) -> usize {
         d.history.labels().count()
+    }
+
+    #[test]
+    fn closing_a_document_keeps_the_active_one() {
+        let mut s = Session::default();
+        s.docs = (0..4).map(|_| DocState::new(Document::new(10, 10, 72.0, None))).collect();
+        let ids: Vec<u64> = s.docs.iter().map(|d| d.id).collect();
+        s.active = 1;
+        s.close(0);
+        assert_eq!(s.active_doc().map(|d| d.id), ids.get(1).copied());
+        s.close(2);
+        assert_eq!(s.active_doc().map(|d| d.id), ids.get(1).copied());
+        // The active one: the next takes its place.
+        s.close(0);
+        assert_eq!(s.active_doc().map(|d| d.id), ids.get(2).copied());
     }
 
     #[test]

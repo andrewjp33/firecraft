@@ -69,7 +69,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             todo(ui, tl!("Scan"), "");
             if item(ui, tl!("Close"), CLOSE_KEY, has_doc) {
                 let i = app.session.active;
-                app.session.close(i);
+                app.request_close(i);
             }
             ui.separator();
             if item(ui, tl!("Save"), "Ctrl+S", has_doc) {
@@ -1074,8 +1074,9 @@ const TRANSFORM_KEY: &str = if cfg!(target_arch = "wasm32") {
 
 pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     // A colour pop-up takes the keyboard (typed HEX/RGB values, Enter, Esc), and so do the marquee
-    // commands' dialogs, whose number is typed without a click into its box.
-    if crate::fpui::color_picker::any_open(ctx) || app.dialogs.marquee_by.is_some() {
+    // commands' dialogs, whose number is typed without a click into its box, and the question
+    // about unsaved changes.
+    if crate::fpui::color_picker::any_open(ctx) || app.dialogs.marquee_by.is_some() || app.closing.is_some() {
         return;
     }
     // Text formatting keys work while text is being edited too.
@@ -1252,7 +1253,7 @@ fn file_edit_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
     if pressed(cmd_alt, Key::W) || pressed(cmd, Key::W) {
         let i = app.session.active;
-        app.session.close(i);
+        app.request_close(i);
     }
     if pressed(cmd | Modifiers::SHIFT, Key::R) {
         export(app);

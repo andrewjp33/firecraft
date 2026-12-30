@@ -136,3 +136,25 @@ the browser), reads it, and replaces the document in its window with no undo his
 close; its fonts are checked again as when it was opened. In the browser the file is read
 asynchronously and the revert happens when it arrives. A document opened from a JPEG, GIF or other
 flat file reverts to that file.
+
+## Closing with unsaved changes
+
+Measured in Fireworks MX on 2026-12-30 with four documents open, the third unchanged:
+
+* **Closing a document** that has changes asks **"Save changes to four.png?"** (Yes, No, Cancel; Yes is the
+  default, Escape is Cancel).
+* **Exit** asks the same about each changed document, one at a time, in the order they were opened (not the
+  active one first), and brings each to the front. Unchanged documents are skipped.
+* **Yes** saves at once. **No** only counts for that attempt: the document stays open, and after a later Cancel
+  it's still marked as changed and is asked about again at the next Exit.
+* **Cancel** stops quitting: every document is still open, the last one asked about in front.
+
+FireCraft does the same (`crates/ui-egui/src/closing.rs`) for File > Close, its shortcut, the close buttons of
+tabs and document windows, Exit, the main window's close button, and Quit in macOS's app menu (Cmd+Q) and
+Dock. Text being typed and a paused stroke are finished first, so they count as changes. Closing also stops if
+the save fails or its file dialog is cancelled. Closing a changed document in the background returns to the
+document that was active (not compared with MX). Symbol Editors don't ask: their changes are already in their document. In
+the browser, closing a document asks too, but leaving the page doesn't.
+
+macOS's Quit ends an app through `applicationShouldTerminate:`, not through its window. winit turns that
+into an ordinary close request only when asked (`with_close_requested_on_terminate`).

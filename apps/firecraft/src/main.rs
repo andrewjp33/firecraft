@@ -209,6 +209,13 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
         clipboard_shortcuts: false,
         // Added in `system_fonts`, shared with document text.
         system_font_fallback: false,
+        #[cfg(target_os = "macos")]
+        event_loop_builder: Some(Box::new(|builder| {
+            use winit::platform::macos::EventLoopBuilderExtMacOS as _;
+            // Quit in the app's menu (Cmd+Q) and in the Dock would otherwise end the app at once,
+            // unsaved documents included: with this they close the window, which asks.
+            builder.with_close_requested_on_terminate(true);
+        })),
         ..Default::default()
     };
     if renderer == eframe::Renderer::Wgpu && std::env::var_os("WGPU_BACKEND").is_none()

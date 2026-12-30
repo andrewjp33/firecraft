@@ -830,6 +830,8 @@ anti-alias	Classic	Classique
 	New Size:	Nouvelle taille :
 	New...	Nouveau...
 	Next frame (Ctrl+Page Down)	Image suivante (Ctrl+Pg suiv)
+	No	Non
+	Yes	Oui
 	No chroma subsampling (as Fireworks MX writes JPEGs); off: smaller 4:2:0 files	Pas de sous-échantillonnage de la chrominance (comme Fireworks MX écrit les JPEG) ; désactivé : fichiers 4:2:0 plus petits
 	No control for this setting yet	Pas encore de commande pour ce réglage
 	No document is open.	Aucun document n'est ouvert.
@@ -924,8 +926,6 @@ anti-alias	Classic	Classique
 	Quality of the transparency (100 keeps it almost exact)	Qualité de la transparence (100 la conserve presque exactement)
 	Quality:	Qualité :
 	Quill	Plume d'oie
-	Quit FireCraft	Quitter FireCraft
-	Quit Without Saving	Quitter sans enregistrer
 	Raised	En relief
 	Raised Emboss	Estampage en relief
 	Rake	Râteau
@@ -983,6 +983,7 @@ anti-alias	Classic	Classique
 	Save As...	Enregistrer sous...
 	Save failed: {error}	Échec de l'enregistrement : {error}
 	Save Palette...	Enregistrer la palette...
+	Save changes to {name}?	Enregistrer les modifications apportées à {name} ?
 	Saved the palette as {file}	Palette enregistrée sous {file}
 	Scale to:	Échelle :
 	Scale tool	Outil Mise à l'échelle
@@ -1123,7 +1124,6 @@ anti-alias	Classic	Classique
 	The texture makes the fill transparent instead of lighter	La texture rend le remplissage transparent au lieu de l'éclaircir
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Le calque Web contient des objets zone réactive et tranche. Il ne peut pas être renommé, rendu non partagé, dupliqué ni supprimé.
 	Theme:	Thème :
-	These documents have unsaved changes:	Ces documents comportent des modifications non enregistrées :
 	Thick	Épais
 	Thin	Fin
 	This document uses fonts that aren't on this computer.	Ce document utilise des polices absentes de cet ordinateur.

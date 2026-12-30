@@ -21,6 +21,7 @@
 pub mod i18n;
 mod align_panel;
 mod canvas;
+mod closing;
 mod content_brush;
 mod crop_tool;
 mod size_dialogs;
@@ -904,10 +905,10 @@ pub struct FireCraftApp {
     clipboard_keys: bool,
     /// The document area (windows mode), for Window > Cascade/Tile.
     workspace: egui::Rect,
-    /// The user confirmed quitting with unsaved documents.
+    /// Quitting is settled: nothing is left to ask about.
     quit_confirmed: bool,
-    /// Showing the "save changes before quitting?" prompt.
-    quit_prompt: bool,
+    /// A document (or, quitting, one after another) being asked about before it closes.
+    closing: Option<closing::Closing>,
     /// Textures offered for strokes, and the Fireworks folder setting they were read for.
     textures: firecraft_io::textures::TextureLibrary,
     textures_for: Option<(String, u64)>,
@@ -979,7 +980,7 @@ impl FireCraftApp {
             clipboard_keys: false,
             workspace: egui::Rect::NOTHING,
             quit_confirmed: false,
-            quit_prompt: false,
+            closing: None,
             textures: Default::default(),
             textures_for: None,
             ui_scale_override: None,
@@ -1438,50 +1439,16 @@ impl FireCraftApp {
         self.status = Some((msg.into(), false));
     }
 
-    fn quit_dialog(&mut self, ctx: &egui::Context) {
-        let names: Vec<String> = self
-            .session
-            .docs
-            .iter()
-            .filter(|d| d.dirty)
-            .map(|d| d.doc.title())
-            .collect();
-        egui::Window::new(tl!("Quit FireCraft"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.label(tl!("These documents have unsaved changes:"));
-                for n in &names {
-                    ui.label(format!("    {n}"));
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(tl!("Quit Without Saving")).clicked() {
-                        self.quit_confirmed = true;
-                        self.quit_prompt = false;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                    if ui.button(tl!("Cancel")).clicked() {
-                        self.quit_prompt = false;
-                    }
-                });
-            });
-    }
-
     /// What must happen even while the window is hidden or minimized (eframe then calls only
     /// `App::logic`, not `App::ui`). Call from `eframe::App::logic`.
     ///
-    /// Closing the window (Exit, Ctrl+Q, the title bar's close button, or the taskbar's Close
-    /// while minimized) with unsaved work asks first, and brings the window up to ask: checked
+    /// Closing the window (Exit, Ctrl+Q, the title bar's close button, the taskbar's Close while
+    /// minimized, or macOS's Quit in the app's menu or the Dock) with unsaved work asks first, and brings the window up to ask: checked
     /// here because a close requested while minimized never reaches `ui`, and the app used to
     /// close without asking then.
     pub fn logic(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.viewport().close_requested())
-            && !self.quit_confirmed
-            && self.session.docs.iter().any(|d| d.dirty)
-        {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.request_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.quit_prompt = true;
             if ctx.input(|i| i.viewport().minimized == Some(true)) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             }
@@ -1561,6 +1528,7 @@ impl FireCraftApp {
     /// edited, no stroke or live edit in progress, and not the Pen tool (Escape ends its path).
     fn escape_is_free(&self, ctx: &egui::Context) -> bool {
         !self.dialogs.any_open()
+            && self.closing.is_none()
             && self.text_editor.is_none()
             && self.text_tool.editing.is_none()
             && self.text_tool.other_size.is_none()
@@ -1625,9 +1593,7 @@ impl FireCraftApp {
         self.follow_theme(&ctx);
         self.take_platform_results(&ctx);
 
-        if self.quit_prompt {
-            self.quit_dialog(&ctx);
-        }
+        self.close_prompt(&ctx);
 
         for d in &mut self.session.docs {
             if d.history.limit != self.prefs.undo_steps {
