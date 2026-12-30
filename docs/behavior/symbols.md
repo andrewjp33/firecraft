@@ -272,7 +272,18 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   symbol's resolution (the user's choice), so an instance can be resized later, or the symbol used
   at several sizes: exact at 100%, good where the symbol is larger than its place on the canvas.
 * **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
-  in the symbol. Turned and skewed instances are painted under the pointer too.
+  in the symbol. Turned instances are painted under the pointer too.
+* **Skewed, unevenly scaled, and distorted instances** (2026-12-30): a tip is round, and as big as
+  set, wherever it is on the canvas, so in the symbol it is an ellipse, in a perspective another one
+  at every place. The stroke is drawn on a *sheet*, the canvas at 1.5 to 4 times its size, and each
+  of the symbol's pixels takes the average of what lies on it (`crates/doc/src/sheet.rs`). A tip
+  covers at least about one of the symbol's pixels. The Pencil without Anti-Alias fills whole pixels
+  of the symbol instead, as large as they are where it was pressed. The Rubber Stamp copies what is
+  seen, the same way off on the canvas. Both settings of *Perspective symbols* work, and the
+  picture during the stroke is the finished one.
+  * Nothing is painted beyond a perspective's horizon, nor next to it: the paint reaches as far as
+    three times the picture's depth, and half as near as its nearest corner. An instance that itself
+    reaches past the horizon can't be painted on.
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
@@ -329,16 +340,18 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
   the objects one by one, so edges in a scaled instance differ slightly.
 * **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
-  art, and moved art leaves the touch-ups behind. Not painted on: 9-slice symbols, instances in
-  perspective, symbols with several frames while playing, and instances inside a Symbol Editor.
+  art, and moved art leaves the touch-ups behind. Not painted on: 9-slice symbols, symbols
+  with several frames while playing, and instances inside a Symbol Editor.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
-  up to 0.5 s at that size.
+  up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,
+  25 to 35 ms with a 200 px one, about as long as on one at 40%.
 
 ### The Painting layer in the Symbol Editor
 
 Decided with the user (2026-12-30): restricted like the Web Layer, but the bitmap tools work on it.
 
+* Its icon in the Layers panel is a small picture, not a folder.
 * The layer stays on top (under the Web Layer), shared across frames, with its name. It can't be
   duplicated or deleted, and has no sublayers; Flatten Layers and Merge Down leave it out. Where the
   Web Layer shows its notice this one shows its own, with its own **Don't show again**

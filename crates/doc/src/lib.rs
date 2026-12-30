@@ -22,6 +22,7 @@ mod fingerprint;
 mod identity;
 mod pages;
 pub mod retouch;
+pub mod sheet;
 mod sublayers;
 mod thumbnail;
 pub mod effects;

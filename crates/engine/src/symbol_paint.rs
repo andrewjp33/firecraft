@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use firecraft_doc::retouch::{Way, Work, drawn_matrix, mask_in_symbol};
+use firecraft_doc::sheet::{Sheet, front_point, map_box, seen, stretch};
 use firecraft_doc::{Bitmap, EffectEntry, Element, ElementKind, RenderCtx, SymbolKind};
 use firecraft_raster::transform::{Affine, Resample};
 use firecraft_raster::{Mask, RgbaImage};
@@ -16,6 +17,8 @@ use crate::{DocState, ElementRef, PaintOptions};
 
 /// The biggest tip in the symbol's own pixels.
 const MAX_TIP: f64 = 2000.0;
+/// The biggest tip on a sheet, for a stroke that goes on with a bigger one.
+const MAX_SHEET_TIP: f64 = 4000.0;
 
 /// A stroke's place in a Bitmap symbol.
 #[derive(Clone, Debug)]
@@ -24,13 +27,19 @@ pub(crate) struct SymbolStroke {
     /// Symbol space to canvas, as the instance is drawn, and back.
     pub to_canvas: Affine,
     to_symbol: Affine,
-    /// Symbol pixels to a canvas pixel.
+    /// Symbol pixels to a canvas pixel (in a perspective: where the stroke was pressed).
     per_pixel: f64,
+    /// A canvas point the picture's middle is at.
+    middle: (f64, f64),
+    /// What a stroke is drawn on first if the instance is distorted, skewed, or not evenly scaled.
+    pub sheet: Option<Sheet>,
     /// The canvas point the stroke (or its part) was pressed at.
     pub pressed: (f64, f64),
     pub work: Work,
-    /// How the instance shows its picture.
-    method: Resample,
+    /// How the instance shows its picture; in a perspective `None`: warped as a whole.
+    method: Option<Resample>,
+    /// The size of the canvas.
+    canvas: (u32, u32),
     effects: Vec<EffectEntry>,
     /// The instance's picture on the canvas before its effects, and the canvas area it covers.
     shown: RgbaImage,
@@ -42,13 +51,63 @@ pub(crate) struct SymbolStroke {
 impl SymbolStroke {
     /// A canvas point in symbol space.
     pub fn point(&self, (x, y): (f64, f64)) -> (f64, f64) {
-        self.to_symbol.apply(x, y)
+        if self.to_symbol.is_affine() {
+            return self.to_symbol.apply(x, y);
+        }
+        front_point(&self.to_symbol, (x, y), self.middle)
     }
 
-    /// The stroke goes on from this canvas point; it in symbol space.
+    /// A canvas point where strokes are drawn: on the sheet if there is one, else in symbol space.
+    pub fn place(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        self.sheet.as_ref().map_or_else(|| self.point((x, y)), |s| (x * s.scale, y * s.scale))
+    }
+
+    /// Where the top-left pixel of what strokes are drawn on is, and its size.
+    pub fn board(&self) -> ((i64, i64), (u32, u32)) {
+        self.sheet.as_ref().map_or_else(|| (self.work.origin, self.work.size()), |s| (s.origin, s.size))
+    }
+
+    /// Take a sheet for strokes with a tip of `size` canvas pixels, if the instance needs one.
+    pub fn take_sheet(&mut self, size: f64) {
+        let (ox, oy) = self.work.origin;
+        let (w, h) = self.work.size();
+        let own = self.work.held().unwrap_or((0, 0, i64::from(w), i64::from(h)));
+        let own = (own.0 + ox, own.1 + oy, own.2 + ox, own.3 + oy);
+        // (A big tip's edge needs no finer one than the canvas shows, and takes long to draw.)
+        let finest = (300.0 / size.max(1.0)).max(1.5);
+        self.sheet = Sheet::new(&self.to_canvas, own, self.canvas, finest);
+    }
+
+    /// The stroke goes on from this canvas point; it where it's drawn.
     pub fn press(&mut self, at: (f64, f64)) -> (f64, f64) {
         self.pressed = at;
-        self.point(at)
+        if !self.to_canvas.is_affine() {
+            let (least, most) = stretch(&self.to_canvas, self.point(at));
+            self.per_pixel = 1.0 / (least * most).sqrt().clamp(1e-6, 1e6);
+        }
+        self.place(at)
+    }
+
+    /// The buffer's pixels that what is drawn in `area` of the board can change.
+    pub fn changed_by(&self, area: Area) -> Option<Area> {
+        let Some(sheet) = &self.sheet else { return Some(area) };
+        let (l, t, r, b) = sheet.on_symbol(area)?;
+        let ((ox, oy), (w, h)) = (self.work.origin, self.work.size());
+        let out = ((l - ox).max(0), (t - oy).max(0), (r - ox).min(i64::from(w)), (b - oy).min(i64::from(h)));
+        (out.2 > out.0 && out.3 > out.1).then_some(out)
+    }
+
+    /// The buffer's `area` in symbol space.
+    pub fn in_symbol(&self, (l, t, r, b): Area) -> Area {
+        let (ox, oy) = self.work.origin;
+        (l + ox, t + oy, r + ox, b + oy)
+    }
+
+    /// The way from the symbol's pixels to those the Rubber Stamp copies there, `way` off on the
+    /// canvas: to the canvas' own (`canvas`), or to the symbol's.
+    pub fn copied(&self, way: (i64, i64), canvas: bool) -> Affine {
+        let there = Affine::translate(way.0 as f64, way.1 as f64).then(&self.to_canvas);
+        if canvas { there } else { self.to_symbol.then(&there) }
     }
 
     /// A way on the canvas in whole symbol pixels.
@@ -58,12 +117,21 @@ impl SymbolStroke {
         ((m.a * dx + m.c * dy).round() as i64, (m.b * dx + m.d * dy).round() as i64)
     }
 
-    /// The size in symbol pixels of a tip `size` canvas pixels big.
+    /// The size of a tip `size` canvas pixels big where it's drawn. At least about a pixel of the
+    /// symbol's, which would hardly be covered otherwise.
     pub fn tip(&self, size: f64) -> f64 {
+        match &self.sheet {
+            Some(s) => (size.max(1.0 / self.per_pixel) * s.scale).round().clamp(1.0, MAX_SHEET_TIP),
+            None => self.amount(size),
+        }
+    }
+
+    /// `size` canvas pixels in the symbol's.
+    pub fn amount(&self, size: f64) -> f64 {
         (size * self.per_pixel).round().clamp(1.0, MAX_TIP)
     }
 
-    /// The tools' settings with their tips in symbol pixels.
+    /// The tools' settings with their tips as big as they are drawn.
     pub fn tips(&self, paint: &PaintOptions) -> PaintOptions {
         let mut out = paint.clone();
         for size in [&mut out.eraser_size, &mut out.stamp_size] {
@@ -80,14 +148,16 @@ impl SymbolStroke {
     /// The box in the buffer that holds the canvas box `area`.
     pub fn in_buffer(&self, (l, t, r, b): Area) -> Area {
         const EPS: f64 = 1e-6;
-        let (x, y, w, h) = self.to_symbol.map_rect(l as f64, t as f64, (r - l) as f64, (b - t) as f64);
+        let found = map_box(&self.to_symbol, (l as f64, t as f64, r as f64, b as f64), self.middle);
+        // (All beyond a perspective's horizon: nothing.)
+        let Some((x, y, right, bottom)) = found else { return (0, 0, 0, 0) };
         let ((ox, oy), (bw, bh)) = (self.work.origin, self.work.size());
         let at = |v: f64, o: i64, most: u32| (v as i64 - o).clamp(0, i64::from(most));
         (
             at((x + EPS).floor(), ox, bw),
             at((y + EPS).floor(), oy, bh),
-            at((x + w - EPS).ceil(), ox, bw),
-            at((y + h - EPS).ceil(), oy, bh),
+            at((right - EPS).ceil(), ox, bw),
+            at((bottom - EPS).ceil(), oy, bh),
         )
     }
 
@@ -100,12 +170,15 @@ impl SymbolStroke {
 
     /// The canvas' picture in symbol space, within `window`.
     pub fn symbol_part(&self, picture: RgbaImage, window: Area) -> Option<Bitmap> {
+        let Some(method) = self.method.filter(|_| self.to_canvas.is_affine()) else {
+            return Some(Bitmap { x: window.0, y: window.1, image: seen(&picture, (0, 0), &self.to_canvas, window) });
+        };
         let made = firecraft_raster::transform::transform_image_in(
             &picture,
             0,
             0,
             &self.to_symbol,
-            self.method,
+            method,
             Some(window),
         )?;
         Some(Bitmap { x: made.1, y: made.2, image: made.0 })
@@ -120,7 +193,13 @@ impl SymbolStroke {
             (area.2 - area.0) as f64,
             (area.3 - area.1) as f64,
         );
-        let m = 3.0 + 2.0 / self.per_pixel;
+        let mut pixel = 1.0 / self.per_pixel;
+        if !self.to_canvas.is_affine() {
+            let (l, t, r, b) = self.in_symbol(area);
+            let corners = [(l, t), (r, t), (r, b), (l, b)];
+            pixel = corners.iter().map(|p| stretch(&self.to_canvas, (p.0 as f64, p.1 as f64)).1).fold(0.0, f64::max);
+        }
+        let m = 3.0 + 2.0 * pixel;
         let out = |v: f64| v.clamp(-1e9, 1e9) as i64;
         let (l, t) = (out((x - m).floor()), out((y - m).floor()));
         let (r, b) = (out((x + w + m).ceil()), out((y + h + m).ceil()));
@@ -163,9 +242,9 @@ impl DocState {
         }
     }
 
-    /// Whether the bitmap tools can paint on `r`: an instance of a Bitmap symbol, moved, scaled,
-    /// turned or slanted, but not in perspective, sliced or playing an animation. Not in a Symbol
-    /// Editor, whose document's symbols are only copies.
+    /// Whether the bitmap tools can paint on `r`: an instance of a Bitmap symbol, however it's
+    /// transformed, but not sliced or playing an animation. Not in a Symbol Editor, whose document's
+    /// symbols are only copies.
     pub(crate) fn paints_on_symbol(&self, r: ElementRef) -> bool {
         let Some(ElementKind::Instance { symbol, matrix, anim, .. }) = self.element(r).map(|e| &e.kind) else {
             return false;
@@ -173,7 +252,6 @@ impl DocState {
         let sym = self.doc.symbols.iter().find(|s| s.id == *symbol);
         self.symbol_link.is_none()
             && sym.is_some_and(|s| s.kind == SymbolKind::Bitmap && s.nine.is_none())
-            && matrix.is_affine()
             && matrix.invert().is_some()
             && !anim.plays()
     }
@@ -202,21 +280,27 @@ impl DocState {
         let to_canvas = drawn_matrix(matrix, placing);
         let to_symbol = to_canvas.invert()?;
         let inner = self.symbol_ctx().deeper(el);
-        let (w, h) = (i64::from(self.doc.width), i64::from(self.doc.height));
-        let (cx, cy, cw, ch) = to_symbol.map_rect(0.0, 0.0, w as f64, h as f64);
-        let canvas = (cx.floor() as i64, cy.floor() as i64, (cx + cw).ceil() as i64, (cy + ch).ceil() as i64);
-        let work = Work::new(sym, self.frame() % sym.frames.max(1), canvas, way, &inner)?;
+        let canvas = (self.doc.width, self.doc.height);
+        let (w, h) = (i64::from(canvas.0), i64::from(canvas.1));
+        let work = Work::new(sym, self.frame() % sym.frames.max(1), &to_canvas, canvas, way, &inner)?;
+        let held = work.held().unwrap_or((0, 0, i64::from(work.size().0), i64::from(work.size().1)));
+        let at = |from: i64, to: i64, origin: i64| (from + to) as f64 / 2.0 + origin as f64;
+        let middle = (at(held.0, held.2, work.origin.0), at(held.1, held.3, work.origin.1));
+        let warped = !to_canvas.is_affine() && !self.doc.mx_perspective;
         // What effects draw at the canvas' edge depends on what is just outside it.
         let m = el.effect_margin().clamp(0, 500);
         let window = (-m, -m, w + m, h + m);
         Some(SymbolStroke {
             symbol: *symbol,
             per_pixel: 1.0 / to_canvas.scale().max(1e-6),
+            middle: to_canvas.apply(middle.0, middle.1),
+            sheet: None,
             to_canvas,
             to_symbol,
             pressed: (0.0, 0.0),
             work,
-            method: inner.interpolation,
+            method: (!warped).then_some(inner.interpolation),
+            canvas,
             effects: el.effects.clone(),
             shown: RgbaImage::new((w + 2 * m) as u32, (h + 2 * m) as u32, firecraft_raster::Rgba::TRANSPARENT),
             window,
@@ -485,6 +569,163 @@ pub(crate) mod tests {
                 assert!(!retouch(&d, id).is_empty());
                 let off = worst(&live, &d.doc.render(0));
                 assert!(off <= 1, "{tool:?} {m:?}: {off} off");
+            }
+        }
+    }
+
+    /// The picture leaning back, wider at the bottom, from (70, 35) to (175, 120) on the canvas.
+    pub(crate) fn leaning() -> Affine {
+        let quad = [(-30.0, -40.0), (30.0, -40.0), (75.0, 45.0), (-70.0, 40.0)];
+        Affine::rect_to_quad((-60.0, -45.0, 120.0, 90.0), quad).expect("a perspective")
+    }
+
+    /// Instances a round tip isn't round in.
+    fn uneven() -> [Affine; 3] {
+        let wide = Affine { a: 0.9, d: 0.4, ..Affine::IDENTITY };
+        let slanted = Affine { a: 0.6, c: 0.5, d: 0.7, ..Affine::IDENTITY };
+        [leaning(), wide, slanted]
+    }
+
+    #[test]
+    fn on_a_distorted_symbol_it_looks_as_it_will_too() {
+        let mut crisp = options();
+        crisp.paint.pencil_anti_alias = false;
+        let mut faint = options();
+        faint.paint.blend = BlendMode::Multiply;
+        faint.paint.opacity = 60;
+        faint.paint.eraser_opacity = 60;
+        let mut keep = options();
+        keep.paint.preserve_transparency = true;
+        let steps = [
+            (PaintTool::Brush, options()),
+            (PaintTool::Brush, faint.clone()),
+            (PaintTool::Brush, keep),
+            (PaintTool::Eraser, options()),
+            (PaintTool::Eraser, faint),
+            (PaintTool::Pencil, options()),
+            (PaintTool::Pencil, crisp),
+        ];
+        for m in uneven() {
+            for mx in [false, true] {
+                for (tool, o) in &steps {
+                    let (mut d, id) = symbol(m);
+                    d.doc.mx_perspective = mx;
+                    let before = d.doc.render(0);
+                    assert!(d.begin_paint(*tool, 95.5, 72.5, o));
+                    for p in [(100.5, 74.5), (105.5, 78.5), (112.5, 90.5)] {
+                        d.extend_paint(p.0, p.1, false);
+                        d.flush_paint();
+                    }
+                    let live = d.doc.render(0);
+                    d.end_paint();
+                    assert!(!retouch(&d, id).is_empty(), "{tool:?} {m:?}");
+                    let after = d.doc.render(0);
+                    let off = worst(&live, &after);
+                    assert!(off <= 1, "{tool:?} MX {mx} {m:?}: {off} off");
+                    assert!(worst(&before, &after) > 40, "{tool:?} {m:?} shows");
+                    // Away from the stroke nothing moved.
+                    for p in [(80, 70), (90, 100), (125, 90)] {
+                        assert_eq!(before.get(p.0, p.1), after.get(p.0, p.1), "{tool:?} MX {mx} {m:?} at {p:?}");
+                    }
+                    d.undo();
+                    assert_eq!(worst(&before, &d.doc.render(0)), 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_tip_is_round_wherever_a_distorted_symbol_is_painted() {
+        // (A color the art hasn't.)
+        let mut o = options();
+        (o.stroke, o.stroke_size) = (Some(Rgba::new(255, 0, 255, 255)), 16);
+        for m in uneven() {
+            for (x, y) in [(100.5, 45.5), (95.5, 75.5), (110.5, 105.5), (20.5, 80.5)] {
+                let (mut d, _) = symbol(m);
+                stroke(&mut d, PaintTool::Brush, &[(x, y)], &o);
+                let shown = d.doc.render(0);
+                let (mut n, mut b) = (0, (999, 999, 0, 0));
+                for v in 0..160 {
+                    for u in 0..200 {
+                        if shown.get(u, v).is_some_and(|p| p.a > 127 && p.r > 170 && p.g < 90 && p.b > 170) {
+                            n += 1;
+                            b = (b.0.min(u), b.1.min(v), b.2.max(u + 1), b.3.max(v + 1));
+                        }
+                    }
+                }
+                let (w, h) = (b.2 - b.0, b.3 - b.1);
+                assert!((14..=18).contains(&w) && (14..=18).contains(&h), "{w} x {h} at {x}, {y} on {m:?}");
+                assert!((140..=235).contains(&n), "{n} pixels at {x}, {y} on {m:?}");
+                let middle = (f64::from((b.0 + b.2) as i32) / 2.0, f64::from((b.1 + b.3) as i32) / 2.0);
+                assert!((middle.0 - x).abs() <= 1.5 && (middle.1 - y).abs() <= 1.5, "{middle:?} for {x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_stamp_copies_what_is_seen_on_a_distorted_symbol() {
+        for m in uneven() {
+            for everything in [false, true] {
+                let (mut d, _) = symbol(m);
+                let before = d.doc.render(0);
+                let mut o = options();
+                (o.paint.stamp_size, o.paint.stamp_edge) = (14, 0);
+                o.paint.stamp_entire_document = everything;
+                let mut s = StampSource::default();
+                d.pick_stamp_source(&mut s, 88.5, 70.5);
+                assert!(d.begin_stamp(&mut s, 108.5, 78.5, &o));
+                d.extend_paint(110.5, 79.5, false);
+                d.end_paint();
+                let after = d.doc.render(0);
+                for (dx, dy) in [(0, 0), (2, -2), (-2, 3)] {
+                    let (a, b) = (before.get(88 + dx, 70 + dy), after.get(108 + dx, 78 + dy));
+                    let (a, b) = (a.expect("a pixel"), b.expect("a pixel"));
+                    let off = [a.r.abs_diff(b.r), a.g.abs_diff(b.g), a.a.abs_diff(b.a)].into_iter().max();
+                    assert!(off <= Some(6), "entire document {everything} {m:?}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stroke_goes_on_with_another_tip_on_a_distorted_symbol() {
+        for tool in [PaintTool::Brush, PaintTool::Eraser] {
+            let (mut d, id) = symbol(leaning());
+            let mut o = options();
+            o.paint.eraser_size = 5;
+            assert!(d.begin_paint(tool, 85.5, 72.5, &o));
+            d.extend_paint(95.5, 72.5, false);
+            d.pause_stroke();
+            (o.stroke_size, o.paint.eraser_size, o.paint.opacity) = (12, 12, 50);
+            d.resume_stroke(100.5, 95.5, &o);
+            d.extend_paint(115.5, 95.5, false);
+            d.flush_paint();
+            let live = d.doc.render(0);
+            d.end_paint();
+            let off = worst(&live, &d.doc.render(0));
+            assert!(off <= 1, "{tool:?}: {off} off");
+            d.undo();
+            assert!(retouch(&d, id).is_empty(), "{tool:?}: one step");
+        }
+    }
+
+    #[test]
+    fn strokes_past_the_horizon_draw_nothing_there() {
+        // The horizon is on the canvas, just over the picture's upper edge.
+        let quad = [(-12.0, -30.0), (12.0, -30.0), (90.0, 40.0), (-90.0, 40.0)];
+        let steep = Affine::rect_to_quad((-60.0, -45.0, 120.0, 90.0), quad).expect("a perspective");
+        for tool in [PaintTool::Brush, PaintTool::Eraser, PaintTool::Pencil] {
+            for alias in [false, true] {
+                let (mut d, _) = symbol(steep);
+                let before = d.doc.render(0);
+                let mut o = options();
+                o.paint.pencil_anti_alias = alias;
+                stroke(&mut d, tool, &[(100.5, 80.5), (100.5, 30.5), (100.5, 3.5), (150.5, 3.5)], &o);
+                let after = d.doc.render(0);
+                assert!(worst(&before, &after) > 40, "{tool:?}");
+                for p in [(70, 90), (130, 90), (100, 110), (150, 3), (40, 5)] {
+                    assert_eq!(before.get(p.0, p.1), after.get(p.0, p.1), "{tool:?} at {p:?}");
+                }
             }
         }
     }

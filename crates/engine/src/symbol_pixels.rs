@@ -18,13 +18,13 @@ pub(crate) type FillFor<'a> = &'a dyn Fn((f64, f64, f64, f64)) -> Option<Fill>;
 
 impl SymbolStroke {
     /// An amount of canvas pixels (a feather, say) in the symbol's; none stays none.
-    fn amount(&self, n: u32) -> u32 {
-        if n == 0 { 0 } else { self.tip(f64::from(n)) as u32 }
+    fn pixels(&self, n: u32) -> u32 {
+        if n == 0 { 0 } else { self.amount(f64::from(n)) as u32 }
     }
 
     fn edge(&self, edge: Edge) -> Edge {
         match edge {
-            Edge::Feather(n) => Edge::Feather(self.amount(n)),
+            Edge::Feather(n) => Edge::Feather(self.pixels(n)),
             hard_or_smooth => hard_or_smooth,
         }
     }
@@ -173,6 +173,7 @@ impl DocState {
             _ => Way::Over,
         };
         let Some(mut on) = self.symbol_stroke(r, way) else { return };
+        on.press(at);
         let selected = self.selected_part(&on);
         let whole = selected.is_some();
         let sized = PaintOptions { bucket_edge: on.edge(paint.bucket_edge), ..paint.clone() };
@@ -248,12 +249,13 @@ impl DocState {
         mut fill: ContentFillOptions,
     ) -> Result<(), ContentFilled> {
         let mut on = self.symbol_stroke(r, Way::Replace).ok_or(ContentFilled::NoBitmap)?;
+        on.press(at);
         // What lies around the picture is room, not something to copy.
         fill.picture = on.work.held();
         let selected = self.selected_part(&on);
         let sized = PaintOptions {
             bucket_edge: on.edge(paint.bucket_edge),
-            aware_expand: on.amount(paint.aware_expand),
+            aware_expand: on.pixels(paint.aware_expand),
             ..paint.clone()
         };
         let found = on.region(at, selected, |image, at, selected| content::area_at(image, at, selected.as_ref(), &sized));
@@ -299,7 +301,7 @@ mod tests {
 
     use super::*;
     use crate::PaintTool;
-    use crate::symbol_paint::tests::{LINE, flat, options, retouch, scaled, stroke, symbol, worst};
+    use crate::symbol_paint::tests::{LINE, flat, leaning, options, retouch, scaled, stroke, symbol, worst};
 
     /// The same done to the picture as a bitmap and as a Bitmap symbol at 100%.
     fn both(f: impl Fn(&mut DocState)) -> (DocState, DocState, u32) {
@@ -584,6 +586,98 @@ mod tests {
             for (x, y) in [(90, 74), (110, 74), (100, 85)] {
                 assert_eq!(after.get(x, y), before.get(x, y), "{m:?} at {x}, {y}");
             }
+        }
+    }
+
+    #[test]
+    fn marquees_and_fills_go_where_they_are_drawn_on_a_distorted_symbol() {
+        let mut o = options();
+        o.fill = Some(Rgba::new(0, 40, 255, 255));
+        o.paint.bucket_fill_selection = true;
+        for mx in [false, true] {
+            for fill in [None, Some(false), Some(true)] {
+                let (mut d, _) = symbol(leaning());
+                d.doc.mx_perspective = mx;
+                let before = d.doc.render(0);
+                d.marquee((94.0, 68.0, 110.0, 84.0), false, &o, Combine::Replace);
+                match fill {
+                    None => d.delete(),
+                    Some(false) => d.paint_bucket(100.5, 74.5, &o),
+                    Some(true) => d.gradient_bitmap((94.5, 74.5), (109.5, 74.5), &o),
+                }
+                for (x, y) in [(97, 71), (100, 76), (106, 80)] {
+                    let p = px(&d, x, y);
+                    let gray = ((x as f64 + 0.5 - 94.5) / 15.0 * 255.0) as u8;
+                    let right = match fill {
+                        None => p.a == 0,
+                        Some(false) => p.r <= 1 && p.g.abs_diff(40) <= 1 && p.b >= 254 && p.a >= 254,
+                        // (Black to white along the drag.)
+                        Some(true) => p.r.abs_diff(gray) <= 12 && p.r == p.b && p.a >= 254,
+                    };
+                    assert!(right, "{fill:?} MX {mx}: {p:?} at {x}, {y}");
+                }
+                let after = d.doc.render(0);
+                for (x, y) in [(90, 74), (114, 76), (100, 63), (100, 89)] {
+                    assert_eq!(after.get(x, y), before.get(x, y), "{fill:?} MX {mx} at {x}, {y}");
+                }
+            }
+        }
+        // Copied as it is seen.
+        let (mut d, _) = symbol(leaning());
+        d.marquee((94.0, 68.0, 110.0, 84.0), false, &o, Combine::Replace);
+        let copied = d.copy().and_then(|c| c.elements.first().map(|e| e.kind.clone()));
+        let Some(ElementKind::Bitmap(b)) = copied else { panic!("not a bitmap") };
+        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (94, 68, 16, 16));
+        assert_eq!(b.image.get(5, 5), Some(px(&d, 99, 73)));
+    }
+
+    /// [`striped`] as a symbol in perspective, its spot in the middle.
+    fn striped_leaning() -> DocState {
+        let mut d = striped(true);
+        let (id, r) = (d.doc.symbols[0].id, d.selection[0]);
+        let quad = [(50.0, 25.0), (110.0, 25.0), (145.0, 100.0), (15.0, 100.0)];
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *matrix = Affine::rect_to_quad((-120.0, -80.0, 240.0, 160.0), quad).expect("a perspective");
+        }
+        refresh_instances(&mut d.doc, id);
+        d
+    }
+
+    #[test]
+    fn content_aware_tools_work_on_a_distorted_symbol() {
+        for whole in [false, true] {
+            let mut d = striped_leaning();
+            let red = red_left(&d);
+            assert!(red > 40, "{red}");
+            let shown = d.doc.render(0);
+            // The middle of what is red.
+            let at: Vec<_> = (0..120i64)
+                .flat_map(|y| (0..160i64).map(move |x| (x, y)))
+                .filter(|p| shown.get(p.0, p.1).is_some_and(|p| p.a > 0 && p.r > 200 && p.g < 100))
+                .collect();
+            let n = at.len() as f64;
+            let x = at.iter().map(|p| p.0 as f64).sum::<f64>() / n + 0.5;
+            let y = at.iter().map(|p| p.1 as f64).sum::<f64>() / n + 0.5;
+            let mut o = options();
+            o.paint.aware_size = 24;
+            o.paint.aware_entire_document = whole;
+            assert_eq!(d.begin_content_stroke(x - 2.0, y, &o), Ok(()));
+            d.extend_content_stroke(x + 2.0, y);
+            let (area, at) = d.content_area().expect("brushed");
+            let (l, t, w, h) = area.bounds().expect("brushed");
+            assert!((26..=31).contains(&w) && (23..=27).contains(&h), "{w} x {h}");
+            let middle = (at.0 as f64 + f64::from(l) + f64::from(w) / 2.0, at.1 as f64 + f64::from(t) + f64::from(h) / 2.0);
+            assert!((middle.0 - x).abs() <= 1.5 && (middle.1 - y).abs() <= 1.5, "{middle:?} for {x}, {y}");
+            let job = d.content_job(true).expect("a job");
+            d.content_work_done(job.run());
+            let live = d.doc.render(0);
+            assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+            assert_eq!(red_left(&d), 0, "brush, entire document {whole}");
+            assert!(worst(&live, &d.doc.render(0)) <= 1);
+            d.undo();
+            assert_eq!(red_left(&d), red);
+            assert_eq!(d.content_aware_fill(x, y, &o), ContentFilled::Done);
+            assert_eq!(red_left(&d), 0, "fill, entire document {whole}");
         }
     }
 

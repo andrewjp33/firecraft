@@ -314,6 +314,11 @@ pub struct LivePaint {
     origin: (i64, i64),
     /// The buffer before the stroke.
     base: RgbaImage,
+    /// The size of what the stroke is drawn on: the buffer, or on some Bitmap symbols a sheet, which
+    /// `origin`, `points`, `painted`, `keep` and so on are then in.
+    board: (u32, u32),
+    /// How far apart the Eraser's dabs are.
+    dab_step: f64,
     /// The pixel selection, in buffer coordinates: painting stays inside it.
     clip: Option<Mask>,
     keep_alpha: bool,
@@ -394,6 +399,7 @@ impl LivePaint {
 
     /// Go on at a canvas point, not joined to what is drawn so far, with the tip `options` has.
     fn start_segment(&mut self, at: (f64, f64), options: &ToolOptions) {
+        let pressed = self.symbol.as_mut().map_or(at, |s| s.press(at));
         if let (Some(ink), Some(c)) = (&mut self.ink, self.options.stroke) {
             // (The Pencil's tip has no settings.)
             if self.tool == PaintTool::Brush {
@@ -419,7 +425,7 @@ impl LivePaint {
         self.first += self.points.len();
         #[cfg(test)]
         self.segments.push(self.points.clone());
-        self.points = vec![self.symbol.as_mut().map_or(at, |s| s.press(at))];
+        self.points = vec![pressed];
         self.fed = 0;
         self.carry = 0.0;
         self.restart = false;
@@ -486,21 +492,21 @@ impl LivePaint {
         if self.fed == 0 {
             stamps.extend(centres.first().copied());
         }
-        // One dab per pixel along the stroke.
+        // One dab per (canvas) pixel along the stroke.
         for (&(ax, ay), &(bx, by)) in centres.iter().zip(centres.iter().skip(1)) {
             let len = (bx - ax).hypot(by - ay);
             if len <= 0.0 {
                 continue;
             }
-            let mut t = 1.0 - self.carry;
+            let mut t = self.dab_step - self.carry;
             while t <= len {
                 let f = t / len;
                 stamps.push((ax + (bx - ax) * f, ay + (by - ay) * f));
-                t += 1.0;
+                t += self.dab_step;
             }
-            self.carry = (self.carry + len) % 1.0;
+            self.carry = (self.carry + len) % self.dab_step;
         }
-        let (w, h) = (self.base.width() as i64, self.base.height() as i64);
+        let (w, h) = (i64::from(self.board.0), i64::from(self.board.1));
         let mut area = None;
         for s in stamps {
             let (l, t, r, b) = e.dab.bounds(s);
@@ -563,11 +569,7 @@ impl LivePaint {
             self.erase_into(&mut out, area, e);
             return out;
         }
-        let mut layer = match (&self.ink, &self.clone) {
-            (Some(ink), _) => ink.layer(area),
-            (None, Some(clone)) => clone.layer(area),
-            (None, None) => return out,
-        };
+        let Some(mut layer) = self.layer(area) else { return out };
         let before = self.keep_alpha.then(|| out.clone());
         if let Some(clip) = &self.clip {
             for (i, px) in layer.pixels_mut().iter_mut().enumerate() {
@@ -590,12 +592,34 @@ impl LivePaint {
         out
     }
 
+    /// What was drawn so far, in the buffer's `area`.
+    fn layer(&self, area: Area) -> Option<RgbaImage> {
+        let on = self.symbol.as_ref().and_then(|on| Some((on, on.sheet.as_ref()?)));
+        let Some((on, sheet)) = on else {
+            return match (&self.ink, &self.clone) {
+                (Some(ink), _) => Some(ink.layer(area)),
+                (None, Some(clone)) => Some(clone.layer(area)),
+                (None, None) => None,
+            };
+        };
+        let inside = on.in_symbol(area);
+        if let Some(clone) = &self.clone {
+            return clone.layer_on(sheet, inside);
+        }
+        let under = sheet.under(inside);
+        Some(sheet.layer(&self.ink.as_ref()?.layer(under), (under.0, under.1), inside))
+    }
+
     /// How much of the buffer's pixel (x, y) the eraser takes away, 0 to 1. Opacity applies to the
     /// whole stroke: overlapping dabs don't add up past it.
     fn erased(&self, x: i64, y: i64, opacity: f64) -> f64 {
-        let inside = self.clip.as_ref().map_or(1.0, |m| f64::from(m.get(x, y)) / 255.0);
         let at = y * i64::from(self.base.width()) + x;
-        let left = self.keep.get(at as usize).copied().unwrap_or(1.0);
+        self.taken((x, y), self.keep.get(at as usize).copied().unwrap_or(1.0), opacity)
+    }
+
+    /// [`erased`](Self::erased) where the dabs left `left`.
+    fn taken(&self, (x, y): (i64, i64), left: f32, opacity: f64) -> f64 {
+        let inside = self.clip.as_ref().map_or(1.0, |m| f64::from(m.get(x, y)) / 255.0);
         (1.0 - f64::from(left)) * opacity * inside
     }
 
@@ -819,6 +843,8 @@ impl DocState {
             target,
             origin,
             base,
+            board: (bw, bh),
+            dab_step: 1.0,
             clip,
             keep_alpha,
             opacity: match tool {
@@ -871,13 +897,23 @@ impl DocState {
         // (Otherwise the symbol's pixels see to it.)
         let keep_alpha = keep_alpha && way == Way::Replace;
         let Some(mut on) = self.symbol_stroke(target, way) else { return false };
+        // The Pencil without Anti-Alias fills whole pixels: the symbol's own.
+        if tool != PaintTool::Pencil || paint.pencil_anti_alias {
+            on.take_sheet(match tool {
+                PaintTool::Brush => f64::from(opts.stroke_size),
+                PaintTool::Pencil => 1.0,
+                PaintTool::Eraser => f64::from(paint.eraser_size),
+                PaintTool::RubberStamp => f64::from(paint.stamp_size),
+            });
+        }
         let point = on.press(at);
-        let (origin, (bw, bh)) = (on.work.origin, on.work.size());
+        let (origin, (bw, bh)) = on.board();
         let color = match tool {
             PaintTool::Eraser | PaintTool::RubberStamp => Rgba::TRANSPARENT,
             _ => {
                 let Some(stroke) = opts.stroke else { return false };
-                let (px, py) = (point.0.floor() as i64 - origin.0, point.1.floor() as i64 - origin.1);
+                let under = on.point(at);
+                let (px, py) = (under.0.floor() as i64 - on.work.origin.0, under.1.floor() as i64 - on.work.origin.1);
                 match opts.fill {
                     Some(fill)
                         if tool == PaintTool::Pencil
@@ -890,7 +926,7 @@ impl DocState {
                 }
             }
         };
-        // The tips are as big as on the canvas, in the symbol's own pixels.
+        // The tips are as big as on the canvas.
         let stroke = match tool {
             PaintTool::Eraser | PaintTool::RubberStamp => None,
             PaintTool::Pencil => Some(pencil(color, paint.pencil_anti_alias)),
@@ -905,6 +941,13 @@ impl DocState {
         let goes_on = earlier.is_some();
         let (changed, source) = earlier.map_or((false, None), |e| (e.changed, e.source));
         let clone = copy_from.map(|way| {
+            if on.sheet.is_some() {
+                let whole = paint.stamp_entire_document;
+                let (source, at) = source.unwrap_or_else(|| {
+                    if whole { (self.doc.render(self.frame()), (0, 0)) } else { (on.work.before().clone(), on.work.origin) }
+                });
+                return CloneInk::new(&tips, source, at, (bw, bh)).through(on.copied(way, whole));
+            }
             let (dx, dy) = on.vector(way);
             let (source, from) = match source {
                 Some((s, at)) => (s, (at.0 + origin.0, at.1 + origin.1)),
@@ -941,6 +984,8 @@ impl DocState {
             target,
             origin,
             base: on.work.base().clone(),
+            board: (bw, bh),
+            dab_step: on.sheet.as_ref().map_or(1.0, |s| s.scale),
             clip,
             keep_alpha,
             opacity: match tool {
@@ -992,12 +1037,12 @@ impl DocState {
             return;
         };
         let canvas = (x, y);
-        let (x, y) = live.symbol.as_ref().map_or(canvas, |s| s.point(canvas));
+        let (x, y) = live.symbol.as_ref().map_or(canvas, |s| s.place(canvas));
         if constrain && live.clone.is_none() {
             let Some(&start) = live.points.first() else { return };
             // (Level and upright on the canvas, however the symbol is turned.)
             let end = match &live.symbol {
-                Some(s) => s.point(constrained(s.pressed, canvas)),
+                Some(s) => s.place(constrained(s.pressed, canvas)),
                 None => constrained(start, canvas),
             };
             live.points = vec![start, end];
@@ -1025,15 +1070,24 @@ impl DocState {
             return;
         };
         let (l, t) = (area.0, area.1);
-        if let Some(mut on) = live.symbol.take() {
-            if let Some(e) = &live.erase {
-                on.work.erase(area, |x, y| live.erased(x, y, e.opacity));
-            } else {
-                let blended = !matches!(live.blend, BlendMode::Normal | BlendMode::Erase);
-                let part = live.render(area, math, blended.then(|| on.work.before()));
-                on.work.paint(area, &part);
-            }
+        if let Some(on) = &live.symbol {
             live.painted = Some(union(live.painted, area));
+            let Some(area) = on.changed_by(area) else { return };
+            let part = live.erase.is_none().then(|| {
+                let blended = !matches!(live.blend, BlendMode::Normal | BlendMode::Erase);
+                live.render(area, math, blended.then(|| on.work.before()))
+            });
+            let left = on.sheet.as_ref().filter(|_| part.is_none()).map(|s| s.values(&live.keep, 1.0, on.in_symbol(area)));
+            let Some(mut on) = live.symbol.take() else { return };
+            match (part, &live.erase, left) {
+                (Some(part), ..) => on.work.paint(area, &part),
+                (None, Some(e), Some(left)) => on.work.erase(area, |x, y| {
+                    let at = (y - area.1) * (area.2 - area.0) + x - area.0;
+                    live.taken((x, y), left.get(at as usize).copied().unwrap_or(1.0), e.opacity)
+                }),
+                (None, Some(e), None) => on.work.erase(area, |x, y| live.erased(x, y, e.opacity)),
+                (None, None, _) => {}
+            }
             live.symbol = Some(on);
             self.show_symbol_stroke(Some(area));
             return;
@@ -1165,7 +1219,10 @@ impl DocState {
             changed: live.changed || painted,
             source: live.clone.as_ref().filter(|_| same_source).map(|c| {
                 let (source, from) = c.source();
-                (source.clone(), (from.0 - live.origin.0, from.1 - live.origin.1))
+                // (On a sheet it's where the source itself begins.)
+                let on_sheet = live.symbol.as_ref().is_some_and(|on| on.sheet.is_some());
+                let origin = if on_sheet { (0, 0) } else { live.origin };
+                (source.clone(), (from.0 - origin.0, from.1 - origin.1))
             }),
         };
         if !self.begin_stroke(live.tool, x, y, opts, live.copy_from, Some(earlier)) {

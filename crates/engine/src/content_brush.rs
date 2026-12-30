@@ -34,6 +34,8 @@ pub struct ContentStroke {
     at: (i64, i64),
     /// What was brushed, and how strongly (the tip's soft edge).
     area: Mask,
+    /// The same on the sheet, on a Bitmap symbol that needs one ([`firecraft_doc::sheet`]).
+    drawn: Vec<u8>,
     /// The pixel selection: only inside it can be brushed.
     clip: Option<Mask>,
     /// Without Fill Transparent Pixels, the picture's transparent pixels, which stay as they are;
@@ -103,7 +105,9 @@ fn clear_in(picture: &RgbaImage, fill_transparent: bool) -> Option<Mask> {
 impl ContentStroke {
     /// Brush from the last point to `to`; what changed, in the picture's pixels.
     fn brush(&mut self, to: (f64, f64)) -> Option<Area> {
-        let (w, h) = (i64::from(self.area.width()), i64::from(self.area.height()));
+        let on = self.symbol.as_ref().filter(|on| on.sheet.is_some());
+        let (at, (w, h)) = on.map_or((self.at, (self.area.width(), self.area.height())), |on| on.board());
+        let (w, h) = (i64::from(w), i64::from(h));
         let from = self.last;
         self.last = to;
         // Dabs close enough together that the stroke's sides are smooth.
@@ -112,8 +116,8 @@ impl ContentStroke {
         let mut touched = None;
         for k in 1..=n as u32 {
             let s = f64::from(k) / n;
-            let p = (from.0 + (to.0 - from.0) * s - self.at.0 as f64, from.1 + (to.1 - from.1) * s - self.at.1 as f64);
-            self.dab.raise(p, self.area.data_mut(), w, h);
+            let p = (from.0 + (to.0 - from.0) * s - at.0 as f64, from.1 + (to.1 - from.1) * s - at.1 as f64);
+            self.dab.raise(p, if on.is_some() { &mut self.drawn } else { self.area.data_mut() }, w, h);
             touched = Some(union(touched, self.dab.bounds(p)));
         }
         let (l, t, r, b) = touched?;
@@ -121,6 +125,17 @@ impl ContentStroke {
         if l >= r || t >= b {
             return None;
         }
+        let (l, t, r, b) = match on.and_then(|on| Some((on, on.sheet.as_ref()?))) {
+            Some((on, sheet)) => {
+                let (l, t, r, b) = on.changed_by((l, t, r, b))?;
+                let covers = sheet.covers(&self.drawn, on.in_symbol((l, t, r, b)));
+                for (i, v) in covers.into_iter().enumerate() {
+                    self.area.set(l + i as i64 % (r - l), t + i as i64 / (r - l), v);
+                }
+                (l, t, r, b)
+            }
+            None => (l, t, r, b),
+        };
         if let Some(clip) = &self.clip {
             for y in t..b {
                 for x in l..r {
@@ -241,6 +256,7 @@ impl DocState {
             origin,
             at,
             area: Mask::new(w, h),
+            drawn: Vec::new(),
             clip,
             clear,
             over_clear: false,
@@ -268,6 +284,7 @@ impl DocState {
     fn begin_content_on_symbol(&mut self, target: ElementRef, at: (f64, f64), opts: &ToolOptions) -> Result<(), ContentFilled> {
         let paint = &opts.paint;
         let mut on = self.symbol_stroke(target, Way::Replace).ok_or(ContentFilled::NoBitmap)?;
+        on.take_sheet(f64::from(paint.aware_size));
         let point = on.press(at);
         let whole = paint.aware_entire_document;
         let base = on.work.before().clone();
@@ -290,6 +307,7 @@ impl DocState {
             origin,
             at: origin,
             area: Mask::new(w, h),
+            drawn: on.sheet.as_ref().map_or_else(Vec::new, |s| vec![0; s.size.0 as usize * s.size.1 as usize]),
             clip,
             clear: clear_in(&picture, paint.aware_fill_transparent),
             over_clear: false,
@@ -362,7 +380,13 @@ impl DocState {
         let Some(s) = self.content_stroke.as_mut() else { return };
         let paint = &opts.paint;
         let size = f64::from(paint.aware_size.max(1));
-        let (size, at) = s.symbol.as_ref().map_or((size, (x, y)), |on| (on.tip(size), on.point((x, y))));
+        let (size, at) = match &mut s.symbol {
+            Some(on) => {
+                let at = on.press((x, y));
+                (on.tip(size), at)
+            }
+            None => (size, (x, y)),
+        };
         s.dab = Dab::new(size, true, f64::from(paint.aware_edge));
         s.refine = paint.aware_refine;
         s.last = at;
@@ -373,7 +397,7 @@ impl DocState {
     fn brush_content(&mut self, x: f64, y: f64) {
         let Some(s) = self.content_stroke.as_mut() else { return };
         s.pointer = (x, y);
-        let to = s.symbol.as_ref().map_or((x, y), |on| on.point((x, y)));
+        let to = s.symbol.as_ref().map_or((x, y), |on| on.place((x, y)));
         // Where it's filled already only the tip's soft edge changes.
         if let Some(touched) = s.brush(to)
             && s.done.is_some()

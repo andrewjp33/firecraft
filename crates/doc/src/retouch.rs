@@ -11,6 +11,7 @@ use firecraft_raster::transform::{Affine, Resample, transform_image_in};
 use firecraft_raster::{BlendMode, ColorMath, Mask, Rgba, RgbaImage};
 
 use crate::element::{Bitmap, Element, ElementKind, MaskFlags, MaskMode, Placing};
+use crate::sheet::{canvas_box, in_front};
 use crate::{Layer, RenderCtx, Symbol, SymbolKind, names};
 
 /// FireCraft's mark (`FCRi`) on what it writes for a Bitmap symbol.
@@ -482,13 +483,21 @@ pub struct Work {
 }
 
 impl Work {
-    /// The buffer for a stroke on `sym` (its frame `frame`), reaching over `canvas` (symbol space) as
-    /// far as that isn't too big. `None`: the symbol is too big to paint on.
-    pub fn new(sym: &Symbol, frame: usize, canvas: Area, way: Way, ctx: &RenderCtx) -> Option<Work> {
+    /// The buffer for a stroke on `sym` (its frame `frame`), whose instance `to_canvas` draws, reaching
+    /// over a canvas of size `canvas` as far as that isn't too big and lies in front of a
+    /// perspective's horizon. `None`: the symbol is too big to paint on, or not all in front.
+    pub fn new(sym: &Symbol, frame: usize, to_canvas: &Affine, canvas: (u32, u32), way: Way, ctx: &RenderCtx) -> Option<Work> {
         let art = draw(&sym.art(frame), ctx).ok()?;
         let r = &sym.retouch;
         let own = [art.as_ref(), r.paint_bitmap(), r.erased_bitmap()];
         let own = own.into_iter().fold(None, |a, b| union(a, b.map(area_of)));
+        // (An empty symbol: its middle.)
+        let around = own.unwrap_or((0, 0, 0, 0));
+        // (All of the canvas can lie beyond the horizon.)
+        let mut canvas = canvas_box(to_canvas, around, canvas).or(own)?;
+        if !to_canvas.is_affine() {
+            canvas = in_front(to_canvas, around, union(own, Some(canvas))?)?;
+        }
         let (l, t, rr, b) = room(own, canvas);
         let (w, h) = (rr - l, b - t);
         if w <= 0 || h <= 0 || w.saturating_mul(h) > MAX_PIXELS + MAX_PIXELS / 2 {
@@ -748,14 +757,20 @@ impl Work {
         self.held
     }
 
-    /// The picture now as `matrix` (from symbol space) puts it on the canvas, within `window`.
-    pub fn on_canvas(&self, matrix: &Affine, method: Resample, window: Area) -> Option<Bitmap> {
+    /// The picture now as `matrix` (from symbol space) puts it on the canvas, within `window`. In a
+    /// perspective without a `method` it's warped as the document draws such instances.
+    pub fn on_canvas(&self, matrix: &Affine, method: Option<Resample>, window: Area) -> Option<Bitmap> {
         let (l, t, r, b) = self.held?;
         // Cut as the finished picture will be: its edges stay as sharp.
         let mut image = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::TRANSPARENT);
         image.copy_from(&self.flat, -l, -t);
-        let (image, x, y) =
-            transform_image_in(&image, self.origin.0 + l, self.origin.1 + t, matrix, method, Some(window))?;
+        let at = (self.origin.0 + l, self.origin.1 + t);
+        let Some(method) = method else {
+            let size = ((window.2 - window.0).max(0) as u32, (window.3 - window.1).max(0) as u32);
+            let image = crate::element::warp_pixels(&image, at, matrix, 1.0, (window.0, window.1, size.0, size.1))?;
+            return Some(Bitmap { x: window.0, y: window.1, image });
+        };
+        let (image, x, y) = transform_image_in(&image, at.0, at.1, matrix, method, Some(window))?;
         Some(Bitmap { x, y, image })
     }
 }

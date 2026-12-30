@@ -313,7 +313,7 @@ fn contents_extent(children: &[Element], inner: &RenderCtx) -> Option<(f64, f64,
 /// Warps `flat` (its pixel (0, 0) at (`fx`, `fy`), drawn `detail` times enlarged) through `matrix`
 /// into the output area (`ox`, `oy`, `w`, `h`). Each output pixel is mapped back; only points in front
 /// of the horizon show.
-fn warp_pixels(
+pub(crate) fn warp_pixels(
     flat: &RgbaImage,
     (fx, fy): (i64, i64),
     matrix: &Affine,
@@ -1792,7 +1792,7 @@ impl Element {
         let method = ctx.deeper(self).interpolation;
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol);
         // A Bitmap symbol's picture stays where it is when painting makes it bigger.
-        if sym.is_some_and(|s| s.kind == crate::SymbolKind::Bitmap) && matrix.is_affine() {
+        if sym.is_some_and(|s| s.kind == crate::SymbolKind::Bitmap) {
             let matrix = crate::retouch::drawn_matrix(matrix, placing);
             out.iter_mut().for_each(|e| map_instance_child(e, &matrix, method, true));
             return Some(out);

@@ -1359,7 +1359,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
                     toggle_lock = Some(li);
                 }
-                let icon = if layer.web { Glyph::Globe } else { Glyph::Folder };
+                let icon = match layer {
+                    l if l.web => Glyph::Globe,
+                    l if l.is_painting() => Glyph::Painting,
+                    _ => Glyph::Folder,
+                };
                 if st
                     .renaming
                     .as_ref()
