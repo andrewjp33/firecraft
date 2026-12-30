@@ -7,6 +7,7 @@
 //! or the target is narrower than both margins together, the axis falls back to plain scaling.
 
 use crate::image::{Rgba, RgbaImage};
+use crate::splat::par_rows;
 
 /// Mapping of one axis from a reference range `[lo, hi]` to a target range `[lo2, hi2]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +97,127 @@ impl AxisMap {
             (g1, g2)
         }
     }
+}
+
+impl AxisMap {
+    /// How much the middle is stretched, or all of it if it isn't sliced.
+    fn middle_scale(&self) -> f64 {
+        let (from, to) = if self.nine {
+            (self.hi - self.m2 - self.lo - self.m1, self.hi2 - self.m2 - self.lo2 - self.m1)
+        } else {
+            (self.hi - self.lo, self.hi2 - self.lo2)
+        };
+        if from == 0.0 { 1.0 } else { to / from }
+    }
+
+    /// How much what is at `x` (reference space) is stretched.
+    pub fn scale_at(&self, x: f64) -> f64 {
+        let corner = self.nine && (x < self.lo + self.m1 || x >= self.hi - self.m2);
+        if corner { 1.0 } else { self.middle_scale() }
+    }
+
+    pub fn most_scale(&self) -> f64 {
+        self.middle_scale().max(if self.nine { 1.0 } else { 0.0 })
+    }
+
+    /// The same mapping with its ends far away, for a picture that reaches past them: the outermost
+    /// slice there goes on (without a margin on that side, the middle).
+    pub fn endless(&self) -> AxisMap {
+        const FAR: f64 = 16_777_216.0;
+        let s = self.middle_scale();
+        let end = |m: f64| if self.nine && m > 0.0 { (m + FAR, FAR) } else { (m, FAR * s) };
+        let ((m1, low), (m2, high)) = (end(self.m1), end(self.m2));
+        AxisMap {
+            lo: self.lo - FAR,
+            hi: self.hi + FAR,
+            m1,
+            m2,
+            lo2: self.lo2 - low,
+            hi2: self.hi2 + high,
+            nine: self.nine,
+        }
+    }
+
+    /// For each of `n` target pixels from `first`: the source pixels it is made of (from the first of
+    /// `len` at `origin`) and their shares. Between them where the slice is enlarged, the average of
+    /// all under it where it is shrunk, never across a guide.
+    fn shares(&self, first: i64, n: u32, origin: i64, len: u32, nearest: bool) -> Vec<Vec<(usize, f32)>> {
+        let most = i64::from(len) - 1;
+        let row = |t: u32| {
+            let c = first as f64 + f64::from(t) + 0.5;
+            let at = self.invert(c) - origin as f64;
+            let (a, b) = self.source_slice(c);
+            let (a, b) = ((a.round() as i64 - origin).clamp(0, most), (b.round() as i64 - 1 - origin).clamp(0, most));
+            let near = |i: i64| i.clamp(a, b.max(a)) as usize;
+            if nearest {
+                return vec![(near(at.floor() as i64), 1.0)];
+            }
+            let (at, reach) = (at - 0.5, (1.0 / self.scale_at(self.invert(c)).max(1e-6)).max(1.0));
+            let mut out: Vec<(usize, f32)> = Vec::new();
+            let mut sum = 0.0;
+            // (Not further than the picture: what is beyond counts as its edge.)
+            let (from, to) = ((at - reach).ceil().max(-reach - 1.0), (at + reach).floor().min(most as f64 + reach + 1.0));
+            for i in from as i64..=to as i64 {
+                let share = (1.0 - (i as f64 - at).abs() / reach).max(0.0) as f32;
+                sum += share;
+                match out.last_mut() {
+                    Some((j, s)) if *j == near(i) => *s += share,
+                    _ => out.push((near(i), share)),
+                }
+            }
+            if sum <= 0.0 {
+                return vec![(near(at.round() as i64), 1.0)];
+            }
+            out.iter_mut().for_each(|(_, s)| *s /= sum);
+            out
+        };
+        (0..n).map(row).collect()
+    }
+}
+
+/// [`resample`] with what is shrunk averaged, not sampled, or (`nearest`) every pixel taken as it is.
+pub fn resample_averaged(
+    img: &RgbaImage,
+    origin: (i64, i64),
+    mx: &AxisMap,
+    my: &AxisMap,
+    target_origin: (i64, i64),
+    size: (u32, u32),
+    nearest: bool,
+) -> RgbaImage {
+    let mut out = RgbaImage::new(size.0, size.1, Rgba::TRANSPARENT);
+    if img.width() == 0 || img.height() == 0 || size.0 == 0 {
+        return out;
+    }
+    let columns = mx.shares(target_origin.0, size.0, origin.0, img.width(), nearest);
+    let rows = my.shares(target_origin.1, size.1, origin.1, img.height(), nearest);
+    let (w, from, pixels) = (size.0 as usize, img.width() as usize, img.pixels());
+    par_rows(out.pixels_mut(), w, |first, part| {
+        for (row, line) in rows.iter().skip(first / w).zip(part.chunks_mut(w)) {
+            for (column, px) in columns.iter().zip(line) {
+                if let ([(x, _)], [(y, _)]) = (column.as_slice(), row.as_slice()) {
+                    *px = pixels.get(y * from + x).copied().unwrap_or(Rgba::TRANSPARENT);
+                    continue;
+                }
+                let mut sum = [0.0f32; 4];
+                for (y, sy) in row {
+                    for (x, sx) in column {
+                        let Some(p) = pixels.get(y * from + x) else { continue };
+                        let a = f32::from(p.a) * sx * sy;
+                        let c = [f32::from(p.r) * a, f32::from(p.g) * a, f32::from(p.b) * a, a];
+                        sum.iter_mut().zip(c).for_each(|(s, c)| *s += c);
+                    }
+                }
+                let [r, g, b, a] = sum;
+                let alpha = a.round() as u8;
+                if alpha > 0 {
+                    let c = |v: f32| (v / a).round().clamp(0.0, 255.0) as u8;
+                    *px = Rgba::new(c(r), c(g), c(b), alpha);
+                }
+            }
+        }
+    });
+    out
 }
 
 /// Guides as insets from the reference box edges (Fireworks shows them as four dashed lines).
@@ -227,6 +349,51 @@ mod tests {
         for x2 in [0.0, 5.0, 10.0, 50.0, 90.0, 95.0, 100.0] {
             assert!((m.apply(m.invert(x2)) - x2).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn endless_it_goes_on_as_at_its_ends() {
+        let m = AxisMap::new(0.0, 30.0, 10.0, 20.0, 0.0, 100.0).endless();
+        for (x, y) in [(-5.0, -5.0), (0.0, 0.0), (10.0, 10.0), (15.0, 50.0), (30.0, 100.0), (37.0, 107.0)] {
+            assert!((m.apply(x) - y).abs() < 1e-6 && (m.invert(y) - x).abs() < 1e-6, "{x}");
+        }
+        assert_eq!((m.scale_at(-5.0), m.scale_at(15.0), m.most_scale()), (1.0, 8.0, 8.0));
+        // Without a margin on the left, and not sliced at all: the scale goes on.
+        let m = AxisMap::new(0.0, 30.0, -5.0, 20.0, 0.0, 50.0).endless();
+        assert!((m.apply(-10.0) + 20.0).abs() < 1e-6 && (m.apply(35.0) - 55.0).abs() < 1e-6);
+        let m = AxisMap::new(0.0, 30.0, 10.0, 20.0, 0.0, 15.0).endless();
+        assert!((m.apply(-10.0) + 5.0).abs() < 1e-6 && (m.apply(40.0) - 20.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn averaged_it_enlarges_the_same_and_misses_nothing_when_shrinking() {
+        let mut img = RgbaImage::new(30, 30, Rgba::TRANSPARENT);
+        for y in 0..30 {
+            for x in 0..30 {
+                // Stripes in the middle.
+                let v = if (10..20).contains(&x) && x % 2 == 0 { 255 } else { (y * 8) as u8 };
+                img.set(x, y, Rgba::new(v, (x * 8) as u8, 40, 255 - (x * 3) as u8));
+            }
+        }
+        let ins = Insets { left: 10.0, top: 10.0, right: 10.0, bottom: 10.0 };
+        let (mx, my) = maps((0.0, 0.0, 30.0, 30.0), (0.0, 0.0, 90.0, 60.0), ins);
+        let a = resample(&img, (0.0, 0.0), &mx, &my, (0, 0), (90, 60));
+        let b = resample_averaged(&img, (0, 0), &mx, &my, (0, 0), (90, 60), false);
+        for (p, q) in a.pixels().iter().zip(b.pixels()) {
+            assert!(p.r.abs_diff(q.r) <= 1 && p.g.abs_diff(q.g) <= 1 && p.a.abs_diff(q.a) <= 1, "{p:?} {q:?}");
+        }
+        // The middle on two pixels: both show both kinds of stripe.
+        let (mx, my) = maps((0.0, 0.0, 30.0, 30.0), (0.0, 0.0, 22.0, 30.0), ins);
+        let out = resample_averaged(&img, (0, 0), &mx, &my, (0, 0), (22, 30), false);
+        for x in [10, 11] {
+            let r = out.get(x, 0).map_or(0, |p| p.r);
+            assert!((90..=165).contains(&r), "{r}");
+        }
+        // The corners are as they were.
+        assert_eq!((out.get(9, 5), out.get(12, 25)), (img.get(9, 5), img.get(20, 25)));
+        // A part of it is the same as that part of the whole.
+        let part = resample_averaged(&img, (0, 0), &mx, &my, (8, 4), (6, 9), false);
+        assert_eq!(part.get(3, 2), out.get(11, 6));
     }
 
     #[test]

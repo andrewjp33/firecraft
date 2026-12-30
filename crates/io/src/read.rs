@@ -64,7 +64,7 @@ pub fn document_from_fireworks(fw: &FwPng) -> Result<Document> {
     firecraft_doc::refresh_nested_instance_bounds(&mut symbols);
     let symbol_info = symbols
         .iter()
-        .map(|s| (s.id, (s.name.clone(), symbol_bounds(s))))
+        .map(|s| (s.id, (s.name.clone(), s.content_bounds())))
         .collect();
     let ctx = Ctx {
         tiles: &tiles,
@@ -159,7 +159,7 @@ pub(crate) fn read_page_layers(doc: &Document, root: &Node, nodes: &[Node]) -> V
         origin: (root.float_of("XLC").unwrap_or(0.0), root.float_of("YLC").unwrap_or(0.0)),
         // Only Fireworks CS's files have pages.
         cs: true,
-        symbols: doc.symbols.iter().map(|s| (s.id, (s.name.clone(), symbol_bounds(s)))).collect(),
+        symbols: doc.symbols.iter().map(|s| (s.id, (s.name.clone(), s.content_bounds()))).collect(),
         mx_text: doc.mx_text,
     };
     nodes.iter().map(|n| read_layer(n, &ctx)).collect()
@@ -328,26 +328,6 @@ fn read_symbol(m: &Node, ctx: &Ctx) -> Option<Symbol> {
         symbol.read_plain(painting);
     }
     Some(symbol)
-}
-
-/// Union of the symbol's frame-1 content bounds.
-fn symbol_bounds(s: &Symbol) -> Option<(f64, f64, f64, f64)> {
-    let bs: Vec<_> = s
-        .layers
-        .iter()
-        .filter(|l| !l.web)
-        .flat_map(|l| l.elements(0))
-        .chain(s.retouch.paint.as_ref().filter(|p| p.visible))
-        .filter_map(|e| e.bounds())
-        .collect();
-    if bs.is_empty() {
-        return None;
-    }
-    let x0 = bs.iter().map(|b| b.0).fold(f64::MAX, f64::min);
-    let y0 = bs.iter().map(|b| b.1).fold(f64::MAX, f64::min);
-    let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::MIN, f64::max);
-    let y1 = bs.iter().map(|b| b.1 + b.3).fold(f64::MIN, f64::max);
-    Some((x0, y0, x1 - x0, y1 - y0))
 }
 
 /// `ALSv`: symbol id `MSNi` and placement `MTXv` (symbol space -> document space; FireCraft keeps
@@ -1250,6 +1230,26 @@ mod bitmap_symbol_tests {
                 assert!(la.elements(0).iter().zip(lb.elements(0)).all(|(x, y)| x.kind == y.kind));
             }
             assert!(back.render(0) == doc.render(0));
+        }
+    }
+
+    #[test]
+    fn its_nine_slice_guides_come_back_too() {
+        for m in [Affine { a: 1.6, d: 0.8, ..Affine::IDENTITY }, Affine { a: 1.4, c: 0.6, d: 1.2, ..Affine::IDENTITY }] {
+            let mut doc = doc();
+            std::sync::Arc::make_mut(&mut doc.symbols)[0].nine = Some((-12.0, 14.0, -8.0, 9.0));
+            // What is painted reaches past the art: that isn't what is sliced.
+            assert_eq!(doc.symbols[0].content_bounds(), Some((-20.0, -15.0, 45.0, 40.0)));
+            if let ElementKind::Instance { matrix, bounds, .. } = &mut doc.layers[0].cells[0][0].kind {
+                *matrix = Affine::translate(40.0, 30.0).then(&m);
+                *bounds = Some(matrix.map_rect(-20.0, -15.0, 45.0, 40.0));
+            }
+            let back = read_back(&read_back(&doc, false), false);
+            let (a, b) = (&doc.symbols[0], &back.symbols[0]);
+            assert_eq!((b.kind, b.nine), (SymbolKind::Bitmap, a.nine));
+            assert!(a.retouch.same(&b.retouch));
+            assert_eq!(doc.layers[0].cells[0][0].bounds(), back.layers[0].cells[0][0].bounds());
+            assert!(back.render(0) == doc.render(0), "{m:?}");
         }
     }
 

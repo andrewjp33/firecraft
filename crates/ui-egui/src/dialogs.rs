@@ -269,10 +269,7 @@ fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
                 }
             }
         });
-        // (A sliced instance can't be painted on.)
-        nine &= kind != SymbolKind::Bitmap;
-        let sliced = egui::Checkbox::new(&mut nine, tl!("Enable 9-slice scaling guides"));
-        ui.add_enabled(kind != SymbolKind::Bitmap, sliced).on_hover_text(
+        ui.checkbox(&mut nine, tl!("Enable 9-slice scaling guides")).on_hover_text(
             tl!("Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly."),
         );
         ui.separator();

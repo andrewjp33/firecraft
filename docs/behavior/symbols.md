@@ -273,7 +273,7 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   at several sizes: exact at 100%, good where the symbol is larger than its place on the canvas.
 * **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
   in the symbol. Turned instances are painted under the pointer too.
-* **Skewed, unevenly scaled, and distorted instances** (2026-12-30): a tip is round, and as big as
+* **Skewed, unevenly scaled, sliced, and distorted instances** (2026-12-30): a tip is round, and as big as
   set, wherever it is on the canvas, so in the symbol it is an ellipse, in a perspective another one
   at every place. The stroke is drawn on a *sheet*, the canvas at 1.5 to 4 times its size, and each
   of the symbol's pixels takes the average of what lies on it (`crates/doc/src/sheet.rs`). A tip
@@ -284,6 +284,19 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   * Nothing is painted beyond a perspective's horizon, nor next to it: the paint reaches as far as
     three times the picture's depth, and half as near as its nearest corner. An instance that itself
     reaches past the horizon can't be painted on.
+* **9-slice scaling** (2026-12-30) works as for other symbols, with the guides turned on in Convert to
+  Symbol or the Library and moved in the Symbol Editor, and every tool above works on the sliced
+  instances. `crates/doc/src/route.rs` has the way from the symbol's pixels to the canvas (the slices,
+  then the rest of the matrix); the instance is drawn along it and strokes go back along it.
+  * The symbol is sliced as one picture in both settings of *Perspective symbols*, unlike
+    [Classic](#9-slice-symbols-fireworks-cs) for other symbols: text in it stretches too.
+  * On an upright instance (or one flipped or turned by quarters) the slices lie on whole pixels, so
+    the corners keep the symbol's pixels exactly. A slice that shrinks is averaged.
+  * Tips are round and as big as set in every slice (drawn on the sheet), also across a guide.
+  * **What is painted past the art's edge** goes on with the outer slices, at their size. It doesn't
+    count as the symbol's size: the slices, the outline, and the transform handles stay with the art, or
+    painting there would move the corners. Fireworks CS does count it, and slices the art and the paint
+    each for itself (above), so there such an instance looks different.
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
@@ -340,12 +353,13 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
   the objects one by one, so edges in a scaled instance differ slightly.
 * **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
-  art, and moved art leaves the touch-ups behind. Not painted on: 9-slice symbols, symbols
+  art, and moved art leaves the touch-ups behind. Not painted on: symbols
   with several frames while playing, and instances inside a Symbol Editor.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
   up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,
-  25 to 35 ms with a 200 px one, about as long as on one at 40%.
+  25 to 35 ms with a 200 px one, about as long as on one at 40%. Sliced: 1 ms at 900 x 600, 5 to 7 ms at
+  2400 x 1600.
   Use Entire Document (`content_brush_timing.rs`) takes the picture from what the canvas has already
   drawn of each object, so a Live Effect that is slow to draw doesn't hold up the press:
   circles_hi_bs2_fc.png, distorted, with a big blur over the symbol, went from 1.8 s to 0.3 s.

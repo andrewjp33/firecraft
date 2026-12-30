@@ -3,7 +3,7 @@
 use firecraft_fwpng::Node;
 use firecraft_raster::effects::Effect;
 use firecraft_raster::gradient::Gradient;
-use firecraft_raster::nine::{AxisMap, resample};
+use firecraft_raster::nine::{AxisMap, resample, resample_averaged};
 
 use crate::nine_classic::{Axis, Classic};
 use firecraft_raster::path::{Pt, fill_feathered_from, flatten_cubic};
@@ -13,6 +13,7 @@ use firecraft_raster::transform::{
 };
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
 
+use crate::route::Route;
 use crate::{MAX_SYMBOL_DEPTH, RenderCtx};
 
 /// A bitmap object. Pixels are in canvas coordinates starting at (`x`, `y`).
@@ -922,12 +923,40 @@ impl Text {
     }
 }
 
+impl Bitmap {
+    /// The whole pixels it covers mapped by the slices: left, top, right, bottom (exclusive).
+    fn sliced_area(&self, (mx, my): (&AxisMap, &AxisMap)) -> (i64, i64, i64, i64) {
+        let (x0, y0) = (mx.apply(self.x as f64).round(), my.apply(self.y as f64).round());
+        let x1 = mx.apply((self.x + i64::from(self.image.width())) as f64).round();
+        let y1 = my.apply((self.y + i64::from(self.image.height())) as f64).round();
+        (x0 as i64, y0 as i64, x1.max(x0 + 1.0) as i64, y1.max(y0 + 1.0) as i64)
+    }
+
+    /// It mapped by the slices, as far as it lies in `window`; `None`: nothing of it does, or it gets
+    /// too big.
+    pub(crate) fn sliced(&self, maps: (&AxisMap, &AxisMap), window: Option<(i64, i64, i64, i64)>, nearest: bool) -> Option<Bitmap> {
+        let mut a = self.sliced_area(maps);
+        if let Some(w) = window {
+            a = (a.0.max(w.0), a.1.max(w.1), a.2.min(w.2), a.3.min(w.3));
+        }
+        let (w, h) = (a.2 - a.0, a.3 - a.1);
+        if w <= 0 || h <= 0 || w.saturating_mul(h) > 1 << 28 {
+            return None;
+        }
+        let (at, size) = ((self.x, self.y), (w as u32, h as u32));
+        let image = resample_averaged(&self.image, at, maps.0, maps.1, (a.0, a.1), size, nearest);
+        Some(Bitmap { x: a.0, y: a.1, image })
+    }
+}
+
 /// How a 9-slice symbol's objects are fitted to an instance: stretched, as if the symbol were one
 /// picture (Pixel correct), or as Fireworks CS draws them (Classic; with the edges each axis grew
 /// from).
 enum Slices {
     Correct(AxisMap, AxisMap),
     Classic(Classic, [Option<bool>; 2]),
+    /// A Bitmap symbol, by its [`Route`]; with its pixels as they are (Interpolation: Nearest Neighbor).
+    Picture(AxisMap, AxisMap, bool),
 }
 
 impl Slices {
@@ -935,6 +964,11 @@ impl Slices {
         match self {
             Self::Correct(mx, my) => e.map_nine(mx, my),
             Self::Classic(c, _) => c.apply(e),
+            Self::Picture(mx, my, nearest) => e.map_slices(mx, my, &|b| {
+                if let Some(drawn) = b.sliced((mx, my), None, *nearest) {
+                    *b = drawn;
+                }
+            }),
         }
     }
 }
@@ -1703,27 +1737,18 @@ impl Element {
             return None;
         };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
-        let (gl, gr, gt, gb) = sym.nine?;
+        let nine = sym.nine?;
+        // A Bitmap symbol is one picture in either setting: nothing in it moves by itself.
+        if sym.kind == crate::SymbolKind::Bitmap {
+            let route = self.route(ctx)?;
+            let nearest = ctx.deeper(self).interpolation == Resample::NearestNeighbor;
+            return route.slices().map(|(mx, my)| (Slices::Picture(*mx, *my, nearest), *route.rest()));
+        }
         // Fireworks CS doesn't count a symbol's text in its size.
-        let (x, y, w, h) = if ctx.mx_perspective { sym.bounds_without_text() } else { None }.or_else(|| sym.content_bounds())?;
-        if w <= 0.0 || h <= 0.0 {
-            return None;
-        }
+        let content = if ctx.mx_perspective { sym.bounds_without_text() } else { None }.or_else(|| sym.content_bounds())?;
+        let (x, y, w, h) = content;
         let (x1, y1) = (x + w, y + h);
-        let q = [
-            matrix.apply(x, y),
-            matrix.apply(x1, y),
-            matrix.apply(x1, y1),
-            matrix.apply(x, y1),
-        ];
-        let len = |a: (f64, f64), b: (f64, f64)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-        let sx = (len(q[0], q[1]) + len(q[3], q[2])) / 2.0 / w;
-        let sy = (len(q[0], q[3]) + len(q[1], q[2])) / 2.0 / h;
-        if !(sx > 1e-9 && sy > 1e-9 && sx.is_finite() && sy.is_finite()) {
-            return None;
-        }
-        let mx = AxisMap::new(x, x1, gl.clamp(x, x1), gr.clamp(x, x1), x * sx, x1 * sx);
-        let my = AxisMap::new(y, y1, gt.clamp(y, y1), gb.clamp(y, y1), y * sy, y1 * sy);
+        let (mx, my, (sx, sy)) = crate::route::slices(nine, content, matrix)?;
         let unstretch = Affine {
             a: 1.0 / sx,
             d: 1.0 / sy,
@@ -1745,16 +1770,27 @@ impl Element {
         Some((Slices::Classic(Classic::new(ax, ay), [ax.grown_from(), ay.grown_from()]), rest))
     }
 
+    /// The way a Bitmap symbol's instance shows the symbol's picture.
+    pub fn route(&self, ctx: &RenderCtx) -> Option<Route> {
+        let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else { return None };
+        let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
+        (sym.kind == crate::SymbolKind::Bitmap).then(|| Route::new(sym, matrix, placing))?
+    }
+
     /// What a 9-slice instance's look depends on besides its matrix and its symbol's objects, for the
     /// render cache: the guides, and how Classic slices it.
     pub(crate) fn nine_key(&self, ctx: &RenderCtx) -> Option<impl std::hash::Hash + use<>> {
         let ElementKind::Instance { symbol, .. } = &self.kind else { return None };
-        let (l, r, t, b) = ctx.symbols.iter().find(|s| s.id == *symbol)?.nine?;
+        let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
+        let (l, r, t, b) = sym.nine?;
         let edges = match self.nine_split(ctx)?.0 {
             Slices::Classic(_, edges) => Some(edges),
-            Slices::Correct(..) => None,
+            Slices::Correct(..) | Slices::Picture(..) => None,
         };
-        Some(([l, r, t, b].map(f64::to_bits), edges))
+        // (A Bitmap symbol's picture doesn't tell where its slices are.)
+        let own = sym.content_bounds().filter(|_| sym.kind == crate::SymbolKind::Bitmap);
+        let own = own.map(|(x, y, w, h)| [x, y, w, h].map(f64::to_bits));
+        Some(([l, r, t, b].map(f64::to_bits), edges, own))
     }
 
     /// In Fireworks MX mode a perspective instance's contents are mapped one by one (paths and
@@ -1779,6 +1815,16 @@ impl Element {
                 && rest.b.abs() < 1e-9
                 && rest.c.abs() < 1e-9
                 && (rest.d - 1.0).abs() < 1e-9;
+            if matches!(slices, Slices::Picture(..)) {
+                let method = ctx.deeper(self).interpolation;
+                out.iter_mut().for_each(|e| {
+                    slices.apply(e);
+                    if rest != Affine::IDENTITY {
+                        map_instance_child(e, &rest, method, true);
+                    }
+                });
+                return Some(out);
+            }
             out.iter_mut().for_each(|e| {
                 slices.apply(e);
                 if plain {
@@ -1897,36 +1943,30 @@ impl Element {
     /// are resampled; path anchors and control handles are mapped (handles as absolute points,
     /// so curves keep their shape in the fixed corners).
     pub fn map_nine(&mut self, mx: &AxisMap, my: &AxisMap) {
-        let map_bitmap = |b: &mut Bitmap| {
-            let (x0, y0) = (mx.apply(b.x as f64).round(), my.apply(b.y as f64).round());
-            let x1 = mx.apply((b.x + b.image.width() as i64) as f64).round();
-            let y1 = my.apply((b.y + b.image.height() as i64) as f64).round();
-            let size = ((x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32);
-            b.image = resample(
-                &b.image,
-                (b.x as f64, b.y as f64),
-                mx,
-                my,
-                (x0 as i64, y0 as i64),
-                size,
-            );
-            b.x = x0 as i64;
-            b.y = y0 as i64;
-        };
+        self.map_slices(mx, my, &|b| {
+            let (x0, y0, x1, y1) = b.sliced_area((mx, my));
+            let size = ((x1 - x0) as u32, (y1 - y0) as u32);
+            b.image = resample(&b.image, (b.x as f64, b.y as f64), mx, my, (x0, y0), size);
+            (b.x, b.y) = (x0, y0);
+        });
+    }
+
+    /// [`map_nine`](Self::map_nine) with bitmaps drawn by `map_bitmap`.
+    fn map_slices(&mut self, mx: &AxisMap, my: &AxisMap, map_bitmap: &dyn Fn(&mut Bitmap)) {
         match &mut self.kind {
             ElementKind::Bitmap(b) => map_bitmap(b),
             ElementKind::Path(p) => p.map_points(|x| mx.apply(x), |y| my.apply(y)),
             ElementKind::Text(Text { cached: Some(b), .. }) | ElementKind::Other { cached: Some(b), .. } => {
                 map_bitmap(b)
             }
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_nine(mx, my)),
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_slices(mx, my, map_bitmap)),
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {
-                content.iter_mut().for_each(|c| c.map_nine(mx, my));
-                mask.map_nine(mx, my);
+                content.iter_mut().for_each(|c| c.map_slices(mx, my, map_bitmap));
+                mask.map_slices(mx, my, map_bitmap);
                 if let Some(c) = cache {
-                    c.map_nine(mx, my);
+                    c.map_slices(mx, my, map_bitmap);
                 }
             }
             _ => {}
@@ -2548,6 +2588,10 @@ impl Element {
                     kids.and_then(|k| union_rects(&mut k.iter().filter_map(|c| c.visual_bounds(&inner))))
                 };
                 let kids = self.symbol_elements(ctx);
+                // A sliced picture: where its corners go, which keep their size.
+                if let Some(route) = self.route(ctx).filter(|r| r.slices().is_some()) {
+                    return reach(kids).map(|(x, y, w, h)| route.map_rect(x, y, w, h)).or_else(|| self.deep_bounds(ctx));
+                }
                 let drawn_in_symbol = reach(kids.clone()).map(|(x, y, w, h)| matrix.map_rect(x, y, w, h));
                 // Moved onto the canvas: worked out without resampling bitmaps (that cost 70 ms
                 // per mouse movement on bolBadge.png's 733 px badge, through the hit test, the

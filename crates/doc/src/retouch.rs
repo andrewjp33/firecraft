@@ -11,7 +11,7 @@ use firecraft_raster::transform::{Affine, Resample, transform_image_in};
 use firecraft_raster::{BlendMode, ColorMath, Mask, Rgba, RgbaImage};
 
 use crate::element::{Bitmap, Element, ElementKind, MaskFlags, MaskMode, Placing};
-use crate::sheet::{canvas_box, in_front};
+use crate::route::Route;
 use crate::{Layer, RenderCtx, Symbol, SymbolKind, names};
 
 /// FireCraft's mark (`FCRi`) on what it writes for a Bitmap symbol.
@@ -486,7 +486,7 @@ impl Work {
     /// The buffer for a stroke on `sym` (its frame `frame`), whose instance `to_canvas` draws, reaching
     /// over a canvas of size `canvas` as far as that isn't too big and lies in front of a
     /// perspective's horizon. `None`: the symbol is too big to paint on, or not all in front.
-    pub fn new(sym: &Symbol, frame: usize, to_canvas: &Affine, canvas: (u32, u32), way: Way, ctx: &RenderCtx) -> Option<Work> {
+    pub fn new(sym: &Symbol, frame: usize, to_canvas: &Route, canvas: (u32, u32), way: Way, ctx: &RenderCtx) -> Option<Work> {
         let art = draw(&sym.art(frame), ctx).ok()?;
         let r = &sym.retouch;
         let own = [art.as_ref(), r.paint_bitmap(), r.erased_bitmap()];
@@ -494,9 +494,9 @@ impl Work {
         // (An empty symbol: its middle.)
         let around = own.unwrap_or((0, 0, 0, 0));
         // (All of the canvas can lie beyond the horizon.)
-        let mut canvas = canvas_box(to_canvas, around, canvas).or(own)?;
+        let mut canvas = to_canvas.canvas_box(around, canvas).or(own)?;
         if !to_canvas.is_affine() {
-            canvas = in_front(to_canvas, around, union(own, Some(canvas))?)?;
+            canvas = to_canvas.in_front(around, union(own, Some(canvas))?)?;
         }
         let (l, t, rr, b) = room(own, canvas);
         let (w, h) = (rr - l, b - t);
@@ -757,14 +757,21 @@ impl Work {
         self.held
     }
 
-    /// The picture now as `matrix` (from symbol space) puts it on the canvas, within `window`. In a
-    /// perspective without a `method` it's warped as the document draws such instances.
-    pub fn on_canvas(&self, matrix: &Affine, method: Option<Resample>, window: Area) -> Option<Bitmap> {
+    /// The picture now as `route` puts it on the canvas, within `window`. In a perspective without a
+    /// `method` it's warped as the document draws such instances. `nearest`: slices take pixels as they
+    /// are (Interpolation: Nearest Neighbor).
+    pub fn on_canvas(&self, route: &Route, method: Option<Resample>, nearest: bool, window: Area) -> Option<Bitmap> {
         let (l, t, r, b) = self.held?;
         // Cut as the finished picture will be: its edges stay as sharp.
         let mut image = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::TRANSPARENT);
         image.copy_from(&self.flat, -l, -t);
-        let at = (self.origin.0 + l, self.origin.1 + t);
+        let mut at = (self.origin.0 + l, self.origin.1 + t);
+        if let Some(maps) = route.slices() {
+            let whole = Bitmap { x: at.0, y: at.1, image };
+            let flat = whole.sliced(maps, route.flat_part(window), nearest)?;
+            (image, at) = (flat.image, (flat.x, flat.y));
+        }
+        let matrix = route.rest();
         let Some(method) = method else {
             let size = ((window.2 - window.0).max(0) as u32, (window.3 - window.1).max(0) as u32);
             let image = crate::element::warp_pixels(&image, at, matrix, 1.0, (window.0, window.1, size.0, size.1))?;
@@ -800,12 +807,12 @@ fn room(own: Option<Area>, canvas: Area) -> Area {
 
 /// The pixel selection `mask` (its top-left at canvas `at`) as a buffer in symbol space sees it:
 /// `size` pixels from `origin`, each asking the canvas pixel its middle is on.
-pub fn mask_in_symbol(mask: &Mask, at: (i64, i64), to_canvas: &Affine, origin: (i64, i64), size: (u32, u32)) -> Mask {
+pub fn mask_in_symbol(mask: &Mask, at: (i64, i64), to_canvas: impl Fn(f64, f64) -> (f64, f64), origin: (i64, i64), size: (u32, u32)) -> Mask {
     let mut out = Mask::new(size.0, size.1);
     let w = i64::from(size.0).max(1);
     for (i, v) in out.data_mut().iter_mut().enumerate() {
         let (x, y) = (origin.0 + i as i64 % w, origin.1 + i as i64 / w);
-        let (cx, cy) = to_canvas.apply(x as f64 + 0.5, y as f64 + 0.5);
+        let (cx, cy) = to_canvas(x as f64 + 0.5, y as f64 + 0.5);
         *v = mask.get(cx.floor() as i64 - at.0, cy.floor() as i64 - at.1);
     }
     out

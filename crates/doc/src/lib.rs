@@ -22,6 +22,7 @@ mod fingerprint;
 mod identity;
 mod pages;
 pub mod retouch;
+pub mod route;
 pub mod sheet;
 mod sublayers;
 mod thumbnail;
@@ -98,15 +99,18 @@ pub struct Symbol {
 
 impl Symbol {
     /// The symbol's content bounds in frame 1, in symbol space (what an instance's cached
-    /// bounds are mapped from).
+    /// bounds are mapped from). With 9-slice guides, what is painted on a Bitmap symbol doesn't
+    /// count, unless there is nothing else: painting past the edge would move the slices.
     pub fn content_bounds(&self) -> Option<(f64, f64, f64, f64)> {
-        let bs: Vec<(f64, f64, f64, f64)> = self
+        let mut bs: Vec<(f64, f64, f64, f64)> = self
             .layers
             .iter()
             .filter(|l| !l.web)
             .flat_map(|l| l.elements(0).iter().filter_map(Element::bounds))
-            .chain(self.retouch.paint.as_ref().filter(|p| p.visible).and_then(Element::bounds))
             .collect();
+        if self.nine.is_none() || bs.is_empty() {
+            bs.extend(self.retouch.paint.as_ref().filter(|p| p.visible).and_then(Element::bounds));
+        }
         let x0 = bs.iter().map(|b| b.0).fold(f64::MAX, f64::min);
         let y0 = bs.iter().map(|b| b.1).fold(f64::MAX, f64::min);
         let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::MIN, f64::max);

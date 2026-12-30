@@ -1037,22 +1037,23 @@ impl DocState {
             return;
         };
         let canvas = (x, y);
-        let (x, y) = live.symbol.as_ref().map_or(canvas, |s| s.place(canvas));
         if constrain && live.clone.is_none() {
             let Some(&start) = live.points.first() else { return };
             // (Level and upright on the canvas, however the symbol is turned.)
-            let end = match &live.symbol {
-                Some(s) => s.place(constrained(s.pressed, canvas)),
-                None => constrained(start, canvas),
+            let line = match &mut live.symbol {
+                Some(s) => s.straight_to(constrained(s.pressed, canvas)),
+                None => vec![constrained(start, canvas)],
             };
-            live.points = vec![start, end];
+            live.points = [start].into_iter().chain(line).collect();
             // The old stroke goes too.
             live.pending = live.painted.map(|p| union(live.pending, p)).or(live.pending);
             live.restart = true;
             return;
         }
-        if live.points.last() != Some(&(x, y)) {
-            live.points.push((x, y));
+        for p in live.symbol.as_mut().map_or_else(|| vec![canvas], |s| s.go_on(canvas)) {
+            if live.points.last() != Some(&p) {
+                live.points.push(p);
+            }
         }
     }
 

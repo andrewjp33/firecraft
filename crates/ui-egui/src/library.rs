@@ -217,12 +217,12 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if matches!(kind, Some(SymbolKind::Graphic | SymbolKind::Bitmap)) {
             let mut paintable = kind == Some(SymbolKind::Bitmap);
             let check = egui::Checkbox::new(&mut paintable, tl!("Bitmap symbol"));
-            if ui.add_enabled(!on, check).on_hover_text(bitmap_symbol_hint()).changed() {
+            if ui.add(check).on_hover_text(bitmap_symbol_hint()).changed() {
                 bitmap = Some(paintable);
             }
         }
         if ui
-            .add_enabled(kind != Some(SymbolKind::Bitmap), egui::Checkbox::new(&mut on, tl!("9-slice scaling guides")))
+            .checkbox(&mut on, tl!("9-slice scaling guides"))
             .on_hover_text(tl!("Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them."))
             .changed()
         {

@@ -1,4 +1,4 @@
-//! Painting on an instance that is distorted, skewed, or scaled more one way than the other: a round
+//! Painting on an instance that is distorted, skewed, sliced, or scaled more one way than the other: a round
 //! tip on the canvas is no round one in the symbol, and under a perspective not even the same one
 //! everywhere. So the stroke is drawn on a [`Sheet`], the canvas at a finer scale, and each of the
 //! symbol's pixels then takes the average of what lies on it there.
@@ -10,6 +10,8 @@
 use firecraft_raster::splat::par_rows;
 use firecraft_raster::transform::Affine;
 use firecraft_raster::{Rgba, RgbaImage};
+
+use crate::route::Route;
 
 /// Left, top, right, bottom (exclusive).
 type Area = (i64, i64, i64, i64);
@@ -26,12 +28,18 @@ fn depth(m: &Affine, (x, y): (f64, f64)) -> f64 {
 }
 
 /// The least and the most `m` stretches what is at the point.
-pub fn stretch(m: &Affine, at: (f64, f64)) -> (f64, f64) {
+#[cfg(test)]
+fn stretch(m: &Affine, at: (f64, f64)) -> (f64, f64) {
+    stretch_scaled(m, at, (1.0, 1.0))
+}
+
+/// The least and the most `m` stretches what is at the point, itself scaled by `by` before.
+pub(crate) fn stretch_scaled(m: &Affine, at: (f64, f64), by: (f64, f64)) -> (f64, f64) {
     let (x, y) = m.apply(at.0, at.1);
     let w = depth(m, at);
     let w = if w.abs() < 1e-12 { 1e-12 } else { w };
-    let (a, c) = ((m.a - m.g * x) / w, (m.c - m.h * x) / w);
-    let (b, d) = ((m.b - m.g * y) / w, (m.d - m.h * y) / w);
+    let (a, c) = ((m.a - m.g * x) / w * by.0, (m.c - m.h * x) / w * by.1);
+    let (b, d) = ((m.b - m.g * y) / w * by.0, (m.d - m.h * y) / w * by.1);
     let (p, q) = ((a + d).hypot(b - c) / 2.0, (a - d).hypot(b + c) / 2.0);
     ((p - q).abs(), p + q)
 }
@@ -134,25 +142,25 @@ pub fn in_front(m: &Affine, own: Area, all: Area) -> Option<Area> {
 
 /// The average of the picture `get` over what `to_picture` makes of the pixel (x, y), read between its
 /// pixels.
-fn average<const N: usize>(to_picture: &Affine, at: (i64, i64), get: &impl Fn(i64, i64) -> [f32; N]) -> [f32; N] {
+fn average<const N: usize>(to_picture: &impl Fn(f64, f64) -> (f64, f64), at: (i64, i64), get: &impl Fn(i64, i64) -> [f32; N]) -> [f32; N] {
     average_in(to_picture, at, [side(to_picture, at.0, at.1), side(to_picture, at.0 + 1, at.1)], get)
 }
 
 /// Where `to_picture` takes the top and bottom of the left side of the pixel (x, y).
-fn side(to_picture: &Affine, x: i64, y: i64) -> [(f64, f64); 2] {
-    [to_picture.apply(x as f64, y as f64), to_picture.apply(x as f64, y as f64 + 1.0)]
+fn side(to_picture: &impl Fn(f64, f64) -> (f64, f64), x: i64, y: i64) -> [(f64, f64); 2] {
+    [to_picture(x as f64, y as f64), to_picture(x as f64, y as f64 + 1.0)]
 }
 
 /// [`average`] with the pixel's left and right [`side`]s known.
 #[inline]
 fn average_in<const N: usize>(
-    to_picture: &Affine,
+    to_picture: &impl Fn(f64, f64) -> (f64, f64),
     (x, y): (i64, i64),
     [left, right]: [[(f64, f64); 2]; 2],
     get: &impl Fn(i64, i64) -> [f32; N],
 ) -> [f32; N] {
     let (x, y) = (x as f64, y as f64);
-    let at = |dx: f64, dy: f64| to_picture.apply(x + dx, y + dy);
+    let at = |dx: f64, dy: f64| to_picture(x + dx, y + dy);
     let corners = [left[0], right[0], left[1], right[1]];
     let long = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).hypot(q.1 - p.1);
     let n = |a: f64, b: f64| a.max(b).ceil().clamp(1.0, 16.0);
@@ -183,7 +191,7 @@ fn average_in<const N: usize>(
 
 /// The picture `image` (its top-left pixel at `at`) as the pixels of `area` see it that `to_picture`
 /// takes there.
-pub fn seen(image: &RgbaImage, at: (i64, i64), to_picture: &Affine, area: Area) -> RgbaImage {
+pub fn seen(image: &RgbaImage, at: (i64, i64), to_picture: impl Fn(f64, f64) -> (f64, f64) + Sync, area: Area) -> RgbaImage {
     let get = |x: i64, y: i64| {
         let p = image.get(x - at.0, y - at.1).unwrap_or(Rgba::TRANSPARENT);
         let a = f32::from(p.a);
@@ -194,11 +202,11 @@ pub fn seen(image: &RgbaImage, at: (i64, i64), to_picture: &Affine, area: Area) 
     par_rows(out.pixels_mut(), w, |first, part| {
         for (row, line) in part.chunks_mut(w).enumerate() {
             let y = area.1 + (first / w + row) as i64;
-            let mut left = side(to_picture, area.0, y);
+            let mut left = side(&to_picture, area.0, y);
             for (i, p) in line.iter_mut().enumerate() {
                 let x = area.0 + i as i64;
-                let right = side(to_picture, x + 1, y);
-                let [r, g, b, a] = average_in(to_picture, (x, y), [left, right], &get);
+                let right = side(&to_picture, x + 1, y);
+                let [r, g, b, a] = average_in(&to_picture, (x, y), [left, right], &get);
                 left = right;
                 let alpha = a.round() as u8;
                 if alpha > 0 {
@@ -219,9 +227,8 @@ pub struct Sheet {
     /// Where its top-left pixel is, in its pixels from the canvas' corner, and its size.
     pub origin: (i64, i64),
     pub size: (u32, u32),
-    /// From symbol space to its pixels, and back; a point it is in front at.
-    to_sheet: Affine,
-    to_symbol: Affine,
+    /// From symbol space to its pixels; a point there it is in front at.
+    to_sheet: Route,
     like: (f64, f64),
 }
 
@@ -229,12 +236,12 @@ impl Sheet {
     /// For a symbol with its picture in `own`, drawn by `to_canvas` on a canvas of size `canvas`, at
     /// most `finest` sheet pixels to a canvas pixel. `None`: it is evenly scaled, and a stroke can be
     /// drawn in its own pixels.
-    pub fn new(to_canvas: &Affine, own: Area, canvas: (u32, u32), finest: f64) -> Option<Sheet> {
+    pub fn new(to_canvas: &Route, own: Area, canvas: (u32, u32), finest: f64) -> Option<Sheet> {
         let (cw, ch) = (f64::from(canvas.0.max(1)), f64::from(canvas.1.max(1)));
         let (w, h) = ((own.2 - own.0) as f64, (own.3 - own.1) as f64);
         let middle = (own.0 as f64 + w / 2.0, own.1 as f64 + h / 2.0);
         if to_canvas.is_affine() {
-            let (least, most) = stretch(to_canvas, middle);
+            let (least, most) = to_canvas.stretch(middle);
             if most <= least * EVEN {
                 return None;
             }
@@ -245,7 +252,7 @@ impl Sheet {
             let p = (own.0 as f64 + w * f64::from(k % 9) / 8.0, own.1 as f64 + h * f64::from(k / 9) / 8.0);
             let (x, y) = to_canvas.apply(p.0, p.1);
             if (0.0..=cw).contains(&x) && (0.0..=ch).contains(&y) || k == 40 {
-                least = least.min(stretch(to_canvas, p).0);
+                least = least.min(to_canvas.stretch(p).0);
             }
         }
         // What of the picture lies beside the canvas can be painted too, unless that is too much.
@@ -257,16 +264,15 @@ impl Sheet {
         let origin = ((all.0 * scale).floor(), (all.1 * scale).floor());
         let size = (((all.2 * scale).ceil() - origin.0) as u32, ((all.3 * scale).ceil() - origin.1) as u32);
         let on_sheet = Affine { a: scale, d: scale, e: -origin.0, f: -origin.1, ..Affine::IDENTITY };
-        let to_sheet = on_sheet.then(to_canvas);
-        let to_symbol = to_sheet.invert()?;
+        let to_sheet = to_canvas.and_then(&on_sheet)?;
         let like = to_sheet.apply(middle.0, middle.1);
-        Some(Sheet { scale, origin: (origin.0 as i64, origin.1 as i64), size, to_sheet, to_symbol, like })
+        Some(Sheet { scale, origin: (origin.0 as i64, origin.1 as i64), size, to_sheet, like })
     }
 
     /// The symbol's pixels that something in `area` of the sheet can lie on.
     pub fn on_symbol(&self, (l, t, r, b): Area) -> Option<Area> {
         let grown = ((l - 1) as f64, (t - 1) as f64, (r + 1) as f64, (b + 1) as f64);
-        let (l, t, r, b) = map_box(&self.to_symbol, grown, self.like)?;
+        let (l, t, r, b) = self.to_sheet.box_back(grown, self.like)?;
         Some((l.floor() as i64, t.floor() as i64, r.ceil() as i64, b.ceil() as i64))
     }
 
@@ -282,7 +288,7 @@ impl Sheet {
 
     /// What is drawn on the sheet (`image`, its top-left pixel at `at` there) in the symbol's `area`.
     pub fn layer(&self, image: &RgbaImage, at: (i64, i64), area: Area) -> RgbaImage {
-        seen(image, at, &self.to_sheet, area)
+        seen(image, at, |x, y| self.to_sheet.apply(x, y), area)
     }
 
     /// The same for one value to a pixel of the whole sheet, `beside` it `outside`.
@@ -303,7 +309,7 @@ impl Sheet {
     fn each<T>(&self, (l, t, r, b): Area, get: impl Fn(i64, i64) -> f32, made: impl Fn(f32) -> T) -> Vec<T> {
         let one = |x, y| [get(x, y)];
         let row = |y| (l..r).map(move |x| (x, y));
-        (t..b).flat_map(row).map(|p| made(average(&self.to_sheet, p, &one)[0])).collect()
+        (t..b).flat_map(row).map(|p| made(average(&|x, y| self.to_sheet.apply(x, y), p, &one)[0])).collect()
     }
 }
 
@@ -362,16 +368,16 @@ mod tests {
     #[test]
     fn an_even_scale_needs_no_sheet() {
         let turned = Affine { a: 0.3, b: 0.4, c: -0.4, d: 0.3, ..Affine::IDENTITY };
-        assert!(Sheet::new(&turned, (0, 0, 100, 80), (200, 160), 9.0).is_none());
+        assert!(Sheet::new(&Route::plain(&turned).expect("a way back"), (0, 0, 100, 80), (200, 160), 9.0).is_none());
         let wide = Affine { a: 0.5, d: 0.25, ..Affine::IDENTITY };
-        let s = Sheet::new(&wide, (0, 0, 100, 80), (200, 160), 9.0).expect("a sheet");
+        let s = Sheet::new(&Route::plain(&wide).expect("a way back"), (0, 0, 100, 80), (200, 160), 9.0).expect("a sheet");
         assert_eq!(s.scale, MAX_SCALE);
         // A picture laid on it and back is much as it was.
         let mut image = RgbaImage::new(100, 80, Rgba::TRANSPARENT);
         for (i, p) in image.pixels_mut().iter_mut().enumerate() {
             *p = Rgba::new((i % 100) as u8, (i / 100) as u8, 90, 255);
         }
-        let there = seen(&image, (0, 0), &s.to_symbol, (0, 0, i64::from(s.size.0), i64::from(s.size.1)));
+        let there = seen(&image, (0, 0), |x, y| s.to_sheet.back(x, y), (0, 0, i64::from(s.size.0), i64::from(s.size.1)));
         let again = s.layer(&there, (0, 0), (0, 0, 100, 80));
         for (x, y) in [(10, 10), (50, 40), (90, 70)] {
             let (a, b) = (image.get(x, y).expect("a pixel"), again.get(x, y).expect("a pixel"));

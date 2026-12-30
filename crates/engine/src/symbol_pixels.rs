@@ -188,7 +188,7 @@ impl DocState {
 
         // The fill lies on the canvas as on any object there; its box is the filled pixels'.
         let (ox, oy) = (on.work.origin.0 + area.0, on.work.origin.1 + area.1);
-        let (x, y, w, h) = on.to_canvas.map_rect(ox as f64, oy as f64, (area.2 - area.0) as f64, (area.3 - area.1) as f64);
+        let (x, y, w, h) = on.route.map_rect(ox as f64, oy as f64, (area.2 - area.0) as f64, (area.3 - area.1) as f64);
         const EPS: f64 = 1e-6;
         let (bx, by) = ((x + EPS).floor(), (y + EPS).floor());
         let (bw, bh) = (((x + w - EPS).ceil() - bx).max(1.0), ((y + h - EPS).ceil() - by).max(1.0));
@@ -211,7 +211,7 @@ impl DocState {
             (shaded, (l, t))
         });
         let shade = |x: f64, y: f64| {
-            let (cx, cy) = on.to_canvas.apply(x + 0.5, y + 0.5);
+            let (cx, cy) = on.route.apply(x + 0.5, y + 0.5);
             match &shaded {
                 Some((image, (l, t))) => {
                     let x = (cx.floor() as i64 - l).clamp(0, i64::from(image.width()) - 1);
@@ -306,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::PaintTool;
-    use crate::symbol_paint::tests::{LINE, art, flat, leaning, options, retouch, scaled, stroke, symbol, worst};
+    use crate::symbol_paint::tests::{LINE, art, flat, leaning, options, retouch, scaled, sliced, stroke, symbol, worst};
 
     /// The same done to the picture as a bitmap and as a Bitmap symbol at 100%.
     fn both(f: impl Fn(&mut DocState)) -> (DocState, DocState, u32) {
@@ -579,8 +579,8 @@ mod tests {
     #[test]
     fn a_marquee_on_a_scaled_symbol_deletes_what_it_shows() {
         let turned = Affine { a: 0.4, b: 0.3, c: -0.3, d: 0.4, ..Affine::IDENTITY };
-        for m in [scaled(0.5), scaled(1.7), turned] {
-            let (mut d, _) = symbol(m);
+        let cases = [scaled(0.5), scaled(1.7), turned].into_iter().flat_map(|m| [(m, symbol(m)), (m, sliced(m))]);
+        for (m, (mut d, _)) in cases {
             let before = d.doc.render(0);
             d.marquee((94.0, 68.0, 106.0, 80.0), false, &options(), Combine::Replace);
             d.delete();
@@ -599,9 +599,11 @@ mod tests {
         let mut o = options();
         o.fill = Some(Rgba::new(0, 40, 255, 255));
         o.paint.bucket_fill_selection = true;
-        for mx in [false, true] {
+        let large = Affine { a: 1.45, d: 1.3, ..Affine::IDENTITY };
+        let starts = [symbol(leaning()).0, sliced(leaning()).0, sliced(large).0];
+        for (start, mx) in starts.iter().flat_map(|d| [(d, false), (d, true)]) {
             for fill in [None, Some(false), Some(true)] {
-                let (mut d, _) = symbol(leaning());
+                let mut d = start.clone();
                 d.doc.mx_perspective = mx;
                 let before = d.doc.render(0);
                 d.marquee((94.0, 68.0, 110.0, 84.0), false, &o, Combine::Replace);
@@ -628,12 +630,13 @@ mod tests {
             }
         }
         // Copied as it is seen.
-        let (mut d, _) = symbol(leaning());
-        d.marquee((94.0, 68.0, 110.0, 84.0), false, &o, Combine::Replace);
-        let copied = d.copy().and_then(|c| c.elements.first().map(|e| e.kind.clone()));
-        let Some(ElementKind::Bitmap(b)) = copied else { panic!("not a bitmap") };
-        assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (94, 68, 16, 16));
-        assert_eq!(b.image.get(5, 5), Some(px(&d, 99, 73)));
+        for mut d in starts {
+            d.marquee((94.0, 68.0, 110.0, 84.0), false, &o, Combine::Replace);
+            let copied = d.copy().and_then(|c| c.elements.first().map(|e| e.kind.clone()));
+            let Some(ElementKind::Bitmap(b)) = copied else { panic!("not a bitmap") };
+            assert_eq!((b.x, b.y, b.image.width(), b.image.height()), (94, 68, 16, 16));
+            assert_eq!(b.image.get(5, 5), Some(px(&d, 99, 73)));
+        }
     }
 
     /// [`striped`] as a symbol in perspective, its spot in the middle.
@@ -700,8 +703,12 @@ mod tests {
 
     #[test]
     fn content_aware_tools_work_on_a_distorted_symbol() {
-        for whole in [false, true] {
+        for (whole, guides) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut d = striped_leaning();
+            if guides {
+                let id = d.doc.symbols[0].id;
+                d.set_symbol_nine(id, true);
+            }
             let red = red_left(&d);
             assert!(red > 40, "{red}");
             let shown = d.doc.render(0);
@@ -727,12 +734,12 @@ mod tests {
             d.content_work_done(job.run());
             let live = d.doc.render(0);
             assert_eq!(d.end_content_stroke(), ContentFilled::Done);
-            assert_eq!(red_left(&d), 0, "brush, entire document {whole}");
+            assert_eq!(red_left(&d), 0, "brush, entire document {whole}, sliced {guides}");
             assert!(worst(&live, &d.doc.render(0)) <= 1);
             d.undo();
             assert_eq!(red_left(&d), red);
             assert_eq!(d.content_aware_fill(x, y, &o), ContentFilled::Done);
-            assert_eq!(red_left(&d), 0, "fill, entire document {whole}");
+            assert_eq!(red_left(&d), 0, "fill, entire document {whole}, sliced {guides}");
         }
     }
 

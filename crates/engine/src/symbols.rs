@@ -579,11 +579,13 @@ impl DocState {
         if sym.nine.is_some() == on {
             return;
         }
-        let guides = sym.content_bounds().map(|(x, y, w, h)| thirds(x, y, w, h));
         self.edit(if on { "Enable 9-slice" } else { "Disable 9-slice" }, |s| {
             if let Some(sym) = Arc::make_mut(&mut s.doc.symbols).iter_mut().find(|x| x.id == id) {
-                sym.nine = if on { guides } else { None };
+                // (First any guides: with some the content is what they slice.)
+                sym.nine = on.then_some((0.0, 0.0, 0.0, 0.0));
+                sym.nine = sym.nine.and(sym.content_bounds()).map(|(x, y, w, h)| thirds(x, y, w, h));
             }
+            refresh_instances(&mut s.doc, id);
         });
     }
 

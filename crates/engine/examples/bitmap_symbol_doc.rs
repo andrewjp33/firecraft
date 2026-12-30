@@ -81,9 +81,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         timed("Delete", &|d| d.delete());
     }
 
-    for (canvas, size, scale) in [((1280, 800), (1200, 800), 1.0), ((1280, 800), (2400, 1600), 0.5), ((1920, 1080), (4000, 3000), 0.25)] {
+    // (The last ones with 9-slice guides.)
+    let sizes = [
+        ((1280, 800), (1200, 800), 1.0, false),
+        ((1280, 800), (2400, 1600), 0.5, false),
+        ((1920, 1080), (4000, 3000), 0.25, false),
+        ((1200, 800), (900, 600), 1.2, true),
+        ((1280, 800), (2400, 1600), 0.7, true),
+    ];
+    for (canvas, size, scale, sliced) in sizes {
         for tool in [PaintTool::Brush, PaintTool::Eraser] {
             let mut d = doc(canvas, size, scale);
+            if sliced {
+                let id = d.doc.symbols[0].id;
+                d.set_symbol_nine(id, true);
+            }
             let mut cache = firecraft_doc::RenderCache::new();
             d.doc.render_cached(0, &mut cache);
             let (cx, cy) = (f64::from(canvas.0) / 2.0, f64::from(canvas.1) / 2.0);
@@ -106,7 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             d.end_paint();
             d.doc.render_cached(0, &mut cache);
             println!(
-                "{size:?} at {scale} on {canvas:?}, {tool:?}: press {:.0} ms, update {:.1} ms (worst {worst:.1}), release {:.0} ms",
+                "{size:?} at {scale} on {canvas:?}, sliced {sliced}, {tool:?}: press {:.0} ms, update {:.1} ms (worst {worst:.1}), release {:.0} ms",
                 begin.as_secs_f64() * 1000.0,
                 all / 20.0,
                 t.elapsed().as_secs_f64() * 1000.0
