@@ -304,7 +304,9 @@ A right-click on the canvas opens one of three menus in Fireworks MX (2026-11-15
   New Bitmap Via Copy, New Bitmap Via Cut, Merge Down | Select All, Deselect, Select Similar,
   Modify Marquee ▸, Hide Edges | Save Selection, Restore Selection, Selective JPEG ▸ | Free
   Transform, Numeric Transform... | Insert Hotspot, Insert Slice | Exit Full Screen Mode.
-* **With objects selected:** Edit ▸ | Magnification ▸, Select ▸ | Hide Selection, Hide Edges |
+* **With objects selected:** Edit ▸ (Cut, Copy, Copy Path Outlines, Copy HTML Code..., Paste | Paste
+  as Mask, Paste Inside, Paste Attributes | Duplicate, Clone | Crop Selected Bitmap, Crop
+  Document; seen 2026-12-30) | Magnification ▸, Select ▸ | Hide Selection, Hide Edges |
   Arrange ▸, Transform ▸ | Group, Ungroup | Convert to Symbol, Animation ▸, Symbol ▸, Insert
   Hotspot, Insert Slice, Export Select Slice... | Flatten Selection, Merge Down, Flatten Layers |
   Exit Full Screen Mode.

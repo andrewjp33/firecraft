@@ -851,7 +851,8 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 }
 
 /// The context menu's Edit submenu. Duplicate and Clone are for objects (Fireworks MX shows them
-/// disabled while pixels are selected).
+/// disabled while pixels are selected), and so are the crop commands here: with pixels selected
+/// they are in the context menu itself.
 fn edit_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool, objects: bool) {
     if item(ui, tl!("Cut"), "Ctrl+X", true) {
         copy(app, ui.ctx(), true);
@@ -870,6 +871,10 @@ fn edit_items(app: &mut FireCraftApp, ui: &mut egui::Ui, can_paste: bool, object
     }
     if item(ui, tl!("Clone"), "Ctrl+Shift+D", objects) {
         with_doc(app, |d| d.duplicate(false));
+    }
+    if objects {
+        ui.separator();
+        crop_items(app, ui);
     }
 }
 
