@@ -853,9 +853,12 @@ impl DocState {
         let keep_alpha = paint.preserve_transparency && matches!(tool, PaintTool::Brush | PaintTool::Pencil);
         let way = match tool {
             PaintTool::Eraser => Way::Erase,
-            _ if keep_alpha || paint.blend != BlendMode::Normal => Way::Replace,
+            _ if paint.blend != BlendMode::Normal => Way::Replace,
+            _ if keep_alpha => Way::Keep,
             _ => Way::Over,
         };
+        // (Otherwise the symbol's pixels see to it.)
+        let keep_alpha = keep_alpha && way == Way::Replace;
         let Some(mut on) = self.symbol_stroke(target, way) else { return false };
         let point = on.press(at);
         let (origin, (bw, bh)) = (on.work.origin, on.work.size());

@@ -366,10 +366,13 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
 pub enum Way {
     /// Over what is painted already; the art under it stays as it is.
     Over,
+    /// The same with Preserve Transparency: only where the picture has pixels, whose opacity stays.
+    /// (Under see-through ones the art goes as far as the paint takes its place.)
+    Keep,
     /// The pixels it changes come out as given: painted over the art, which is erased under them
-    /// where they are see-through; or, where a pixel only gets fainter, erased. For blend modes and
-    /// Preserve Transparency, which need the picture under the stroke, and for what is made from
-    /// the picture (Content-Aware Fill).
+    /// where they are see-through; or, where a pixel only gets fainter, erased. For blend modes,
+    /// which need the picture under the stroke, and for what is made from the picture
+    /// (Content-Aware Fill).
     Replace,
     /// Erased: the paint fades, and so does the art under it.
     Erase,
@@ -468,7 +471,7 @@ impl Work {
 
     /// What the stroke is drawn onto: the paint alone, or the picture.
     pub fn base(&self) -> &RgbaImage {
-        if self.way == Way::Over { &self.paint } else { &self.before }
+        if matches!(self.way, Way::Over | Way::Keep) { &self.paint } else { &self.before }
     }
 
     /// How much of the art's pixel `at` isn't shown.
@@ -506,6 +509,14 @@ impl Work {
                 let was = self.before.get(x, y).unwrap_or(Rgba::TRANSPARENT);
                 let old = self.paint.get(x, y).unwrap_or(Rgba::TRANSPARENT);
                 let gone = self.gone.get(at).copied().unwrap_or(0);
+                if self.way == Way::Keep {
+                    let (kept, hidden) = self.kept((x, y), old, *p, gone);
+                    *p = kept;
+                    if let Some(g) = self.now.1.get_mut(at) {
+                        *g = hidden;
+                    }
+                    continue;
+                }
                 let fainter = p.a < was.a && (p.a == 0 || (p.r, p.g, p.b) == (was.r, was.g, was.b));
                 let hidden = if was == *p || was.a == 0 && p.a == 0 {
                     *p = old;
@@ -527,6 +538,44 @@ impl Work {
             self.now.0.copy_from(&paint, l, t);
         }
         self.refresh(area);
+    }
+
+    /// Preserve Transparency: the buffer's pixel (x, y), its paint `old` having become `new`, with
+    /// the picture as opaque there as it was. Returns its paint and how much of the art is gone,
+    /// `gone` before.
+    ///
+    /// Painted over, a picture of opacity `a` would get opacity `b`; all of it fades by `a / b`.
+    /// Where it was opaque that is nothing: the paint is just the stroke's, the art is left alone.
+    fn kept(&self, (x, y): (i64, i64), old: Rgba, mut new: Rgba, gone: u8) -> (Rgba, u8) {
+        if new == old {
+            return (old, gone);
+        }
+        let look = f64::from(self.look.0) / 255.0;
+        let art = self.art.get(x, y).map_or(0.0, |p| f64::from(p.a) / 255.0);
+        let shown = art * (1.0 - f64::from(gone) / 255.0);
+        let with = |paint: u8| {
+            let p = f64::from(paint) / 255.0 * look;
+            p + shown * (1.0 - p)
+        };
+        let (a, b) = (with(old.a), with(new.a));
+        if a <= 0.0 || b <= 0.0 {
+            return (old, gone);
+        }
+        if a >= b {
+            return (new, gone);
+        }
+        new.a = (f64::from(new.a) * a / b).round() as u8;
+        if new.a == 0 {
+            return (old, gone);
+        }
+        let p = f64::from(new.a) / 255.0 * look;
+        // What is left of the art fills up to the opacity there was.
+        let room = art * (1.0 - p);
+        if room <= 0.0 {
+            return (new, gone);
+        }
+        let left = ((a - p) / room).clamp(0.0, 1.0);
+        (new, gone.max(255 - (left * 255.0).round() as u8))
     }
 
     /// The buffer's pixel (x, y) with `e` (0 to 1) of it erased: its paint `px` and how much of the art

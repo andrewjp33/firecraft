@@ -167,8 +167,11 @@ impl DocState {
     /// symbol that `r` is an instance of.
     pub(crate) fn fill_symbol(&mut self, label: &str, r: ElementRef, at: (f64, f64), opts: &ToolOptions, new_fill: FillFor) {
         let paint = &opts.paint;
-        let plain = paint.blend == BlendMode::Normal && !paint.preserve_transparency;
-        let way = if plain { Way::Over } else { Way::Replace };
+        let way = match paint.blend {
+            BlendMode::Normal if paint.preserve_transparency => Way::Keep,
+            BlendMode::Normal => Way::Over,
+            _ => Way::Replace,
+        };
         let Some(mut on) = self.symbol_stroke(r, way) else { return };
         let selected = self.selected_part(&on);
         let whole = selected.is_some();
@@ -220,7 +223,8 @@ impl DocState {
             }
         }
         let (opacity, math) = (percent(paint.opacity), self.doc.color_math);
-        fill_masked(&mut part, &inside, (ox as f64, oy as f64), &shade, opacity, paint.blend, paint.preserve_transparency, math);
+        let keep_alpha = paint.preserve_transparency && way == Way::Replace;
+        fill_masked(&mut part, &inside, (ox as f64, oy as f64), &shade, opacity, paint.blend, keep_alpha, math);
         on.work.paint(area, &part);
         self.keep_symbol_edit(label, &on);
     }
@@ -366,6 +370,69 @@ mod tests {
         stroke(&mut d, PaintTool::Brush, &[(50.5, 40.5), (80.5, 50.5)], &o);
         let r = retouch(&d, id);
         assert!(r.paint.is_some() && r.erased.is_none());
+    }
+
+    #[test]
+    fn preserve_transparency_paints_the_color_alone() {
+        let mut o = options();
+        o.paint.opacity = 50;
+        let mut keep = o.clone();
+        keep.paint.preserve_transparency = true;
+        // On the opaque part it is the same as without it, for each tool.
+        type Do = fn(&mut DocState, &ToolOptions);
+        let tools: [Do; 3] = [
+            |d, o| stroke(d, PaintTool::Brush, &[(60.5, 45.5), (120.5, 55.5)], o),
+            |d, o| stroke(d, PaintTool::Pencil, &[(60.5, 45.5), (120.5, 55.5)], o),
+            |d, o| {
+                let o = ToolOptions { fill: Some(Rgba::new(0, 40, 255, 255)), ..o.clone() };
+                d.marquee((60.0, 40.0, 90.0, 60.0), false, &o, Combine::Replace);
+                d.paint_bucket(70.5, 50.5, &o);
+            },
+        ];
+        let check = |m: Affine, what: &str, tool: Do| {
+            let ((mut a, ida), (mut b, idb)) = (symbol(m), symbol(m));
+            tool(&mut a, &o);
+            tool(&mut b, &keep);
+            let (a, b) = (retouch(&a, ida), retouch(&b, idb));
+            assert!(a.same(&b) && b.erased.is_none(), "{what}");
+            let paint = b.paint_bitmap().expect("paint");
+            assert!(paint.image.pixels().iter().all(|p| p.a <= 128), "{what}: more than the stroke's opacity");
+        };
+        for (what, tool) in ["Brush", "Pencil", "Paint Bucket"].into_iter().zip(tools) {
+            check(Affine::IDENTITY, what, tool);
+        }
+        check(scaled(0.5), "at half size", |d, o| stroke(d, PaintTool::Brush, &[(80.5, 60.5), (110.5, 65.5)], o));
+        // Beside the art it paints nothing.
+        let (mut d, id) = symbol(Affine::IDENTITY);
+        stroke(&mut d, PaintTool::Brush, &[(10.5, 10.5), (30.5, 12.5)], &keep);
+        assert!(retouch(&d, id).is_empty());
+    }
+
+    #[test]
+    fn preserve_transparency_keeps_the_opacity_over_earlier_work() {
+        for opacity in [100, 50, 7] {
+            let (a, b, id) = both(|d| {
+                let mut soft = options();
+                soft.stroke_softness = 60;
+                soft.paint.eraser_opacity = 50;
+                stroke(d, PaintTool::Brush, &[(60.5, 90.5), (170.5, 60.5)], &soft);
+                stroke(d, PaintTool::Eraser, &[(110.5, 90.5), (80.5, 40.5)], &soft);
+                let mut keep = options();
+                keep.stroke = Some(Rgba::new(10, 200, 90, 255));
+                keep.stroke_size = 20;
+                keep.stroke_softness = 40;
+                keep.paint.opacity = opacity;
+                keep.paint.preserve_transparency = true;
+                stroke(d, PaintTool::Brush, &LINE, &keep);
+            });
+            assert!(off(&a, &b) <= 3, "at {opacity}%: {} off", off(&a, &b));
+            // Its own color, where it covers all.
+            if opacity == 100 {
+                let r = retouch(&b, id);
+                let p = r.paint_bitmap().expect("paint");
+                assert!(p.image.pixels().iter().any(|p| (p.r, p.g, p.b) == (10, 200, 90)));
+            }
+        }
     }
 
     #[test]

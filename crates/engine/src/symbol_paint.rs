@@ -407,7 +407,10 @@ pub(crate) mod tests {
             stroke(&mut one, *tool, &LINE, o);
             stroke(&mut other, *tool, &LINE, o);
             let off = worst(&one.doc.render(0), &other.doc.render(0));
-            assert!(off <= 1, "step {i} {tool:?}: {off} off");
+            // (Preserve Transparency mixes two layers on see-through pixels, where a rounded color
+            // step is less than one that can be seen.)
+            let most = if o.paint.preserve_transparency { 2 } else { 1 };
+            assert!(off <= most, "step {i} {tool:?}: {off} off");
             let shift = i as f64 * 3.0;
             let line = LINE.map(|(x, y)| (x + shift, y - shift));
             stroke(&mut a, *tool, &line, o);

@@ -276,14 +276,19 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
-  Pencil, Eraser, and Rubber Stamp, with opacity and Preserve Transparency, and for every blend mode
+  Pencil, Eraser, and Rubber Stamp, with opacity, and for every blend mode
   but Dissolve, whose grain goes by the pixels' places). Over earlier half-transparent work, a few
   pixels can be up to 8 off with the modes that make small steps larger.
-* **Blend modes** (and Preserve Transparency, and Content-Aware Fill) store the resulting pixels as
+* **Blend modes** (and Content-Aware Fill) store the resulting pixels as
   paint, computed from the picture under the stroke. The art below is erased only where the result is
   see-through. Where a pixel only gets fainter, as with the Erase mode, nothing is painted: the art is
   erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the Symbol
   Editor), such a stroke first turns it into plain pixels that look the same.
+* **Preserve Transparency** (Brush, Pencil, Paint Bucket) only limits where the paint goes: the color at
+  the tool's opacity, as without it, on nothing but the picture's pixels. None of the art is copied. On
+  see-through pixels (soft edges) the picture must not get more opaque, so there the paint is fainter
+  and the art below it is erased as far as the paint takes its place. (Colors there are
+  within 2 of a flat bitmap's.) With a blend mode the resulting pixels are stored, as above.
 * **Erasing** takes the paint away and marks the art under it as gone, both at once. The paint is gone
   for good (but for Undo); the art itself is untouched, and can be seen and brought back in the
   Symbol Editor. The document has no switch for it (the user's choice).
