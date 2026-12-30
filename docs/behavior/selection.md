@@ -432,4 +432,25 @@ the band runs along that too, inside.
 | Dialog | Starts at 10 | "Width", starts at 10, then the last width used; 1 to 250, previewed |
 
 One undo step, "Border Marquee". Code: `Mask::border` in `crates/raster/src/mask.rs` (4000 x 3000 pixels:
-0.13 to 0.3 s in a debug build), `DocState::resize_marquee`. Smooth Marquee is still to come.
+0.13 to 0.3 s in a debug build), `DocState::resize_marquee`.
+
+## Smooth Marquee
+
+Select > Smooth Marquee..., also under Modify Marquee in the canvas's context menu: rounds corners off and
+drops bumps, notches, and specks. Measured in Fireworks MX on 2026-12-30 in the same way, on 20-odd shapes,
+hard and soft, 1 to 25 pixels.
+
+MX averages the marquee with two box blurs, each 1.6 times the amount plus 1 pixels wide (rounded down: 2,
+4, 5, 7, 9, 10, 12, 13 for 1 to 8, 17 for 10, 41 for 25), and selects what comes out at 128 or more. Straight
+edges stay where they are; what is smaller than about the amount goes.
+
+| | Fireworks MX | FireCraft |
+|---|---|---|
+| Hard edges | A 7x7 square by 2 loses its 4 corner pixels, by 5 all of it | The same: every pixel for 1 and 2; beyond that at most 0.1% differ, all within 0.7 of the 128, where MX's rounding between its passes decides |
+| Soft edges | Smoothed, then made hard | Stay as soft as they were: the outline of every strength is smoothed by itself (as many as fit in the time for large ones, at least 16, and in between from how close each came) |
+| The canvas's corners | Rounded too (nothing is selected beyond them) | The same |
+| Nothing left | The marquee goes | The same; the bitmap stays selected |
+| Dialog | Starts at 10 | "Radius", starts at 10, then the last one used; 1 to 250, previewed |
+
+One undo step, "Smooth Marquee". Code: `Mask::smooth` in `crates/raster/src/mask.rs` (4000 x 3000 pixels in
+a debug build: 0.1 s with hard edges, 1.2 s with soft ones), `DocState::resize_marquee`.

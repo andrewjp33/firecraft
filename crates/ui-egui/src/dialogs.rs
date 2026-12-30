@@ -57,8 +57,8 @@ pub struct Dialogs {
     pub feather: Option<u32>,
     /// Modify > Convert Path to Marquee: the Edge being chosen.
     pub path_marquee: Option<firecraft_raster::Edge>,
-    /// Select > Expand Marquee, Contract Marquee, or Border Marquee: the amount being chosen,
-    /// previewed on the canvas.
+    /// Select > Expand Marquee, Contract Marquee, Border Marquee, or Smooth Marquee: the amount
+    /// being chosen, previewed on the canvas.
     pub marquee_by: Option<MarqueeBy>,
     /// Select > Convert Marquee to Path: the fit being chosen, previewed on the canvas.
     pub marquee_path: Option<Box<MarqueePath>>,
@@ -1755,7 +1755,7 @@ impl MarqueePath {
     }
 }
 
-/// Select > Expand Marquee, Contract Marquee, or Border Marquee.
+/// Select > Expand Marquee, Contract Marquee, Border Marquee, or Smooth Marquee.
 #[derive(Clone, Debug)]
 pub struct MarqueeBy {
     /// The document it is for.
@@ -1782,6 +1782,7 @@ impl MarqueeBy {
             MarqueeResize::Expand => &mut o.expand_by,
             MarqueeResize::Contract => &mut o.contract_by,
             MarqueeResize::Border => &mut o.border_by,
+            MarqueeResize::Smooth => &mut o.smooth_by,
         }
     }
 }
@@ -1793,6 +1794,7 @@ fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
         MarqueeResize::Expand => (tl!("Expand Marquee"), tl!("Expand By:")),
         MarqueeResize::Contract => (tl!("Contract Marquee"), tl!("Contract By:")),
         MarqueeResize::Border => (tl!("Border Marquee"), tl!("Width:")),
+        MarqueeResize::Smooth => (tl!("Smooth Marquee"), tl!("Radius:")),
     };
     // Movable, off the preview.
     egui::Window::new(title)

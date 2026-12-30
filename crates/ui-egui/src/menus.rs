@@ -246,7 +246,9 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Border Marquee..."), "", has_pixels) {
                 crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Border);
             }
-            todo(ui, tl!("Smooth Marquee..."), "");
+            if item(ui, tl!("Smooth Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Smooth);
+            }
             // Fireworks CS (not in MX).
             ui.separator();
             let can = app.session.active_doc().is_some_and(DocState::can_convert_marquee_to_path);
@@ -738,7 +740,9 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Border Marquee..."), "", has_pixels) {
                 crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Border);
             }
-            todo(ui, tl!("Smooth Marquee..."), "");
+            if item(ui, tl!("Smooth Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Smooth);
+            }
         });
         todo(ui, tl!("Hide Edges"), "F9");
         ui.separator();

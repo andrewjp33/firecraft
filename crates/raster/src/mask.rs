@@ -238,9 +238,83 @@ impl Mask {
         }
     }
 
-    /// Average with weights falling off evenly to nothing `k` pixels away, across and down (two
-    /// box blurs `k` wide). Summed exactly and rounded down once, at the end.
+    /// Select > Smooth Marquee: round corners off, and drop bumps, notches, and specks, over about
+    /// `n` pixels. A pixel ends up as most of its surroundings are, the nearer ones counting more.
+    /// For a hard edge that is Fireworks MX's (measured 2026-12-30: two box blurs 1.6 `n` + 1 wide,
+    /// cut off at half). A soft edge, which Fireworks makes hard, stays as soft as it was: every
+    /// strength's outline is smoothed by itself.
+    pub fn smooth(&mut self, n: u32) {
+        let Some((l, t, w, h)) = self.bounds().filter(|_| n > 0) else { return };
+        // It never reaches beyond the box around it.
+        let mut from = Mask::new(w, h);
+        let mut present = [false; 256];
+        for y in 0..i64::from(h) {
+            for x in 0..i64::from(w) {
+                let v = self.get(x + i64::from(l), y + i64::from(t));
+                from.set(x, y, v);
+                if let Some(p) = present.get_mut(usize::from(v)) {
+                    *p = true;
+                }
+            }
+        }
+        let strengths: Vec<u8> = (1..=255).filter(|v| present.get(usize::from(*v)) == Some(&true)).collect();
+        // All of them, or for a large soft marquee as many as don't take long, and what lies
+        // between two is worked out from how close each came.
+        let most = (48_000_000 / from.data.len().max(1)).clamp(16, 255);
+        let all_used = strengths.len() <= most;
+        let used: Vec<u8> = if all_used {
+            strengths
+        } else {
+            (0..most).filter_map(|i| strengths.get(i * (strengths.len() - 1) / (most - 1)).copied()).collect()
+        };
+        let k = n as usize * 8 / 5 + 1;
+        let whole = (k as u64).pow(4);
+        let mut out = vec![0u8; from.data.len()];
+        // By how much each pixel had the strength before.
+        let mut had = vec![0f32; if all_used { 0 } else { out.len() }];
+        let mut below = 0;
+        for strength in used {
+            from.tent(k, |v| u8::from(v >= strength), |i, sum| {
+                let Some(o) = out.get_mut(i) else { return };
+                let enough = 255 * sum >= 128 * whole;
+                if enough {
+                    *o = strength;
+                }
+                if let Some(had) = had.get_mut(i) {
+                    let by = (sum as f64 / whole as f64 - 128.0 / 255.0) as f32;
+                    if !enough && below > 0 && *o == below {
+                        let part = had.max(0.0) / (had.max(0.0) - by).max(f32::MIN_POSITIVE);
+                        *o = below + (f32::from(strength - below) * part).min(f32::from(strength - below - 1)) as u8;
+                    }
+                    *had = by;
+                }
+            });
+            below = strength;
+        }
+        for (y, row) in (i64::from(t)..).zip(out.chunks_exact(w as usize)) {
+            for (x, v) in (i64::from(l)..).zip(row) {
+                self.set(x, y, *v);
+            }
+        }
+    }
+
+    /// Average with weights falling off evenly to nothing `k` pixels away, across and down.
+    /// Summed exactly and rounded down once, at the end.
     fn soften(&mut self, k: usize) {
+        let whole = (k as u64).pow(4);
+        let mut out = vec![0u8; self.data.len()];
+        self.tent(k, |v| v, |i, sum| {
+            if let Some(o) = out.get_mut(i) {
+                *o = (sum / whole) as u8;
+            }
+        });
+        self.data = out;
+    }
+
+    /// Two box blurs `k` wide, across and down: `each` gets every pixel's index and the sum of
+    /// what `value` makes of the pixels around it, with weights of `k`^4 in all. Beyond the mask
+    /// is nothing.
+    fn tent(&self, k: usize, value: impl Fn(u8) -> u8, mut each: impl FnMut(usize, u64)) {
         /// Running sums at one pixel: the weighted one, the `k` pixels after it, and the `k` up
         /// to and including it.
         #[derive(Clone, Copy, Default)]
@@ -256,12 +330,12 @@ impl Mask {
             }
         }
         let (w, h) = (self.width as usize, self.height as usize);
-        if k < 2 || w == 0 || self.data.len() < w * h {
+        if k == 0 || w == 0 || self.data.len() < w * h {
             return;
         }
         let mut across = vec![0u32; w * h];
         for (row, out) in self.data.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
-            let at = |x: usize| row.get(x).map_or(0, |v| u32::from(*v));
+            let at = |x: usize| row.get(x).map_or(0, |v| u32::from(value(*v)));
             let mut sums = Sums::default();
             // From `k` before the row, where only `ahead` is in it.
             (0..k).for_each(|x| {
@@ -279,12 +353,11 @@ impl Mask {
                 s.step(*ahead, 0, 0);
             }
         }
-        let all = (k as u64).pow(4);
-        for (y, out) in self.data.chunks_exact_mut(w).enumerate() {
+        for y in 0..h {
             let behind = y.checked_sub(k).map_or(none.as_slice(), row);
             let rows = row(y + k).iter().zip(row(y)).zip(behind);
-            for ((o, s), ((ahead, now), behind)) in out.iter_mut().zip(&mut sums).zip(rows) {
-                *o = (s.step(*ahead, *now, *behind) / all) as u8;
+            for (i, (s, ((ahead, now), behind))) in (y * w..).zip(sums.iter_mut().zip(rows)) {
+                each(i, s.step(*ahead, *now, *behind));
             }
         }
     }
@@ -506,6 +579,80 @@ mod tests {
         let mut none = Mask::new(9, 9);
         none.border(3);
         assert!(none.is_empty());
+    }
+
+    /// Fireworks MX's Smooth Marquee (measured 2026-12-30): where each row of a rectangle's corner
+    /// starts, and what is left of small squares.
+    #[test]
+    fn smooths_like_fireworks() {
+        let square = |size: i64| {
+            let mut m = Mask::new(80, 80);
+            (20..20 + size).for_each(|y| (20..20 + size).for_each(|x| m.set(x, y, 255)));
+            m
+        };
+        let corners: [(u32, &[i64]); 5] = [
+            (1, &[0, 0]),
+            (2, &[1, 0, 0]),
+            (3, &[2, 1, 0, 0]),
+            (5, &[5, 3, 2, 1, 1, 0, 0]),
+            (8, &[8, 5, 4, 3, 2, 1, 1, 1, 0, 0]),
+        ];
+        for (n, want) in corners {
+            let mut m = square(40);
+            m.smooth(n);
+            let starts: Vec<i64> =
+                (20..).take(want.len()).filter_map(|y| (0..40).find(|x| m.get(20 + x, y) > 0)).collect();
+            assert_eq!(starts, want, "by {n}");
+            assert!(m.data().iter().all(|v| [0, 255].contains(v)), "by {n}");
+        }
+        let left = |size: i64, n: u32| {
+            let mut m = square(size);
+            m.smooth(n);
+            picture(&m).iter().map(|r| r.matches('#').count()).filter(|c| *c > 0).collect::<Vec<_>>()
+        };
+        assert!(left(1, 1).is_empty() && left(3, 2).is_empty() && left(7, 5).is_empty());
+        assert_eq!(left(3, 1), [3, 3, 3]);
+        assert_eq!(left(7, 2), [5, 7, 7, 7, 7, 7, 5]);
+        assert_eq!(left(7, 3), [3, 5, 7, 7, 7, 5, 3]);
+    }
+
+    /// Every strength's outline is smoothed as a hard marquee's, so softness stays; a large
+    /// marquee, for which only some are, comes out nearly the same.
+    #[test]
+    fn smoothing_keeps_soft_edges() {
+        let mut soft = Mask::new(90, 90);
+        for y in 0..90i64 {
+            for x in 0..90i64 {
+                let d = ((x - 45).pow(2) as f64 + (y - 45).pow(2) as f64).sqrt();
+                let bump = if (40..46).contains(&x) && y < 45 { 6.0 } else { 0.0 };
+                soft.set(x, y, ((30.0 + bump - d) * 25.0 + 128.0).clamp(0.0, 255.0) as u8);
+            }
+        }
+        let mut m = soft.clone();
+        m.smooth(6);
+        for at in [1u8, 60, 128, 200, 255] {
+            let mut hard = soft.clone();
+            hard.data_mut().iter_mut().for_each(|v| *v = if *v >= at { 255 } else { 0 });
+            hard.smooth(6);
+            assert!(m.data().iter().zip(hard.data()).all(|(a, b)| (*a >= at) == (*b > 0)), "at {at}");
+        }
+        // A straight soft edge doesn't change, and neither does an even area.
+        let mut edge = Mask::new(200, 200);
+        for y in 0..200 {
+            (0..200).for_each(|x| edge.set(x, y, (x * 9 - 700).clamp(0, 180) as u8));
+        }
+        let before = edge.clone();
+        edge.smooth(4);
+        assert!((70..130).all(|x| edge.get(x, 100) == before.get(x, 100)));
+        // Too large for every strength: the same picture on a canvas with a far corner.
+        let mut large = Mask::new(2400, 1500);
+        for y in 0..90 {
+            (0..90).for_each(|x| large.set(x, y, soft.get(x, y)));
+        }
+        (1460..1500).for_each(|y| (2360..2400).for_each(|x| large.set(x, y, 255)));
+        large.smooth(6);
+        let off = (0..90 * 90).map(|i| large.get(i % 90, i / 90).abs_diff(m.get(i % 90, i / 90))).max();
+        assert!(off <= Some(10), "{off:?}");
     }
 
     #[test]

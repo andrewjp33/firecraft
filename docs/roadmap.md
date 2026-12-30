@@ -19,8 +19,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
   Hard and Anti-alias), Magic Wand (Classic + Smooth anti-alias), Live marquee for all of them
   (Fireworks CS: changing Edge or Tolerance redoes the selection just made), Line, Pen, Rectangle (primitives with roundness), Ellipse,
   Eyedropper, Hand, Zoom, Brush, Pencil, Eraser, Rubber Stamp, Paint Bucket ([behavior/painting.md](behavior/painting.md))
-- Select > Expand Marquee, Contract Marquee, and Border Marquee, previewed while the amount is chosen
-  ([behavior/selection.md](behavior/selection.md#expand-and-contract-marquee))
+- Select > Expand Marquee, Contract Marquee, Border Marquee, and Smooth Marquee, previewed while the
+  amount is chosen ([behavior/selection.md](behavior/selection.md#expand-and-contract-marquee))
 - Select > Convert Marquee to Path (FireCraft's own tracer: smooth curves, exact corners, a
   dialog with a live preview) and
   Modify > Convert Path to Marquee (Fireworks CS6's pixels for Hard and Anti-alias, on a new
@@ -212,8 +212,7 @@ Other items keep their numbers.
     - **Crop tool's constraint**, once it has one (`CropTool_Constraint`, `CropTool_Horiz`,
       `CropTool_Vert`)
     - **Modify > Alter Path and Select menu amounts** (item 1 and later): Simplify, Expand Stroke,
-      Inset Path, Smooth Marquee (`SimplifyAmount`, `Expand*`, `Inset*`,
-      `SmoothSelectionAmount`); Expand, Contract, and Border Marquee keep theirs
+      Inset Path (`SimplifyAmount`, `Expand*`, `Inset*`); the marquee commands keep theirs
 13. JavaScript API compatibility for `.jsf` commands (Commands menu)
     - `fw.selection` can hold hidden objects, which Fireworks MX's UI never selects (picking one
       shows it). Flatten Selection already does what Fireworks MX does with them

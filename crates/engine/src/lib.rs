@@ -554,12 +554,13 @@ impl PixelSelection {
     }
 }
 
-/// Select > Expand Marquee, Contract Marquee, or Border Marquee.
+/// Select > Expand Marquee, Contract Marquee, Border Marquee, or Smooth Marquee.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarqueeResize {
     Expand,
     Contract,
     Border,
+    Smooth,
 }
 
 impl MarqueeResize {
@@ -569,6 +570,7 @@ impl MarqueeResize {
             Self::Expand => "Expand Marquee",
             Self::Contract => "Contract Marquee",
             Self::Border => "Border Marquee",
+            Self::Smooth => "Smooth Marquee",
         }
     }
 }
@@ -1230,13 +1232,14 @@ impl DocState {
         self.select_step("Feather", |s| s.pixels = Some(sel));
     }
 
-    /// The pixel selection with its edge moved out or in by `n` pixels, or a band that wide along
-    /// it; `None`: nothing is left of it (or there is none). It grows as far as the canvas or its
+    /// The pixel selection with its edge moved out or in by `n` pixels, a band that wide along
+    /// it, or smoothed over that much; `None`: nothing is left of it (or there is none). It grows as far as the canvas or its
     /// bitmap goes.
     pub fn marquee_resized(&self, how: MarqueeResize, n: u32) -> Option<PixelSelection> {
         let mut sel = self.pixels.clone()?;
         match how {
             MarqueeResize::Contract => sel.mask.shrink(n),
+            MarqueeResize::Smooth => sel.mask.smooth(n),
             MarqueeResize::Expand | MarqueeResize::Border => {
                 let (l, t, w, h) = sel.mask.bounds()?;
                 let border = how == MarqueeResize::Border;
@@ -1261,8 +1264,8 @@ impl DocState {
         (!sel.mask.is_empty()).then_some(sel)
     }
 
-    /// Select > Expand Marquee, Contract Marquee, and Border Marquee, by `n` pixels. If nothing is
-    /// left, nothing is selected but the bitmap.
+    /// Select > Expand Marquee, Contract Marquee, Border Marquee, and Smooth Marquee, by `n`
+    /// pixels. If nothing is left, nothing is selected but the bitmap.
     pub fn resize_marquee(&mut self, how: MarqueeResize, n: u32) {
         let Some(target) = self.pixels.as_ref().map(|p| p.target) else { return };
         let next = self.marquee_resized(how, n);
@@ -3031,6 +3034,24 @@ mod tests {
         assert_eq!(p, Some((0, 0)));
         assert_eq!((at(&d, 0, 35), at(&d, 49, 35)), (at(&d, 49, 35), at(&d, 0, 35)));
         assert!(at(&d, 0, 35) > Some(0));
+    }
+
+    #[test]
+    fn smooth_marquee() {
+        let mut d = DocState::new(Document::new(100, 80, 72.0, None));
+        let image = RgbaImage::new(100, 80, Rgba::BLACK);
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        let bitmap = d.selection[0];
+        d.marquee((10.0, 20.0, 40.0, 50.0), false, &ToolOptions::default(), Combine::Replace);
+        let at = |d: &DocState, x: i64, y: i64| d.pixels.as_ref().map(|p| p.mask.get(x - p.x, y - p.y));
+        d.resize_marquee(MarqueeResize::Smooth, 3);
+        assert_eq!(d.history.labels().last(), Some("Smooth Marquee"));
+        assert_eq!([at(&d, 10, 20), at(&d, 11, 20), at(&d, 12, 20), at(&d, 10, 35)], [Some(0), Some(0), Some(255), Some(255)]);
+        d.undo();
+        assert_eq!(at(&d, 10, 20), Some(255));
+        // Too small for the amount: nothing left.
+        d.resize_marquee(MarqueeResize::Smooth, 40);
+        assert!(d.pixels.is_none() && d.selection == [bitmap]);
     }
 
     #[test]
