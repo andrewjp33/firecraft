@@ -276,19 +276,25 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
-  Pencil, Eraser, and Rubber Stamp, with opacity, and for every blend mode
-  but Dissolve, whose grain goes by the pixels' places). Over earlier half-transparent work, a few
+  Pencil, Eraser, and Rubber Stamp, with opacity, and for every blend mode but Dissolve, whose grain
+  goes by the pixels' places). Over earlier half-transparent work, a few
   pixels can be up to 8 off with the modes that make small steps larger.
-* **Blend modes** (and Content-Aware Fill) store the resulting pixels as
-  paint, computed from the picture under the stroke. The art below is erased only where the result is
-  see-through. Where a pixel only gets fainter, as with the Erase mode, nothing is painted: the art is
-  erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the Symbol
-  Editor), such a stroke first turns it into plain pixels that look the same.
+* **Blend modes**: the paint gets the blended color at the stroke's opacity, not the finished pixels. For
+  example red with Multiply at 50% over (200, 200, 100) is kept as (200, 0, 0) at 50%, which over that
+  art looks as it should, (200, 100, 50). If the art changes later, it shows through as far as the
+  stroke is see-through, soft edges included; the blended color stays what it was. Every mode but Erase
+  is made of these two steps in Fireworks too, so this is exact (`BlendMode::blended`). A layer per
+  mode would follow the art fully, but the user found that a hassle. Pixels a mode doesn't change
+  aren't painted.
+* **The Erase mode and Content-Aware Fill** store what comes out. The art below is erased only where the
+  result is see-through; where a pixel only gets fainter, as with Erase, nothing is painted and the art
+  is erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the
+  Symbol Editor), these first turn it into plain pixels that look the same.
 * **Preserve Transparency** (Brush, Pencil, Paint Bucket) only limits where the paint goes: the color at
   the tool's opacity, as without it, on nothing but the picture's pixels. None of the art is copied. On
   see-through pixels (soft edges) the picture must not get more opaque, so there the paint is fainter
   and the art below it is erased as far as the paint takes its place. (Colors there are
-  within 2 of a flat bitmap's.) With a blend mode the resulting pixels are stored, as above.
+  within 2 of a flat bitmap's.)
 * **Erasing** takes the paint away and marks the art under it as gone, both at once. The paint is gone
   for good (but for Undo); the art itself is untouched, and can be seen and brought back in the
   Symbol Editor. The document has no switch for it (the user's choice).
@@ -322,7 +328,7 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   steps, all the same. Saved by Fireworks MX, the marks are gone (a Graphic symbol with the masks and the
   layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
   the objects one by one, so edges in a scaled instance differ slightly.
-* **Limits**: pixels copied by the Rubber Stamp (or a blend mode) don't follow later changes of the
+* **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
   art, and moved art leaves the touch-ups behind. Not painted on: 9-slice symbols, instances in
   perspective, symbols with several frames while playing, and instances inside a Symbol Editor.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes

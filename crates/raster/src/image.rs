@@ -381,6 +381,41 @@ impl RgbaImage {
         });
     }
 
+    /// Turn this layer, whose top-left is at (`x`, `y`) of `base`, into what `mode` makes of it
+    /// there: drawn as with Normal at the returned opacity, over `base` or over a layer lying on
+    /// it, it gives what `mode` gives at `opacity`. Pixels that change nothing become transparent.
+    /// (Not for Erase, which takes away.)
+    pub fn blend_against(
+        &mut self,
+        base: &RgbaImage,
+        (x, y): (i64, i64),
+        opacity: u8,
+        mode: crate::blend::BlendMode,
+        math: crate::ColorMath,
+    ) -> u8 {
+        use crate::blend::{BlendMode, dissolve_shows};
+        let w = i64::from(self.width).max(1);
+        for (i, p) in self.pixels_mut().iter_mut().enumerate().filter(|(_, p)| p.a != 0) {
+            let at = (x + i as i64 % w, y + i as i64 / w);
+            if mode == BlendMode::Dissolve {
+                if !dissolve_shows(at.0, at.1, p.a, opacity) {
+                    *p = Rgba::TRANSPARENT;
+                }
+                continue;
+            }
+            let under = base.get(at.0, at.1).unwrap_or(Rgba::TRANSPARENT);
+            *p = mode.blended(under, *p, math);
+            let shown = match math {
+                crate::ColorMath::Classic => under.over(*p, opacity),
+                crate::ColorMath::Precise => under.over_precise(*p, opacity),
+            };
+            if shown == under {
+                *p = Rgba::TRANSPARENT;
+            }
+        }
+        if mode == BlendMode::Dissolve { 255 } else { opacity }
+    }
+
     /// The smallest rectangle (x, y, width, height) holding every pixel that isn't fully
     /// transparent; `None` when they all are.
     pub fn content_rect(&self) -> Option<(u32, u32, u32, u32)> {

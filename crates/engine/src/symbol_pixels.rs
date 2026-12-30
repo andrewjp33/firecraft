@@ -168,9 +168,9 @@ impl DocState {
     pub(crate) fn fill_symbol(&mut self, label: &str, r: ElementRef, at: (f64, f64), opts: &ToolOptions, new_fill: FillFor) {
         let paint = &opts.paint;
         let way = match paint.blend {
-            BlendMode::Normal if paint.preserve_transparency => Way::Keep,
-            BlendMode::Normal => Way::Over,
-            _ => Way::Replace,
+            BlendMode::Erase => Way::Replace,
+            _ if paint.preserve_transparency => Way::Keep,
+            _ => Way::Over,
         };
         let Some(mut on) = self.symbol_stroke(r, way) else { return };
         let selected = self.selected_part(&on);
@@ -224,7 +224,16 @@ impl DocState {
         }
         let (opacity, math) = (percent(paint.opacity), self.doc.color_math);
         let keep_alpha = paint.preserve_transparency && way == Way::Replace;
-        fill_masked(&mut part, &inside, (ox as f64, oy as f64), &shade, opacity, paint.blend, keep_alpha, math);
+        let place = (ox as f64, oy as f64);
+        if matches!(paint.blend, BlendMode::Normal | BlendMode::Erase) {
+            fill_masked(&mut part, &inside, place, &shade, opacity, paint.blend, keep_alpha, math);
+        } else {
+            // The blended colors go onto the paint alone, as the brush's.
+            let mut layer = RgbaImage::new(part.width(), part.height(), Rgba::TRANSPARENT);
+            fill_masked(&mut layer, &inside, place, &shade, 255, BlendMode::Normal, false, math);
+            let opacity = layer.blend_against(on.work.before(), (area.0, area.1), opacity, paint.blend, math);
+            part.draw_blend_at(&layer, (0, 0), (0, 0), opacity, BlendMode::Normal, math);
+        }
         on.work.paint(area, &part);
         self.keep_symbol_edit(label, &on);
     }
@@ -362,6 +371,66 @@ mod tests {
     }
 
     #[test]
+    fn blended_strokes_keep_the_blended_color_at_the_strokes_opacity() {
+        let points = [(50.5, 50.5), (120.5, 100.5)];
+        for blend in BlendMode::ALL {
+            let mut o = options();
+            o.stroke_softness = 50;
+            o.paint.blend = blend;
+            o.paint.opacity = 50;
+            let (mut d, id) = symbol(Affine::IDENTITY);
+            stroke(&mut d, PaintTool::Brush, &points, &o);
+            let r = retouch(&d, id);
+            if blend == BlendMode::Erase {
+                continue;
+            }
+            assert!(r.erased.is_none(), "{blend:?} erased art");
+            // (Dissolve's pixels are whole or missing.)
+            if blend != BlendMode::Dissolve {
+                let most = r.paint_bitmap().map_or(0, |b| b.image.pixels().iter().map(|p| p.a).max().unwrap_or(0));
+                assert!(most <= 128, "{blend:?}: alpha {most}");
+            }
+        }
+        // By numbers: red multiplied at 50% over (200, 200, 100), and the art changed after that.
+        let mut d = DocState::new(firecraft_doc::Document::new(100, 80, 72.0, None));
+        let art = |c: Rgba| Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image: RgbaImage::new(100, 80, c) }));
+        d.add_element(art(Rgba::new(200, 200, 100, 255)), "Add");
+        let id = d.convert_to_symbol("S", SymbolKind::Bitmap).expect("a symbol");
+        let mut o = options();
+        o.stroke = Some(Rgba::new(255, 0, 0, 255));
+        o.stroke_size = 20;
+        o.paint.blend = BlendMode::Multiply;
+        o.paint.opacity = 50;
+        stroke(&mut d, PaintTool::Brush, &[(30.5, 40.5), (60.5, 40.5)], &o);
+        assert!(apart(px(&d, 45, 40), Rgba::new(200, 100, 50, 255)) <= 1, "{:?}", px(&d, 45, 40));
+        let paint = retouch(&d, id).paint_bitmap().expect("paint").clone();
+        assert_eq!(paint.image.get(paint.image.width() as i64 / 2, paint.image.height() as i64 / 2), Some(Rgba::new(200, 0, 0, 128)));
+        if let Some(s) = std::sync::Arc::make_mut(&mut d.doc.symbols).iter_mut().find(|s| s.id == id)
+            && let Some(ElementKind::Bitmap(b)) = s.layers[0].cells[0].first_mut().map(|e| &mut e.kind)
+        {
+            b.image = RgbaImage::new(100, 80, Rgba::new(0, 100, 200, 255));
+        }
+        refresh_instances(&mut d.doc, id);
+        assert!(apart(px(&d, 45, 40), Rgba::new(100, 50, 100, 255)) <= 1, "the new art shows: {:?}", px(&d, 45, 40));
+    }
+
+    #[test]
+    fn a_blended_fill_and_preserve_transparency_leave_the_art_alone() {
+        let (a, b, id) = both(|d| {
+            let mut o = options();
+            o.fill = Some(Rgba::new(0, 40, 255, 255));
+            (o.paint.blend, o.paint.opacity, o.paint.preserve_transparency) = (BlendMode::Screen, 40, true);
+            o.paint.bucket_fill_selection = true;
+            d.marquee((50.0, 40.0, 90.0, 60.0), false, &o, Combine::Replace);
+            d.paint_bucket(70.5, 50.5, &o);
+            d.pixels = None;
+            stroke(d, PaintTool::Brush, &[(60.5, 45.5), (95.5, 55.5)], &o);
+        });
+        assert!(off(&a, &b) <= 2, "{} off", off(&a, &b));
+        assert!(retouch(&b, id).erased.is_none());
+    }
+
+    #[test]
     fn an_opaque_result_leaves_the_art_under_it_alone() {
         let mut o = options();
         o.paint.blend = BlendMode::Multiply;
@@ -452,8 +521,19 @@ mod tests {
         stroke(&mut d, PaintTool::Brush, &[(70.5, 40.5), (70.5, 60.5)], &o);
         let after = d.doc.render(0);
         assert_eq!(before.get(55, 50), after.get(55, 50), "beside the stroke nothing changes");
-        let (a, b) = (before.get(70, 50).expect("a pixel"), after.get(70, 50).expect("a pixel"));
-        assert!(b.r.abs_diff(255 - a.r) <= 1 && b.g.abs_diff(255 - a.g) <= 1, "{a:?} {b:?}");
+        // The stroke is as see-through as the rest of the paint, like a Normal one.
+        assert_eq!(retouch(&d, id).paint.as_ref().map(|p| p.opacity), Some(50.0));
+        let (a, b) = (before.get(70, 42).expect("a pixel"), after.get(70, 42).expect("a pixel"));
+        assert!(b.r.abs_diff(128) <= 1 && b.g.abs_diff(128) <= 1, "{a:?} {b:?}");
+        // Erase needs plain paint: it is made so, looking the same.
+        o.paint.blend = BlendMode::Erase;
+        stroke(&mut d, PaintTool::Brush, &[(85.5, 40.5), (85.5, 60.5)], &o);
+        let erased = d.doc.render(0);
+        let mut plain = flat();
+        stroke(&mut plain, PaintTool::Brush, &[(85.5, 40.5), (85.5, 60.5)], &o);
+        assert_eq!(erased.get(85, 50).map(|p| p.a), Some(px(&plain, 85, 50).a));
+        assert!(px(&plain, 85, 50).a <= 1);
+        assert!(apart(before.get(55, 50).expect("a pixel"), erased.get(55, 50).expect("a pixel")) <= 1);
     }
 
     #[test]

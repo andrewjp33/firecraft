@@ -370,9 +370,8 @@ pub enum Way {
     /// (Under see-through ones the art goes as far as the paint takes its place.)
     Keep,
     /// The pixels it changes come out as given: painted over the art, which is erased under them
-    /// where they are see-through; or, where a pixel only gets fainter, erased. For blend modes,
-    /// which need the picture under the stroke, and for what is made from the picture
-    /// (Content-Aware Fill).
+    /// where they are see-through; or, where a pixel only gets fainter, erased. For the Erase blend
+    /// mode and for what is made from the picture (Content-Aware Fill).
     Replace,
     /// Erased: the paint fades, and so does the art under it.
     Erase,

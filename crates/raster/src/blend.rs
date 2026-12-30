@@ -351,16 +351,7 @@ impl BlendMode {
         let cb = [base.r as f64, base.g as f64, base.b as f64];
         let cs = [top.r as f64, top.g as f64, top.b as f64];
         if math == ColorMath::Classic {
-            // In bytes, as Fireworks MX and CS6 (measured on semi-transparent pixels, 0.1% differ
-            // by 1): where the base is faint the source shows unblended, and the result is
-            // composited as with Normal.
-            let mixed = self.mix(cb, cs).map(|v| v.round().clamp(0.0, 255.0) as u8);
-            let src = |i: usize, s: u8| {
-                let strength = if self.ignores_base_alpha() { 255 } else { u32::from(base.a) };
-                crate::image::div255(u32::from(s) * (255 - strength) + u32::from(mixed[i]) * strength) as u8
-            };
-            let a = if self == BlendMode::Invert { crate::image::div255(u32::from(top.a) * u32::from(base.a)) as u8 } else { top.a };
-            return base.over(Rgba::new(src(0, top.r), src(1, top.g), src(2, top.b), a), opacity);
+            return base.over(self.blended(base, top, math), opacity);
         }
         let mixed = self.mix_precise(cb, cs);
         // W3C compositing: where the base is transparent the source shows unblended.
@@ -375,6 +366,29 @@ impl BlendMode {
                 .clamp(0.0, 255.0) as u8
         };
         Rgba::new(ch(0), ch(1), ch(2), (out_a * 255.0).round() as u8)
+    }
+
+    /// What this mode makes of `top` over `base`: the pixel that, laid over `base` as with Normal
+    /// (at the same opacity), gives the mode's result. Every mode but Erase and Dissolve is that.
+    pub fn blended(self, base: Rgba, top: Rgba, math: ColorMath) -> Rgba {
+        if matches!(self, BlendMode::Normal | BlendMode::Dissolve | BlendMode::Erase) {
+            return top;
+        }
+        let cb = [base.r as f64, base.g as f64, base.b as f64];
+        let cs = [top.r as f64, top.g as f64, top.b as f64];
+        let a = if self == BlendMode::Invert { crate::image::div255(u32::from(top.a) * u32::from(base.a)) as u8 } else { top.a };
+        // Where the base is faint the source shows unblended.
+        if math == ColorMath::Precise {
+            let mixed = self.mix_precise(cb, cs);
+            let strength = if self.ignores_base_alpha() { 1.0 } else { f64::from(base.a) / 255.0 };
+            let c = |i: usize| (cs[i] * (1.0 - strength) + mixed[i] * strength).round().clamp(0.0, 255.0) as u8;
+            return Rgba::new(c(0), c(1), c(2), a);
+        }
+        // In bytes, as Fireworks MX and CS6 (measured on semi-transparent pixels, 0.1% differ by 1).
+        let mixed = self.mix(cb, cs).map(|v| v.round().clamp(0.0, 255.0) as u8);
+        let strength = if self.ignores_base_alpha() { 255 } else { u32::from(base.a) };
+        let c = |i: usize, s: u8| crate::image::div255(u32::from(s) * (255 - strength) + u32::from(mixed[i]) * strength) as u8;
+        Rgba::new(c(0, top.r), c(1, top.g), c(2, top.b), a)
     }
 
     /// [`composite_with`](Self::composite_with) for the pixel at canvas (`x`, `y`).

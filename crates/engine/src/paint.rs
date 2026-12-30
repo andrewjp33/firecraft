@@ -552,8 +552,9 @@ impl LivePaint {
         }
     }
 
-    /// The buffer area `area` with the whole stroke applied.
-    fn render(&self, area: Area, math: firecraft_raster::ColorMath) -> RgbaImage {
+    /// The buffer area `area` with the whole stroke applied. `under`: on a Bitmap symbol, the
+    /// picture a blend mode goes by, the stroke going onto the paint alone.
+    fn render(&self, area: Area, math: firecraft_raster::ColorMath, under: Option<&RgbaImage>) -> RgbaImage {
         let (l, t, r, b) = area;
         let (w, h) = ((r - l) as u32, (b - t) as u32);
         let mut out = RgbaImage::new(w, h, Rgba::TRANSPARENT);
@@ -576,7 +577,11 @@ impl LivePaint {
                 }
             }
         }
-        out.draw_blend_at(&layer, (l, t), (l, t), self.opacity, self.blend, math);
+        let (opacity, blend) = match under {
+            Some(under) => (layer.blend_against(under, (l, t), self.opacity, self.blend, math), BlendMode::Normal),
+            None => (self.opacity, self.blend),
+        };
+        out.draw_blend_at(&layer, (l, t), (l, t), opacity, blend, math);
         if let Some(before) = before {
             for (px, old) in out.pixels_mut().iter_mut().zip(before.pixels()) {
                 *px = kept_alpha(*px, *old);
@@ -853,7 +858,7 @@ impl DocState {
         let keep_alpha = paint.preserve_transparency && matches!(tool, PaintTool::Brush | PaintTool::Pencil);
         let way = match tool {
             PaintTool::Eraser => Way::Erase,
-            _ if paint.blend != BlendMode::Normal => Way::Replace,
+            _ if paint.blend == BlendMode::Erase => Way::Replace,
             _ if keep_alpha => Way::Keep,
             _ => Way::Over,
         };
@@ -1018,14 +1023,16 @@ impl DocState {
             if let Some(e) = &live.erase {
                 on.work.erase(area, |x, y| live.erased(x, y, e.opacity));
             } else {
-                on.work.paint(area, &live.render(area, math));
+                let blended = !matches!(live.blend, BlendMode::Normal | BlendMode::Erase);
+                let part = live.render(area, math, blended.then(|| on.work.before()));
+                on.work.paint(area, &part);
             }
             live.painted = Some(union(live.painted, area));
             live.symbol = Some(on);
             self.show_symbol_stroke(Some(area));
             return;
         }
-        let part = live.render(area, math);
+        let part = live.render(area, math, None);
         live.painted = Some(union(live.painted, area));
         let target = live.target;
         let mut at = None;
