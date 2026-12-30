@@ -240,8 +240,8 @@ impl Mask {
 
     /// Select > Smooth Marquee: round corners off, and drop bumps, notches, and specks, over about
     /// `n` pixels. A pixel ends up as most of its surroundings are, the nearer ones counting more.
-    /// For a hard edge that is Fireworks MX's (measured 2026-12-30: two box blurs 1.6 `n` + 1 wide,
-    /// cut off at half). A soft edge, which Fireworks makes hard, stays as soft as it was: every
+    /// For a hard edge that is Fireworks MX's, to the pixel (measured 2026-12-30: two box blurs
+    /// 1.6 `n` + 1 wide, cut off at half). A soft edge, which Fireworks makes hard, stays as soft as it was: every
     /// strength's outline is smoothed by itself.
     pub fn smooth(&mut self, n: u32) {
         let Some((l, t, w, h)) = self.bounds().filter(|_| n > 0) else { return };
@@ -268,20 +268,20 @@ impl Mask {
             (0..most).filter_map(|i| strengths.get(i * (strengths.len() - 1) / (most - 1)).copied()).collect()
         };
         let k = n as usize * 8 / 5 + 1;
-        let whole = (k as u64).pow(4);
+        let whole = (k * k) as u32;
         let mut out = vec![0u8; from.data.len()];
         // By how much each pixel had the strength before.
         let mut had = vec![0f32; if all_used { 0 } else { out.len() }];
         let mut below = 0;
         for strength in used {
-            from.tent(k, |v| u8::from(v >= strength), |i, sum| {
+            from.tent(k, |v| if v >= strength { 255 } else { 0 }, |i, sum| {
                 let Some(o) = out.get_mut(i) else { return };
-                let enough = 255 * sum >= 128 * whole;
+                let enough = sum >= 128 * whole;
                 if enough {
                     *o = strength;
                 }
                 if let Some(had) = had.get_mut(i) {
-                    let by = (sum as f64 / whole as f64 - 128.0 / 255.0) as f32;
+                    let by = (f64::from(sum) / f64::from(whole) - 128.0) as f32;
                     if !enough && below > 0 && *o == below {
                         let part = had.max(0.0) / (had.max(0.0) - by).max(f32::MIN_POSITIVE);
                         *o = below + (f32::from(strength - below) * part).min(f32::from(strength - below - 1)) as u8;
@@ -299,9 +299,8 @@ impl Mask {
     }
 
     /// Average with weights falling off evenly to nothing `k` pixels away, across and down.
-    /// Summed exactly and rounded down once, at the end.
     fn soften(&mut self, k: usize) {
-        let whole = (k as u64).pow(4);
+        let whole = (k * k) as u32;
         let mut out = vec![0u8; self.data.len()];
         self.tent(k, |v| v, |i, sum| {
             if let Some(o) = out.get_mut(i) {
@@ -311,18 +310,18 @@ impl Mask {
         self.data = out;
     }
 
-    /// Two box blurs `k` wide, across and down: `each` gets every pixel's index and the sum of
-    /// what `value` makes of the pixels around it, with weights of `k`^4 in all. Beyond the mask
-    /// is nothing.
-    fn tent(&self, k: usize, value: impl Fn(u8) -> u8, mut each: impl FnMut(usize, u64)) {
+    /// Two box blurs `k` wide, across and then down, of what `value` makes of the pixels: `each`
+    /// gets every pixel's index and its sum, `k` x `k` times the average. Beyond the mask is
+    /// nothing. Fireworks' arithmetic: rounded down after going across, and (by the caller) again
+    /// after going down, not in between.
+    fn tent(&self, k: usize, value: impl Fn(u8) -> u8, mut each: impl FnMut(usize, u32)) {
         /// Running sums at one pixel: the weighted one, the `k` pixels after it, and the `k` up
         /// to and including it.
         #[derive(Clone, Copy, Default)]
-        struct Sums(u64, u64, u64);
+        struct Sums(u32, u32, u32);
         impl Sums {
             /// On to the next pixel, `now`; `ahead` and `behind` are `k` pixels from it.
-            fn step(&mut self, ahead: u32, now: u32, behind: u32) -> u64 {
-                let (ahead, now, behind) = (u64::from(ahead), u64::from(now), u64::from(behind));
+            fn step(&mut self, ahead: u32, now: u32, behind: u32) -> u32 {
                 self.0 = self.0 + self.1 - self.2;
                 self.1 = self.1 + ahead - now;
                 self.2 = self.2 + now - behind;
@@ -333,6 +332,7 @@ impl Mask {
         if k == 0 || w == 0 || self.data.len() < w * h {
             return;
         }
+        let whole = (k * k) as u32;
         let mut across = vec![0u32; w * h];
         for (row, out) in self.data.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
             let at = |x: usize| row.get(x).map_or(0, |v| u32::from(value(*v)));
@@ -342,7 +342,7 @@ impl Mask {
                 sums.step(at(x), 0, 0);
             });
             for (x, o) in out.iter_mut().enumerate() {
-                *o = sums.step(at(x + k), at(x), x.checked_sub(k).map_or(0, at)) as u32;
+                *o = sums.step(at(x + k), at(x), x.checked_sub(k).map_or(0, at)) / whole;
             }
         }
         let none = vec![0u32; w];
@@ -366,48 +366,12 @@ impl Mask {
         self.data.iter_mut().for_each(|v| *v = 255 - *v);
     }
 
-    /// Feather: soften the edge by `radius` pixels (three box-blur passes approximate a
-    /// Gaussian). Fireworks clamps feather amounts to 0..=32000; we cap the radius at 250.
+    /// Feather: soften the edge over `radius` pixels to either side, as Fireworks MX and CS6 do
+    /// (measured 2026-12-30, every pixel the same): two box blurs `radius` + 1 wide. Fireworks
+    /// clamps feather amounts to 0..=32000; we cap the radius at 250.
     pub fn feather(&mut self, radius: u32) {
-        let r = radius.min(250) as i64;
-        if r == 0 {
-            return;
-        }
-        let r = (r / 2).max(1);
-        for _ in 0..3 {
-            self.box_blur(r, true);
-            self.box_blur(r, false);
-        }
-    }
-
-    fn box_blur(&mut self, r: i64, horizontal: bool) {
-        let (w, h) = (self.width as i64, self.height as i64);
-        let src = self.data.clone();
-        let at = |x: i64, y: i64| -> u32 {
-            if x < 0 || y < 0 || x >= w || y >= h {
-                return 0;
-            }
-            src.get((y * w + x) as usize).copied().unwrap_or(0) as u32
-        };
-        let n = (2 * r + 1) as u32;
-        let (outer, inner) = if horizontal { (h, w) } else { (w, h) };
-        for o in 0..outer {
-            let mut sum: u32 = 0;
-            for k in -r..=r {
-                sum += if horizontal { at(k, o) } else { at(o, k) };
-            }
-            for i in 0..inner {
-                let (x, y) = if horizontal { (i, o) } else { (o, i) };
-                if let Some(d) = self.data.get_mut((y * w + x) as usize) {
-                    *d = (sum / n) as u8;
-                }
-                let (add, sub) = if horizontal {
-                    (at(i + r + 1, o), at(i - r, o))
-                } else {
-                    (at(o, i + r + 1), at(o, i - r))
-                };
-                sum = sum + add - sub;
-            }
+        if radius > 0 {
+            self.soften(radius.min(250) as usize + 1);
         }
     }
 }
@@ -670,6 +634,41 @@ mod tests {
         let mut int = add.clone();
         int.combine(&a, Combine::Intersect);
         assert_eq!(int.data(), &[255, 0]);
+    }
+
+    /// Fireworks MX's and CS6's Feather (measured 2026-12-30): from outside a straight edge in,
+    /// around a single pixel, and at a corner by 4.
+    #[test]
+    fn feathers_like_fireworks() {
+        let edges: [(u32, &[u8]); 5] = [
+            (1, &[63, 191]),
+            (2, &[28, 85, 170, 226]),
+            (4, &[10, 30, 61, 102, 153, 193, 224, 244]),
+            (6, &[5, 15, 31, 52, 78, 109, 145, 176, 202, 223, 239, 249]),
+            (10, &[2, 6, 12, 21, 31, 44, 59, 75, 94, 115, 139, 160, 179, 195, 210, 223, 233, 242, 248, 252]),
+        ];
+        for (n, want) in edges {
+            let mut m = Mask::new(100, 90);
+            (30..70).for_each(|y| (30..80).for_each(|x| m.set(x, y, 255)));
+            m.feather(n);
+            let r = i64::from(n);
+            let across: Vec<u8> = (30 - r..30 + r).map(|x| m.get(x, 50)).collect();
+            let down: Vec<u8> = (30 - r..30 + r).map(|y| m.get(55, y)).collect();
+            assert_eq!((across.as_slice(), down.as_slice()), (want, want), "by {n}");
+            assert_eq!(m.bounds(), Some((30 - n, 30 - n, 50 + 2 * n, 40 + 2 * n)), "by {n}");
+        }
+        for (n, want) in [(1, &[31u8, 63, 31][..]), (4, &[2, 4, 6, 8, 10, 8, 6, 4, 2])] {
+            let mut m = Mask::new(40, 40);
+            m.set(20, 20, 255);
+            m.feather(n);
+            let row: Vec<u8> = (0..40).map(|x| m.get(x, 20)).filter(|v| *v > 0).collect();
+            assert_eq!(row, want, "by {n}");
+        }
+        // As far as it goes, without running over.
+        let mut m = Mask::new(900, 900);
+        m.data_mut().fill(255);
+        m.feather(9999);
+        assert_eq!((m.get(450, 450), m.get(0, 450)), (255, 128));
     }
 
     #[test]

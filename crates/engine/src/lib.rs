@@ -3413,9 +3413,9 @@ mod tests {
         d.marquee((-30.0, 40.0, 60.0, 100.0), false, &o, Combine::Replace);
         let local = d.pixels.as_ref().unwrap().local(0, 0, 200, 150);
         assert_eq!(local.get(0, 70), 255);
-        let (x, _, w, _) = pixel_bounds(&d);
-        assert_eq!(x, 0);
-        assert!(w <= 71, "feather reaches about 10 px right of 60: {w}");
+        assert_eq!(pixel_bounds(&d), (0, 30, 70, 80));
+        let right: Vec<u8> = (58..70).map(|x| local.get(x, 70)).collect();
+        assert_eq!(right, [160, 139, 115, 94, 75, 59, 44, 31, 21, 12, 6, 2]);
     }
 
     fn fill_options() -> ToolOptions {

@@ -281,9 +281,7 @@ loop kept its middle (wound twice) selected, with every Edge.
   contribution is one less, so values are 16k or 16k − 1) but the nonzero rule's spans
   (`coverage_lasso`). The triangle differed in 3 pixels of 25,000, the pentagon in 4, the star in
   20, by one sample (16), where a side crosses a sample row exactly between two samples.
-* **Feather**: the anti-aliased selection, feathered. FireCraft's feather is the Marquee's (three
-  box blurs); against Fireworks MX's Feather 10 it is a little wider and differs by about 8 levels
-  on average across the edge. Matching Fireworks' feather is open, for all the selection tools.
+* **Feather**: the anti-aliased selection, feathered as everywhere ([Feather](#feather)).
 * Cut to the canvas after the feather, as the Marquee.
 
 **A Fireworks MX quirk not copied.** The Hard pentagram came out 2 pixels lower than drawn (its
@@ -388,6 +386,29 @@ marquee without one.
   ends the marquee and selects the object, with no undo step), and whether tools other than the
   Pointer also end bitmap editing.
 
+## Feather
+
+Select > Feather, and the Edge "Feather" of the Marquee, Lasso, and Magic Wand tools and of Convert Path to
+Marquee. Measured on 2026-12-30 by script (`dom.selectFeather(n)`, `dom.setPixelMask`,
+`dom.selectSimilarFromPoint`), 1 to 60 pixels.
+
+* Two box blurs, each the amount plus 1 wide: averages with weights falling off evenly, reaching exactly the
+  amount to either side of the edge. For 4, across a straight edge: 10, 30, 61, 102 | 153, 193, 224, 244.
+* The arithmetic: bytes; both blurs across, rounded down, then both down, rounded down.
+* FireCraft (`Mask::feather`, `Mask::tent`) draws every pixel the same: in Fireworks MX for 12 amounts on
+  20-odd hard shapes and two on soft ones, in CS6 (which feathers as MX does) for 1, 4, 10, and 25.
+* An oval marquee and the Magic Wand feather their **anti-aliased** outline: feathering what MX draws for
+  Anti-alias gives its Feather exactly (the Lasso's was not looked at again).
+* Still different: an oval's anti-aliased outline itself. For one of 160 x 100, 156 edge pixels are off, by one
+  of a pixel's 16 samples at most (Hard is the same); feathered by 4 that leaves 2 levels, by 10 one.
+* Select > Feather sees nothing selected beyond the canvas, so a marquee touching its edge fades there too. A
+  tool's Feather comes before the marquee is cut to the canvas, so that one stays fully selected at the edge.
+* **Not copied:** in a rectangle or oval marquee made with Feather, MX's bottommost row, the faintest, comes out
+  about twice as strong as it should (110 for 63 with Feather 1, 2 for 1 with 10).
+* Up to 250 pixels.
+
+FireCraft used three box blurs before, a little wider and up to 15 levels off.
+
 ## Expand and Contract Marquee
 
 Select > Expand Marquee... and Contract Marquee..., also under Modify Marquee in the canvas's context
@@ -421,14 +442,14 @@ marquee's edge replaces it. Measured in Fireworks MX on 2026-12-30 in the same w
 pixels.
 
 MX grows the marquee and shrinks it by half the width (rounded up), takes what lies between, and averages
-that with weights falling off evenly over the same distance (two box blurs of half the width plus 1). So the
+that with weights falling off evenly over the same distance (the [Feather](#feather) of half the width). So the
 band is as wide as asked where it is half selected, half of it on either side of the edge, and fades out at
 twice that. An odd width gives the same as the next even one. Where the marquee touches the canvas's edge,
 the band runs along that too, inside.
 
 | | Fireworks MX | FireCraft |
 |---|---|---|
-| Straight edges, 1 to 8 | Across the edge, for 4: 28, 85, 170, 226, 226, 170, 85, 28 | The same (3 as 4; MX gives 3 the band of 1 and 2) |
+| Straight edges, 1 to 8 | Across the edge, for 4: 28, 85, 170, 226, 226, 170, 85, 28 | The same (3 as 4; MX gives 3 the band of 1 and 2); every pixel of a rectangle's up to 6 |
 | Wider | Grows and shrinks 1 pixel too far for 10, 16, and 25 (as Expand does); 13 is right | Exactly the width |
 | Curves and small holes | Shrinks by squares from 5 on, so the inner half is wider along diagonals (up to 35 levels of 255 off for a circle at 5) | Equally wide all around |
 | Small parts | A single pixel's band is too small from 10 on, and nothing is left for 25 | Every part alike |
@@ -444,13 +465,13 @@ Select > Smooth Marquee..., also under Modify Marquee in the canvas's context me
 drops bumps, notches, and specks. Measured in Fireworks MX on 2026-12-30 in the same way, on 20-odd shapes,
 hard and soft, 1 to 25 pixels.
 
-MX averages the marquee with two box blurs, each 1.6 times the amount plus 1 pixels wide (rounded down: 2,
+MX averages the marquee with [Feather](#feather)'s two box blurs, each 1.6 times the amount plus 1 pixels wide (rounded down: 2,
 4, 5, 7, 9, 10, 12, 13 for 1 to 8, 17 for 10, 41 for 25), and selects what comes out at 128 or more. Straight
 edges stay where they are; what is smaller than about the amount goes.
 
 | | Fireworks MX | FireCraft |
 |---|---|---|
-| Hard edges | A 7x7 square by 2 loses its 4 corner pixels, by 5 all of it | The same: every pixel for 1 and 2; beyond that at most 0.1% differ, all within 0.7 of the 128, where MX's rounding between its passes decides |
+| Hard edges | A 7x7 square by 2 loses its 4 corner pixels, by 5 all of it | The same, every pixel, for all 12 amounts measured (and CS6's for 3 and 10) |
 | Soft edges | Smoothed, then made hard | Stay as soft as they were: the outline of every strength is smoothed by itself (as many as fit in the time for large ones, at least 16, and in between from how close each came) |
 | The canvas's corners | Rounded too (nothing is selected beyond them) | The same |
 | Nothing left | The marquee goes | The same; the bitmap stays selected |

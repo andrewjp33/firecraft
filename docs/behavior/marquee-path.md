@@ -32,10 +32,8 @@ below). Enter accepts both dialogs and Escape cancels them.
   counts 16, capped at 255 (`coverage_agm`, even-odd per path). It matched all 300 pixels of an
   ellipse (10.5, 10.25)-(30, 25). **Hard** is that mask above 191 (all 285 pixels matched). This
   differs from how Fireworks MX's Lasso and fills rasterize.
-* **Feather**: CS6's Feather 10 on a 160 x 120 ellipse reaches 9-10 px past the path.
-  FireCraft uses its marquee feather (three box blurs), which is up to 15 levels off over that
-  edge and reaches about a pixel further. Matching Fireworks' feather is still open (as for
-  the other selection tools; see [selection.md](selection.md)).
+* **Feather**: CS6's Feather 10 on a 160 x 120 ellipse reaches 9-10 px past the path. It is the
+  same for every selection tool, and FireCraft's is the same ([selection.md](selection.md#feather)).
 * CS6 gives the marquee to the bitmap under it, when there is one. With no bitmap, it makes an
   empty bitmap for the marquee. **FireCraft always makes a new empty bitmap** (the user's choice,
   2026-12-11), on top of the current layer and the size of the canvas. As after Insert > Empty

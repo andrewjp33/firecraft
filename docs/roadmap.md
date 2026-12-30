@@ -104,9 +104,6 @@ Other items keep their numbers.
    that share one group or mask (and the Layers panel lists, selects and drags them); members from
    different groups or masks still do nothing
 3. **The Export Area tool** (the Crop tool, Lasso and Polygon Lasso are done)
-   - **Feather as Fireworks MX's** for every selection tool (Marquee, Lasso, Magic Wand): FireCraft's
-     three box blurs come out a little wider, about 8 levels off a Lasso's Feather 10 on average
-     ([behavior/selection.md](behavior/selection.md#lasso-and-polygon-lasso))
    - **Transforming selected pixels**: the Marquee tools' W/H/X/Y only show the bounds today. In
      Fireworks MX (measured 2026-11-27) typing there scales or moves the pixels inside the marquee
      ("Transform" steps): they lift out, leaving a transparent hole, and float until the selection
