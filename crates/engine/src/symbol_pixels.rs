@@ -79,8 +79,13 @@ impl SymbolStroke {
     /// The canvas' picture as the buffer sees it.
     pub fn laid(&self, picture: RgbaImage) -> RgbaImage {
         let ((ox, oy), (w, h)) = (self.work.origin, self.work.size());
+        let part = self.symbol_part(picture, (ox, oy, ox + i64::from(w), oy + i64::from(h)));
+        let part = match part {
+            Some(b) if (b.x, b.y, b.image.width(), b.image.height()) == (ox, oy, w, h) => return b.image,
+            part => part,
+        };
         let mut out = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-        if let Some(b) = self.symbol_part(picture, (ox, oy, ox + i64::from(w), oy + i64::from(h))) {
+        if let Some(b) = part {
             out.copy_from(&b.image, b.x - ox, b.y - oy);
         }
         out
@@ -301,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::PaintTool;
-    use crate::symbol_paint::tests::{LINE, flat, leaning, options, retouch, scaled, stroke, symbol, worst};
+    use crate::symbol_paint::tests::{LINE, art, flat, leaning, options, retouch, scaled, stroke, symbol, worst};
 
     /// The same done to the picture as a bitmap and as a Bitmap symbol at 100%.
     fn both(f: impl Fn(&mut DocState)) -> (DocState, DocState, u32) {
@@ -641,6 +646,56 @@ mod tests {
         }
         refresh_instances(&mut d.doc, id);
         d
+    }
+
+    /// What the canvas has drawn is what Use Entire Document copies from: the same picture as one
+    /// drawn afresh, also once objects have changed since.
+    #[test]
+    fn the_picture_the_canvas_has_drawn_is_as_good_as_a_new_one() {
+        let make = || {
+            let (mut d, _) = symbol(leaning());
+            for (x, blend, opacity) in [(20, BlendMode::Multiply, 70.0), (90, BlendMode::ColorClassic, 100.0)] {
+                let mut e = Element::new(ElementKind::Bitmap(Bitmap { x, y: 25, image: art(70, 80) }));
+                (e.blend, e.opacity) = (blend, opacity);
+                e.effects.push(firecraft_doc::EffectEntry::from_pairs(&[
+                    ("EffectIsVisible", "true"),
+                    ("EffectMoaID", "{d04ef8c0-71b3-11d1-8c8200a024cdc039}"),
+                    ("gaussian_blur_radius", "3"),
+                ]));
+                d.add_element(e, "Add");
+            }
+            d
+        };
+        let (mut d, mut cache) = (make(), firecraft_doc::RenderCache::new());
+        for step in 0..4 {
+            match step {
+                1 => d.doc.layers[0].cells[0][1].translate(7.0, -3.0),
+                2 => d.doc.layers[0].cells[0][2].opacity = 40.0,
+                3 => d.doc.layers[0].cells[0][0].translate(2.5, 4.0),
+                _ => {}
+            }
+            // Before the canvas has drawn it, and after.
+            let new = d.doc.render(0);
+            assert!(d.doc.render_shown(0) == new, "step {step}, not drawn yet");
+            assert!(d.doc.render_cached(0, &mut cache) == new, "step {step}, the canvas");
+            assert!(d.doc.render_shown(0) == new, "step {step}, drawn");
+        }
+        // And so a stroke comes to the same.
+        let mut o = options();
+        o.paint.aware_entire_document = true;
+        o.paint.aware_size = 12;
+        let brushed = |drawn: bool| {
+            let mut d = make();
+            if drawn {
+                d.doc.render_cached(0, &mut firecraft_doc::RenderCache::new());
+            }
+            d.selection = vec![ElementRef::new(0, 0)];
+            assert_eq!(d.begin_content_stroke(110.5, 75.5, &o), Ok(()));
+            d.extend_content_stroke(120.5, 78.5);
+            assert_eq!(d.end_content_stroke(), ContentFilled::Done);
+            d.doc.render(0)
+        };
+        assert!(brushed(true) == brushed(false));
     }
 
     #[test]

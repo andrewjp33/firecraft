@@ -346,6 +346,9 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
   up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,
   25 to 35 ms with a 200 px one, about as long as on one at 40%.
+  Use Entire Document (`content_brush_timing.rs`) takes the picture from what the canvas has already
+  drawn of each object, so a Live Effect that is slow to draw doesn't hold up the press:
+  circles_hi_bs2_fc.png, distorted, with a big blur over the symbol, went from 1.8 s to 0.3 s.
 
 ### The Painting layer in the Symbol Editor
 

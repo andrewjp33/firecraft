@@ -422,30 +422,36 @@ pub fn transform_image_in(
             shrink.resample_scaled(&inv, (x, y), (x0, y0), &mut out);
             return Some((out, x0, y0));
         }
-        for ty in 0..h {
-            for tx in 0..w {
-                let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
-                out.set(tx, ty, shrink.sample(sx - x as f64 - 0.5, sy - y as f64 - 0.5));
-            }
-        }
+        each_pixel(&mut out, |tx, ty| {
+            let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
+            shrink.sample(sx - x as f64 - 0.5, sy - y as f64 - 0.5)
+        });
         return Some((out, x0, y0));
     }
-    for ty in 0..h {
-        for tx in 0..w {
-            let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
-            let (sx, sy) = (sx - x as f64 - 0.5, sy - y as f64 - 0.5);
-            let px = match method {
-                Resample::Bilinear => sample(img, sx, sy),
-                Resample::NearestNeighbor => {
-                    img.get(sx.round() as i64, sy.round() as i64).unwrap_or(Rgba::TRANSPARENT)
-                }
-                Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom, Rim::Clean),
-                Resample::Soft => sample_cubic(img, sx, sy, b_spline, Rim::Clean),
-            };
-            out.set(tx, ty, px);
+    each_pixel(&mut out, |tx, ty| {
+        let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
+        let (sx, sy) = (sx - x as f64 - 0.5, sy - y as f64 - 0.5);
+        match method {
+            Resample::Bilinear => sample(img, sx, sy),
+            Resample::NearestNeighbor => {
+                img.get(sx.round() as i64, sy.round() as i64).unwrap_or(Rgba::TRANSPARENT)
+            }
+            Resample::Bicubic => sample_cubic(img, sx, sy, catmull_rom, Rim::Clean),
+            Resample::Soft => sample_cubic(img, sx, sy, b_spline, Rim::Clean),
         }
-    }
+    });
     Some((out, x0, y0))
+}
+
+/// Set each pixel (x, y) of `out` to what `f` makes of its place, on several threads if it's big.
+fn each_pixel(out: &mut RgbaImage, f: impl Fn(i64, i64) -> Rgba + Sync) {
+    let w = out.width().max(1) as usize;
+    crate::splat::par_rows(out.pixels_mut(), w, |first, part| {
+        for (i, p) in part.iter_mut().enumerate() {
+            let i = first + i;
+            *p = f((i % w) as i64, (i / w) as i64);
+        }
+    });
 }
 
 /// One output pixel of [`stretch`] along an axis: the first source pixel and the weights from

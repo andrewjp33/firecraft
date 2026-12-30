@@ -217,7 +217,7 @@ impl DocState {
             }
             None => (RgbaImage::new(cw.max(1) as u32, ch.max(1) as u32, Rgba::TRANSPARENT), (0, 0)),
         };
-        let (picture, at) = if whole { (self.doc.render(self.frame()), (0, 0)) } else { (base.clone(), origin) };
+        let (picture, at) = if whole { (self.doc.render_shown(self.frame()), (0, 0)) } else { (base.clone(), origin) };
         let (w, h) = (picture.width(), picture.height());
         let clip = self.pixels.as_ref().map(|p| p.local(at.0, at.1, w, h));
         let clear = clear_in(&picture, paint.aware_fill_transparent);
@@ -288,7 +288,7 @@ impl DocState {
         let point = on.press(at);
         let whole = paint.aware_entire_document;
         let base = on.work.before().clone();
-        let picture = if whole { on.laid(self.doc.render(self.frame())) } else { base.clone() };
+        let picture = if whole { on.laid(self.doc.render_shown(self.frame())) } else { base.clone() };
         let origin = on.work.origin;
         let (w, h) = on.work.size();
         let fill = ContentFillOptions {

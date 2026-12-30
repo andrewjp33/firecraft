@@ -536,6 +536,17 @@ impl Document {
 
     /// Flatten the given frame to an image (canvas colour underneath).
     pub fn render(&self, frame: usize) -> RgbaImage {
+        self.render_by(frame, |el, out, ctx| el.render_onto(out, 0, 0, ctx))
+    }
+
+    /// [`render`](Self::render) using the objects' pixels the canvas has drawn, where it has them:
+    /// for a tool that needs the picture as a press begins (an object with a big blur can take a
+    /// second to draw again).
+    pub fn render_shown(&self, frame: usize) -> RgbaImage {
+        self.render_by(frame, |el, out, ctx| cache::render_kept_onto(el, out, 0, 0, ctx))
+    }
+
+    fn render_by(&self, frame: usize, draw: impl Fn(&Element, &mut RgbaImage, &RenderCtx)) -> RgbaImage {
         let mut out = RgbaImage::new(self.width, self.height, self.canvas.unwrap_or(Rgba::TRANSPARENT));
         let ctx = RenderCtx {
             mx_perspective: self.mx_perspective,
@@ -549,7 +560,7 @@ impl Document {
         };
         for layer in self.layers.iter().filter(|l| l.visible_in(frame)) {
             for (f, el) in layer.shown(frame, &self.symbols) {
-                el.render_onto(&mut out, 0, 0, &RenderCtx { frame: f, ..ctx });
+                draw(&el, &mut out, &RenderCtx { frame: f, ..ctx });
             }
         }
         out

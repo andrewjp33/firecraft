@@ -181,7 +181,7 @@ impl DocState {
         paint: &PaintOptions,
         fill: ContentFillOptions,
     ) -> Result<(RgbaImage, Mask), ContentFilled> {
-        let mut picture = self.doc.render(self.frame());
+        let mut picture = self.doc.render_shown(self.frame());
         let (w, h) = (picture.width(), picture.height());
         let selected = self.pixels.as_ref().map(|p| p.local(0, 0, w, h));
         let at = (x.floor() as i64, y.floor() as i64);

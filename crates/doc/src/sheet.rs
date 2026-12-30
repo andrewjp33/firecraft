@@ -7,6 +7,7 @@
 //! depth would put them there mirrored. A stroke's buffer lies all in front of it ([`in_front`]), so
 //! what a canvas point beyond it maps to is outside the buffer, and draws nothing.
 
+use firecraft_raster::splat::par_rows;
 use firecraft_raster::transform::Affine;
 use firecraft_raster::{Rgba, RgbaImage};
 
@@ -133,10 +134,26 @@ pub fn in_front(m: &Affine, own: Area, all: Area) -> Option<Area> {
 
 /// The average of the picture `get` over what `to_picture` makes of the pixel (x, y), read between its
 /// pixels.
-fn average<const N: usize>(to_picture: &Affine, (x, y): (i64, i64), get: &impl Fn(i64, i64) -> [f32; N]) -> [f32; N] {
+fn average<const N: usize>(to_picture: &Affine, at: (i64, i64), get: &impl Fn(i64, i64) -> [f32; N]) -> [f32; N] {
+    average_in(to_picture, at, [side(to_picture, at.0, at.1), side(to_picture, at.0 + 1, at.1)], get)
+}
+
+/// Where `to_picture` takes the top and bottom of the left side of the pixel (x, y).
+fn side(to_picture: &Affine, x: i64, y: i64) -> [(f64, f64); 2] {
+    [to_picture.apply(x as f64, y as f64), to_picture.apply(x as f64, y as f64 + 1.0)]
+}
+
+/// [`average`] with the pixel's left and right [`side`]s known.
+#[inline]
+fn average_in<const N: usize>(
+    to_picture: &Affine,
+    (x, y): (i64, i64),
+    [left, right]: [[(f64, f64); 2]; 2],
+    get: &impl Fn(i64, i64) -> [f32; N],
+) -> [f32; N] {
     let (x, y) = (x as f64, y as f64);
     let at = |dx: f64, dy: f64| to_picture.apply(x + dx, y + dy);
-    let corners = [at(0.0, 0.0), at(1.0, 0.0), at(0.0, 1.0), at(1.0, 1.0)];
+    let corners = [left[0], right[0], left[1], right[1]];
     let long = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).hypot(q.1 - p.1);
     let n = |a: f64, b: f64| a.max(b).ceil().clamp(1.0, 16.0);
     let (nx, ny) = (n(long(corners[0], corners[1]), long(corners[2], corners[3])), n(long(corners[0], corners[2]), long(corners[1], corners[3])));
@@ -173,15 +190,24 @@ pub fn seen(image: &RgbaImage, at: (i64, i64), to_picture: &Affine, area: Area) 
         [f32::from(p.r) * a, f32::from(p.g) * a, f32::from(p.b) * a, a]
     };
     let mut out = RgbaImage::new((area.2 - area.0).max(0) as u32, (area.3 - area.1).max(0) as u32, Rgba::TRANSPARENT);
-    let w = (area.2 - area.0).max(1);
-    for (i, p) in out.pixels_mut().iter_mut().enumerate() {
-        let [r, g, b, a] = average(to_picture, (area.0 + i as i64 % w, area.1 + i as i64 / w), &get);
-        let alpha = a.round() as u8;
-        if alpha > 0 {
-            let c = |v: f32| (v / a).round().clamp(0.0, 255.0) as u8;
-            *p = Rgba::new(c(r), c(g), c(b), alpha);
+    let w = (area.2 - area.0).max(1) as usize;
+    par_rows(out.pixels_mut(), w, |first, part| {
+        for (row, line) in part.chunks_mut(w).enumerate() {
+            let y = area.1 + (first / w + row) as i64;
+            let mut left = side(to_picture, area.0, y);
+            for (i, p) in line.iter_mut().enumerate() {
+                let x = area.0 + i as i64;
+                let right = side(to_picture, x + 1, y);
+                let [r, g, b, a] = average_in(to_picture, (x, y), [left, right], &get);
+                left = right;
+                let alpha = a.round() as u8;
+                if alpha > 0 {
+                    let c = |v: f32| (v / a).round().clamp(0.0, 255.0) as u8;
+                    *p = Rgba::new(c(r), c(g), c(b), alpha);
+                }
+            }
         }
-    }
+    });
     out
 }
 

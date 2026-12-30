@@ -756,7 +756,7 @@ impl DocState {
         let goes_on = earlier.is_some();
         let (changed, source) = earlier.map_or((false, None), |e| (e.changed, e.source));
         let picture = (copy_from.is_some() && paint.stamp_entire_document && source.is_none())
-            .then(|| self.doc.render(self.frame()));
+            .then(|| self.doc.render_shown(self.frame()));
 
         // (A stroke that goes on has its live edit already.)
         if !goes_on {
@@ -944,7 +944,7 @@ impl DocState {
             if on.sheet.is_some() {
                 let whole = paint.stamp_entire_document;
                 let (source, at) = source.unwrap_or_else(|| {
-                    if whole { (self.doc.render(self.frame()), (0, 0)) } else { (on.work.before().clone(), on.work.origin) }
+                    if whole { (self.doc.render_shown(self.frame()), (0, 0)) } else { (on.work.before().clone(), on.work.origin) }
                 });
                 return CloneInk::new(&tips, source, at, (bw, bh)).through(on.copied(way, whole));
             }
@@ -954,7 +954,7 @@ impl DocState {
                 // Use Entire Document copies from the picture as it looks, at the symbol's size.
                 None if paint.stamp_entire_document => {
                     let window = (origin.0 + dx, origin.1 + dy, origin.0 + dx + i64::from(bw), origin.1 + dy + i64::from(bh));
-                    match on.symbol_part(self.doc.render(self.frame()), window) {
+                    match on.symbol_part(self.doc.render_shown(self.frame()), window) {
                         Some(b) => (b.image, (origin.0 + dx - b.x, origin.1 + dy - b.y)),
                         None => (RgbaImage::new(1, 1, Rgba::TRANSPARENT), (0, 0)),
                     }
