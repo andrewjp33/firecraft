@@ -120,7 +120,7 @@ fn main() {
                 d.convert_to_symbol("Painted", SymbolKind::Bitmap);
                 let instance = d.doc.layers.iter_mut().flat_map(|l| l.cells.iter_mut()).flatten().next();
                 if let Some(ElementKind::Instance { matrix, bounds, .. }) = instance.map(|e| &mut e.kind) {
-                    *matrix = m.then(&Affine::translate(f64::from(cw) / 2.0, f64::from(ch) / 2.0));
+                    *matrix = Affine::translate(f64::from(cw) / 2.0, f64::from(ch) / 2.0).then(&m);
                     let (x, y) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
                     *bounds = Some(matrix.map_rect(-x, -y, 2.0 * x, 2.0 * y));
                 }
