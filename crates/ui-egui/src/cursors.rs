@@ -202,6 +202,22 @@ pub fn set(ctx: &egui::Context, cur: Cur, style: CursorStyle) -> bool {
     }
 }
 
+/// Draw `cur` itself, pixel for pixel as the pointer would look, with its hotspot at the physical
+/// pixel `at`: where the pointer isn't, on the web too.
+pub fn paint(px: &mut crate::pixels::PixelMesh, ctx: &egui::Context, cur: Cur, style: CursorStyle, at: (i64, i64)) {
+    let (theme_dark, nominal) = system_style();
+    let size = bitmap_size(nominal, ctx.native_pixels_per_point().unwrap_or(1.0));
+    let img = image(cur, style == CursorStyle::Fireworks || theme_dark, size);
+    let (w, [hx, hy]) = (i64::from(img.size[0]).max(1), img.hotspot.map(i64::from));
+    for (i, p) in img.rgba.as_chunks::<4>().0.iter().enumerate() {
+        let [r, g, b, a] = *p;
+        if a > 0 {
+            let (x, y) = (at.0 - hx + i as i64 % w, at.1 - hy + i as i64 / w);
+            px.rect(x, y, x + 1, y + 1, egui::Color32::from_rgba_unmultiplied(r, g, b, a));
+        }
+    }
+}
+
 /// A cursor bitmap's size in pixels, for the system's `nominal` cursor size on a display scaled
 /// by `native` (the system's scaling, not the UI Scale preference, which system cursors ignore).
 fn bitmap_size(nominal: u32, native: f32) -> u32 {

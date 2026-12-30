@@ -2137,13 +2137,18 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         px.row(cy + y, cx - to, cx - from, |_, _| theme::HANDLE_BLUE);
                     }
                 }
+                // Dragging the size, the small cross marks the middle in place of the pointer, which
+                // has gone elsewhere: it tells that apart from painting.
+                if sizing.is_some() {
+                    let cross = crate::cursors::Cur::Precise;
+                    crate::cursors::paint(&mut px, &ctx, cross, app.prefs.cursor_style, (cx, cy));
+                }
                 px.paint(&p);
                 // Zoomed in, a large tip's outline can be all around the view.
                 let around = [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()]
                     .iter()
                     .all(|c| c.distance(pos) * ctx.pixels_per_point() < half as f32 - 1.0);
-                // Dragging the size the cross always shows: it tells that apart from painting.
-                if half <= 2 || around || sizing.is_some() {
+                if (half <= 2 || around) && sizing.is_none() {
                     crate::cursors::set(&ctx, crate::cursors::Cur::Precise, app.prefs.cursor_style);
                 } else {
                     ctx.set_cursor_icon(egui::CursorIcon::None);

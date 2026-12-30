@@ -148,8 +148,9 @@ nothing, but a paused one goes on with the new tip.
 * **Alt+right-drag** on the canvas changes the size finely, right for larger and left for smaller (after
   Photoshop's; the user's request, 2026-12-30): by 1 for each screen pixel up to 200, from there on by half a percent,
   so that 1 to 1000 takes about 520 pixels, at every zoom. (At first it went by canvas pixels: zoomed in, the
-  screen ended before the size did.) The tip shows where the drag began, and the pointer is the small open
-  cross throughout (the user's choice, over the size as a number in the tip). Alt can be let go once it has begun,
+  screen ended before the size did.) The tip shows where the drag began, with the small open cross in its
+  middle; the pointer is hidden until the button is let go (the user's choice, over the size as a number in the tip
+  or the cross as the pointer). Alt can be let go once it has begun,
   and Alt+right-click opens no context menu with these tools. Many Linux window managers (MATE's among them) keep Alt+drag for
   moving and resizing windows: Ctrl+Alt+right-drag does the same.
 * On keyboards without the brackets there (German, French...), the two keys right of P do the same.
