@@ -204,7 +204,7 @@ pub fn set(ctx: &egui::Context, cur: Cur, style: CursorStyle) -> bool {
 
 /// Draw `cur` itself, pixel for pixel as the pointer would look, with its hotspot at the physical
 /// pixel `at`: where the pointer isn't, on the web too.
-pub fn paint(px: &mut crate::pixels::PixelMesh, ctx: &egui::Context, cur: Cur, style: CursorStyle, at: (i64, i64)) {
+pub(crate) fn paint(px: &mut crate::pixels::PixelMesh, ctx: &egui::Context, cur: Cur, style: CursorStyle, at: (i64, i64)) {
     let (theme_dark, nominal) = system_style();
     let size = bitmap_size(nominal, ctx.native_pixels_per_point().unwrap_or(1.0));
     let img = image(cur, style == CursorStyle::Fireworks || theme_dark, size);
