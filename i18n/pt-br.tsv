@@ -1455,5 +1455,3 @@ anti-alias	Classic	Clássica
 	From Painting Layer	Da camada Pintura
 	Bitmap symbol	Símbolo de bitmap
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Você pode pintar, apagar, preencher e selecionar pixels nas instâncias diretamente na tela, na resolução do símbolo. O símbolo mantém seus próprios objetos como estão, e o que você pinta fica em uma camada acima deles.
-	Disable Erasing	Desativar apagamento
-	Enable Erasing	Ativar apagamento

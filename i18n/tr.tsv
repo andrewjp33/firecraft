@@ -1455,5 +1455,3 @@ anti-alias	Classic	Klasik
 	From Painting Layer	Boyama Katmanından
 	Bitmap symbol	Bitmap sembolü
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Tuvaldeki örnekler üzerinde doğrudan ve sembolün çözünürlüğünde boyayabilir, silebilir, doldurabilir ve piksel seçebilirsiniz. Sembolün kendi nesneleri olduğu gibi kalır; boyadıklarınız bunların üzerindeki bir katmanda durur.
-	Disable Erasing	Silmeyi Devre Dışı Bırak
-	Enable Erasing	Silmeyi Etkinleştir

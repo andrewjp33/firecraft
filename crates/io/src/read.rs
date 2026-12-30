@@ -1254,20 +1254,6 @@ mod bitmap_symbol_tests {
     }
 
     #[test]
-    fn disabled_erasing_comes_back_disabled() {
-        let mut doc = doc();
-        let erased = doc.render(0);
-        std::sync::Arc::make_mut(&mut doc.symbols)[0].retouch.erasing_off = true;
-        let whole = doc.render(0);
-        assert!(whole != erased);
-        let back = read_back(&read_back(&doc, false), false);
-        assert!(back.symbols[0].retouch.same(&doc.symbols[0].retouch));
-        assert!(back.render(0) == whole);
-        // Fireworks' masks are disabled too.
-        assert!(read_back(&doc, true).render(0) == whole);
-    }
-
-    #[test]
     fn to_fireworks_it_is_a_graphic_symbol_that_looks_the_same() {
         let doc = doc();
         let back = read_back(&doc, true);

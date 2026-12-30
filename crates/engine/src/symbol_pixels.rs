@@ -4,7 +4,7 @@
 
 use firecraft_doc::element::{apply_fill_texture, fill_color_at};
 use firecraft_doc::retouch::Way;
-use firecraft_doc::{Bitmap, ElementKind, Fill, SymbolKind};
+use firecraft_doc::{Bitmap, ElementKind, Fill};
 use firecraft_raster::content_fill::{ContentFillOptions, content_fill, mix};
 use firecraft_raster::{BlendMode, Edge, Mask, Rgba, RgbaImage};
 
@@ -275,43 +275,11 @@ impl DocState {
         on.work.paint(area, &part);
         self.keep_symbol_edit(label, &on);
     }
-
-    /// The Bitmap symbol of the one selected instance and whether its erasing is on; `None` if
-    /// nothing of it is erased.
-    pub fn selected_erasing(&self) -> Option<(u32, bool)> {
-        match self.selection.as_slice() {
-            [r] => self.erasing_of(*r),
-            _ => None,
-        }
-    }
-
-    /// [`selected_erasing`](Self::selected_erasing) for the object `r`.
-    pub fn erasing_of(&self, r: ElementRef) -> Option<(u32, bool)> {
-        let Some(ElementKind::Instance { symbol, .. }) = self.element(r).map(|e| &e.kind) else { return None };
-        // (A Symbol Editor's symbols are copies.)
-        let sym = self.doc.symbols.iter().find(|s| s.id == *symbol).filter(|_| self.symbol_link.is_none())?;
-        (sym.kind == SymbolKind::Bitmap && sym.retouch.erased.is_some()).then_some((sym.id, !sym.retouch.erasing_off))
-    }
-
-    /// Modify > Symbol > Disable Erasing / Enable Erasing: show the art of Bitmap symbol `id` whole, or
-    /// without what was erased from it. What was erased is kept either way.
-    pub fn set_erasing(&mut self, id: u32, on: bool) {
-        let same = |s: &firecraft_doc::Symbol| s.retouch.erased.is_none() || s.retouch.erasing_off == !on;
-        if self.doc.symbols.iter().find(|s| s.id == id).is_none_or(same) {
-            return;
-        }
-        self.edit(if on { "Enable Erasing" } else { "Disable Erasing" }, |s| {
-            if let Some(sym) = std::sync::Arc::make_mut(&mut s.doc.symbols).iter_mut().find(|x| x.id == id) {
-                sym.retouch.erasing_off = !on;
-            }
-            refresh_instances(&mut s.doc, id);
-        });
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use firecraft_doc::Element;
+    use firecraft_doc::{Element, SymbolKind};
     use firecraft_raster::effects::Effect;
     use firecraft_raster::mask::Combine;
     use firecraft_raster::transform::Affine;
@@ -387,9 +355,6 @@ mod tests {
         let r = retouch(&d, id);
         assert!(r.paint.is_none(), "nothing painted");
         assert!(r.erased.is_some());
-        // Switched off, the art is whole again.
-        d.set_erasing(id, false);
-        assert_eq!(off(&flat(), &d), 0);
     }
 
     #[test]
@@ -425,63 +390,6 @@ mod tests {
     }
 
     #[test]
-    fn erasing_can_be_switched_off_and_on() {
-        let (mut d, id) = symbol(scaled(0.5));
-        let whole = d.doc.render(0);
-        assert_eq!(d.selected_erasing(), None, "nothing erased yet");
-        stroke(&mut d, PaintTool::Eraser, &[(90.5, 75.5), (110.5, 75.5)], &options());
-        let erased = d.doc.render(0);
-        assert_eq!(d.selected_erasing(), Some((id, true)));
-        d.set_erasing(id, false);
-        assert_eq!(d.history.next_undo(), Some("Disable Erasing"));
-        assert!(d.doc.render(0) == whole);
-        // Painting leaves it off.
-        stroke(&mut d, PaintTool::Brush, &[(80.5, 65.5), (90.5, 65.5)], &options());
-        assert_eq!(d.selected_erasing(), Some((id, false)));
-        d.undo();
-        d.set_erasing(id, true);
-        assert!(d.doc.render(0) == erased);
-        assert_eq!(d.history.next_undo(), Some("Enable Erasing"));
-        // The Eraser switches it on, and what it shows meanwhile is what comes out.
-        d.set_erasing(id, false);
-        assert!(d.begin_paint(PaintTool::Eraser, 90.5, 85.5, &options()));
-        d.extend_paint(100.5, 85.5, false);
-        d.flush_paint();
-        let live = d.doc.render(0);
-        d.end_paint();
-        assert_eq!(d.selected_erasing(), Some((id, true)));
-        assert!(worst(&live, &d.doc.render(0)) <= 1);
-        // Nothing to erase there: it stays as it was.
-        d.set_erasing(id, false);
-        let steps = d.history.labels().count();
-        stroke(&mut d, PaintTool::Eraser, &[(5.5, 5.5), (8.5, 5.5)], &options());
-        assert_eq!((d.selected_erasing(), d.history.labels().count()), (Some((id, false)), steps));
-    }
-
-    #[test]
-    fn a_blended_stroke_while_erasing_is_off_shows_what_it_should() {
-        let (mut d, id) = symbol(Affine::IDENTITY);
-        stroke(&mut d, PaintTool::Eraser, &[(50.5, 40.5), (90.5, 40.5)], &options());
-        d.set_erasing(id, false);
-        let mut o = options();
-        o.paint.blend = BlendMode::Multiply;
-        stroke(&mut d, PaintTool::Brush, &[(60.5, 35.5), (60.5, 60.5)], &o);
-        assert_eq!(d.erasing_of(d.selection[0]), Some((id, false)));
-        let mut plain = flat();
-        stroke(&mut plain, PaintTool::Brush, &[(60.5, 35.5), (60.5, 60.5)], &o);
-        assert!(off(&plain, &d) <= 1);
-        // Over the see-through part the art has to go: erasing comes on, already during the stroke.
-        assert!(d.begin_paint(PaintTool::Brush, 60.5, 60.5, &o));
-        d.extend_paint(130.5, 100.5, false);
-        d.flush_paint();
-        let live = d.doc.render(0);
-        assert_eq!(live.get(70, 40).map(|p| p.a), Some(0), "what was erased is gone again");
-        d.end_paint();
-        assert_eq!(d.erasing_of(d.selection[0]), Some((id, true)));
-        assert!(worst(&live, &d.doc.render(0)) <= 1);
-    }
-
-    #[test]
     fn marquees_choose_the_symbol_and_delete_from_it() {
         let o = options();
         let (a, mut b, id) = both(|d| {
@@ -495,10 +403,6 @@ mod tests {
         assert!(b.pixels.is_some(), "the marquee stays");
         assert_eq!(b.history.next_undo(), Some("Delete"));
         assert!(retouch(&b, id).paint.is_none());
-        // It can be switched off like the Eraser's work.
-        b.set_erasing(id, false);
-        assert_eq!(off(&flat(), &b), 0);
-        b.undo();
         b.undo();
         assert_eq!(off(&flat(), &b), 0);
         assert!(b.pixels.is_some_and(|p| p.target.is_some()));

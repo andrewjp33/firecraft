@@ -131,7 +131,6 @@ impl SymbolStroke {
     /// Bring `shown` up to date after the buffer's `area` changed (`None`: all of it); the canvas
     /// area that did.
     fn update(&mut self, area: Option<Area>) -> Area {
-        let area = area.filter(|_| !self.work.redrawn());
         // A picture that reaches further has other edges: all of it is drawn again.
         let same = self.held == self.work.held();
         self.held = self.work.held();

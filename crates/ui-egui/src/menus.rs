@@ -482,12 +482,6 @@ fn symbol_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
     ) {
         with_doc(app, |d| d.break_apart());
     }
-    // What was erased from a Bitmap symbol, as Disable Mask does for a mask.
-    if let Some((id, on)) = app.session.active_doc().and_then(|d| d.selected_erasing())
-        && item(ui, if on { tl!("Disable Erasing") } else { tl!("Enable Erasing") }, "", true)
-    {
-        with_doc(app, |d| d.set_erasing(id, !on));
-    }
 }
 
 /// Modify > Transform (also in the canvas context menu).

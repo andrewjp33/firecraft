@@ -2,9 +2,7 @@
 //! size, to open in FireCraft and in Fireworks MX (tools/fwmx-oracle/fw_inspect.sh), and how long
 //! each update of a stroke on a large symbol takes.
 //!
-//!   cargo run -p firecraft-engine --example bitmap_symbol_doc -- OUT.png [OFF.png]
-//!
-//! OFF.png: the same with erasing disabled.
+//!   cargo run -p firecraft-engine --example bitmap_symbol_doc -- OUT.png
 
 use firecraft_doc::{Bitmap, Document, Element, ElementKind, SymbolKind};
 use firecraft_engine::{DocState, PaintTool, StampSource, ToolOptions};
@@ -62,11 +60,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     d.begin_stamp(&mut source, 290.5, 200.5, &o);
     line(&mut d, &[(300.5, 205.5)]);
     std::fs::write(&out, firecraft_io::save_fireworks_png(&d.doc)?)?;
-    if let (Some(off), Some(id)) = (std::env::args().nth(2), d.doc.symbols.first().map(|s| s.id)) {
-        d.set_erasing(id, false);
-        std::fs::write(&off, firecraft_io::save_fireworks_png(&d.doc)?)?;
-    }
-
     // One command each on a large symbol.
     for (canvas, size, scale) in [((1280, 800), (1200, 800), 1.0), ((1920, 1080), (4000, 3000), 0.25)] {
         let (cx, cy) = (f64::from(canvas.0) / 2.0, f64::from(canvas.1) / 2.0);

@@ -407,8 +407,6 @@ struct RowActions {
     select_many: Option<Vec<ElementRef>>,
     /// Disable or enable a masked object's mask.
     mask_enabled: Option<(ElementRef, bool)>,
-    /// Disable Erasing or Enable Erasing of this Bitmap symbol.
-    erasing: Option<(u32, bool)>,
     /// Ask how to delete a masked object's mask.
     delete_mask: Option<ElementRef>,
     /// Invert a masked object's mask.
@@ -703,13 +701,6 @@ fn object_row(
             egui::Popup::context_menu(&click)
                 .style(theme::menu_popup_style())
                 .show(|ui| mask_menu(ui, d, r, out));
-        } else if let Some((id, on)) = d.erasing_of(r) {
-            egui::Popup::context_menu(&click).style(theme::menu_popup_style()).show(|ui| {
-                if ui.button(if on { tl!("Disable Erasing") } else { tl!("Enable Erasing") }).clicked() {
-                    out.erasing = Some((id, !on));
-                    ui.close();
-                }
-            });
         }
         if click.double_clicked() {
             st.renaming = Some((Row::Object(r), el.name.clone().unwrap_or_default()));
@@ -1230,9 +1221,6 @@ fn row_actions(d: &mut DocState, st: &mut LayersUi, actions: &mut RowActions) {
     }
     if let Some((o, on)) = actions.mask_enabled {
         d.set_mask_enabled(o, on);
-    }
-    if let Some((id, on)) = actions.erasing {
-        d.set_erasing(id, on);
     }
     if let Some(o) = actions.invert_mask {
         d.invert_mask(o);

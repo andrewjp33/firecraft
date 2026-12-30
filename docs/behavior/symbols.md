@@ -284,10 +284,9 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   see-through. Where a pixel only gets fainter, as with the Erase mode, nothing is painted: the art is
   erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the Symbol
   Editor), such a stroke first turns it into plain pixels that look the same.
-* **Disable Erasing / Enable Erasing** (Modify > Symbol, the canvas' and the Layers row's context menus; only
-  when something is erased): shows the art whole, like Disable Mask, for all instances. What was erased
-  is kept. Erasing (Eraser, Delete, Cut) switches it on again, and so does a stroke that has to hide art. Paint that the Eraser took away doesn't come
-  back: it was erased from the Painting itself.
+* **Erasing** takes the paint away and marks the art under it as gone, both at once. The paint is gone
+  for good (but for Undo); the art itself is untouched, and can be seen and brought back in the
+  Symbol Editor. The document has no switch for it (the user's choice).
 * **Pixel selections** (Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Select All) choose a
   selected Bitmap symbol's instance, or the one under the pointer, as they would a bitmap, and stay in
   canvas pixels. Delete and Cut erase at the symbol's resolution. Copy, Cut, and Bitmap Via Copy/Cut
@@ -312,7 +311,7 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   erasing from the Erased Area brings the art back.
 * **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
   which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a
-  Bitmap symbol again. With erasing disabled, those masks are disabled too. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
+  Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
   a mask over a single bitmap twice
   ([masks.md](masks.md#a-fireworks-mx-bug-a-mask-over-one-bitmap-applied-twice)): checked with 17 gray
   steps, all the same. Saved by Fireworks MX, the marks are gone (a Graphic symbol with the masks and the

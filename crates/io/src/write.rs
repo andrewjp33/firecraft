@@ -453,8 +453,7 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
 
 /// A Bitmap symbol's layers as Fireworks can show them: what is erased hidden by ordinary bitmap
 /// masks, what is painted on a layer over the art. FireCraft's marks (`FCRi`) say which is which:
-/// 1 on the masks' groups and the Painting layer, 2 on the erased area kept in it, a hidden bitmap
-/// (3: erasing is disabled, and so are the masks).
+/// 1 on the masks' groups and the Painting layer, 2 on the erased area kept in it, a hidden bitmap.
 fn bitmap_symbol_layers(s: &Symbol, w: &mut Writer, nodes: impl Fn(&[Layer], &mut Writer) -> Vec<Node>) -> Vec<Node> {
     let ctx = firecraft_doc::RenderCtx {
         symbols: w.symbols,
@@ -472,7 +471,7 @@ fn bitmap_symbol_layers(s: &Symbol, w: &mut Writer, nodes: impl Fn(&[Layer], &mu
         // Top first: the erased area is at the bottom.
         if let Some(e) = elements.and_then(|e| e.children.last_mut()).filter(|_| s.retouch.erased.is_some()) {
             e.children.retain(|c| !c.is(MARK));
-            e.children.push(Node::int(MARK, s.retouch.erased_mark()));
+            e.children.push(Node::int(MARK, 2));
         }
     }
     out

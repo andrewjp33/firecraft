@@ -1456,5 +1456,3 @@ anti-alias	Classic	Classico
 	From Painting Layer	Dal livello Pittura
 	Bitmap symbol	Simbolo bitmap
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Puoi dipingere, cancellare, riempire e selezionare pixel sulle sue istanze direttamente sulla tela, alla risoluzione del simbolo. Il simbolo conserva i propri oggetti così come sono e ciò che dipingi si trova su un livello sopra di essi.
-	Disable Erasing	Disattiva cancellazione
-	Enable Erasing	Attiva cancellazione

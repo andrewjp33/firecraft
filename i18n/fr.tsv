@@ -1457,5 +1457,3 @@ anti-alias	Classic	Classique
 	From Painting Layer	Du calque Peinture
 	Bitmap symbol	Symbole bitmap
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Vous pouvez peindre, effacer, remplir et sélectionner des pixels sur ses occurrences directement sur le canevas, à la résolution du symbole. Le symbole garde ses propres objets tels quels, et ce que vous peignez se trouve sur un calque au-dessus d'eux.
-	Disable Erasing	Désactiver l'effacement
-	Enable Erasing	Activer l'effacement
