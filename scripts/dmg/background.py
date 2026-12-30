@@ -4,23 +4,23 @@
 Usage: python3 scripts/dmg/background.py     (needs Pillow; run it after changing the picture)
 Writes background.png and background@2x.png (for Retina screens) beside this script.
 
-Its layout goes with settings.py: the icons' places, and the window's size.
+Its layout goes with settings.py: the icons' places, and the window's size. No text: a picture can't
+follow the Mac's language, and the arrow says it.
 """
 import math
 import pathlib
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
-FONT = HERE.parent.parent / "crates/ui-egui/fonts/Ubuntu-Regular.ttf"
-W, H = 640, 510
+W, H = 640, 470
 # The icons' middle (settings.py: icon_locations) and the arrow between them.
-ICON_Y = 195
+ICON_Y = 160
 ARROW = (258, 382)
 # Finder writes the icons' names in black, or in white in Dark Mode. Behind them the sky is
 # MIDDLE, on which both can be read (4.5:1 or better).
 TOP, MIDDLE = (13, 13, 41), (123, 105, 190)
-MIDDLE_FROM = 235
+MIDDLE_FROM = 205
 # Drawn this much larger, then reduced, for smooth edges.
 OVER = 4
 
@@ -58,11 +58,6 @@ def draw(scale):
                 s.ellipse([(x - q) * k, (y - q) * k, (x + q) * k, (y + q) * k],
                           fill=(*c, round(255 * (1 - step / r))))
     img.paste(sparks, (0, 0), sparks)
-
-    font = ImageFont.truetype(str(FONT), 24 * k)
-    d.text((W / 2 * k, 52 * k), "Drag FireCraft onto Applications", font=font, fill=(255, 255, 255), anchor="mm")
-    font = ImageFont.truetype(str(FONT), 14 * k)
-    d.text((W / 2 * k, 82 * k), "to install it", font=font, fill=(214, 210, 235), anchor="mm")
 
     # The arrow from FireCraft to Applications.
     x0, x1 = ARROW
