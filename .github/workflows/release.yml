@@ -132,6 +132,22 @@ jobs:
         continue-on-error: true
         run: bash scripts/macos-smoke-test.sh dist/macos-release/FireCraft.app smoke-test
 
+      - name: Package
+        env:
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: bash scripts/package-release.sh ${{ matrix.kind }} ${{ steps.version.outputs.version }} packages
+
+      # A picture of the opened disk image's window, to look at: its background and icons.
+      - name: Open the disk image (macOS)
+        if: matrix.kind == 'macos'
+        continue-on-error: true
+        run: |
+          mkdir -p smoke-test
+          open packages/*.dmg
+          sleep 15
+          screencapture -x smoke-test/disk-image.png
+
       - name: Keep the smoke test's screenshots
         if: matrix.kind == 'macos' && always()
         uses: actions/upload-artifact@v7
@@ -140,12 +156,6 @@ jobs:
           name: macos-smoke-test
           path: smoke-test
           if-no-files-found: ignore
-
-      - name: Package
-        env:
-          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
-        run: bash scripts/package-release.sh ${{ matrix.kind }} ${{ steps.version.outputs.version }} packages
 
       - uses: actions/upload-artifact@v7
         with:
