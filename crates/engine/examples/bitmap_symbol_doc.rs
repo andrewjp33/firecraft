@@ -2,10 +2,13 @@
 //! size, to open in FireCraft and in Fireworks MX (tools/fwmx-oracle/fw_inspect.sh), and how long
 //! each update of a stroke on a large symbol takes.
 //!
-//!   cargo run -p firecraft-engine --example bitmap_symbol_doc -- OUT.png
+//!   cargo run -p firecraft-engine --example bitmap_symbol_doc -- OUT.png [OFF.png]
+//!
+//! OFF.png: the same with erasing disabled.
 
 use firecraft_doc::{Bitmap, Document, Element, ElementKind, SymbolKind};
 use firecraft_engine::{DocState, PaintTool, StampSource, ToolOptions};
+use firecraft_raster::mask::Combine;
 use firecraft_raster::{Rgba, RgbaImage};
 use instant::Instant;
 
@@ -59,6 +62,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     d.begin_stamp(&mut source, 290.5, 200.5, &o);
     line(&mut d, &[(300.5, 205.5)]);
     std::fs::write(&out, firecraft_io::save_fireworks_png(&d.doc)?)?;
+    if let (Some(off), Some(id)) = (std::env::args().nth(2), d.doc.symbols.first().map(|s| s.id)) {
+        d.set_erasing(id, false);
+        std::fs::write(&off, firecraft_io::save_fireworks_png(&d.doc)?)?;
+    }
+
+    // One command each on a large symbol.
+    for (canvas, size, scale) in [((1280, 800), (1200, 800), 1.0), ((1920, 1080), (4000, 3000), 0.25)] {
+        let (cx, cy) = (f64::from(canvas.0) / 2.0, f64::from(canvas.1) / 2.0);
+        let mut o = o.clone();
+        o.fill = Some(Rgba::new(0, 40, 255, 255));
+        let mut d = doc(canvas, size, scale);
+        let marquee = (cx - 40.0, cy - 40.0, cx + 40.0, cy + 40.0);
+        let mut timed = |name: &str, f: &dyn Fn(&mut DocState)| {
+            let t = Instant::now();
+            f(&mut d);
+            println!("{size:?} at {scale}, {name}: {:.0?}", t.elapsed());
+        };
+        timed("Paint Bucket", &|d| d.paint_bucket(cx + 5.0, cy + 5.0, &o));
+        timed("Magic Wand", &|d| d.magic_wand(cx - 45.0, cy + 5.0, &o, Combine::Replace));
+        timed("Marquee", &|d| d.marquee(marquee, false, &o, Combine::Replace));
+        timed("Content-Aware Fill", &|d| {
+            d.content_aware_fill(cx, cy, &o);
+        });
+        timed("Delete", &|d| d.delete());
+    }
 
     for (canvas, size, scale) in [((1280, 800), (1200, 800), 1.0), ((1280, 800), (2400, 1600), 0.5), ((1920, 1080), (4000, 3000), 0.25)] {
         for tool in [PaintTool::Brush, PaintTool::Eraser] {

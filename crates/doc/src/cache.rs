@@ -698,7 +698,7 @@ pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx
         e.opacity.to_bits().hash(&mut h);
         e.blend.hash(&mut h);
     }
-    if let Some(b) = retouch.erased_bitmap() {
+    if let Some(b) = retouch.gone() {
         (b.x, b.y).hash(&mut h);
         fingerprint::image(&b.image, &mut h);
     }

@@ -42,6 +42,7 @@ pub use stamp::StampSource;
 mod sublayers;
 pub use sublayers::{CopyPlace, Dragged, Spot, find_item, items_in};
 mod symbol_paint;
+mod symbol_pixels;
 mod symbols;
 pub mod text;
 mod tools;
@@ -871,7 +872,7 @@ impl DocState {
             .into_iter()
             .filter(|r| self.element(*r).is_some_and(|e| e.visible || r.is_mask()))
             .collect();
-        let target_ok = |s: &Self, r: ElementRef| matches!(s.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
+        let target_ok = |s: &Self, r: ElementRef| s.has_pixels(r);
         if self.pixels.as_ref().is_some_and(|p| p.target.is_some_and(|t| !target_ok(self, t))) {
             self.pixels = None;
         }
@@ -1080,14 +1081,15 @@ impl DocState {
     }
 
     /// The bitmap a pixel tool acts on at canvas point: the selected bitmap if any, else the
-    /// topmost bitmap under the point.
+    /// topmost bitmap under the point. An instance of a Bitmap symbol counts as one.
     pub fn pixel_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         let is_bitmap =
             |r: &ElementRef| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
-        if let Some(r) = self.selection.iter().find(|r| is_bitmap(r)) {
+        let selected = self.selection.iter().find(|r| is_bitmap(r));
+        if let Some(r) = selected.or_else(|| self.selection.iter().find(|r| self.paints_on_symbol(**r))) {
             return Some(*r);
         }
-        self.hit_test(x, y).filter(is_bitmap)
+        self.hit_test(x, y).filter(|r| self.has_pixels(*r))
     }
 
     // ---- Commands ------------------------------------------------------------------------
@@ -1095,7 +1097,7 @@ impl DocState {
     pub fn select_all(&mut self) {
         let f = self.frame();
         if let Some(r) = self.pixels.as_ref().and_then(|p| p.target)
-            && let Some(ElementKind::Bitmap(b)) = self.element(r).map(|e| &e.kind)
+            && let Some(b) = self.canvas_pixels(r)
         {
             let mut mask = Mask::new(b.image.width(), b.image.height());
             mask.data_mut().iter_mut().for_each(|v| *v = 255);
@@ -1407,7 +1409,7 @@ impl DocState {
     /// if there is no pixel selection or `r` isn't a bitmap (it is then selected as usual).
     pub fn edit_bitmap(&mut self, r: ElementRef) -> bool {
         let editing = self.pixels.is_some() || self.bitmap_edit.is_some_and(|b| self.selection.contains(&b));
-        if !editing || !matches!(self.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_))) {
+        if !editing || !self.has_pixels(r) {
             return false;
         }
         self.select_step("Edit Bitmap", |s| {
@@ -1647,6 +1649,10 @@ impl DocState {
         if let Some(sel) = self.pixels.clone() {
             // A marquee with no bitmap yet: nothing to delete.
             let Some(target) = sel.target else { return };
+            if self.paints_on_symbol(target) {
+                self.erase_selected_in_symbol(target, Some(label));
+                return;
+            }
             self.edit(label, |s| {
                 if let Some(Element {
                     kind: ElementKind::Bitmap(b),
@@ -1700,14 +1706,9 @@ impl DocState {
     pub fn bitmap_via(&mut self, cut: bool) {
         let Some(sel) = self.pixels.clone() else { return };
         let Some(target) = sel.target else { return };
-        let Some(Element {
-            kind: ElementKind::Bitmap(src),
-            ..
-        }) = self.element(target)
-        else {
-            return;
-        };
-        let local = sel.on(src);
+        // (Of a Bitmap symbol: the pixels as the canvas shows them.)
+        let Some(src) = self.canvas_pixels(target) else { return };
+        let local = sel.on(&src);
         let Some((bx, by, bw, bh)) = local.bounds() else {
             return;
         };
@@ -1721,7 +1722,9 @@ impl DocState {
         }));
         let label = if cut { "New Bitmap Via Cut" } else { "New Bitmap Via Copy" };
         self.edit(label, |s| {
-            if cut {
+            if cut && s.paints_on_symbol(target) {
+                s.erase_selected_in_symbol(target, None);
+            } else if cut {
                 if let Some(Element {
                     kind: ElementKind::Bitmap(b),
                     ..

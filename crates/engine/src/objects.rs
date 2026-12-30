@@ -96,14 +96,9 @@ impl DocState {
     /// Bitmap via Copy).
     pub(crate) fn selected_pixels(&self) -> Option<Element> {
         let sel = self.pixels.as_ref()?;
-        let Some(Element {
-            kind: ElementKind::Bitmap(src),
-            ..
-        }) = sel.target.and_then(|t| self.element(t))
-        else {
-            return None;
-        };
-        let local = sel.on(src);
+        // (Of a Bitmap symbol: the pixels as the canvas shows them.)
+        let src = self.canvas_pixels(sel.target?)?;
+        let local = sel.on(&src);
         let (bx, by, bw, bh) = local.bounds()?;
         let full = src.image.extract_masked(&local);
         let mut piece = RgbaImage::new(bw, bh, Rgba::TRANSPARENT);

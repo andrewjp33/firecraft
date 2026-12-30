@@ -1456,4 +1456,8 @@ anti-alias	Classic	Classique
 	Erased Area	Zone effacée
 	From Painting Layer	Du calque Peinture
 	Bitmap symbol	Symbole bitmap
-	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Le Pinceau, le Crayon, la Gomme et le Tampon agissent sur ses occurrences directement sur le canevas, à la résolution du symbole. Le symbole garde ses propres objets tels quels, et ce que vous peignez se trouve sur un calque au-dessus d'eux.
+	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Vous pouvez peindre, effacer, remplir et sélectionner des pixels sur ses occurrences directement sur le canevas, à la résolution du symbole. Le symbole garde ses propres objets tels quels, et ce que vous peignez se trouve sur un calque au-dessus d'eux.
+	Erasing	Effacement
+	Disable Erasing	Désactiver l'effacement
+	Enable Erasing	Activer l'effacement
+	When cleared, the symbol's own objects show whole. What was erased is kept: check this again or use the Eraser to hide it.	Si cette case est décochée, les objets du symbole apparaissent en entier. Ce qui a été effacé est conservé : cochez-la de nouveau ou utilisez la Gomme pour le masquer.

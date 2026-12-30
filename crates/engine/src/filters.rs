@@ -34,23 +34,21 @@ impl DocState {
 
     /// Whether filtering the selection would convert objects to bitmaps first.
     pub fn filter_converts(&self) -> bool {
-        self.pixels.is_none()
-            && self
-                .selection
-                .iter()
-                .any(|r| self.element(*r).is_some_and(|e| !matches!(e.kind, ElementKind::Bitmap(_))))
+        let converts = |r: &ElementRef| self.element(*r).is_some_and(|e| !matches!(e.kind, ElementKind::Bitmap(_)));
+        match &self.pixels {
+            // (Pixels selected in a Bitmap symbol's instance.)
+            Some(p) => p.target.as_ref().is_some_and(converts),
+            None => self.selection.iter().any(converts),
+        }
     }
 
     /// The first selected bitmap's pixels as a filter would see them (for its popup's histogram):
     /// the selected pixels only, when there are some.
     pub fn filter_input(&self) -> Option<RgbaImage> {
         if let Some(sel) = &self.pixels
-            && let Some(Element {
-                kind: ElementKind::Bitmap(b),
-                ..
-            }) = sel.target.and_then(|t| self.element(t))
+            && let Some(b) = sel.target.and_then(|t| self.canvas_pixels(t))
         {
-            return Some(b.image.extract_masked(&sel.on(b)));
+            return Some(b.image.extract_masked(&sel.on(&b)));
         }
         let r = *self.selection.first()?;
         match &self.element(r)?.kind {
@@ -74,10 +72,30 @@ impl DocState {
         self.touch();
     }
 
+    /// The object `e` (at `r`) as a bitmap of how it looks; `None` if it is one, or shows nothing.
+    fn as_bitmap(&self, r: ElementRef, e: &Element) -> Option<Element> {
+        if matches!(e.kind, ElementKind::Bitmap(_)) {
+            return None;
+        }
+        let (_, _, image, x, y) = self.bake(&[(r, e.clone())]).into_iter().next()?;
+        let mut b = Element::new(ElementKind::Bitmap(Bitmap { x, y, image }));
+        b.name = e.name.clone();
+        b.visible = e.visible;
+        b.opacity = e.opacity;
+        b.blend = e.blend;
+        Some(b)
+    }
+
     fn filter_now(&mut self, effect: &Effect) {
         let math = self.doc.color_math;
         // Only the selected pixels: blend the filtered bitmap in through the selection.
         if let Some(sel) = self.pixels.clone() {
+            if let Some(t) = sel.target
+                && let Some(made) = self.element(t).and_then(|e| self.as_bitmap(t, e))
+                && let Some(slot) = self.element_mut(t)
+            {
+                *slot = made;
+            }
             let Some(Element {
                 kind: ElementKind::Bitmap(b),
                 ..
@@ -116,17 +134,10 @@ impl DocState {
             let mut new = match &e.kind {
                 ElementKind::Bitmap(_) => e.clone(),
                 // Converted to a bitmap of how it looks, its Live Effects drawn in.
-                _ => {
-                    let Some((_, _, img, x, y)) = self.bake(&[(r, e.clone())]).into_iter().next() else {
-                        continue;
-                    };
-                    let mut b = Element::new(ElementKind::Bitmap(Bitmap { x, y, image: img }));
-                    b.name = e.name.clone();
-                    b.visible = e.visible;
-                    b.opacity = e.opacity;
-                    b.blend = e.blend;
-                    b
-                }
+                _ => match self.as_bitmap(r, e) {
+                    Some(b) => b,
+                    None => continue,
+                },
             };
             if let ElementKind::Bitmap(b) = &mut new.kind {
                 let (img, dx, dy) = filter_image(&b.image, effect, math);

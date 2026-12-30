@@ -1457,4 +1457,8 @@ anti-alias	Classic	Klassisch
 	Erased Area	Radierter Bereich
 	From Painting Layer	Aus der Ebene „Gemaltes“
 	Bitmap symbol	Bitmap-Symbol
-	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Pinsel, Bleistift, Radiergummi und Stempel wirken auf der Arbeitsfläche direkt auf die Instanzen, in der Auflösung des Symbols. Die eigenen Objekte des Symbols bleiben, wie sie sind; was Sie malen, liegt auf einer Ebene darüber.
+	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Auf den Instanzen können Sie direkt auf der Arbeitsfläche malen, radieren, füllen und Pixel auswählen, in der Auflösung des Symbols. Die eigenen Objekte des Symbols bleiben, wie sie sind; was Sie malen, liegt auf einer Ebene darüber.
+	Erasing	Radierung
+	Disable Erasing	Radierung deaktivieren
+	Enable Erasing	Radierung aktivieren
+	When cleared, the symbol's own objects show whole. What was erased is kept: check this again or use the Eraser to hide it.	Ist dies deaktiviert, sind die eigenen Objekte des Symbols ganz zu sehen. Das Radierte bleibt erhalten: Aktivieren Sie dies wieder oder verwenden Sie den Radiergummi, um es auszublenden.

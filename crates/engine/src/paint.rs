@@ -630,7 +630,7 @@ fn pencil(color: Rgba, anti_alias: bool) -> Stroke {
     Stroke::from_preset(color, preset, 1.0)
 }
 
-fn percent(p: u8) -> u8 {
+pub(crate) fn percent(p: u8) -> u8 {
     ((p.min(100) as u32 * 255 + 50) / 100) as u8
 }
 
@@ -644,7 +644,7 @@ impl DocState {
     pub(crate) fn paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         match &self.pixels {
             // A marquee drawn with no bitmap being edited: a new bitmap.
-            Some(p) => p.target,
+            Some(p) => p.target.filter(|t| self.has_pixels(*t)),
             None => self.pixel_target(x, y),
         }
     }
@@ -1241,6 +1241,10 @@ impl DocState {
             });
             return;
         }
+        if let Some(r) = self.paint_target(x, y).filter(|r| self.paints_on_symbol(*r)) {
+            self.fill_symbol(label, r, (x, y), opts, &new_fill);
+            return;
+        }
         let Some((area, mask)) = self.bucket_mask(x, y, opts) else {
             return;
         };
@@ -1294,7 +1298,7 @@ impl DocState {
     /// the gradient's round handle there instead.
     pub fn gradient_click(&mut self, x: f64, y: f64, opts: &ToolOptions) {
         let on_pixels = self.pixels.is_some()
-            || self.hit_test(x, y).is_some_and(|r| matches!(self.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
+            || self.hit_test(x, y).is_some_and(|r| self.has_pixels(r));
         if !on_pixels && let Some((sx, sy)) = self.selected_gradient().map(|(_, g)| g.start) {
             self.edit_gradient("Move Fill Handle", false, |g| g.translate(x - sx, y - sy));
             return;
@@ -1354,49 +1358,10 @@ impl DocState {
     fn bucket_mask(&self, x: f64, y: f64, opts: &ToolOptions) -> Option<(FillArea, Mask)> {
         let (area, whole) = self.fill_target(x, y)?;
         let b = &area.bitmap;
-        let paint = &opts.paint;
         let selected = self.pixels.as_ref().map(|p| p.on(b));
-        let (px, py) = (x.floor() as i64 - b.x, y.floor() as i64 - b.y);
-        // Fireworks trims a bitmap to its opaque area, so what lies beyond it isn't part of it.
-        let extent = if whole {
-            Some((0, 0, b.image.width() as i64, b.image.height() as i64))
-        } else {
-            opaque_bounds(&b.image)
-        };
-        let mask = match selected {
-            Some(sel) if paint.bucket_fill_selection => sel,
-            _ => {
-                let inside = extent.is_some_and(|(l, t, r, bb)| px >= l && py >= t && px < r && py < bb);
-                if !inside {
-                    return None;
-                }
-                let mut m = magic_wand(
-                    &b.image,
-                    px,
-                    py,
-                    WandOptions {
-                        tolerance: paint.bucket_tolerance,
-                        edge: paint.bucket_edge,
-                        aa_style: firecraft_raster::AntiAliasStyle::Classic,
-                        contiguous: true,
-                    },
-                );
-                if let Some(sel) = selected {
-                    m.combine(&sel, Combine::Intersect);
-                }
-                if let Some((l, t, r, bb)) = extent {
-                    let w = b.image.width() as i64;
-                    for (i, v) in m.data_mut().iter_mut().enumerate() {
-                        let (x, y) = (i as i64 % w, i as i64 / w);
-                        if x < l || y < t || x >= r || y >= bb {
-                            *v = 0;
-                        }
-                    }
-                }
-                m
-            }
-        };
-        (!mask.is_empty()).then_some((area, mask))
+        let at = (x.floor() as i64 - b.x, y.floor() as i64 - b.y);
+        let mask = bucket_region(&b.image, at, selected, whole, &opts.paint)?;
+        Some((area, mask))
     }
 
     /// Fill `mask` of `area` with `shade`: one undo step.
@@ -1468,9 +1433,61 @@ pub(crate) struct FillArea {
     pub(crate) bitmap: Bitmap,
 }
 
+/// The pixels of `image` a fill pressed at its pixel (`px`, `py`) covers: `selected` whole with Fill
+/// Selection, else the similar pixels connected to that one (inside the selection). `whole`: it can
+/// reach all of the image, not only its opaque area.
+pub(crate) fn bucket_region(
+    image: &RgbaImage,
+    (px, py): (i64, i64),
+    selected: Option<Mask>,
+    whole: bool,
+    paint: &crate::PaintOptions,
+) -> Option<Mask> {
+    // Fireworks trims a bitmap to its opaque area, so what lies beyond it isn't part of it.
+    let extent = if whole {
+        Some((0, 0, image.width() as i64, image.height() as i64))
+    } else {
+        opaque_bounds(image)
+    };
+    let mask = match selected {
+        Some(sel) if paint.bucket_fill_selection => sel,
+        _ => {
+            let inside = extent.is_some_and(|(l, t, r, bb)| px >= l && py >= t && px < r && py < bb);
+            if !inside {
+                return None;
+            }
+            let mut m = magic_wand(
+                image,
+                px,
+                py,
+                WandOptions {
+                    tolerance: paint.bucket_tolerance,
+                    edge: paint.bucket_edge,
+                    aa_style: firecraft_raster::AntiAliasStyle::Classic,
+                    contiguous: true,
+                },
+            );
+            if let Some(sel) = selected {
+                m.combine(&sel, Combine::Intersect);
+            }
+            if let Some((l, t, r, bb)) = extent {
+                let w = image.width() as i64;
+                for (i, v) in m.data_mut().iter_mut().enumerate() {
+                    let (x, y) = (i as i64 % w, i as i64 / w);
+                    if x < l || y < t || x >= r || y >= bb {
+                        *v = 0;
+                    }
+                }
+            }
+            m
+        }
+    };
+    (!mask.is_empty()).then_some(mask)
+}
+
 /// Paint `shade(canvas x, canvas y)` through `mask` (bitmap-sized).
 #[allow(clippy::too_many_arguments)]
-fn fill_masked(
+pub(crate) fn fill_masked(
     image: &mut RgbaImage,
     mask: &Mask,
     (ox, oy): (f64, f64),

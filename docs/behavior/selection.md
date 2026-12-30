@@ -388,6 +388,9 @@ marquee without one.
   ends the marquee and selects the object, with no undo step), and whether tools other than the
   Pointer also end bitmap editing.
 
+A Bitmap symbol's instance counts as a bitmap for all of these; Delete and Cut erase in the symbol
+([symbols.md](symbols.md#bitmap-symbols-firecraft-2026-12-30)).
+
 ## Feather
 
 Select > Feather, and the Edge "Feather" of the Marquee, Lasso, and Magic Wand tools and of Convert Path to

@@ -261,10 +261,11 @@ and saved again, in Fireworks MX on Windows and under Wine alike), they're ancho
 ## Bitmap symbols (FireCraft, 2026-12-30)
 
 A symbol type of FireCraft's own, for retouching high-resolution art without flattening it: the
-Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas. Choose Bitmap in
+painting tools, the pixel selections, the Paint Bucket and Gradient, and Content-Aware Fill and Brush
+work on its instances on the canvas. Choose Bitmap in
 Convert to Symbol, or check "Bitmap symbol" in the Library for a Graphic one (cleared, the work
 becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
-`crates/engine/src/symbol_paint.rs`.
+`crates/engine/src/symbol_paint.rs` (strokes), `crates/engine/src/symbol_pixels.rs` (the rest).
 
 * **What is kept**: the symbol's own objects are never changed. What is painted is one bitmap above
   them all; what is erased is a mask over them (and is taken out of the paint). Both are at the
@@ -275,8 +276,31 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
-  Pencil, Eraser, and Rubber Stamp, with opacity, a blend mode, and Preserve Transparency). A brush
-  with a blend mode or Preserve Transparency stores the resulting pixels, over the art erased there.
+  Pencil, Eraser, and Rubber Stamp, with opacity and Preserve Transparency, and for every blend mode
+  but Dissolve, whose grain goes by the pixels' places). Over earlier half-transparent work, a few
+  pixels can be up to 8 off with the modes that make small steps larger.
+* **Blend modes** (and Preserve Transparency, and Content-Aware Fill) store the resulting pixels as
+  paint, computed from the picture under the stroke. The art below is erased only where the result is
+  see-through. Where a pixel only gets fainter, as with the Erase mode, nothing is painted: the art is
+  erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the Symbol
+  Editor), such a stroke first turns it into plain pixels that look the same.
+* **Disable Erasing / Enable Erasing** (Modify > Symbol, the canvas' and the Layers row's context menus,
+  "Erasing" in the Property inspector; only when something is erased): shows the art whole, like
+  Disable Mask, for all instances. What was erased is kept. Erasing (Eraser, Delete, Cut) switches it
+  on again, and so does a stroke that has to hide art. Paint that the Eraser took away doesn't come
+  back: it was erased from the Painting itself.
+* **Pixel selections** (Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Select All) choose a
+  selected Bitmap symbol's instance, or the one under the pointer, as they would a bitmap, and stay in
+  canvas pixels. Delete and Cut erase at the symbol's resolution. Copy, Cut, and Bitmap Via Copy/Cut
+  give a bitmap of the pixels as the canvas shows them, at the canvas' resolution and without the
+  instance's effects.
+* **Paint Bucket and Gradient**: the similar pixels are looked for in the symbol's picture, a feather
+  scales with the instance, and a gradient lies on the canvas as on a bitmap. Textures, patterns, and
+  Web Dither keep the canvas' pixels, so they are coarser than the symbol at less than 100%.
+* **Content-Aware Fill and Brush** copy from the symbol's own picture, at its resolution; with Use
+  Entire Document from the canvas as it looks, at the canvas' resolution.
+* **Filters** need a bitmap (the user's choice): they ask, and convert the instance first, also with
+  pixels selected in it. Live Effects work as on any object.
 * **Drawing**: the symbol is flattened at its own resolution and scaled as one picture, its place
   rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
   in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
@@ -288,7 +312,7 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   erasing from the Erased Area brings the art back.
 * **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
   which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a
-  Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
+  Bitmap symbol again. With erasing disabled, those masks are disabled too. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
   a mask over a single bitmap twice
   ([masks.md](masks.md#a-fireworks-mx-bug-a-mask-over-one-bitmap-applied-twice)): checked with 17 gray
   steps, all the same. Saved by Fireworks MX, the marks are gone (a Graphic symbol with the masks and the

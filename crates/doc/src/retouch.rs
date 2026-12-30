@@ -33,6 +33,8 @@ pub struct Retouch {
     /// The erased area: a bitmap whose alpha is how much of the art is gone. Never drawn itself
     /// on the canvas (hidden).
     pub erased: Option<Element>,
+    /// Disable Erasing: the art shows whole, the erased area is only kept.
+    pub erasing_off: bool,
 }
 
 fn bitmap(e: Option<&Element>) -> Option<&Bitmap> {
@@ -72,6 +74,16 @@ impl Retouch {
         bitmap(self.erased.as_ref())
     }
 
+    /// The erased area while it hides anything.
+    pub fn gone(&self) -> Option<&Bitmap> {
+        self.erased_bitmap().filter(|_| !self.erasing_off)
+    }
+
+    /// FireCraft's mark on the erased area in a file: 2, or 3 while erasing is disabled.
+    pub fn erased_mark(&self) -> i64 {
+        if self.erasing_off { 3 } else { 2 }
+    }
+
     /// The same work, whatever the objects' ids and nodes.
     pub fn same(&self, other: &Retouch) -> bool {
         let same = |a: &Option<Element>, b: &Option<Element>| match (a, b) {
@@ -83,7 +95,9 @@ impl Retouch {
             (None, None) => true,
             _ => false,
         };
-        same(&self.paint, &other.paint) && same(&self.erased, &other.erased)
+        same(&self.paint, &other.paint)
+            && same(&self.erased, &other.erased)
+            && self.erasing_off == other.erasing_off
     }
 
     pub fn translate(&mut self, dx: f64, dy: f64) {
@@ -99,6 +113,7 @@ impl Retouch {
     pub fn set_erased(&mut self, b: Option<Bitmap>) {
         put(&mut self.erased, b, "Erased Area");
         self.erased.iter_mut().for_each(|e| e.visible = false);
+        self.erasing_off &= self.erased.is_some();
     }
 
     /// The Painting layer the Symbol Editor shows on top of the art's: locked, so the art's
@@ -138,6 +153,7 @@ impl Retouch {
         }
         // (Looked at in the editor, it still isn't drawn on the canvas.)
         out.erased.iter_mut().for_each(|e| e.visible = false);
+        out.erasing_off = before.erasing_off && out.erased.is_some();
         // The layer's eye hides the paint.
         out.paint.iter_mut().for_each(|e| e.visible &= l.visible);
         // A second one (the layer duplicated) is an ordinary layer.
@@ -197,7 +213,7 @@ fn trimmed(b: Bitmap) -> Option<Bitmap> {
 /// can't be drawn as one picture (too big).
 pub(crate) fn picture(art: &[Element], retouch: &Retouch, ctx: &RenderCtx) -> Option<Option<Bitmap>> {
     let mut base = draw(art, ctx).ok()?;
-    if let (Some(b), Some(gone)) = (&mut base, retouch.erased_bitmap()) {
+    if let (Some(b), Some(gone)) = (&mut base, retouch.gone()) {
         let (dx, dy, w) = (b.x - gone.x, b.y - gone.y, i64::from(b.image.width()));
         for (i, p) in b.image.pixels_mut().iter_mut().enumerate().filter(|(_, p)| p.a > 0) {
             let (x, y) = (i as i64 % w + dx, i as i64 / w + dy);
@@ -245,7 +261,7 @@ impl Symbol {
         if let Some(gone) = self.retouch.erased_bitmap() {
             for l in layers.iter_mut().filter(|l| !l.web) {
                 for cell in &mut l.cells {
-                    *cell = masked(std::mem::take(cell), gone, ctx, file);
+                    *cell = masked(std::mem::take(cell), gone, !self.retouch.erasing_off, ctx, file);
                 }
             }
         }
@@ -290,7 +306,10 @@ impl Symbol {
         for e in painting.into_iter().flat_map(|l| l.cells).flatten() {
             let mark = e.raw.as_ref().and_then(|r| r.int_of(MARK));
             match (&e.kind, mark) {
-                (ElementKind::Bitmap(_), Some(2)) => self.retouch.erased = Some(e),
+                (ElementKind::Bitmap(_), Some(m @ (2 | 3))) => {
+                    self.retouch.erased = Some(e);
+                    self.retouch.erasing_off = m == 3;
+                }
                 (ElementKind::Bitmap(_), _) => self.retouch.paint = Some(e),
                 _ => {}
             }
@@ -308,7 +327,7 @@ fn is_wrapper(e: &Element) -> bool {
 
 /// `objects` behind grayscale bitmap masks (one for each run in the same sublayer) that hide what
 /// `gone` erased.
-fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> Vec<Element> {
+fn masked(objects: Vec<Element>, gone: &Bitmap, enabled: bool, ctx: &RenderCtx, mark: bool) -> Vec<Element> {
     let mut runs: Vec<Vec<Element>> = Vec::new();
     for e in objects {
         match runs.last_mut() {
@@ -351,7 +370,7 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
             mode: MaskMode::Grayscale,
             cache: None,
             cache_key: 0,
-            flags: MaskFlags::default(),
+            flags: MaskFlags { enabled, ..MaskFlags::default() },
         });
         e.place = place;
         e.raw = mark.then(|| Node::vector("GRP", vec![Node::int(MARK, 1)]));
@@ -365,8 +384,10 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
 pub enum Way {
     /// Over what is painted already; the art under it stays as it is.
     Over,
-    /// The pixels it changes are painted as they come out, and the art under them erased: for
-    /// blend modes and Preserve Transparency, which need the picture under the stroke.
+    /// The pixels it changes come out as given: painted over the art, which is erased under them
+    /// where they are see-through; or, where a pixel only gets fainter, erased. For blend modes and
+    /// Preserve Transparency, which need the picture under the stroke, and for what is made from
+    /// the picture (Content-Aware Fill).
     Replace,
     /// Erased: the paint fades, and so does the art under it.
     Erase,
@@ -387,6 +408,10 @@ pub struct Work {
     /// The picture before the stroke, and now.
     before: RgbaImage,
     flat: RgbaImage,
+    /// Erasing is disabled. A stroke that has to hide art switches it on again.
+    off: bool,
+    /// It was switched on since [`redrawn`](Self::redrawn) was asked.
+    redrawn: bool,
     /// How the paint lies on the art.
     look: (u8, BlendMode),
     math: ColorMath,
@@ -417,8 +442,10 @@ impl Work {
         let paint = laid(r.paint_bitmap());
         let gone: Vec<u8> = laid(r.erased_bitmap()).pixels().iter().map(|p| p.a).collect();
         let look = r.paint.as_ref().map_or((255, BlendMode::Normal), |p| (p.opacity_byte(), p.blend));
-        // (On paint that is itself see-through or blended, a pixel can't be put as it comes out.)
-        let way = if way == Way::Replace && look != (255, BlendMode::Normal) { Way::Over } else { way };
+        // On paint that is itself see-through or blended, a pixel can't be put as it comes out: the
+        // paint then becomes what it looks like.
+        let plain = (255, BlendMode::Normal);
+        let settle = way == Way::Replace && look != plain;
         let empty = RgbaImage::new(1, 1, Rgba::TRANSPARENT);
         let mut work = Work {
             way,
@@ -429,11 +456,26 @@ impl Work {
             gone,
             before: empty.clone(),
             flat: empty,
+            off: r.erasing_off && way != Way::Erase,
+            redrawn: false,
             look,
             math: ctx.math,
             held: None,
         };
         work.flat = work.compose((0, 0, w, h));
+        if settle {
+            for ((p, g), shown) in work.paint.pixels_mut().iter_mut().zip(&mut work.gone).zip(work.flat.pixels()) {
+                if p.a > 0 {
+                    *p = *shown;
+                    if shown.a < 255 {
+                        (*g, work.off) = (255, false);
+                    }
+                }
+            }
+            work.now = (work.paint.clone(), work.gone.clone());
+            work.look = plain;
+            work.flat = work.compose((0, 0, w, h));
+        }
         work.before = work.flat.clone();
         work.held = work.flat.content_rect().map(|(x, y, w, h)| {
             let (x, y) = (i64::from(x), i64::from(y));
@@ -456,6 +498,11 @@ impl Work {
         if self.way == Way::Over { &self.paint } else { &self.before }
     }
 
+    /// How much of the art's pixel `at` isn't shown.
+    fn hidden(&self, at: usize) -> u8 {
+        if self.off { 0 } else { self.now.1.get(at).copied().unwrap_or(0) }
+    }
+
     /// The picture in `area` of the buffer, from the art, the erased amount and the paint now.
     fn compose(&self, (l, t, r, b): Area) -> RgbaImage {
         let (w, h) = ((r - l).max(0) as u32, (b - t).max(0) as u32);
@@ -464,7 +511,7 @@ impl Work {
         let (aw, bw) = (i64::from(w).max(1), i64::from(self.art.width()));
         for (i, p) in out.pixels_mut().iter_mut().enumerate().filter(|(_, p)| p.a > 0) {
             let at = (t + i as i64 / aw) * bw + l + i as i64 % aw;
-            p.a = left_of(p.a, self.now.1.get(at as usize).copied().unwrap_or(0));
+            p.a = left_of(p.a, self.hidden(at as usize));
         }
         let mut paint = RgbaImage::new(w, h, Rgba::TRANSPARENT);
         paint.copy_from(&self.now.0, -l, -t);
@@ -480,33 +527,85 @@ impl Work {
         } else {
             let (aw, bw) = ((r - l).max(1), i64::from(self.art.width()));
             let mut paint = part.clone();
+            let mut hides = false;
             for (i, p) in paint.pixels_mut().iter_mut().enumerate() {
                 let (x, y) = (l + i as i64 % aw, t + i as i64 / aw);
                 let at = (y * bw + x) as usize;
-                let changed = self.before.get(x, y) != Some(*p);
-                let (old, gone) = (self.paint.get(x, y), self.gone.get(at).copied().unwrap_or(0));
+                let was = self.before.get(x, y).unwrap_or(Rgba::TRANSPARENT);
+                let old = self.paint.get(x, y).unwrap_or(Rgba::TRANSPARENT);
+                let gone = self.gone.get(at).copied().unwrap_or(0);
+                let fainter = p.a < was.a && (p.a == 0 || (p.r, p.g, p.b) == (was.r, was.g, was.b));
+                let hidden = if was == *p || was.a == 0 && p.a == 0 {
+                    *p = old;
+                    gone
+                } else if fainter {
+                    let e = 1.0 - f64::from(p.a) / f64::from(was.a);
+                    let (paint, hidden) = self.faded((x, y), old, if self.off { 0 } else { gone }, e);
+                    *p = paint;
+                    hides = true;
+                    hidden.max(gone)
+                } else if p.a == 255 {
+                    gone
+                } else {
+                    hides = true;
+                    255
+                };
                 if let Some(g) = self.now.1.get_mut(at) {
-                    *g = if changed { 255 } else { gone };
-                }
-                if !changed {
-                    *p = old.unwrap_or(Rgba::TRANSPARENT);
+                    *g = hidden;
                 }
             }
             self.now.0.copy_from(&paint, l, t);
+            if hides && self.off {
+                (self.off, self.redrawn) = (false, true);
+                let (w, h) = self.size();
+                self.refresh((0, 0, i64::from(w), i64::from(h)));
+                return;
+            }
         }
         self.refresh(area);
     }
 
-    /// Erase `area`: `cover` says how much of the buffer's pixel (x, y) goes, 0 to 1.
+    /// Whether all of the picture changed since this was last asked, not only where the stroke went:
+    /// erasing was switched on.
+    pub fn redrawn(&mut self) -> bool {
+        std::mem::take(&mut self.redrawn)
+    }
+
+    /// The buffer's pixel (x, y) with `e` (0 to 1) of it erased: its paint `px` and how much of the art
+    /// is gone, `gone` before.
     ///
     /// The picture there fades by that much. Fading the paint alone would let the art under it
     /// through, so the art goes further: what is left of it is `m (1-e)(1-p) / (1 - (1-e)p)`, `p`
     /// the paint's alpha, `m` what was left and `e` the cover. The picture's alpha is then
     /// `(1-e)` of what it was, its color the same, whatever the art's alpha.
+    fn faded(&self, (x, y): (i64, i64), mut px: Rgba, gone: u8, e: f64) -> (Rgba, u8) {
+        if e <= 0.0 {
+            return (px, gone);
+        }
+        let p = f64::from(px.a) / 255.0 * f64::from(self.look.0) / 255.0;
+        let m = 1.0 - f64::from(gone) / 255.0;
+        let left = if e >= 1.0 { 0.0 } else { m * (1.0 - e) * (1.0 - p) / (1.0 - (1.0 - e) * p) };
+        px.a = (f64::from(px.a) * (1.0 - e)).round() as u8;
+        if px.a == 0 {
+            px = Rgba::TRANSPARENT;
+        }
+        // Nothing to erase in empty room.
+        let empty = self.art.get(x, y).is_none_or(|a| a.a == 0);
+        (px, if empty { gone } else { 255 - (left * 255.0).round() as u8 })
+    }
+
+    /// Erase what `mask` (of the buffer's size) selects.
+    pub fn erase_mask(&mut self, mask: &Mask) {
+        let Some((l, t, w, h)) = mask.bounds() else { return };
+        let (l, t) = (i64::from(l), i64::from(t));
+        let area = (l, t, l + i64::from(w), t + i64::from(h));
+        self.erase(area, |x, y| f64::from(mask.get(x, y)) / 255.0);
+    }
+
+    /// Erase `area`: `cover` says how much of the buffer's pixel (x, y) goes, 0 to 1.
     pub fn erase(&mut self, area: Area, cover: impl Fn(i64, i64) -> f64) {
         let (l, t, r, b) = area;
         let bw = i64::from(self.art.width());
-        let opacity = f64::from(self.look.0) / 255.0;
         let mut paint = RgbaImage::new((r - l).max(0) as u32, (b - t).max(0) as u32, Rgba::TRANSPARENT);
         paint.copy_from(&self.paint, -l, -t);
         let aw = (r - l).max(1);
@@ -514,23 +613,10 @@ impl Work {
             let (x, y) = (l + i as i64 % aw, t + i as i64 / aw);
             let at = (y * bw + x) as usize;
             let gone = self.gone.get(at).copied().unwrap_or(0);
-            let e = cover(x, y).clamp(0.0, 1.0);
-            let Some(now) = self.now.1.get_mut(at) else { continue };
-            if e <= 0.0 {
-                *now = gone;
-                continue;
-            }
-            let p = f64::from(px.a) / 255.0 * opacity;
-            let m = 1.0 - f64::from(gone) / 255.0;
-            let left = m * (1.0 - e) * (1.0 - p) / (1.0 - (1.0 - e) * p);
-            *now = 255 - (left * 255.0).round() as u8;
-            px.a = (f64::from(px.a) * (1.0 - e)).round() as u8;
-            if px.a == 0 {
-                *px = Rgba::TRANSPARENT;
-            }
-            // Nothing to erase in empty room.
-            if self.art.get(x, y).is_none_or(|a| a.a == 0) {
-                *now = gone;
+            let (faded, hidden) = self.faded((x, y), *px, gone, cover(x, y).clamp(0.0, 1.0));
+            *px = faded;
+            if let Some(now) = self.now.1.get_mut(at) {
+                *now = hidden;
             }
         }
         self.now.0.copy_from(&paint, l, t);
@@ -556,7 +642,13 @@ impl Work {
         let (l, t) = self.origin;
         retouch.set_paint(trimmed(Bitmap { x: l, y: t, image: self.now.0.clone() }));
         // (Hidden in the Symbol Editor, it shows again once painted on.)
-        retouch.paint.iter_mut().for_each(|p| p.visible = true);
+        if let Some(p) = &mut retouch.paint {
+            p.visible = true;
+            if self.look == (255, BlendMode::Normal) {
+                (p.opacity, p.blend) = (100.0, BlendMode::Normal);
+            }
+        }
+        retouch.erasing_off = self.off;
         let mut gone = RgbaImage::new(self.art.width(), self.art.height(), Rgba::TRANSPARENT);
         for (p, g) in gone.pixels_mut().iter_mut().zip(&self.now.1).filter(|(_, g)| **g > 0) {
             *p = Rgba { a: *g, ..ERASED_COLOR };

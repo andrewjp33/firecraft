@@ -90,6 +90,9 @@ run in between, each followed by a pause of one and a half times its length. It 
 
 `crates/io/examples/content_brush_probe.rs` brushes along given points on any picture.
 
+On a Bitmap symbol's instance both tools work in the symbol, at its resolution
+([symbols.md](symbols.md#bitmap-symbols-firecraft-2026-12-30)).
+
 ## How it fills
 
 1. The picture around the area is halved until the area is at most 3 pixels deep (at most 7 sizes,

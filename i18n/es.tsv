@@ -1456,4 +1456,8 @@ anti-alias	Classic	Clásico
 	Erased Area	Área borrada
 	From Painting Layer	De la capa Pintura
 	Bitmap symbol	Símbolo de mapa de bits
-	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	El Pincel, el Lápiz, el Borrador y el Tampón actúan sobre sus instancias en el lienzo, con la resolución del símbolo. El símbolo conserva sus propios objetos tal como están, y lo que pinta queda en una capa por encima de ellos.
+	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Puede pintar, borrar, rellenar y seleccionar píxeles de sus instancias en el lienzo, con la resolución del símbolo. El símbolo conserva sus propios objetos tal como están, y lo que pinta queda en una capa por encima de ellos.
+	Erasing	Borrado
+	Disable Erasing	Desactivar borrado
+	Enable Erasing	Activar borrado
+	When cleared, the symbol's own objects show whole. What was erased is kept: check this again or use the Eraser to hide it.	Si no está activado, los objetos propios del símbolo se ven enteros. Lo borrado se conserva: vuelva a activarlo o use el Borrador para ocultarlo.

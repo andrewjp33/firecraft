@@ -183,8 +183,7 @@ Other items keep their numbers.
      ([behavior/symbols.md](behavior/symbols.md#animation-symbols)). Still to do: selecting an
      animation instance in its later frames, animations nested inside symbols
    - **Bitmap symbols, the rest** ([behavior/symbols.md](behavior/symbols.md#bitmap-symbols-firecraft-2026-12-30)):
-     the Paint Bucket, Blur/Sharpen/Dodge/Burn/Smudge, marquee commands, and filters on them; an
-     Eraser for the paint only and one that restores the art; the erased art shown in the Symbol
+     Blur/Sharpen/Dodge/Burn/Smudge on them; an Eraser for the paint only and one that restores the art; the erased art shown in the Symbol
      Editor; painting on instances inside a Symbol Editor
 9. **Web layer**: slices, hotspots, HTML export, rollovers (Behaviors panel)
 10. Styles and URL panels; an opt-in **Fireworks CS6** save mode (reference: FirePixel's fp-fwpng)

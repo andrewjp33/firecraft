@@ -1,5 +1,5 @@
-//! Painting on Bitmap symbols right on the canvas: the Brush, Pencil, Eraser and Rubber Stamp
-//! pressed on an instance work in the symbol, at its resolution ([`firecraft_doc::retouch`]). The
+//! Painting on Bitmap symbols right on the canvas: a stroke of the Brush, Pencil, Eraser, Rubber
+//! Stamp or Content-Aware Brush pressed on an instance work in the symbol, at its resolution ([`firecraft_doc::retouch`]). The
 //! stroke itself is [`crate::paint`]'s; here are the way from the canvas into the symbol, what the
 //! canvas shows meanwhile, and what the symbol gets in the end.
 
@@ -20,9 +20,9 @@ const MAX_TIP: f64 = 2000.0;
 /// A stroke's place in a Bitmap symbol.
 #[derive(Clone, Debug)]
 pub(crate) struct SymbolStroke {
-    symbol: u32,
+    pub symbol: u32,
     /// Symbol space to canvas, as the instance is drawn, and back.
-    to_canvas: Affine,
+    pub to_canvas: Affine,
     to_symbol: Affine,
     /// Symbol pixels to a canvas pixel.
     per_pixel: f64,
@@ -77,6 +77,27 @@ impl SymbolStroke {
         mask_in_symbol(mask, at, &self.to_canvas, self.work.origin, self.work.size())
     }
 
+    /// The box in the buffer that holds the canvas box `area`.
+    pub fn in_buffer(&self, (l, t, r, b): Area) -> Area {
+        const EPS: f64 = 1e-6;
+        let (x, y, w, h) = self.to_symbol.map_rect(l as f64, t as f64, (r - l) as f64, (b - t) as f64);
+        let ((ox, oy), (bw, bh)) = (self.work.origin, self.work.size());
+        let at = |v: f64, o: i64, most: u32| (v as i64 - o).clamp(0, i64::from(most));
+        (
+            at((x + EPS).floor(), ox, bw),
+            at((y + EPS).floor(), oy, bh),
+            at((x + w - EPS).ceil(), ox, bw),
+            at((y + h - EPS).ceil(), oy, bh),
+        )
+    }
+
+    /// The part `area` of the buffer's `mask` as the canvas sees it, with its canvas position.
+    pub fn mask_on_canvas(&self, mask: &Mask, area: Area) -> (Mask, (i64, i64)) {
+        let (l, t, r, b) = self.on_canvas(area);
+        let size = ((r - l).max(0) as u32, (b - t).max(0) as u32);
+        (mask_in_symbol(mask, self.work.origin, &self.to_symbol, (l, t), size), (l, t))
+    }
+
     /// The canvas' picture in symbol space, within `window`.
     pub fn symbol_part(&self, picture: RgbaImage, window: Area) -> Option<Bitmap> {
         let made = firecraft_raster::transform::transform_image_in(
@@ -110,6 +131,7 @@ impl SymbolStroke {
     /// Bring `shown` up to date after the buffer's `area` changed (`None`: all of it); the canvas
     /// area that did.
     fn update(&mut self, area: Option<Area>) -> Area {
+        let area = area.filter(|_| !self.work.redrawn());
         // A picture that reaches further has other edges: all of it is drawn again.
         let same = self.held == self.work.held();
         self.held = self.work.held();
@@ -158,10 +180,13 @@ impl DocState {
     }
 
     /// The Bitmap symbol's instance a stroke pressed at (`x`, `y`) paints on: the selected one, else
-    /// the one under the press. A selected bitmap, or one with the pixel selection, goes first.
+    /// the one under the press. What the pixel selection is on goes first, then a selected bitmap.
     pub(crate) fn symbol_paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
+        if let Some(t) = self.pixels.as_ref().and_then(|p| p.target) {
+            return Some(t).filter(|r| self.paints_on_symbol(*r));
+        }
         let is_bitmap = |r: &ElementRef| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
-        if self.pixels.as_ref().is_some_and(|p| p.target.is_some()) || self.selection.iter().any(is_bitmap) {
+        if self.selection.iter().any(is_bitmap) {
             return None;
         }
         let selected = self.selection.iter().copied().find(|r| self.paints_on_symbol(*r));
@@ -203,7 +228,15 @@ impl DocState {
     pub(crate) fn show_symbol_stroke(&mut self, area: Option<Area>) {
         let Some(live) = self.live_paint.as_mut() else { return };
         let target = live.target;
-        let Some(on) = live.symbol.as_mut() else { return };
+        let Some(mut on) = live.symbol.take() else { return };
+        self.show_on_symbol(target, &mut on, area);
+        if let Some(live) = self.live_paint.as_mut() {
+            live.symbol = Some(on);
+        }
+    }
+
+    /// [`show_symbol_stroke`](Self::show_symbol_stroke) for the stroke `on` instance `target`.
+    pub(crate) fn show_on_symbol(&mut self, target: ElementRef, on: &mut SymbolStroke, area: Option<Area>) {
         let part = on.update(area);
         let (x, y) = (on.window.0, on.window.1);
         let picture = Bitmap { x, y, image: on.shown.clone() };
@@ -273,7 +306,7 @@ impl DocState {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{PaintTool, Session, StampSource, ToolOptions};
     use firecraft_doc::{Document, Placing, Retouch};
@@ -282,7 +315,7 @@ mod tests {
     const RED: Rgba = Rgba::new(220, 30, 20, 255);
 
     /// A picture with a different color at every pixel, see-through in its lower right quarter.
-    fn art(w: u32, h: u32) -> RgbaImage {
+    pub(crate) fn art(w: u32, h: u32) -> RgbaImage {
         let mut image = RgbaImage::new(w, h, Rgba::TRANSPARENT);
         for (i, p) in image.pixels_mut().iter_mut().enumerate() {
             let (x, y) = (i as u32 % w, i as u32 / w);
@@ -293,14 +326,14 @@ mod tests {
     }
 
     /// A 200 x 160 canvas with the picture at (40, 30), 120 x 90.
-    fn flat() -> DocState {
+    pub(crate) fn flat() -> DocState {
         let mut d = DocState::new(Document::new(200, 160, 72.0, None));
         d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 40, y: 30, image: art(120, 90) })), "Add");
         d
     }
 
     /// The same as a Bitmap symbol, its instance scaled and turned by `m` about its middle.
-    fn symbol(m: Affine) -> (DocState, u32) {
+    pub(crate) fn symbol(m: Affine) -> (DocState, u32) {
         let mut d = flat();
         let id = d.convert_to_symbol("S", SymbolKind::Bitmap).expect("a symbol");
         let r = d.selection[0];
@@ -311,19 +344,19 @@ mod tests {
         (d, id)
     }
 
-    fn scaled(s: f64) -> Affine {
+    pub(crate) fn scaled(s: f64) -> Affine {
         Affine { a: s, d: s, ..Affine::IDENTITY }
     }
 
-    fn retouch(d: &DocState, id: u32) -> &Retouch {
+    pub(crate) fn retouch(d: &DocState, id: u32) -> &Retouch {
         &d.doc.symbols.iter().find(|s| s.id == id).expect("the symbol").retouch
     }
 
-    fn options() -> ToolOptions {
+    pub(crate) fn options() -> ToolOptions {
         ToolOptions { stroke: Some(RED), stroke_size: 6, stroke_softness: 0, ..Default::default() }
     }
 
-    fn stroke(d: &mut DocState, tool: PaintTool, points: &[(f64, f64)], o: &ToolOptions) {
+    pub(crate) fn stroke(d: &mut DocState, tool: PaintTool, points: &[(f64, f64)], o: &ToolOptions) {
         assert!(d.begin_paint(tool, points[0].0, points[0].1, o));
         for p in &points[1..] {
             d.extend_paint(p.0, p.1, false);
@@ -332,18 +365,19 @@ mod tests {
         d.end_paint();
     }
 
-    fn worst(a: &RgbaImage, b: &RgbaImage) -> u8 {
+    pub(crate) fn worst(a: &RgbaImage, b: &RgbaImage) -> u8 {
         assert_eq!((a.width(), a.height()), (b.width(), b.height()));
         let far = |a: &Rgba, b: &Rgba| {
-            if a.a == 0 && b.a == 0 {
-                return 0;
+            // (The color of what can't be seen doesn't matter.)
+            if a.a <= 1 && b.a <= 1 {
+                return a.a.abs_diff(b.a);
             }
             [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)].iter().map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
         };
         a.pixels().iter().zip(b.pixels()).map(|(a, b)| far(a, b)).max().unwrap_or(0)
     }
 
-    const LINE: [(f64, f64); 3] = [(50.5, 40.5), (90.5, 70.5), (150.5, 110.5)];
+    pub(crate) const LINE: [(f64, f64); 3] = [(50.5, 40.5), (90.5, 70.5), (150.5, 110.5)];
 
     #[test]
     fn at_full_size_it_paints_as_on_a_flat_bitmap() {

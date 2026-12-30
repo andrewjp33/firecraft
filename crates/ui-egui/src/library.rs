@@ -67,7 +67,7 @@ fn kind_icon(ui: &mut egui::Ui, kind: SymbolKind) -> egui::Response {
 
 /// What a Bitmap symbol is for.
 pub(crate) fn bitmap_symbol_hint() -> &'static str {
-    tl!("The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.")
+    tl!("You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.")
 }
 
 pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
