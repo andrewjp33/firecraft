@@ -1021,16 +1021,6 @@ fn tip_outline_row(half: i64, round: bool, y: i64) -> Option<(i64, i64)> {
     (to > 0).then(|| (width(row + 1).min(to - 1), to))
 }
 
-/// The tip's size, in the middle of it (at `pos`) while it's dragged.
-fn size_label(p: &egui::Painter, pos: Pos2, size: f32) {
-    let pal = theme::pal();
-    let font = egui::TextStyle::Body.resolve(&p.ctx().global_style());
-    let text = p.layout_no_wrap(format!("{size:.0} px"), font, pal.text);
-    let at = Rect::from_center_size(pos, text.size());
-    p.rect_filled(at.expand2(vec2(4.0, 2.0)), 2.0, pal.panel);
-    p.galley(at.min, text, pal.text);
-}
-
 /// A shape tool's drag from `a` to `b` (canvas points) with its modifiers, as Fireworks MX draws
 /// it (measured 2026-11-26): Rectangle and Ellipse, Shift a square on the larger side, toward the
 /// drag (80 x 40 gave 80 x 80); Alt from the centre, the start (80 x 40 from 30,30 gave 160 x 80
@@ -2148,14 +2138,12 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     }
                 }
                 px.paint(&p);
-                if sizing.is_some() {
-                    size_label(&p, pos, size);
-                }
                 // Zoomed in, a large tip's outline can be all around the view.
                 let around = [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()]
                     .iter()
                     .all(|c| c.distance(pos) * ctx.pixels_per_point() < half as f32 - 1.0);
-                if (half <= 2 || around) && sizing.is_none() {
+                // Dragging the size the cross always shows: it tells that apart from painting.
+                if half <= 2 || around || sizing.is_some() {
                     crate::cursors::set(&ctx, crate::cursors::Cur::Precise, app.prefs.cursor_style);
                 } else {
                     ctx.set_cursor_icon(egui::CursorIcon::None);
