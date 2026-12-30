@@ -1092,6 +1092,10 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     file_edit_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
+    // A stroke keeps the tip it began with, so the one shown mustn't change under it.
+    if !app.session.active_doc().is_some_and(firecraft_engine::DocState::is_painting) {
+        crate::tip_keys::shortcuts(app.session.tool, &mut app.session.options, ctx);
+    }
     tool_shortcuts(app, ctx);
 }
 

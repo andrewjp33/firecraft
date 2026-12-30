@@ -131,6 +131,19 @@ less a small open cross shows as well (2 at 200% did, 3 at 200% didn't). FireCra
 the pixels within `half - 0.15` of the centre, matching those circles exactly up to 14 pixels (the
 40-pixel one differs in 16 of its 112 pixels). The Pencil keeps a pencil cursor, no outline.
 
+## Size and Edge keys
+
+FireCraft's own, after Photoshop's (the user's request, 2026-12-30; `crates/ui-egui/src/tip_keys.rs`):
+with the Brush, Eraser, Rubber Stamp and Content-Aware Brush, `[` makes the tip smaller and `]` larger,
+and Shift+`[` lowers and Shift+`]` raises its Edge. Held, they repeat; during a stroke they do nothing.
+
+* Sizes go to the next multiple of a step that grows with the tip: 1 up to 10, 5 up to 50, 10 up to
+  100, 25 up to 200, 50 up to 300, then 100, to the Property inspector's maximum. So 13 goes to 15 or 10,
+  and going up and down again passes the same sizes.
+* The Edge goes to the next multiple of 25%. It is a softness, so Shift+`]` makes the tip softer;
+  Photoshop's keys change the hardness, where Shift+`]` makes it harder.
+* On keyboards without the brackets there (German, French...), the two keys right of P do the same.
+
 ## Paint Bucket
 
 Defaults: tolerance 32, Anti-alias edge. It selects like the Magic Wand in its Classic style

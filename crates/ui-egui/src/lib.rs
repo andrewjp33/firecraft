@@ -59,6 +59,7 @@ mod text_tool;
 pub mod theme;
 mod thumbs;
 mod tiles;
+mod tip_keys;
 pub mod tool_settings;
 mod tools_panel;
 mod transform_tool;
