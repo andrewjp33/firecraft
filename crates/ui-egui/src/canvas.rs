@@ -1087,13 +1087,13 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         .marquee_path
         .as_ref()
         .and_then(|m| m.fitted.as_ref().map(|(_, c)| (m.doc, c.clone())));
-    // Expand or Contract Marquee's: what the marquee would become.
+    // Expand, Contract, or Border Marquee's: what the marquee would become.
     let marquee_by = app.dialogs.marquee_by.as_ref().and_then(|m| m.shown.clone().map(|s| (m.doc, m.how, s)));
     let Some(d) = app.session.docs.get_mut(index) else {
         return;
     };
     let resized = marquee_by.as_ref().filter(|(doc, ..)| *doc == d.id).map(|(_, how, (n, sel))| {
-        (sel.as_deref(), 2 * n + u32::from(*how == firecraft_engine::MarqueeResize::Expand))
+        (sel.as_deref(), 3 * n + *how as u32)
     });
     let view = app.views.entry(d.id).or_default();
     let tool = if space { Tool::Hand } else { app.held_tool.unwrap_or(app.session.tool) };

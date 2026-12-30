@@ -206,6 +206,89 @@ impl Mask {
         }
     }
 
+    /// How far [`border`](Self::border) reaches out from the edge (and in from it).
+    pub fn border_reach(n: u32) -> u32 {
+        2 * n.div_ceil(2)
+    }
+
+    /// Select > Border Marquee: a soft band `n` pixels wide along the edge, half of it on either
+    /// side, instead of what was selected. Fireworks MX's band (measured 2026-12-30): what lies
+    /// between the marquee grown and shrunk by half of `n`, rounded up, then softened over as much
+    /// again. The mask's own edge counts as the marquee's edge where it touches it.
+    pub fn border(&mut self, n: u32) {
+        let Some((l, t, w, h)) = self.bounds().filter(|_| n > 0) else { return };
+        let (half, pad) = (n.div_ceil(2), Self::border_reach(n));
+        // With room around it, so that nothing is cut off before it is softened.
+        let mut band = Mask::new(w + 2 * pad, h + 2 * pad);
+        let (dx, dy) = (i64::from(l) - i64::from(pad), i64::from(t) - i64::from(pad));
+        for y in i64::from(t)..i64::from(t + h) {
+            for x in i64::from(l)..i64::from(l + w) {
+                band.set(x - dx, y - dy, self.get(x, y));
+            }
+        }
+        let mut inside = band.clone();
+        band.grow(half);
+        inside.shrink(half);
+        band.data.iter_mut().zip(&inside.data).for_each(|(o, i)| *o = o.saturating_sub(*i));
+        band.soften(half as usize + 1);
+        for y in 0..i64::from(self.height) {
+            for x in 0..i64::from(self.width) {
+                self.set(x, y, band.get(x - dx, y - dy));
+            }
+        }
+    }
+
+    /// Average with weights falling off evenly to nothing `k` pixels away, across and down (two
+    /// box blurs `k` wide). Summed exactly and rounded down once, at the end.
+    fn soften(&mut self, k: usize) {
+        /// Running sums at one pixel: the weighted one, the `k` pixels after it, and the `k` up
+        /// to and including it.
+        #[derive(Clone, Copy, Default)]
+        struct Sums(u64, u64, u64);
+        impl Sums {
+            /// On to the next pixel, `now`; `ahead` and `behind` are `k` pixels from it.
+            fn step(&mut self, ahead: u32, now: u32, behind: u32) -> u64 {
+                let (ahead, now, behind) = (u64::from(ahead), u64::from(now), u64::from(behind));
+                self.0 = self.0 + self.1 - self.2;
+                self.1 = self.1 + ahead - now;
+                self.2 = self.2 + now - behind;
+                self.0
+            }
+        }
+        let (w, h) = (self.width as usize, self.height as usize);
+        if k < 2 || w == 0 || self.data.len() < w * h {
+            return;
+        }
+        let mut across = vec![0u32; w * h];
+        for (row, out) in self.data.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
+            let at = |x: usize| row.get(x).map_or(0, |v| u32::from(*v));
+            let mut sums = Sums::default();
+            // From `k` before the row, where only `ahead` is in it.
+            (0..k).for_each(|x| {
+                sums.step(at(x), 0, 0);
+            });
+            for (x, o) in out.iter_mut().enumerate() {
+                *o = sums.step(at(x + k), at(x), x.checked_sub(k).map_or(0, at)) as u32;
+            }
+        }
+        let none = vec![0u32; w];
+        let row = |y: usize| across.get(y * w..(y + 1) * w).unwrap_or(&none);
+        let mut sums = vec![Sums::default(); w];
+        for y in 0..k {
+            for (s, ahead) in sums.iter_mut().zip(row(y)) {
+                s.step(*ahead, 0, 0);
+            }
+        }
+        let all = (k as u64).pow(4);
+        for (y, out) in self.data.chunks_exact_mut(w).enumerate() {
+            let behind = y.checked_sub(k).map_or(none.as_slice(), row);
+            let rows = row(y + k).iter().zip(row(y)).zip(behind);
+            for ((o, s), ((ahead, now), behind)) in out.iter_mut().zip(&mut sums).zip(rows) {
+                *o = (s.step(*ahead, *now, *behind) / all) as u8;
+            }
+        }
+    }
+
     pub fn invert(&mut self) {
         self.data.iter_mut().for_each(|v| *v = 255 - *v);
     }
@@ -355,6 +438,74 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Fireworks MX's Border Marquee (measured 2026-12-30): across a straight edge, at a
+    /// rectangle's corner, and around a single pixel.
+    #[test]
+    fn borders_like_fireworks() {
+        let rect = |l: i64, t: i64, r: i64, b: i64| {
+            let mut m = Mask::new(120, 100);
+            (t..b).for_each(|y| (l..r).for_each(|x| m.set(x, y, 255)));
+            m
+        };
+        // From the outermost pixel to the edge at 35; inside it is the same backwards.
+        let edges: [(u32, &[u8]); 5] = [
+            (1, &[63, 191]),
+            (2, &[63, 191]),
+            (4, &[28, 85, 170, 226]),
+            (6, &[15, 47, 95, 159, 207, 239]),
+            (8, &[10, 30, 61, 102, 153, 193, 224, 244]),
+        ];
+        for (n, want) in edges {
+            let mut m = rect(35, 30, 85, 70);
+            m.border(n);
+            let reach = Mask::border_reach(n);
+            assert_eq!(want.len(), reach as usize);
+            assert_eq!(m.bounds(), Some((35 - reach, 30 - reach, 50 + 2 * reach, 40 + 2 * reach)), "by {n}");
+            for (i, v) in want.iter().enumerate() {
+                let i = i as i64 - i64::from(reach);
+                assert_eq!((m.get(35 + i, 50), m.get(34 - i, 50)), (*v, *v), "by {n}, {i} across");
+                assert_eq!((m.get(60, 30 + i), m.get(60, 29 - i)), (*v, *v), "by {n}, {i} down");
+            }
+            assert_eq!(m.get(60, 50), 0, "by {n}");
+        }
+        let mut m = rect(35, 30, 85, 70);
+        m.border(1);
+        let corner: Vec<Vec<u8>> = (28..32).map(|y| (33..37).map(|x| m.get(x, y)).collect()).collect();
+        assert_eq!(corner, [[15, 47, 63, 63], [47, 143, 191, 191], [63, 191, 239, 207], [63, 191, 207, 111]]);
+        let mut m = rect(60, 50, 61, 51);
+        m.border(6);
+        let row: Vec<u8> = (53..61).map(|x| m.get(x, 50)).collect();
+        assert_eq!(row, [0, 13, 43, 89, 151, 201, 235, 251]);
+        // At the canvas's edge the band runs along it, inside.
+        let mut m = rect(0, 0, 120, 100);
+        m.border(4);
+        let row: Vec<u8> = (0..6).map(|x| m.get(x, 50)).collect();
+        assert_eq!(row, [226, 170, 85, 28, 0, 0]);
+    }
+
+    /// Any amount is a band that wide: half strength exactly half of it from the edge.
+    #[test]
+    fn borders_are_as_wide_as_asked() {
+        for n in [2u32, 10, 16, 26, 60, 250] {
+            let mut m = Mask::new(700, 700);
+            (300..700).for_each(|y| (0..700).for_each(|x| m.set(x, y, 255)));
+            m.border(n);
+            let half = i64::from(n / 2);
+            let (out, inner) = (300 - half, 299 + half);
+            assert!(m.get(350, out) >= 127 && m.get(350, out - 1) < 128, "by {n}");
+            assert!(m.get(350, inner) >= 127 && m.get(350, inner + 1) < 128, "by {n}");
+            assert_eq!(m.get(350, 299 - i64::from(n)), 0, "by {n}");
+        }
+        // A half-selected area has a half-selected border, and none inside it.
+        let mut m = Mask::new(60, 60);
+        (10..50).for_each(|y| (10..50).for_each(|x| m.set(x, y, 128)));
+        m.border(4);
+        assert_eq!((m.get(10, 30), m.get(30, 30)), (113, 0));
+        let mut none = Mask::new(9, 9);
+        none.border(3);
+        assert!(none.is_empty());
     }
 
     #[test]

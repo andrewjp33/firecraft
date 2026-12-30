@@ -408,4 +408,28 @@ deleting the selected pixels.
 Expanding goes as far as the canvas, or the bitmap being edited if that is larger. Each is one undo step,
 "Expand Marquee" or "Contract Marquee" (the names of MX's dialogs; MX's step names were not looked at).
 Code: `Mask::grow` and `Mask::shrink` in `crates/raster/src/mask.rs` (4000 x 3000 pixels: 17 to 183 ms),
-`DocState::resize_marquee`. Border and Smooth Marquee are still to come.
+`DocState::resize_marquee`.
+
+## Border Marquee
+
+Select > Border Marquee..., also under Modify Marquee in the canvas's context menu: a soft band along the
+marquee's edge replaces it. Measured in Fireworks MX on 2026-12-30 in the same way, on nine masks, 1 to 25
+pixels.
+
+MX grows the marquee and shrinks it by half the width (rounded up), takes what lies between, and averages
+that with weights falling off evenly over the same distance (two box blurs of half the width plus 1). So the
+band is as wide as asked where it is half selected, half of it on either side of the edge, and fades out at
+twice that. An odd width gives the same as the next even one. Where the marquee touches the canvas's edge,
+the band runs along that too, inside.
+
+| | Fireworks MX | FireCraft |
+|---|---|---|
+| Straight edges, 1 to 8 | Across the edge, for 4: 28, 85, 170, 226, 226, 170, 85, 28 | The same (3 as 4; MX gives 3 the band of 1 and 2) |
+| Wider | Grows and shrinks 1 pixel too far for 10, 16, and 25 (as Expand does); 13 is right | Exactly the width |
+| Curves and small holes | Shrinks by squares from 5 on, so the inner half is wider along diagonals (up to 35 levels of 255 off for a circle at 5) | Equally wide all around |
+| Small parts | A single pixel's band is too small from 10 on, and nothing is left for 25 | Every part alike |
+| Soft edges | Become hard first; a half-selected area stays selected throughout | Stay soft: a half-selected area gets a half-selected border |
+| Dialog | Starts at 10 | "Width", starts at 10, then the last width used; 1 to 250, previewed |
+
+One undo step, "Border Marquee". Code: `Mask::border` in `crates/raster/src/mask.rs` (4000 x 3000 pixels:
+0.13 to 0.3 s in a debug build), `DocState::resize_marquee`. Smooth Marquee is still to come.

@@ -123,7 +123,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 /// The largest number the Marquee's Style takes (ratio parts, fixed width and height).
 pub const MARQUEE_MAX: u32 = 30_000;
 
-/// Select > Expand Marquee and Contract Marquee: the amounts, pixels.
+/// Select > Expand Marquee, Contract Marquee, and Border Marquee: the amounts, pixels.
 pub const MARQUEE_BY: std::ops::RangeInclusive<u32> = 1..=250;
 
 /// What Content-Aware Fill's Expand takes, in pixels.
@@ -173,6 +173,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("path_marquee_edge", edge_text(o.path_marquee_edge)),
         ("expand_by", o.expand_by.to_string()),
         ("contract_by", o.contract_by.to_string()),
+        ("border_by", o.border_by.to_string()),
         ("trace_tolerance", o.trace.tolerance.to_string()),
         ("trace_corner_angle", o.trace.corner_angle.to_string()),
         ("trace_smoothing", o.trace.smoothing.to_string()),
@@ -323,6 +324,10 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "contract_by" => {
                 set(&mut o.contract_by, v);
                 o.contract_by = o.contract_by.clamp(*MARQUEE_BY.start(), *MARQUEE_BY.end());
+            }
+            "border_by" => {
+                set(&mut o.border_by, v);
+                o.border_by = o.border_by.clamp(*MARQUEE_BY.start(), *MARQUEE_BY.end());
             }
             "path_marquee_edge" => o.path_marquee_edge = parse_edge(v).unwrap_or(o.path_marquee_edge),
             "trace_tolerance" => set(&mut o.trace.tolerance, v),
@@ -594,6 +599,7 @@ mod tests {
             path_marquee_edge: Edge::Feather(6),
             expand_by: 7,
             contract_by: 3,
+            border_by: 5,
             trace: firecraft_raster::trace::TraceOptions {
                 tolerance: 1.25,
                 corner_angle: 75.0,

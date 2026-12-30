@@ -57,7 +57,8 @@ pub struct Dialogs {
     pub feather: Option<u32>,
     /// Modify > Convert Path to Marquee: the Edge being chosen.
     pub path_marquee: Option<firecraft_raster::Edge>,
-    /// Select > Expand Marquee or Contract Marquee: the amount being chosen, previewed on the canvas.
+    /// Select > Expand Marquee, Contract Marquee, or Border Marquee: the amount being chosen,
+    /// previewed on the canvas.
     pub marquee_by: Option<MarqueeBy>,
     /// Select > Convert Marquee to Path: the fit being chosen, previewed on the canvas.
     pub marquee_path: Option<Box<MarqueePath>>,
@@ -1754,7 +1755,7 @@ impl MarqueePath {
     }
 }
 
-/// Select > Expand Marquee or Contract Marquee.
+/// Select > Expand Marquee, Contract Marquee, or Border Marquee.
 #[derive(Clone, Debug)]
 pub struct MarqueeBy {
     /// The document it is for.
@@ -1769,10 +1770,18 @@ pub struct MarqueeBy {
 
 impl MarqueeBy {
     pub fn open(app: &mut FireCraftApp, how: MarqueeResize) {
-        let o = &app.session.options;
-        let by = if how == MarqueeResize::Expand { o.expand_by } else { o.contract_by };
+        let by = *Self::last(&mut app.session.options, how);
         if let Some(d) = app.session.active_doc() {
             app.dialogs.marquee_by = Some(MarqueeBy { doc: d.id, how, by, shown: None, fresh: true });
+        }
+    }
+
+    /// The command's own last amount, in the tool settings.
+    fn last(o: &mut firecraft_engine::ToolOptions, how: MarqueeResize) -> &mut u32 {
+        match how {
+            MarqueeResize::Expand => &mut o.expand_by,
+            MarqueeResize::Contract => &mut o.contract_by,
+            MarqueeResize::Border => &mut o.border_by,
         }
     }
 }
@@ -1780,16 +1789,20 @@ impl MarqueeBy {
 fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(dl) = app.dialogs.marquee_by.as_mut() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let expand = dl.how == MarqueeResize::Expand;
+    let (title, amount) = match dl.how {
+        MarqueeResize::Expand => (tl!("Expand Marquee"), tl!("Expand By:")),
+        MarqueeResize::Contract => (tl!("Contract Marquee"), tl!("Contract By:")),
+        MarqueeResize::Border => (tl!("Border Marquee"), tl!("Width:")),
+    };
     // Movable, off the preview.
-    egui::Window::new(if expand { tl!("Expand Marquee") } else { tl!("Contract Marquee") })
+    egui::Window::new(title)
         .collapsible(false)
         .resizable(false)
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center() + egui::vec2(220.0, 0.0))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(if expand { tl!("Expand By:") } else { tl!("Contract By:") });
+                ui.label(amount);
                 let max = crate::tool_settings::MARQUEE_BY;
                 let field = ui.add(DragValue::new(&mut dl.by).range(max).speed(0.2)).id;
                 if std::mem::take(&mut dl.fresh) {
@@ -1818,8 +1831,7 @@ fn marquee_by(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.dialogs.marquee_by = None;
     }
     if ok && !cancel {
-        let o = &mut app.session.options;
-        *(if expand { &mut o.expand_by } else { &mut o.contract_by }) = by;
+        *MarqueeBy::last(&mut app.session.options, how) = by;
         if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == id) {
             d.resize_marquee(how, by);
         }

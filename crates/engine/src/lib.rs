@@ -554,11 +554,12 @@ impl PixelSelection {
     }
 }
 
-/// Select > Expand Marquee or Contract Marquee.
+/// Select > Expand Marquee, Contract Marquee, or Border Marquee.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarqueeResize {
     Expand,
     Contract,
+    Border,
 }
 
 impl MarqueeResize {
@@ -567,6 +568,7 @@ impl MarqueeResize {
         match self {
             Self::Expand => "Expand Marquee",
             Self::Contract => "Contract Marquee",
+            Self::Border => "Border Marquee",
         }
     }
 }
@@ -1228,15 +1230,18 @@ impl DocState {
         self.select_step("Feather", |s| s.pixels = Some(sel));
     }
 
-    /// The pixel selection with its edge moved out or in by `n` pixels; `None`: nothing is left of
-    /// it (or there is none). It grows as far as the canvas or its bitmap goes.
+    /// The pixel selection with its edge moved out or in by `n` pixels, or a band that wide along
+    /// it; `None`: nothing is left of it (or there is none). It grows as far as the canvas or its
+    /// bitmap goes.
     pub fn marquee_resized(&self, how: MarqueeResize, n: u32) -> Option<PixelSelection> {
         let mut sel = self.pixels.clone()?;
         match how {
             MarqueeResize::Contract => sel.mask.shrink(n),
-            MarqueeResize::Expand => {
+            MarqueeResize::Expand | MarqueeResize::Border => {
                 let (l, t, w, h) = sel.mask.bounds()?;
-                let (l, t, n) = (sel.x + i64::from(l), sel.y + i64::from(t), i64::from(n));
+                let border = how == MarqueeResize::Border;
+                let reach = i64::from(if border { Mask::border_reach(n) } else { n });
+                let (l, t) = (sel.x + i64::from(l), sel.y + i64::from(t));
                 let (r, b) = (l + i64::from(w), t + i64::from(h));
                 let mut room = (0, 0, i64::from(self.doc.width), i64::from(self.doc.height));
                 if let Some(ElementKind::Bitmap(b)) = sel.target.and_then(|t| self.element(t)).map(|e| &e.kind) {
@@ -1245,19 +1250,19 @@ impl DocState {
                 }
                 // As far as it reaches, and never less than it was.
                 sel.cover((
-                    (l - n).max(room.0).min(l),
-                    (t - n).max(room.1).min(t),
-                    (r + n).min(room.2).max(r),
-                    (b + n).min(room.3).max(b),
+                    (l - reach).max(room.0).min(l),
+                    (t - reach).max(room.1).min(t),
+                    (r + reach).min(room.2).max(r),
+                    (b + reach).min(room.3).max(b),
                 ));
-                sel.mask.grow(n as u32);
+                if border { sel.mask.border(n) } else { sel.mask.grow(n) }
             }
         }
         (!sel.mask.is_empty()).then_some(sel)
     }
 
-    /// Select > Expand Marquee and Contract Marquee, by `n` pixels. If nothing is left, nothing is
-    /// selected but the bitmap.
+    /// Select > Expand Marquee, Contract Marquee, and Border Marquee, by `n` pixels. If nothing is
+    /// left, nothing is selected but the bitmap.
     pub fn resize_marquee(&mut self, how: MarqueeResize, n: u32) {
         let Some(target) = self.pixels.as_ref().map(|p| p.target) else { return };
         let next = self.marquee_resized(how, n);
@@ -3004,6 +3009,28 @@ mod tests {
         assert!(d.pixels.is_none() && d.selection == [bitmap]);
         d.undo();
         assert_eq!(bounds(&d), Some((10, 20, 30, 30)));
+    }
+
+    #[test]
+    fn border_marquee() {
+        let mut d = DocState::new(Document::new(100, 80, 72.0, None));
+        let image = RgbaImage::new(100, 80, Rgba::BLACK);
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        d.marquee((10.0, 20.0, 40.0, 50.0), false, &ToolOptions::default(), Combine::Replace);
+        let at = |d: &DocState, x: i64, y: i64| d.pixels.as_ref().map(|p| p.mask.get(x - p.x, y - p.y));
+        d.resize_marquee(MarqueeResize::Border, 4);
+        assert_eq!(d.history.labels().last(), Some("Border Marquee"));
+        let row: Vec<_> = (5..15).filter_map(|x| at(&d, x, 35)).collect();
+        assert_eq!(row, [0, 28, 85, 170, 226, 226, 170, 85, 28, 0]);
+        assert_eq!(at(&d, 25, 35), Some(0), "not the inside");
+        d.undo();
+        assert_eq!((at(&d, 25, 35), at(&d, 9, 35)), (Some(255), Some(0)));
+        // Cut off at the canvas's edge, as strong there as elsewhere.
+        d.resize_marquee(MarqueeResize::Border, 24);
+        let p = d.pixels.as_ref().map(|p| (p.x, p.y));
+        assert_eq!(p, Some((0, 0)));
+        assert_eq!((at(&d, 0, 35), at(&d, 49, 35)), (at(&d, 49, 35), at(&d, 0, 35)));
+        assert!(at(&d, 0, 35) > Some(0));
     }
 
     #[test]

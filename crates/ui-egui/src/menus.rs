@@ -243,7 +243,9 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Contract Marquee..."), "", has_pixels) {
                 crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Contract);
             }
-            todo(ui, tl!("Border Marquee..."), "");
+            if item(ui, tl!("Border Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Border);
+            }
             todo(ui, tl!("Smooth Marquee..."), "");
             // Fireworks CS (not in MX).
             ui.separator();
@@ -733,7 +735,9 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             if item(ui, tl!("Contract Marquee..."), "", has_pixels) {
                 crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Contract);
             }
-            todo(ui, tl!("Border Marquee..."), "");
+            if item(ui, tl!("Border Marquee..."), "", has_pixels) {
+                crate::dialogs::MarqueeBy::open(app, firecraft_engine::MarqueeResize::Border);
+            }
             todo(ui, tl!("Smooth Marquee..."), "");
         });
         todo(ui, tl!("Hide Edges"), "F9");
