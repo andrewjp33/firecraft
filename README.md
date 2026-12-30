@@ -379,6 +379,11 @@ make macos-release ARCH=arm64      # or x86_64: one architecture only
 scripts/package-release.sh macos 0.3.0   # -> dist/packages/firecraft-0.3.0-macos-universal.dmg
 ```
 
+The disk image opens as a window with an arrow from FireCraft to Applications. Making it takes
+Python 3.10 or later (`brew install python`) and, each time, the internet: the script installs
+[dmgbuild](https://github.com/dmgbuild/dmgbuild) into `target/dmgbuild`. Its look is in `scripts/dmg`:
+`settings.py` places the icons, `background.py` draws the picture.
+
 The app is signed ad hoc (Apple silicon Macs run only signed code). With a Developer ID
 certificate, `MACOS_SIGN_IDENTITY="Developer ID Application: ..." make macos-release` signs with
 it, and `scripts/package-release.sh` then notarizes the disk image if given an App Store Connect API

@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowId, WindowLevel};
@@ -136,6 +136,17 @@ fn size_at(scale: f64) -> PhysicalSize<u32> {
     PhysicalSize::new((f64::from(W) * k).round() as u32, (f64::from(H) * k).round() as u32)
 }
 
+/// Where the splash's top left corner goes, in points, to center it on a Mac's main screen (given
+/// in pixels at that screen's `scale`).
+///
+/// winit turns a new window's pixels into points with the scaling of the screen in use, which can
+/// be another one: with a 1x monitor in use beside a 2x main screen, a splash placed in pixels came
+/// out twice as large, with its middle on the main screen's bottom right corner.
+fn centered_points(position: PhysicalPosition<i32>, size: PhysicalSize<u32>, scale: f64) -> LogicalPosition<f64> {
+    let (p, s) = (position.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+    LogicalPosition::new(p.x + (s.width - f64::from(W)) / 2.0, p.y + (s.height - f64::from(H)) / 2.0)
+}
+
 type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
 
 struct Splash {
@@ -158,9 +169,12 @@ impl ApplicationHandler for Splash {
             .with_decorations(false)
             .with_resizable(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
-            // Wayland names no primary monitor and scales the window itself.
+            // In points: a Mac needs them (see `centered_points`), and Wayland names no primary
+            // monitor and scales the window itself.
             .with_inner_size(LogicalSize::new(W, H));
-        if let Some(m) = monitor {
+        if let Some(m) = monitor.as_ref().filter(|_| cfg!(target_os = "macos")) {
+            attrs = attrs.with_position(centered_points(m.position(), m.size(), m.scale_factor()));
+        } else if let Some(m) = monitor {
             let (s, p, size) = (m.size(), m.position(), size_at(m.scale_factor()));
             attrs = attrs.with_inner_size(size).with_position(PhysicalPosition::new(
                 p.x + (s.width as i32 - size.width as i32) / 2,
@@ -375,7 +389,20 @@ fn render(w: u32, h: u32) -> Canvas {
 
 #[cfg(test)]
 mod tests {
-    use super::{H, W, render, size_at};
+    use super::{H, W, centered_points, render, size_at};
+    use winit::dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
+
+    /// The same place in points whatever the main screen's scaling, on a 16-inch MacBook Pro's own
+    /// screen and on a monitor that isn't at the origin.
+    #[test]
+    fn centered_on_a_mac() {
+        let own = centered_points(PhysicalPosition::new(0, 0), PhysicalSize::new(3584, 2240), 2.0);
+        assert_eq!(own, LogicalPosition::new(666.0, 420.0));
+        let unscaled = centered_points(PhysicalPosition::new(0, 0), PhysicalSize::new(1792, 1120), 1.0);
+        assert_eq!(unscaled, own);
+        let right = centered_points(PhysicalPosition::new(1792, 0), PhysicalSize::new(1920, 1080), 1.0);
+        assert_eq!(right, LogicalPosition::new(2522.0, 400.0));
+    }
 
     #[test]
     fn renders_without_panicking() {
