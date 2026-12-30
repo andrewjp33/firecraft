@@ -610,6 +610,7 @@ paragraph	After:	Danach:
 	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Es wurden nur transparente Pixel übermalt. Um sie zu füllen, aktivieren Sie „Transparente Pixel füllen“.
 	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Der inhaltsbasierte Pinsel arbeitet mit Bitmaps. Um andere Objekte zu überdecken, aktivieren Sie „Gesamtes Dokument verwenden“.
 	Brush inside the selection.	Malen Sie innerhalb der Auswahl.
+	Stroke paused. Click on the canvas to continue it, or press Enter to finish.	Strich angehalten. Klicken Sie auf die Arbeitsfläche, um ihn fortzusetzen, oder drücken Sie die Eingabetaste, um ihn abzuschließen.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Gleicht leichte Farbunterschiede aus, wo die kopierten Teile aneinanderstoßen. Ohne diese Option wird nur genau kopiert, sodass keine neuen Farben entstehen.
 	Fill Texture	Füllungstextur
 	Fill the whole pixel selection instead of the similar pixels in it	Die gesamte Pixelauswahl füllen statt nur der ähnlichen Pixel darin

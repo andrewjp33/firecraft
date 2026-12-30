@@ -590,6 +590,12 @@ impl LiveInk {
         self.natural = None;
     }
 
+    /// The next piece begins somewhere else: the ink stays, and the brush is set down anew.
+    pub fn start_segment(&mut self) {
+        self.simple = SimpleResume::default();
+        self.natural = None;
+    }
+
     /// Stamp the next piece of the stroke (`path` has one open contour, starting at the previous
     /// piece's last point). Returns the area that may have changed.
     pub fn feed(&mut self, path: &VectorPath, stroke: &Stroke) -> Option<IRect> {

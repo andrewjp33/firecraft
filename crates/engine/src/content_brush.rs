@@ -4,7 +4,11 @@
 //!
 //! Finding the pixels takes longer than a screen update, so it is a job the UI can run on another
 //! thread: [`DocState::content_job`] gives one for what was brushed since, and
-//! [`DocState::content_work_done`] shows what it found.
+//! [`DocState::content_work_done`] shows what it found. The stroke can wait for one itself
+//! ([`DocState::await_content_work`]), so that nothing is lost whatever ends it.
+
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{Arc, Mutex};
 
 use firecraft_doc::{Bitmap, Element, ElementKind};
 use firecraft_raster::content_fill::{ContentFillOptions, GrowingFill, mix};
@@ -39,6 +43,10 @@ pub struct ContentStroke {
     refine: bool,
     dab: Dab,
     last: (f64, f64),
+    /// Paused (P): it goes on with the next press.
+    pub(crate) paused: bool,
+    /// The job out on another thread.
+    out: Option<Arc<Mutex<Receiver<ContentWork>>>>,
     /// Counts up as the area grows; the ones the fill has grown to and settled for.
     version: u64,
     grown: u64,
@@ -222,6 +230,8 @@ impl DocState {
             refine: paint.aware_refine,
             dab: Dab::new(f64::from(paint.aware_size.max(1)), true, f64::from(paint.aware_edge)),
             last: (x, y),
+            paused: false,
+            out: None,
             version: 0,
             grown: 0,
             settled: 0,
@@ -273,6 +283,23 @@ impl DocState {
         if s.version > 0 && s.last == (x, y) {
             return;
         }
+        self.brush_content(x, y);
+    }
+
+    /// Go on with a paused stroke at a canvas point, with the tip `opts` has now. (What it fills
+    /// with, and what it copies from, stay as they were at the press.)
+    pub(crate) fn resume_content_stroke(&mut self, x: f64, y: f64, opts: &ToolOptions) {
+        let Some(s) = self.content_stroke.as_mut() else { return };
+        let paint = &opts.paint;
+        s.dab = Dab::new(f64::from(paint.aware_size.max(1)), true, f64::from(paint.aware_edge));
+        s.refine = paint.aware_refine;
+        s.last = (x, y);
+        s.paused = false;
+        self.brush_content(x, y);
+    }
+
+    fn brush_content(&mut self, x: f64, y: f64) {
+        let Some(s) = self.content_stroke.as_mut() else { return };
         // Where it's filled already only the tip's soft edge changes.
         if let Some(touched) = s.brush((x, y))
             && s.done.is_some()
@@ -314,6 +341,35 @@ impl DocState {
         Some(ContentJob { fill, area: s.area.clone(), version: s.version, settle })
     }
 
+    /// The stroke's job runs elsewhere; what it finds will come here.
+    pub fn await_content_work(&mut self, out: Receiver<ContentWork>) {
+        if let Some(s) = self.content_stroke.as_mut() {
+            s.out = Some(Arc::new(Mutex::new(out)));
+        }
+    }
+
+    /// Show what the job out has found, if it has (`wait`: wait for it). Whether one is still out.
+    pub fn take_content_work(&mut self, wait: bool) -> bool {
+        let Some(s) = self.content_stroke.as_mut() else { return false };
+        let Some(out) = s.out.take() else { return false };
+        let work = match out.lock() {
+            Ok(out) if wait => out.recv().ok(),
+            Ok(work) => match work.try_recv() {
+                Ok(work) => Some(work),
+                Err(TryRecvError::Disconnected) => None,
+                Err(TryRecvError::Empty) => {
+                    s.out = Some(Arc::clone(&out));
+                    return true;
+                }
+            },
+            Err(_) => None,
+        };
+        if let Some(work) = work {
+            self.content_work_done(work);
+        }
+        false
+    }
+
     /// Show what a job of this stroke found.
     pub fn content_work_done(&mut self, work: ContentWork) {
         let Some(s) = self.content_stroke.as_mut() else { return };
@@ -344,8 +400,10 @@ impl DocState {
         self.touch_part(Some((l, t, l + i64::from(part.width()), t + i64::from(part.height()))));
     }
 
-    /// Finish the stroke (its job, if one is out, handed in before): one undo step.
+    /// Finish the stroke: one undo step.
     pub fn end_content_stroke(&mut self) -> ContentFilled {
+        // What is still out comes first, then what is left to fill.
+        self.take_content_work(true);
         if let Some(job) = self.content_job(true) {
             self.content_work_done(job.run());
         }
@@ -463,6 +521,53 @@ mod tests {
         assert_eq!(d.history.labels().count(), steps + 1);
         d.undo();
         assert!(bitmap(&d, r) == before);
+    }
+
+    /// Paused on the scratch and gone on with elsewhere on it. Another command ends it, with a job
+    /// out on another thread: it is waited for.
+    #[test]
+    fn a_paused_stroke_goes_on_and_ends_with_all_of_it_filled() {
+        let run = |elsewhere: bool| {
+            let (mut d, r) = doc();
+            let before = bitmap(&d, r);
+            let steps = d.history.labels().count();
+            let mut o = options();
+            drag(&mut d, &o, 42);
+            d.pause_stroke();
+            assert!(d.stroke_paused());
+            assert_eq!(d.stroke_tool(), Some(crate::Tool::ContentBrush));
+            o.paint.aware_size = 15;
+            d.resume_stroke(77.5, 34.5, &o);
+            assert!(!d.stroke_paused());
+            d.extend_content_stroke(102.5, 34.5);
+            let (area, at) = d.content_area().unwrap();
+            let brushed = |x: i64, y: i64| area.get(x - at.0, y - at.1) > 0;
+            assert!(brushed(40, 34) && !brushed(60, 34) && brushed(75, 34));
+            assert!(!brushed(30, 28) && brushed(90, 28), "larger after the pause");
+            d.pause_stroke();
+            let job = d.content_job(false).expect("something new");
+            if elsewhere {
+                let (tell, out) = std::sync::mpsc::channel();
+                d.await_content_work(out);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    let _ = tell.send(job.run());
+                });
+                assert!(d.take_content_work(false), "not there yet");
+            } else {
+                d.content_work_done(job.run());
+            }
+            d.duplicate(false);
+            assert!(!d.is_painting());
+            assert_eq!(d.history.labels().nth(steps), Some(LABEL));
+            d.undo();
+            let after = bitmap(&d, r);
+            assert_ne!(after.image.get(80, 28), before.image.get(80, 28));
+            d.undo();
+            assert!(bitmap(&d, r) == before);
+            after
+        };
+        assert!(run(true) == run(false));
     }
 
     #[test]

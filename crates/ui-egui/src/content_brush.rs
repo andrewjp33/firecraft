@@ -10,7 +10,7 @@
 use std::rc::Rc;
 
 use egui::Pos2;
-use firecraft_engine::{ContentFilled, ContentWork, DocState, ToolOptions};
+use firecraft_engine::{ContentFilled, DocState, ToolOptions};
 use firecraft_raster::trace::Outline;
 
 use crate::Viewport;
@@ -21,8 +21,6 @@ const REST: f64 = 0.15;
 /// One document's stroke in progress, as the UI needs it.
 #[derive(Default)]
 pub struct Brushing {
-    /// The job out on another thread.
-    out: Option<std::sync::mpsc::Receiver<ContentWork>>,
     /// The area as of this version, and when it last grew.
     version: u64,
     grew: f64,
@@ -47,11 +45,14 @@ pub fn input(
     let (now, pressed, down, cancel) = ctx.input(|i| {
         (i.time, i.pointer.primary_pressed(), i.pointer.primary_down(), i.key_pressed(egui::Key::Escape))
     });
-    if chosen
-        && pressed
-        && resp.hovered()
+    let press = ctx.input(|i| i.pointer.press_origin()).or(resp.hover_pos()).filter(|_| chosen && pressed && resp.hovered());
+    if let Some(pos) = press
+        && d.stroke_paused()
+    {
+        let (x, y) = vp.to_doc(pos);
+        d.resume_stroke(x, y, options);
+    } else if let Some(pos) = press
         && !d.is_painting()
-        && let Some(pos) = ctx.input(|i| i.pointer.press_origin()).or(resp.hover_pos())
     {
         let (x, y) = vp.to_doc(pos);
         *b = Brushing { grew: now, ..Default::default() };
@@ -60,47 +61,32 @@ pub fn input(
         }
     }
     if !d.is_content_brushing() {
+        // It may have been finished elsewhere, while it was paused.
+        if b.outline.is_some() {
+            *b = Brushing::default();
+        }
         return None;
     }
     if cancel {
-        // A job still out has nobody to tell.
         *b = Brushing::default();
         d.cancel_paint();
         ctx.request_repaint();
         return None;
     }
-    let moved: Vec<Pos2> = ctx.input(|i| {
-        let at = |e: &egui::Event| if let egui::Event::PointerMoved(p) = e { Some(*p) } else { None };
-        i.events.iter().filter_map(at).collect()
-    });
-    for pos in moved {
-        let (x, y) = vp.to_doc(pos);
-        d.extend_content_stroke(x, y);
-    }
+    follow_pointer(d, resp, options, vp, |d, (x, y)| d.extend_content_stroke(x, y));
     if d.content_version() != b.version {
         b.version = d.content_version();
         b.grew = now;
         b.outline = d.content_area().map(|(mask, at)| (Rc::new(Outline::new(&mask)), at));
     }
-    if let Some(out) = &b.out {
-        // Let go: what is still out comes first, then the engine fills what is left to.
-        let work = if down { out.try_recv().map_err(|e| e == std::sync::mpsc::TryRecvError::Disconnected) } else { out.recv().map_err(|_| true) };
-        match work {
-            Ok(work) => {
-                b.out = None;
-                d.content_work_done(work);
-            }
-            Err(true) => b.out = None,
-            Err(false) => {}
-        }
-    }
-    if !down {
+    let working = d.take_content_work(false);
+    if !down && !d.stroke_paused() {
         *b = Brushing::default();
         ctx.request_repaint();
         return Some(d.end_content_stroke());
     }
     let rests = now - b.grew > REST;
-    if b.out.is_none() && b.may_start(now) && let Some(job) = d.content_job(rests) {
+    if !working && b.may_start(now) && let Some(job) = d.content_job(rests) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (tell, out) = std::sync::mpsc::channel();
@@ -110,7 +96,7 @@ pub fn input(
                 let _ = tell.send(job.run());
                 ctx.request_repaint();
             });
-            b.out = Some(out);
+            d.await_content_work(out);
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -122,6 +108,59 @@ pub fn input(
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(30));
     None
+}
+
+/// What happened to the pointer and P this frame, in order: the stroke follows the pointer
+/// (`extend`), P pauses it, and P again, with the button still down, goes on where the pointer is by
+/// then. (After letting go, the next press goes on.)
+pub fn follow_pointer(
+    d: &mut DocState,
+    resp: &egui::Response,
+    options: &ToolOptions,
+    vp: Viewport,
+    mut extend: impl FnMut(&mut DocState, (f64, f64)),
+) {
+    enum Step {
+        Move(Pos2),
+        Pause,
+    }
+    let keys_free = !resp.ctx.egui_wants_keyboard_input();
+    let (steps, down, mut at) = resp.ctx.input(|i| {
+        let step = |e: &egui::Event| match e {
+            egui::Event::PointerMoved(p) => Some(Step::Move(*p)),
+            egui::Event::Key { key: egui::Key::P, pressed: true, repeat: false, modifiers: m, .. }
+                if keys_free && !(m.ctrl || m.alt || m.command) =>
+            {
+                Some(Step::Pause)
+            }
+            _ => None,
+        };
+        // Only while the button is down: not the way to the press, nor from where it was let go.
+        let button = |e: &egui::Event, down: bool| {
+            matches!(e, egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed, .. } if *pressed == down)
+        };
+        let from = i.events.iter().rposition(|e| button(e, true)).map_or(0, |n| n + 1);
+        let events = i.events.iter().skip(from).take_while(|e| !button(e, false));
+        let steps: Vec<Step> = events.filter_map(step).collect();
+        (steps, i.pointer.primary_down(), i.pointer.latest_pos())
+    });
+    for step in steps {
+        match step {
+            Step::Move(pos) => {
+                at = Some(pos);
+                if !d.stroke_paused() {
+                    extend(d, vp.to_doc(pos));
+                }
+            }
+            Step::Pause if !d.stroke_paused() => d.pause_stroke(),
+            Step::Pause => {
+                if let Some(pos) = at.filter(|_| down) {
+                    let (x, y) = vp.to_doc(pos);
+                    d.resume_stroke(x, y, options);
+                }
+            }
+        }
+    }
 }
 
 impl Brushing {

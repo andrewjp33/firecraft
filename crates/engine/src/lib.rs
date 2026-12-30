@@ -807,7 +807,24 @@ impl DocState {
         }
     }
 
+    /// While a brush is drawing, Undo and Redo do nothing (Fireworks MX, as FirePixel measured);
+    /// with the stroke paused, Undo gives it up and Redo finishes it. Whether that was it.
+    fn undo_for_stroke(&mut self, redo: bool) -> bool {
+        if self.stroke_paused() {
+            if redo {
+                self.finish_stroke();
+            } else {
+                self.cancel_paint();
+            }
+            return true;
+        }
+        self.is_painting()
+    }
+
     pub fn undo(&mut self) {
+        if self.undo_for_stroke(false) {
+            return;
+        }
         self.commit_live_edit();
         let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.undo(&self.doc, now) {
@@ -816,6 +833,9 @@ impl DocState {
     }
 
     pub fn redo(&mut self) {
+        if self.undo_for_stroke(true) {
+            return;
+        }
         self.commit_live_edit();
         let now = Selected { guides: Some(self.symbol_nine), ..self.selected_now() };
         if let Some((d, sel)) = self.history.redo(&self.doc, now) {
@@ -2209,6 +2229,9 @@ impl DocState {
     /// End the live edit in progress: one undo step, even if the value ended where it began (as
     /// in Fireworks, which records the gesture).
     pub fn commit_live_edit(&mut self) {
+        // Another command during a brush stroke, most likely a paused one: the stroke is finished
+        // first (which comes back here).
+        self.finish_stroke();
         if let Some(e) = self.live_edit.take() {
             firecraft_doc::settle_sublayers(&mut self.doc.layers, &e.before.layers);
             self.settle_ids();

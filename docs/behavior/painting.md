@@ -135,14 +135,42 @@ the pixels within `half - 0.15` of the centre, matching those circles exactly up
 
 FireCraft's own, after Photoshop's (the user's request, 2026-12-30; `crates/ui-egui/src/tip_keys.rs`):
 with the Brush, Eraser, Rubber Stamp and Content-Aware Brush, `[` makes the tip smaller and `]` larger,
-and Shift+`[` lowers and Shift+`]` raises its Edge. Held, they repeat; during a stroke they do nothing.
+and Shift+`[` lowers and Shift+`]` raises its Edge. Held, they repeat; while a stroke is being drawn they do
+nothing, but a paused one goes on with the new tip.
 
 * Sizes go to the next multiple of a step that grows with the tip: 1 up to 10, 5 up to 50, 10 up to
   100, 25 up to 200, 50 up to 300, then 100, to the Property inspector's maximum. So 13 goes to 15 or 10,
   and going up and down again passes the same sizes.
-* The Edge goes to the next multiple of 25%. It is a softness, so Shift+`]` makes the tip softer;
-  Photoshop's keys change the hardness, where Shift+`]` makes it harder.
+* The Edge goes from 0 to 100% by the same steps (Photoshop's by quarters; the user wanted it finer). It is
+  a softness, so Shift+`]` makes the tip softer; Photoshop's keys change the hardness, where Shift+`]`
+  makes it harder. The user prefers it this way round.
 * On keyboards without the brackets there (German, French...), the two keys right of P do the same.
+
+## Pausing a stroke
+
+P while drawing with the Brush, Pencil, Eraser, Rubber Stamp or Content-Aware Brush pauses the stroke
+(FirePixel's extension, asked for here on 2026-12-30; Fireworks has none). The button can then be let go,
+the pointer moves freely, and the view can be zoomed and scrolled. The next press on the canvas goes on with
+the **same** stroke from there, not joined to where it was paused, so a half-transparent stroke gets no
+darker where its parts cross. With the button still down, P again goes on where the pointer is. A message
+says how to go on while a stroke is paused. With no stroke under way P is the Pen's key as ever.
+Code: `DocState::pause_stroke`, `resume_stroke` and `finish_stroke` (`crates/engine/src/paint.rs`).
+
+* **Letting go** after going on ends the stroke as always, unless it is paused again first.
+* **Enter** and **Escape** finish a paused stroke, and so does going on to something else: another tool,
+  document or frame, saving, exporting, copying, or any command that changes the document (it comes
+  after the stroke in the History). However often it was paused, it is one undo step.
+* **Undo** gives a paused stroke up, Redo finishes it. While the button is down both do nothing
+  (Fireworks MX, as FirePixel measured).
+* **Settings changed while it is paused** count from there on. Size and Edge leave it the same ink, so
+  crossings are still painted once; with another color, opacity, blend mode, brush or texture the new
+  part goes over the ones before.
+* A **Shift** line starts where the part being drawn began, and leaves the parts before it.
+* The **Rubber Stamp** keeps its distance to the source, also without Source Aligned, and copies the picture
+  from before the stroke. Alt+click for another source finishes a paused stroke first.
+* The **Content-Aware Brush** goes on filling while it is paused. What it copies from, Match Colors and Fill
+  Transparent Pixels stay as they were when the stroke began.
+* FirePixel's subtracting with Alt, and pausing only for as long as P is held, aren't here.
 
 ## Paint Bucket
 

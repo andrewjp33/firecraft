@@ -610,6 +610,7 @@ paragraph	After:	後:
 	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	透明ピクセルだけがなぞられました。塗りつぶすには「透明ピクセルを塗りつぶす」をオンにしてください。
 	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	周囲に合わせるブラシはビットマップに使用します。ほかのオブジェクトを覆うには「ドキュメント全体を使用」をオンにしてください。
 	Brush inside the selection.	選択範囲の内側をなぞってください。
+	Stroke paused. Click on the canvas to continue it, or press Enter to finish.	ストロークを一時停止しています。キャンバスをクリックすると続けられます。Enter キーで確定します。
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	コピーした部分どうしの境目のわずかな色の差をならします。オフにすると正確なコピーだけになり、新しい色は現れません。
 	Fill Texture	塗りのテクスチャ
 	Fill the whole pixel selection instead of the similar pixels in it	その中の似たピクセルではなく、ピクセル選択範囲全体を塗りつぶします

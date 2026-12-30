@@ -949,9 +949,13 @@ fn paint_input(
         && let Some(pos) = ctx.input(|i| i.pointer.press_origin()).or(resp.hover_pos())
     {
         let (x, y) = vp.to_doc(pos);
-        if kind != PaintTool::RubberStamp {
+        let pick = kind == PaintTool::RubberStamp && (mods.alt || !stamp.is_set());
+        if d.stroke_paused() && !pick {
+            d.resume_stroke(x, y, options);
+        } else if kind != PaintTool::RubberStamp {
             d.begin_paint(kind, x, y, options);
-        } else if mods.alt || !stamp.is_set() {
+        } else if pick {
+            d.finish_stroke();
             d.pick_stamp_source(stamp, x, y);
             ctx.request_repaint();
         } else {
@@ -965,20 +969,11 @@ fn paint_input(
         d.cancel_paint();
         return;
     }
-    let moved: Vec<Pos2> = ctx.input(|i| {
-        i.events
-            .iter()
-            .filter_map(|e| match e {
-                egui::Event::PointerMoved(p) => Some(*p),
-                _ => None,
-            })
-            .collect()
-    });
-    for pos in moved {
-        let (x, y) = vp.to_doc(pos);
-        d.extend_paint(x, y, mods.shift);
-    }
+    crate::content_brush::follow_pointer(d, resp, options, vp, |d, (x, y)| d.extend_paint(x, y, mods.shift));
     d.flush_paint();
+    if d.stroke_paused() {
+        return;
+    }
     if !down {
         d.end_paint();
     }
@@ -2101,7 +2096,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         _ => None,
     };
     // The Rubber Stamp picking its source (a click with none yet, or Alt held) shows a target.
-    let picking = tool == Tool::RubberStamp && !d.is_painting() && (mods.alt || !app.session.stamp.is_set());
+    let free = !d.is_painting() || d.stroke_paused();
+    let picking = tool == Tool::RubberStamp && free && (mods.alt || !app.session.stamp.is_set());
     if picking {
         if resp.hovered() {
             crate::cursors::set(&ctx, crate::cursors::Cur::Target, app.prefs.cursor_style);

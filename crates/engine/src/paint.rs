@@ -21,7 +21,7 @@ use firecraft_raster::{Mask, Rgba, RgbaImage, WandOptions};
 use firecraft_stroke::brush;
 
 use crate::stamp::CloneInk;
-use crate::{DocState, ElementRef, ToolOptions};
+use crate::{DocState, ElementRef, Tool, ToolOptions};
 
 /// The tools that paint a stroke by dragging.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,9 +253,61 @@ fn constrained(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     (a.0 + unit(c) * m, a.1 + unit(s) * m)
 }
 
+/// Whether a stroke with `tool` can go on with the settings `b` as it began with `a`: only its
+/// tip's size and edge differ, if anything.
+fn same_but_tip(tool: PaintTool, a: &ToolOptions, b: &ToolOptions) -> bool {
+    let (p, q) = (&a.paint, &b.paint);
+    let mix = p.opacity == q.opacity && p.blend == q.blend;
+    let ink = mix && p.preserve_transparency == q.preserve_transparency && a.stroke == b.stroke;
+    match tool {
+        PaintTool::Brush => {
+            let stroke = |o: &ToolOptions| {
+                ToolOptions { stroke_size: 1, stroke_softness: 0, ..o.clone() }.new_stroke(Rgba::BLACK)
+            };
+            ink && stroke(a) == stroke(b)
+        }
+        PaintTool::Pencil => {
+            ink && p.pencil_anti_alias == q.pencil_anti_alias
+                && p.pencil_auto_erase == q.pencil_auto_erase
+                && (a.fill == b.fill || !p.pencil_auto_erase)
+        }
+        PaintTool::Eraser => p.eraser_opacity == q.eraser_opacity,
+        PaintTool::RubberStamp => mix && p.stamp_entire_document == q.stamp_entire_document,
+    }
+}
+
+fn eraser_dab(paint: &crate::PaintOptions) -> Dab {
+    Dab::new(paint.eraser_size.max(1) as f64, paint.eraser_round, paint.eraser_edge as f64)
+}
+
+/// What a stroke that goes on with other settings after a pause takes over from the part before.
+pub(crate) struct Earlier {
+    target: ElementRef,
+    /// Whether that part changed anything.
+    changed: bool,
+    /// Rubber Stamp: what it copies from, and where in it the canvas point (0, 0) is.
+    source: Option<(RgbaImage, (i64, i64))>,
+}
+
+/// The ink there was when the current segment began.
+#[derive(Clone, Debug)]
+struct Mark {
+    ink: Option<stroke_fw::LiveDraw>,
+    keep: Vec<f32>,
+}
+
 /// A stroke in progress.
 #[derive(Clone, Debug)]
 pub struct LivePaint {
+    tool: PaintTool,
+    /// The settings its last part began with.
+    options: ToolOptions,
+    /// Rubber Stamp: the way from a painted pixel to the one it copies there.
+    copy_from: Option<(i64, i64)>,
+    /// Paused (P): it goes on with the next press.
+    paused: bool,
+    /// A part before this one, with other settings, changed something (`base` has it).
+    changed: bool,
     target: ElementRef,
     /// Canvas position of the buffer's top-left pixel.
     origin: (i64, i64),
@@ -266,12 +318,16 @@ pub struct LivePaint {
     keep_alpha: bool,
     opacity: u8,
     blend: BlendMode,
-    #[cfg(test)]
     stroke: Option<Stroke>,
     erase: Option<Erase>,
     seed: u32,
-    /// Canvas coordinates.
+    /// The segment being drawn (a pause begins a new one), canvas coordinates.
     points: Vec<(f64, f64)>,
+    /// How many points the segments before had, and what they drew (`None`: this is the first).
+    first: usize,
+    mark: Option<Box<Mark>>,
+    #[cfg(test)]
+    segments: Vec<Vec<(f64, f64)>>,
     painted: Option<Area>,
     /// An area to redraw at the next update (what a restarted stroke covered).
     pending: Option<Area>,
@@ -284,7 +340,7 @@ pub struct LivePaint {
     carry: f64,
     /// How many `points` have been drawn.
     fed: usize,
-    /// Start again from the first point at the next update.
+    /// Start again from the segment's first point at the next update.
     restart: bool,
 }
 
@@ -306,9 +362,14 @@ impl LivePaint {
             self.restart = false;
             self.fed = 0;
             self.carry = 0.0;
-            self.keep.iter_mut().for_each(|k| *k = 1.0);
-            if let Some(ink) = &mut self.ink {
-                ink.reset();
+            if let Some(mark) = &self.mark {
+                self.ink.clone_from(&mark.ink);
+                self.keep.clone_from(&mark.keep);
+            } else {
+                self.keep.iter_mut().for_each(|k| *k = 1.0);
+                if let Some(ink) = &mut self.ink {
+                    ink.reset();
+                }
             }
         }
         if self.fed >= self.points.len() {
@@ -328,10 +389,39 @@ impl LivePaint {
         }
     }
 
+    /// Go on at a canvas point, not joined to what is drawn so far, with the tip `options` has.
+    fn start_segment(&mut self, at: (f64, f64), options: &ToolOptions) {
+        if let (Some(ink), Some(c)) = (&mut self.ink, self.options.stroke) {
+            // (The Pencil's tip has no settings.)
+            if self.tool == PaintTool::Brush {
+                ink.start_segment(&options.new_stroke(c));
+            } else if let Some(stroke) = &self.stroke {
+                ink.start_segment(stroke);
+            }
+        }
+        if let Some(e) = &mut self.erase {
+            e.dab = eraser_dab(&options.paint);
+        }
+        if let Some(clone) = &mut self.clone {
+            clone.start_segment(&options.paint);
+        } else {
+            self.mark = Some(Box::new(Mark { ink: self.ink.clone(), keep: self.keep.clone() }));
+        }
+        self.options = options.clone();
+        self.first += self.points.len();
+        #[cfg(test)]
+        self.segments.push(self.points.clone());
+        self.points = vec![at];
+        self.fed = 0;
+        self.carry = 0.0;
+        self.restart = false;
+        self.paused = false;
+    }
+
     fn feed_stroke(&mut self) -> Option<Area> {
         let (ox, oy) = (self.origin.0 as f64, self.origin.1 as f64);
         let from = self.fed.saturating_sub(1);
-        let seed = self.seed;
+        let (seed, first) = (self.seed, self.first);
         let mut pts: Vec<PolyPoint> = self
             .points
             .iter()
@@ -343,13 +433,13 @@ impl LivePaint {
                 y: p.1.floor() + 0.5 - oy,
                 pressure: 1.0,
                 velocity: PAINT_VELOCITY,
-                seed: point_seed(seed, i),
+                seed: point_seed(seed, first + i),
             })
             .collect();
         // A lone click is a zero-length line.
         if let [only] = pts[..] {
             pts.push(PolyPoint {
-                seed: point_seed(seed, 1),
+                seed: point_seed(seed, first + 1),
                 ..only
             });
         }
@@ -415,47 +505,35 @@ impl LivePaint {
         area
     }
 
-    #[cfg(test)]
-    /// The stroke points as drawn: a lone click is a zero-length line, and a stroke runs through
-    /// the middle of the pixels under the mouse (measured in Fireworks MX: a level line stays
-    /// one full row).
-    fn drawn_points(&self) -> Vec<(f64, f64)> {
-        let mut pts = self.points.clone();
-        if pts.len() == 1 {
-            pts.extend_from_slice(&self.points);
-        }
-        for p in &mut pts {
-            *p = (p.0.floor() + 0.5, p.1.floor() + 0.5);
-        }
-        pts
-    }
-
-    /// `stroke` as a path whose stored outline is exactly the stroke's points.
+    /// `stroke` as a path whose stored outline is exactly the stroke's points, a contour for each
+    /// segment. A lone click is a zero-length line, and a stroke runs through the middle of the
+    /// pixels under the mouse (measured in Fireworks MX: a level line stays one full row).
     #[cfg(test)]
     fn path(&self, stroke: &Stroke) -> Path {
-        let pts = self.drawn_points();
-        let contours = vec![Contour {
-            points: pts.iter().map(|p| BezierPoint::corner(p.0, p.1)).collect(),
-            closed: false,
-        }];
-        let line = PolyLine {
-            points: pts
-                .iter()
-                .enumerate()
-                .map(|(i, p)| PolyPoint {
-                    x: p.0,
-                    y: p.1,
-                    pressure: 1.0,
-                    velocity: PAINT_VELOCITY,
-                    seed: point_seed(self.seed, i),
-                })
-                .collect(),
-            closed: false,
-        };
+        let (mut contours, mut lines, mut first) = (Vec::new(), Vec::new(), 0);
+        for points in self.segments.iter().chain([&self.points]) {
+            let mut pts: Vec<_> = points.iter().map(|p| (p.0.floor() + 0.5, p.1.floor() + 0.5)).collect();
+            if pts.len() == 1 {
+                pts.push(pts[0]);
+            }
+            contours.push(Contour {
+                points: pts.iter().map(|p| BezierPoint::corner(p.0, p.1)).collect(),
+                closed: false,
+            });
+            let point = |(i, p): (usize, &(f64, f64))| PolyPoint {
+                x: p.0,
+                y: p.1,
+                pressure: 1.0,
+                velocity: PAINT_VELOCITY,
+                seed: point_seed(self.seed, first + i),
+            };
+            lines.push(PolyLine { points: pts.iter().enumerate().map(point).collect(), closed: false });
+            first += points.len();
+        }
         Path {
             pcl: Some(StoredPolyline {
                 source: contours.clone(),
-                lines: vec![line],
+                lines,
             }),
             contours,
             fill: None,
@@ -555,11 +633,12 @@ impl DocState {
 
     /// Start a stroke at the canvas point. `false` if there is nothing to paint on or with.
     pub fn begin_paint(&mut self, tool: PaintTool, x: f64, y: f64, opts: &ToolOptions) -> bool {
-        self.begin_stroke(tool, x, y, opts, None)
+        self.begin_stroke(tool, x, y, opts, None, None)
     }
 
     /// [`begin_paint`](Self::begin_paint); `copy_from`: the Rubber Stamp's way from a painted
-    /// pixel to the one it copies there.
+    /// pixel to the one it copies there. `earlier`: the stroke goes on after this part, in the same
+    /// undo step.
     pub(crate) fn begin_stroke(
         &mut self,
         tool: PaintTool,
@@ -567,12 +646,16 @@ impl DocState {
         y: f64,
         opts: &ToolOptions,
         copy_from: Option<(i64, i64)>,
+        earlier: Option<Earlier>,
     ) -> bool {
         if self.is_painting() || (tool == PaintTool::RubberStamp) != copy_from.is_some() {
             return false;
         }
         let paint = &opts.paint;
-        let target = self.paint_target(x, y);
+        let target = match &earlier {
+            Some(e) => Some(e.target),
+            None => self.paint_target(x, y),
+        };
         if matches!(tool, PaintTool::Eraser | PaintTool::RubberStamp) && target.is_none() {
             return false;
         }
@@ -611,18 +694,20 @@ impl DocState {
             PaintTool::Brush => Some(opts.new_stroke(color)),
         };
         let erase = (tool == PaintTool::Eraser).then(|| Erase {
-            dab: Dab::new(
-                paint.eraser_size.max(1) as f64,
-                paint.eraser_round,
-                paint.eraser_edge as f64,
-            ),
+            dab: eraser_dab(paint),
             opacity: paint.eraser_opacity.min(100) as f64 / 100.0,
         });
 
         // Use Entire Document copies from the picture as it looks, canvas color included.
-        let picture = (copy_from.is_some() && paint.stamp_entire_document).then(|| self.doc.render(self.frame()));
+        let goes_on = earlier.is_some();
+        let (changed, source) = earlier.map_or((false, None), |e| (e.changed, e.source));
+        let picture = (copy_from.is_some() && paint.stamp_entire_document && source.is_none())
+            .then(|| self.doc.render(self.frame()));
 
-        self.begin_live_edit(tool.label());
+        // (A stroke that goes on has its live edit already.)
+        if !goes_on {
+            self.begin_live_edit(tool.label());
+        }
         let (cw, ch) = (self.doc.width as i64, self.doc.height as i64);
         let keep_alpha = paint.preserve_transparency && matches!(tool, PaintTool::Brush | PaintTool::Pencil);
         let (target, new_bitmap, origin, base) = match target {
@@ -683,9 +768,10 @@ impl DocState {
             .as_ref()
             .map(|s| stroke_fw::LiveDraw::new(s, bw, bh, (-(origin.0 as f64), -(origin.1 as f64))));
         let clone = copy_from.map(|(dx, dy)| {
-            let (source, from) = match picture {
-                Some(p) => (p, (dx + origin.0, dy + origin.1)),
-                None => (base.clone(), (dx, dy)),
+            let (source, from) = match (source, picture) {
+                (Some((s, at)), _) => (s, (at.0 + origin.0, at.1 + origin.1)),
+                (None, Some(p)) => (p, (dx + origin.0, dy + origin.1)),
+                (None, None) => (base.clone(), (dx, dy)),
             };
             CloneInk::new(paint, source, from, (bw, bh))
         });
@@ -698,6 +784,11 @@ impl DocState {
             e.live = true;
         }
         self.live_paint = Some(LivePaint {
+            tool,
+            options: opts.clone(),
+            copy_from,
+            paused: false,
+            changed,
             target,
             origin,
             base,
@@ -710,11 +801,14 @@ impl DocState {
                 PaintTool::Brush | PaintTool::Pencil => percent(paint.opacity),
             },
             blend: paint.blend,
-            #[cfg(test)]
             stroke,
             erase,
             seed,
             points: vec![(x, y)],
+            first: 0,
+            mark: None,
+            #[cfg(test)]
+            segments: Vec::new(),
             painted: None,
             pending: None,
             ink,
@@ -818,7 +912,7 @@ impl DocState {
             self.cancel_live_edit();
             return;
         };
-        if b.image == live.base {
+        if !live.changed && b.image == live.base {
             // Nothing changed (say, Preserve Transparency over nothing): no undo step, no
             // empty bitmap left behind.
             self.cancel_live_edit();
@@ -831,6 +925,96 @@ impl DocState {
         self.shrink_bitmap(live.target);
         self.touch();
         self.commit_live_edit();
+    }
+
+    /// The tool of the stroke being drawn or paused.
+    pub fn stroke_tool(&self) -> Option<Tool> {
+        if self.content_stroke.is_some() {
+            return Some(Tool::ContentBrush);
+        }
+        self.live_paint.as_ref().map(|live| match live.tool {
+            PaintTool::Brush => Tool::Brush,
+            PaintTool::Pencil => Tool::Pencil,
+            PaintTool::Eraser => Tool::Eraser,
+            PaintTool::RubberStamp => Tool::RubberStamp,
+        })
+    }
+
+    /// Whether the stroke is paused: the button can be let go, and the next press goes on with it.
+    pub fn stroke_paused(&self) -> bool {
+        self.live_paint.as_ref().is_some_and(|l| l.paused) || self.content_stroke.as_ref().is_some_and(|s| s.paused)
+    }
+
+    /// Whether the document shows another frame than the one the stroke is on.
+    pub fn stroke_off_frame(&self) -> bool {
+        self.is_painting() && self.live_edit.as_ref().is_some_and(|e| e.before.current_frame != self.doc.current_frame)
+    }
+
+    /// Pause the stroke being drawn, until [`resume_stroke`](Self::resume_stroke). Any other
+    /// change to the document finishes it first.
+    pub fn pause_stroke(&mut self) {
+        self.flush_paint();
+        if let Some(live) = &mut self.live_paint {
+            live.paused = true;
+        }
+        if let Some(s) = &mut self.content_stroke {
+            s.paused = true;
+        }
+    }
+
+    /// Go on with the paused stroke at a canvas point, not joined to where it was paused, with the
+    /// settings `opts`. It stays one stroke: where the parts cross, nothing is painted twice, also
+    /// with another size or edge. With another color, opacity and so on the new part goes over
+    /// the ones before.
+    pub fn resume_stroke(&mut self, x: f64, y: f64, opts: &ToolOptions) {
+        if !self.stroke_paused() {
+            return;
+        }
+        if self.content_stroke.is_some() {
+            self.resume_content_stroke(x, y, opts);
+            return;
+        }
+        if let Some(live) = self.live_paint.as_mut().filter(|l| same_but_tip(l.tool, &l.options, opts)) {
+            live.start_segment((x, y), opts);
+            self.flush_paint();
+            return;
+        }
+        let Some(mut live) = self.live_paint.take() else { return };
+        let painted = match self.element(live.target).map(|e| &e.kind) {
+            Some(ElementKind::Bitmap(b)) => b.image != live.base,
+            _ => false,
+        };
+        let same_source = live.options.paint.stamp_entire_document == opts.paint.stamp_entire_document;
+        let earlier = Earlier {
+            target: live.target,
+            changed: live.changed || painted,
+            source: live.clone.as_ref().filter(|_| same_source).map(|c| {
+                let (source, from) = c.source();
+                (source.clone(), (from.0 - live.origin.0, from.1 - live.origin.1))
+            }),
+        };
+        if !self.begin_stroke(live.tool, x, y, opts, live.copy_from, Some(earlier)) {
+            // Nothing to paint with (no stroke color): it stays paused.
+            live.paused = true;
+            self.live_paint = Some(live);
+        }
+    }
+
+    /// Finish the stroke being drawn or paused, if there is one, as letting go of the button does.
+    /// Returns what a Content-Aware Brush stroke came to.
+    pub fn finish_stroke(&mut self) -> Option<crate::ContentFilled> {
+        if !self.is_painting() {
+            return None;
+        }
+        // It belongs to the frame it began on, wherever the document is by now.
+        let frame = self.doc.current_frame;
+        if let Some(edit) = &self.live_edit {
+            self.doc.current_frame = edit.before.current_frame;
+        }
+        let filled = self.content_stroke.is_some().then(|| self.end_content_stroke());
+        self.end_paint();
+        self.doc.current_frame = frame.min(self.doc.frames.len().saturating_sub(1));
+        filled
     }
 
     /// Abandon the stroke (Esc): the document returns to how it was.
@@ -1328,6 +1512,11 @@ mod tests {
                 if n % 3 == 0 {
                     a.flush_paint();
                 }
+                // Paused twice on the way: going on with a click, then with a drag.
+                if n == pts.len() / 3 || n == pts.len() / 3 + 1 {
+                    a.pause_stroke();
+                    a.resume_stroke(q.0 + 20.0, q.1 + 9.0, &o);
+                }
             }
             a.flush_paint();
             let live = a.live_paint.as_ref().expect("painting");
@@ -1345,6 +1534,201 @@ mod tests {
             assert_eq!(differ, 0, "{} / {}", p.category, p.name);
             a.end_paint();
         }
+    }
+
+    /// A 100 x 60 black bitmap on a canvas of that size, and a hard 11 px brush at 50% in red.
+    fn half_red() -> (DocState, ToolOptions) {
+        let mut d = DocState::new(Document::new(100, 60, 72.0, Some(Rgba::WHITE)));
+        add_bitmap(&mut d, 0, 0, 100, 60, Rgba::BLACK);
+        let mut o = ToolOptions { stroke_size: 11, stroke_softness: 0, ..options() };
+        o.paint.opacity = 50;
+        (d, o)
+    }
+
+    fn steps(d: &DocState) -> usize {
+        d.history.labels().count()
+    }
+
+    fn red_at(d: &DocState, x: i64, y: i64) -> u8 {
+        d.doc.render(d.frame()).get(x, y).map_or(0, |p| p.r)
+    }
+
+    /// Across at y 30, paused; the pointer wanders off; then down at x 50.
+    fn paused_cross(d: &mut DocState, tool: PaintTool, o: &ToolOptions, then: &ToolOptions) {
+        d.begin_paint(tool, 10.5, 30.5, o);
+        d.extend_paint(90.5, 30.5, false);
+        d.pause_stroke();
+        assert!(d.stroke_paused() && d.is_painting());
+        d.resume_stroke(50.5, 8.5, then);
+        assert!(!d.stroke_paused());
+        d.extend_paint(50.5, 52.5, false);
+        d.flush_paint();
+    }
+
+    #[test]
+    fn a_paused_stroke_goes_on_as_the_same_one() {
+        let (mut d, o) = half_red();
+        let before = steps(&d);
+        paused_cross(&mut d, PaintTool::Brush, &o, &o);
+        let shown = d.doc.render(0);
+        d.end_paint();
+        assert!(d.doc.render(0) == shown);
+        assert_eq!(steps(&d), before + 1);
+        let once = red_at(&d, 20, 30);
+        assert!((120..=135).contains(&once), "{once}");
+        assert_eq!((red_at(&d, 50, 12), red_at(&d, 50, 30)), (once, once), "no darker where the parts cross");
+        assert_eq!(red_at(&d, 75, 15), 0, "nothing on the way from where it was paused");
+        d.undo();
+        assert_eq!(red_at(&d, 20, 30), 0);
+        // Two strokes do add up.
+        line(&mut d, PaintTool::Brush, (10.5, 30.5), (90.5, 30.5), &o);
+        line(&mut d, PaintTool::Brush, (50.5, 8.5), (50.5, 52.5), &o);
+        assert!(red_at(&d, 50, 30) > once + 40);
+    }
+
+    #[test]
+    fn settings_changed_while_paused_count_from_there_on() {
+        // Another size: still the same ink.
+        let (mut d, o) = half_red();
+        let mut then = o.clone();
+        then.stroke_size = 21;
+        paused_cross(&mut d, PaintTool::Brush, &o, &then);
+        d.end_paint();
+        let once = red_at(&d, 20, 30);
+        assert_eq!((red_at(&d, 41, 12), red_at(&d, 50, 30), red_at(&d, 20, 38)), (once, once, 0));
+        // Another color goes over the first part. One undo step all the same.
+        let (mut d, o) = half_red();
+        let before = steps(&d);
+        let mut then = o.clone();
+        then.stroke = Some(Rgba::new(0, 255, 0, 255));
+        paused_cross(&mut d, PaintTool::Brush, &o, &then);
+        // Shift still starts from where this part began, and leaves the first one.
+        d.extend_paint(53.0, 50.5, true);
+        d.end_paint();
+        let at = |x, y| d.doc.render(0).get(x, y).map_or((0, 0), |p| (p.r, p.g));
+        assert_eq!((at(20, 30), at(50, 12)), ((once, 0), (0, once)));
+        assert!(at(50, 30).0 > 0 && at(50, 30).0 < once && at(50, 30).1 == once);
+        assert_eq!(steps(&d), before + 1);
+        // No color to go on with: it waits, and nothing is lost.
+        let (mut d, o) = half_red();
+        d.begin_paint(PaintTool::Brush, 10.5, 30.5, &o);
+        d.extend_paint(90.5, 30.5, false);
+        d.pause_stroke();
+        d.resume_stroke(50.5, 8.5, &ToolOptions { stroke: None, ..o.clone() });
+        assert!(d.stroke_paused());
+        d.finish_stroke();
+        assert_eq!((red_at(&d, 20, 30), red_at(&d, 50, 12)), (once, 0));
+    }
+
+    #[test]
+    fn a_shift_line_after_a_pause_keeps_what_was_drawn() {
+        for tool in [PaintTool::Brush, PaintTool::Pencil, PaintTool::Eraser] {
+            let (mut d, o) = half_red();
+            paused_cross(&mut d, tool, &o, &o);
+            d.extend_paint(80.5, 9.5, true);
+            d.end_paint();
+            let was = Some(Rgba::BLACK);
+            let now = d.doc.render(0);
+            assert_ne!(now.get(20, 30), was, "{tool:?}: the first part");
+            assert_ne!(now.get(75, 8), was, "{tool:?}: the straight line");
+            assert_eq!(now.get(50, 50), was, "{tool:?}: what it replaces");
+        }
+    }
+
+    #[test]
+    fn an_eraser_or_stamp_goes_over_a_crossing_once_after_a_pause() {
+        let (mut d, mut o) = half_red();
+        (o.paint.eraser_size, o.paint.eraser_edge, o.paint.eraser_opacity) = (11, 0, 50);
+        let mut then = o.clone();
+        then.paint.eraser_size = 21;
+        paused_cross(&mut d, PaintTool::Eraser, &o, &then);
+        d.end_paint();
+        let once = red_at(&d, 20, 30);
+        assert!(once > 100);
+        assert_eq!((red_at(&d, 42, 12), red_at(&d, 50, 30), red_at(&d, 20, 38)), (once, once, 0));
+
+        // The Rubber Stamp copies what was there before the stroke, at the same distance.
+        for opacity in [50, 80] {
+            let mut d = DocState::new(Document::new(100, 60, 72.0, None));
+            let r = add_bitmap(&mut d, 0, 0, 100, 60, Rgba::BLACK);
+            d.edit("Colors", |s| {
+                if let Some(ElementKind::Bitmap(b)) = s.element_mut(r).map(|e| &mut e.kind) {
+                    (0..60).for_each(|y| (0..100).for_each(|x| b.image.set(x, y, Rgba::new(x as u8, y as u8, 200, 255))));
+                }
+            });
+            let before = bitmap(&d, r);
+            let mut o = options();
+            (o.paint.stamp_size, o.paint.stamp_edge, o.paint.opacity) = (9, 0, 100);
+            let mut source = crate::StampSource::default();
+            d.pick_stamp_source(&mut source, 20.5, 20.5);
+            assert!(d.begin_stamp(&mut source, 30.5, 30.5, &o));
+            d.extend_paint(60.5, 30.5, false);
+            d.pause_stroke();
+            // Its source is now where the first part painted. With another opacity it begins anew
+            // over that, but still copies the picture from before.
+            let mut then = o.clone();
+            then.paint.opacity = if opacity == 50 { 100 } else { opacity };
+            d.resume_stroke(60.5, 40.5, &then);
+            d.extend_paint(80.5, 40.5, false);
+            d.end_paint();
+            let share = if opacity == 50 { 100 } else { 80 };
+            let (was, from) = (before.image.get(65, 40).unwrap(), before.image.get(55, 30).unwrap());
+            let now = d.doc.render(0).get(65, 40).unwrap();
+            let want = |a: u8, b: u8| i32::from(a) + (i32::from(b) - i32::from(a)) * share / 100;
+            assert!((i32::from(now.r) - want(was.r, from.r)).abs() <= 1, "{now:?}");
+            assert!((i32::from(now.g) - want(was.g, from.g)).abs() <= 1, "{now:?}");
+        }
+    }
+
+    #[test]
+    fn what_ends_a_paused_stroke() {
+        let start = || {
+            let (mut d, o) = half_red();
+            d.begin_paint(PaintTool::Brush, 10.5, 30.5, &o);
+            d.extend_paint(90.5, 30.5, false);
+            d
+        };
+        // While the button is down Undo and Redo do nothing.
+        let mut d = start();
+        let before = steps(&d);
+        d.undo();
+        d.redo();
+        assert!(d.is_painting() && steps(&d) == before);
+        // Paused: Undo gives it up, Redo finishes it.
+        d.pause_stroke();
+        d.undo();
+        assert!(!d.is_painting() && steps(&d) == before && red_at(&d, 20, 30) == 0);
+        let mut d = start();
+        d.pause_stroke();
+        d.redo();
+        assert!(!d.is_painting() && steps(&d) == before + 1 && red_at(&d, 20, 30) > 0);
+        // Another command finishes it, and is a step of its own.
+        let mut d = start();
+        d.pause_stroke();
+        d.duplicate(false);
+        assert!(!d.is_painting());
+        assert_eq!(d.history.labels().skip(before).count(), 2);
+        assert_eq!(d.history.labels().nth(before), Some("Brush Tool"));
+        d.undo();
+        assert!(red_at(&d, 20, 30) > 0);
+        d.undo();
+        assert_eq!(red_at(&d, 20, 30), 0);
+        // Finished from another frame it stays on its own.
+        let mut d = start();
+        let frame = d.doc.frames[0].clone();
+        d.doc.frames.push(frame);
+        for l in &mut d.doc.layers {
+            let own = l.elements(0).to_vec();
+            if let Some(list) = l.elements_mut(1) {
+                *list = own;
+            }
+        }
+        d.pause_stroke();
+        d.doc.current_frame = 1;
+        assert!(d.stroke_off_frame());
+        d.finish_stroke();
+        assert_eq!(d.doc.current_frame, 1);
+        assert!(!d.is_painting() && steps(&d) == before + 1);
     }
 
     /// A stroke on a big canvas redraws only what it touched each update (it paints into a

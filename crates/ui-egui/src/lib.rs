@@ -1633,6 +1633,7 @@ impl FireCraftApp {
         }
         prof.lap("misc");
         menus::shortcuts(self, &ctx);
+        self.finish_paused_strokes(&ctx);
         prof.lap("shortcuts");
         self.show_panels(ui, &mut prof);
         dialogs::show(self, &ctx);
@@ -1932,6 +1933,30 @@ impl FireCraftApp {
         }
     }
 
+    /// A paused stroke is finished by Enter or Escape, and by going on to something else: another
+    /// tool, document, or frame. (Commands that change the document finish it themselves.) So is a
+    /// stroke still being drawn when a key chooses another tool.
+    fn finish_paused_strokes(&mut self, ctx: &egui::Context) {
+        let (active, tool) = (self.session.active_doc().map(|d| d.id), self.session.tool);
+        for d in &mut self.session.docs {
+            if !d.is_painting() {
+                continue;
+            }
+            let done = d.stroke_tool() != Some(tool)
+                || d.stroke_paused()
+                    && (Some(d.id) != active
+                        || d.stroke_off_frame()
+                        || !ctx.egui_wants_keyboard_input()
+                            && ctx.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                                    || i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            }));
+            if done {
+                d.finish_stroke();
+            }
+        }
+    }
+
     /// The status message, until OK is clicked.
     fn status_toast(&mut self, ctx: &egui::Context) {
         if let Some((msg, is_err)) = self.status.clone() {
@@ -1950,6 +1975,16 @@ impl FireCraftApp {
                                 self.status = None;
                             }
                         });
+                    });
+                });
+        } else if self.session.active_doc().is_some_and(firecraft_engine::DocState::stroke_paused) {
+            // Not in the way of the next press.
+            egui::Area::new(egui::Id::unique("stroke_paused"))
+                .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -150.0])
+                .interactable(false)
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.label(tl!("Stroke paused. Click on the canvas to continue it, or press Enter to finish."));
                     });
                 });
         }

@@ -2,18 +2,17 @@
 //! higher (the user's request, after Photoshop's keys; Fireworks has none). See
 //! docs/behavior/painting.md, "Size and Edge keys".
 
+use std::ops::RangeInclusive;
+
 use egui::{Event, Key};
 use firecraft_engine::{Tool, ToolOptions};
 
-/// One press changes the Edge to the next multiple of this (percent).
-const EDGE_STEP: u8 = 25;
-
-/// The next size up or down: always a multiple of the step at that size, so that going up and
-/// down again passes the same sizes. The steps grow with the tip: 1 up to 10, 5 up to 50, 10 up to
+/// The next size (or Edge, in percent) up or down: always a multiple of the step there, so that
+/// going up and down again passes the same values. The steps grow: 1 up to 10, 5 up to 50, 10 up to
 /// 100, 25 up to 200, 50 up to 300, then 100.
-fn next_size(size: u32, up: bool, max: u32) -> u32 {
-    // A size where two steps meet takes the smaller one downwards, the larger one upwards.
-    let at = if up { size } else { size.saturating_sub(1) };
+fn next(value: u32, up: bool, range: RangeInclusive<u32>) -> u32 {
+    // Where two steps meet, the smaller one counts downwards, the larger one upwards.
+    let at = if up { value } else { value.saturating_sub(1) };
     let step = match at {
         0..10 => 1,
         10..50 => 5,
@@ -22,16 +21,8 @@ fn next_size(size: u32, up: bool, max: u32) -> u32 {
         200..300 => 50,
         _ => 100,
     };
-    let next = if up { (size / step + 1) * step } else { at / step * step };
-    next.clamp(1, max)
-}
-
-fn next_edge(edge: u8, up: bool) -> u8 {
-    if up {
-        ((edge / EDGE_STEP + 1) * EDGE_STEP).min(100)
-    } else {
-        edge.saturating_sub(1) / EDGE_STEP * EDGE_STEP
-    }
+    let next = if up { (value / step + 1) * step } else { at / step * step };
+    next.clamp(*range.start(), *range.end())
 }
 
 /// `Some(true)` for `]`, `Some(false)` for `[`. With Shift they arrive as braces. On keyboards that
@@ -81,9 +72,9 @@ pub fn shortcuts(tool: Tool, options: &mut ToolOptions, ctx: &egui::Context) {
     let Some((size, max, edge)) = tip(tool, options) else { return };
     for (up, shift) in ctx.input_mut(|i| take_presses(&mut i.events)) {
         if shift {
-            *edge = next_edge(*edge, up);
+            *edge = next(u32::from(*edge), up, 0..=100) as u8;
         } else {
-            *size = next_size(*size, up, max);
+            *size = next(*size, up, 1..=max);
         }
     }
 }
@@ -96,6 +87,7 @@ mod tests {
 
     #[test]
     fn sizes_step_further_the_larger_the_tip() {
+        let next_size = |size, up, max| next(size, up, 1..=max);
         let sizes = [
             1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 250,
             300, 400, 500, 600, 700, 800, 900, 999,
@@ -112,10 +104,13 @@ mod tests {
     }
 
     #[test]
-    fn edges_step_by_quarters() {
-        let steps = |edge, up| next_edge(edge, up);
-        assert_eq!([0, 2, 25, 50, 75, 99, 100].map(|e| steps(e, true)), [25, 25, 50, 75, 100, 100, 100]);
-        assert_eq!([0, 2, 25, 26, 50, 99, 100].map(|e| steps(e, false)), [0, 0, 0, 25, 25, 75, 75]);
+    fn edges_step_as_sizes_do_from_0_to_100() {
+        let edges = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100];
+        for w in edges.windows(2) {
+            assert_eq!(next(w[0], true, 0..=100), w[1], "up from {}", w[0]);
+            assert_eq!(next(w[1], false, 0..=100), w[0], "down from {}", w[1]);
+        }
+        assert_eq!((next(0, false, 0..=100), next(100, true, 0..=100)), (0, 100));
     }
 
     #[test]
@@ -159,7 +154,7 @@ mod tests {
             assert_eq!((sizes(&o), edges(&o)), (want, edges(&before)), "{tool:?}");
             let o = press(tool, &[CloseCurlyBracket], Modifiers::SHIFT);
             let mut want = edges(&before);
-            want[i] = [25, 25, 75, 25][i];
+            want[i] = [1, 3, 60, 15][i];
             assert_eq!((sizes(&o), edges(&o)), (sizes(&before), want), "{tool:?}");
         }
         assert_eq!(sizes(&press(Tool::Brush, &[OpenBracket], Modifiers::NONE))[0], 50);

@@ -28,12 +28,12 @@ pub(crate) fn todo(ui: &mut egui::Ui, label: &str, shortcut: &str) {
 
 pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let has_doc = app.session.active_doc().is_some();
-    let can_undo = app.session.active_doc().is_some_and(|d| d.history.can_undo());
+    let can_undo = app.session.active_doc().is_some_and(|d| d.history.can_undo() || d.stroke_paused());
     let can_redo = app.session.active_doc().is_some_and(|d| d.history.can_redo());
     let undo_label = app
         .session
         .active_doc()
-        .and_then(|d| d.history.next_undo().map(|l| crate::i18n::trf("Undo {step}", &[("step", crate::i18n::tr_any(l))])))
+        .and_then(|d| d.live_edit_label().filter(|_| d.stroke_paused()).or(d.history.next_undo()).map(|l| crate::i18n::trf("Undo {step}", &[("step", crate::i18n::tr_any(l))])))
         .unwrap_or_else(|| tl!("Can't Undo").into());
     let redo_label = app
         .session
@@ -981,6 +981,7 @@ pub fn save(app: &mut FireCraftApp, save_as: bool) {
     if app.pending_save.is_some() {
         return;
     }
+    with_doc(app, |d| _ = d.finish_stroke());
     // In the Symbol Editor, Save saves the document the symbol belongs to (Fireworks doesn't
     // save from its Symbol Editor; FireCraft updates the document live, so saving it is the
     // useful meaning here).
@@ -1016,6 +1017,7 @@ pub fn export(app: &mut FireCraftApp) {
     if app.pending_save.is_some() {
         return;
     }
+    with_doc(app, |d| _ = d.finish_stroke());
     let Some(d) = app.session.active_doc() else { return };
     // With the Optimize panel's settings, named after the document with the format's extension.
     let name = firecraft_io::export::file_name(&d.doc.title(), d.doc.export.format);
@@ -1033,6 +1035,7 @@ pub(crate) fn export_pages(app: &mut FireCraftApp, only: Option<&[usize]>) {
     if app.pending_save.is_some() {
         return;
     }
+    with_doc(app, |d| _ = d.finish_stroke());
     let Some(d) = app.session.active_doc() else { return };
     let title = d.doc.title();
     match firecraft_io::export::export_pages(&d.doc, only) {
@@ -1092,8 +1095,9 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     file_edit_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
-    // A stroke keeps the tip it began with, so the one shown mustn't change under it.
-    if !app.session.active_doc().is_some_and(firecraft_engine::DocState::is_painting) {
+    // What is being drawn keeps its tip, so the one shown mustn't change under it. Paused, the
+    // stroke goes on with the new one.
+    if !app.session.active_doc().is_some_and(|d| d.is_painting() && !d.stroke_paused()) {
         crate::tip_keys::shortcuts(app.session.tool, &mut app.session.options, ctx);
     }
     tool_shortcuts(app, ctx);
@@ -1433,7 +1437,12 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::S, &[Tool::RubberStamp, Tool::ContentBrush]),
         (Key::G, &[Tool::PaintBucket, Tool::Gradient, Tool::ContentFill]),
     ];
+    // P pauses a stroke being drawn (`content_brush::follow_pointer`).
+    let painting = app.session.active_doc().is_some_and(firecraft_engine::DocState::is_painting);
     for (k, tools) in letters {
+        if k == Key::P && painting {
+            continue;
+        }
         if pressed(Modifiers::NONE, k)
             && let Some(t) = crate::tools_panel::key_tool(&app.slot_tools, tools, app.session.tool)
         {
@@ -1508,6 +1517,7 @@ fn copy(app: &mut FireCraftApp, ctx: &egui::Context, cut: bool) {
     let Some(d) = app.session.active_doc_mut() else {
         return;
     };
+    d.finish_stroke();
     let res = (d.doc.resolution, d.doc.resolution_cm);
     let clip = if cut { d.cut() } else { d.copy() };
     let Some(clip) = clip else { return };

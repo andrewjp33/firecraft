@@ -1973,6 +1973,12 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.add_space(margin);
         });
         if let Some(t) = target {
+            // A paused stroke becomes a step first (and the undone ones are gone then).
+            let serial = d.history.serial();
+            d.finish_stroke();
+            if d.history.serial() != serial {
+                d.undo();
+            }
             for _ in t..current {
                 d.undo();
             }

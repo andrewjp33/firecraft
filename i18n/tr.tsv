@@ -610,6 +610,7 @@ paragraph	After:	Sonra:
 	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Yalnızca saydam piksellerin üzerinden geçildi. Doldurmak için "Saydam Pikselleri Doldur" seçeneğini işaretleyin.
 	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	İçeriğe Duyarlı Fırça bit eşlemlerde çalışır. Diğer nesneleri kapatmak için "Tüm Belgeyi Kullan" seçeneğini işaretleyin.
 	Brush inside the selection.	Seçimin içinde fırçalayın.
+	Stroke paused. Click on the canvas to continue it, or press Enter to finish.	Darbe duraklatıldı. Sürdürmek için tuvale tıklayın veya bitirmek için Enter tuşuna basın.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Kopyalanan parçaların birleştiği yerlerdeki hafif renk farklarını giderir. Bu seçenek olmadan yalnızca birebir kopya yapılır, yeni renk oluşmaz.
 	Fill Texture	Dolgu Dokusu
 	Fill the whole pixel selection instead of the similar pixels in it	İçindeki benzer pikseller yerine piksel seçiminin tamamını doldur

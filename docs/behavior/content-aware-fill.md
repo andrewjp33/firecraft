@@ -72,6 +72,7 @@ raster crate.
 * **Size** and **Edge** are the tip's, as the Rubber Stamp's (30 and 10% at first). Going over a
   pixel again adds nothing to a soft edge. **Use Entire Document** and **Match Colors** are shared with
   Content-Aware Fill and mean the same, with the same rules for a new bitmap.
+* **P** pauses the stroke ([painting.md](painting.md#pausing-a-stroke)).
 * A pixel selection limits the brush and stays as it is. Alt and Shift give the Lasso, as above.
 * **Fill Transparent Pixels** (on at first, the user's choice): without it, transparent pixels brushed over stay as they
   are, so a cut-out keeps its edge, and a speck beside it becomes transparent. With it they are filled

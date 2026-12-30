@@ -83,14 +83,31 @@ impl CloneInk {
         let (size, edge) = (f64::from(opts.stamp_size.max(1)), f64::from(opts.stamp_edge.min(100)));
         CloneInk {
             dab: Dab::new(size, true, edge),
-            // A fifth of the size, less for a harder edge: 1.6 at 16 with Edge 50.
-            step: (size * 0.2 * edge / 100.0).max(1.0),
+            step: Self::step(size, edge),
             travel: 0.0,
             source,
             from,
             cover: vec![0; w as usize * h as usize],
             width: i64::from(w),
         }
+    }
+
+    /// A fifth of the size, less for a harder edge: 1.6 at 16 with Edge 50.
+    fn step(size: f64, edge: f64) -> f64 {
+        (size * 0.2 * edge / 100.0).max(1.0)
+    }
+
+    /// The stroke goes on somewhere else, with the tip `opts` has now.
+    pub(crate) fn start_segment(&mut self, opts: &PaintOptions) {
+        let (size, edge) = (f64::from(opts.stamp_size.max(1)), f64::from(opts.stamp_edge.min(100)));
+        self.dab = Dab::new(size, true, edge);
+        self.step = Self::step(size, edge);
+        self.travel = 0.0;
+    }
+
+    /// What it copies from, and where in it the pixel for the stroke buffer's (0, 0) is.
+    pub(crate) fn source(&self) -> (&RgbaImage, (i64, i64)) {
+        (&self.source, self.from)
     }
 
     /// A dab at the buffer pixel `p`; the area it can have changed.
@@ -169,7 +186,7 @@ impl DocState {
         let Some(offset) = source.offset_at(x, y, opts.paint.stamp_aligned) else {
             return false;
         };
-        let began = self.begin_stroke(crate::PaintTool::RubberStamp, x, y, opts, Some(offset));
+        let began = self.begin_stroke(crate::PaintTool::RubberStamp, x, y, opts, Some(offset), None);
         if began {
             source.offset = Some(offset);
             source.aligned = opts.paint.stamp_aligned;

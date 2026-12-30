@@ -608,6 +608,7 @@ paragraph	After:	После:
 	Only transparent pixels were brushed. To fill them, check Fill Transparent Pixels.	Кисть прошла только по прозрачным пикселям. Чтобы залить их, включите «Заливать прозрачные пиксели».
 	The Content-Aware Brush works on bitmaps. To cover other objects, check Use Entire Document.	Кисть с учётом содержимого работает с растровыми изображениями. Чтобы закрыть другие объекты, включите «Использовать весь документ».
 	Brush inside the selection.	Проводите кистью внутри выделения.
+	Stroke paused. Click on the canvas to continue it, or press Enter to finish.	Мазок приостановлен. Щёлкните холст, чтобы продолжить, или нажмите Enter, чтобы завершить.
 	Evens out slight color steps where the copied parts meet. Without it only exact copies are made, so no new colors appear.	Сглаживает небольшие перепады цвета там, где сходятся скопированные части. Без этого делаются только точные копии, и новых цветов не появляется.
 	Fill Texture	Текстура заливки
 	Fill the whole pixel selection instead of the similar pixels in it	Залить всё выделение пикселей, а не только похожие пиксели в нём

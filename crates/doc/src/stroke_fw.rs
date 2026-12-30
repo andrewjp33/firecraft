@@ -342,6 +342,13 @@ impl LiveDraw {
         self.ink.reset();
     }
 
+    /// Go on somewhere else, not joined to the last point, with `stroke`: the same one but for its
+    /// diameter and softness.
+    pub fn start_segment(&mut self, stroke: &Stroke) {
+        self.ink.start_segment();
+        self.fw = engine_stroke(stroke, None);
+    }
+
     /// Add the next points, buffer coordinates; `points` starts at the previous call's last
     /// point. Returns the buffer area (left, top, right, bottom) that may have changed.
     pub fn feed(&mut self, points: &[PolyPoint]) -> Option<(i64, i64, i64, i64)> {
