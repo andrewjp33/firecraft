@@ -153,8 +153,13 @@ FireCraft does the same (`crates/ui-egui/src/closing.rs`) for File > Close, its 
 tabs and document windows, Exit, the main window's close button, and Quit in macOS's app menu (Cmd+Q) and
 Dock. Text being typed and a paused stroke are finished first, so they count as changes. Closing also stops if
 the save fails or its file dialog is cancelled. Closing a changed document in the background returns to the
-document that was active (not compared with MX). Symbol Editors don't ask: their changes are already in their document. In
-the browser, closing a document asks too, but leaving the page doesn't.
+document that was active (not compared with MX). Symbol Editors don't ask: their changes are already in their document. The
+question has a title (Quit FireCraft, or Unsaved Changes for one document) and blocks the rest of the window
+without darkening it, so the document stays easy to see (the user, 2026-12-30).
+
+In the browser, closing a document asks the same. Closing the tab, reloading or leaving the page with unsaved
+changes brings up the browser's own question (`beforeunload`, since 2026-12-30), whose wording and buttons
+FireCraft can't choose; browsers skip it if the page was never clicked or typed in.
 
 macOS's Quit ends an app through `applicationShouldTerminate:`, not through its window. winit turns that
 into an ordinary close request only when asked (`with_close_requested_on_terminate`).

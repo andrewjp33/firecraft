@@ -1443,9 +1443,9 @@ impl FireCraftApp {
     /// `App::logic`, not `App::ui`). Call from `eframe::App::logic`.
     ///
     /// Closing the window (Exit, Ctrl+Q, the title bar's close button, the taskbar's Close while
-    /// minimized, or macOS's Quit in the app's menu or the Dock) with unsaved work asks first, and brings the window up to ask: checked
-    /// here because a close requested while minimized never reaches `ui`, and the app used to
-    /// close without asking then.
+    /// minimized, or macOS's Quit in the app's menu or the Dock) with unsaved work asks first, and
+    /// brings the window up to ask: checked here because a close requested while minimized never
+    /// reaches `ui`, and the app used to close without asking then.
     pub fn logic(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.request_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);

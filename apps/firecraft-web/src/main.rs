@@ -1747,21 +1747,52 @@ export async function writeTo(handle, bytes) {
         Ok(())
     }
 
-    struct App(FireCraftApp);
+    /// The browser's own "leave this page?" question, on while documents have unsaved changes.
+    /// (Off otherwise: Firefox and Safari can then keep the page for the Back button.)
+    struct LeaveWarning {
+        ask: Closure<dyn FnMut(web_sys::BeforeUnloadEvent)>,
+        on: bool,
+    }
+
+    impl LeaveWarning {
+        fn new() -> Self {
+            let ask = Closure::new(|e: web_sys::BeforeUnloadEvent| {
+                e.prevent_default();
+                // Older browsers (Chrome before 119, Safari) go by this. None shows the text.
+                e.set_return_value("unsaved");
+            });
+            Self { ask, on: false }
+        }
+
+        fn set(&mut self, on: bool) {
+            if on != self.on
+                && let Some(window) = web_sys::window()
+            {
+                window.set_onbeforeunload(on.then(|| self.ask.as_ref().unchecked_ref()));
+                self.on = on;
+            }
+        }
+    }
+
+    struct App {
+        inner: FireCraftApp,
+        leave: LeaveWarning,
+    }
 
     impl eframe::App for App {
         fn save(&mut self, storage: &mut dyn eframe::Storage) {
-            for (key, text) in self.0.stored_settings() {
+            for (key, text) in self.inner.stored_settings() {
                 storage.set_string(key, text);
             }
         }
 
         fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-            self.0.logic(ctx);
+            self.inner.logic(ctx);
         }
 
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-            self.0.ui(ui);
+            self.inner.ui(ui);
+            self.leave.set(self.inner.has_unsaved_changes());
         }
     }
 
@@ -1815,7 +1846,7 @@ export async function writeTo(handle, bytes) {
                         {
                             app.set_ui_scale_override(v);
                         }
-                        Ok(Box::new(App(app)))
+                        Ok(Box::new(App { inner: app, leave: LeaveWarning::new() }))
                     }),
                 )
                 .await;

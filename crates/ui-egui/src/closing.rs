@@ -9,9 +9,12 @@
 //!   have been answered. Cancel stops the whole thing.
 //!
 //! A save that is cancelled (its file dialog) or fails stops closing too, so nothing is lost.
+//!
+//! In the browser, leaving the page can't be asked about here: the web app has the browser warn
+//! while [`FireCraftApp::has_unsaved_changes`].
 
 use crate::canvas::WinState;
-use crate::{FireCraftApp, menus};
+use crate::{FireCraftApp, dialogs, menus};
 
 /// A close or quit waiting for answers.
 pub(crate) struct Closing {
@@ -37,6 +40,11 @@ enum Answer {
 }
 
 impl FireCraftApp {
+    /// Whether closing the app now would lose anything (a stroke being painted included).
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.session.docs.iter().any(|d| d.dirty || d.is_painting())
+    }
+
     /// Close document `i`, asking first if it has unsaved changes.
     pub(crate) fn request_close(&mut self, i: usize) {
         if self.closing.is_some() {
@@ -160,10 +168,11 @@ impl FireCraftApp {
         self.follow_save();
         if let Some(c) = self.closing.as_mut().filter(|c| !c.saving) {
             let (id, fresh) = (c.doc, std::mem::take(&mut c.fresh));
+            let title = if c.quit { tl!("Quit FireCraft") } else { tl!("Unsaved Changes") };
             match self.session.docs.iter().find(|d| d.id == id).map(|d| d.doc.title()) {
                 // (An export still running has the host's save dialog: Yes waits for it.)
                 Some(name) => {
-                    if let Some(a) = question(ctx, &name, fresh, self.pending_save.is_none()) {
+                    if let Some(a) = question(ctx, title, &name, fresh, self.pending_save.is_none()) {
                         self.answer_close(a);
                         ctx.request_repaint();
                     }
@@ -177,16 +186,22 @@ impl FireCraftApp {
     }
 }
 
-/// "Save changes to {name}?" over everything else, which it blocks. Enter is Yes, Escape Cancel;
-/// Y and N answer as in Fireworks.
-fn question(ctx: &egui::Context, name: &str, fresh: bool, can_save: bool) -> Option<Answer> {
+/// "Save changes to {name}?" over everything else, which it blocks but doesn't darken: the document
+/// asked about stays easy to see. Enter is Yes, Escape Cancel; Y and N answer as in Fireworks.
+fn question(ctx: &egui::Context, title: &str, name: &str, fresh: bool, can_save: bool) -> Option<Answer> {
     use egui::{Key, Modifiers};
     let mut answer = None;
-    egui::Modal::new(egui::Id::unique("close_prompt")).show(ctx, |ui| {
-        ui.set_max_width(420.0);
-        ui.add_space(6.0);
+    // Takes the clicks and drags meant for what's underneath (the modal layer below only keeps the
+    // keyboard and the scroll wheel from it).
+    let screen = ctx.content_rect();
+    let blocker = egui::Area::new(egui::Id::unique("close_prompt_blocker"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| _ = ui.allocate_response(screen.size(), egui::Sense::click_and_drag()));
+    let window = dialogs::dialog(title).id(egui::Id::unique("close_prompt")).order(egui::Order::Foreground);
+    let shown = window.show(ctx, |ui| {
         ui.label(crate::i18n::trf("Save changes to {name}?", &[("name", name)]));
-        ui.add_space(10.0);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             let button = |text| egui::Button::new(text).min_size(egui::vec2(72.0, 0.0));
             let yes = ui.add_enabled(can_save, button(tl!("Yes")));
@@ -204,6 +219,11 @@ fn question(ctx: &egui::Context, name: &str, fresh: bool, can_save: bool) -> Opt
             }
         });
     });
+    if let Some(w) = shown {
+        ctx.memory_mut(|m| m.set_modal_layer(w.response.layer_id));
+        ctx.move_to_top(blocker.response.layer_id);
+        ctx.set_sublayer(blocker.response.layer_id, w.response.layer_id);
+    }
     // Taken here, so dialogs and tools underneath don't act on them as well.
     let pressed = |k| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
     let (yes, no, cancel) = (pressed(Key::Y), pressed(Key::N), pressed(Key::Escape));
@@ -319,6 +339,7 @@ mod tests {
     #[test]
     fn quitting_asks_about_each_unsaved_document_in_turn() {
         let (mut app, host) = app();
+        assert!(app.has_unsaved_changes());
         assert!(!app.request_quit());
         assert_eq!(asked(&app).as_deref(), Some("one.png"));
         app.answer_close(Answer::No);
@@ -346,6 +367,7 @@ mod tests {
         for d in &mut app.session.docs {
             d.dirty = false;
         }
+        assert!(!app.has_unsaved_changes());
         assert!(app.request_quit());
         assert!(app.closing.is_none());
     }
@@ -363,6 +385,48 @@ mod tests {
             assert!(app.closing.is_none());
             assert_eq!(names(&app), ["one*", "two*", "three", "four*"]);
         }
+    }
+
+    /// A button in the middle of the screen gets no clicks while the question is shown.
+    #[test]
+    fn the_question_blocks_what_is_underneath() {
+        let ctx = egui::Context::default();
+        let (mut app, _) = app();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut clicks = 0;
+        let mut frame = |app: &mut FireCraftApp, events: Vec<egui::Event>| {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                app.close_prompt(ui.ctx());
+                let all = ui.max_rect();
+                clicks += usize::from(ui.put(all, egui::Button::new("underneath")).clicked());
+            });
+            out.textures_delta.clear();
+            clicks
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let corner = egui::pos2(100.0, 100.0);
+        let mut click = |app: &mut FireCraftApp| {
+            // (egui only measures a new area in its first frame.)
+            frame(app, Vec::new());
+            frame(app, vec![egui::Event::PointerMoved(corner)]);
+            frame(app, vec![button(corner, true)]);
+            frame(app, vec![button(corner, false)]);
+            frame(app, Vec::new())
+        };
+        assert_eq!(click(&mut app), 1);
+        app.request_close(3);
+        // Twice: the first click mustn't bring anything in front.
+        assert_eq!((click(&mut app), click(&mut app)), (1, 1));
+        assert_eq!(asked(&app).as_deref(), Some("four.png"));
+        app.answer_close(Answer::Cancel);
+        click(&mut app);
+        assert_eq!(click(&mut app), 3);
     }
 
     #[test]

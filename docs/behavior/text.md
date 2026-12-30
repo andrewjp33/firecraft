@@ -489,8 +489,8 @@ or pasted folder opens the dialog. Cancel offers the fonts kept by then. A later
 copy (they're kept with it) instead of reading every file again; a copy kept by 0.5.3 or before is read once more and
 then gains them. If an import didn't finish (Cancel, or the page closed), the next visit offers the files kept and says
 how many of the folder's are missing (choose it again in Preferences). If the browser won't keep the fonts, or can't
-read the kept ones back, a message gives its error (the fonts chosen still work until the page closes). No "leave this
-page?" prompt: the web version has none, unsaved documents included (the user, 2026-12-22). While the kept copy or the
+read the kept ones back, a message gives its error (the fonts chosen still work until the page closes). Leaving the page
+during an import doesn't ask (the user, 2026-12-22); only unsaved documents do. While the kept copy or the
 browser's installed fonts are read, the font lists, Missing Fonts and Preferences show **Loading fonts...** with a
 spinner instead of Use Installed Fonts....
 

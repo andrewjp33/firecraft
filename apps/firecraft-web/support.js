@@ -349,6 +349,8 @@
   w.firecraftFailed = function (reason) {
     if (failed) return;
     failed = true;
+    // Nothing can be saved any more, so Reload needn't ask about unsaved changes.
+    w.onbeforeunload = null;
     var wasStarting = starting();
     var details = describe(reason);
     if (document.body) show(wasStarting, details);
