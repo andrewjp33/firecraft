@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>FireCraft application icon</title>
+  <desc>An original FC monogram inspired by classic Fireworks-era geometric graphics. C is three cubic Bézier segments with four anchors and six underlying control points; four handles are shown in the selected state.</desc>
+  <defs>
+    <linearGradient id="tile-gradient" gradientUnits="userSpaceOnUse" x1="74" y1="79" x2="734" y2="1069">
+      <stop offset="0" stop-color="#fbb015"/>
+      <stop offset="0.20" stop-color="#fb9c0e"/>
+      <stop offset="0.40" stop-color="#fa860a"/>
+      <stop offset="0.60" stop-color="#f77807"/>
+      <stop offset="0.80" stop-color="#f16b06"/>
+      <stop offset="1" stop-color="#e95e03"/>
+    </linearGradient>
+  </defs>
+  <path id="element-1" d="M 286 79 L 720 79 C 835 79 932 173 932 290 L 932 726 C 932 843 837 937 720 937 L 286 937 C 169 937 74 843 74 726 L 74 290 C 74 173 171 79 286 79 Z" fill="url(#tile-gradient)"><title>Background</title></path>
+  <path id="element-2" d="M 600 213.5 L 688.5 213.5 C 696.5 213.5 703.5 220.2 703.5 228 L 703.5 285.5 C 703.5 293.5 696.5 300 688.5 300 L 606 300 C 502.81 300 448.23 451.46 421.5 520.5 C 391.58 597.81 346.17 742.5 231.5 742.5 L 200 742.5 C 192.2 742.5 185.8 736.1 185.8 728.5 L 185.8 688 C 185.8 679.2 192.7 673 201 673 C 279.09 673 320.02 550.04 342 491 L 258.5 491 C 250.5 491 244 484.5 244 476.5 L 244 425 C 244 415.8 251.3 409 260 409 L 371 409 C 390.99 363.02 392.01 344.85 427.5 300.5 C 468.38 249.42 532.26 213.5 600 213.5 Z" fill="#faf3eb"><title>F — editable outline</title></path>
+  <path id="element-3" d="M 696.04 464 C 622.72 437 545.64 440 490.18 497 C 434.72 554 442.24 635 489.24 677 C 536.24 719 623.66 716 685.7 681" fill="none" stroke="#faf3eb" stroke-width="74" stroke-linecap="round" stroke-linejoin="round"><title>C — four native Bézier anchors</title></path>
+  <path id="element-4" d="M 696.04 464 C 622.72 437 545.64 440 490.18 497 C 434.72 554 442.24 635 489.24 677 C 536.24 719 623.66 716 685.7 681" fill="none" stroke="#fb9105" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><title>C — editing centreline</title></path>
+  <path id="element-5" d="M 696.04 464 L 622.72 437" fill="none" stroke="#fb9105" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><title>Control handle 1 outgoing</title></path>
+  <path id="element-6" d="M 628.22 437 C 628.22 440.038 625.758 442.5 622.72 442.5 C 619.682 442.5 617.22 440.038 617.22 437 C 617.22 433.962 619.682 431.5 622.72 431.5 C 625.758 431.5 628.22 433.962 628.22 437 Z" fill="#fb9105"><title>Control point 1 outgoing</title></path>
+  <path id="element-7" d="M 490.18 497 L 545.64 440" fill="none" stroke="#fb9105" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><title>Control handle 2 incoming</title></path>
+  <path id="element-8" d="M 551.14 440 C 551.14 443.038 548.678 445.5 545.64 445.5 C 542.602 445.5 540.14 443.038 540.14 440 C 540.14 436.962 542.602 434.5 545.64 434.5 C 548.678 434.5 551.14 436.962 551.14 440 Z" fill="#fb9105"><title>Control point 2 incoming</title></path>
+  <path id="element-9" d="M 490.18 497 L 434.72 554" fill="none" stroke="#fb9105" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><title>Control handle 2 outgoing</title></path>
+  <path id="element-10" d="M 440.22 554 C 440.22 557.038 437.758 559.5 434.72 559.5 C 431.682 559.5 429.22 557.038 429.22 554 C 429.22 550.962 431.682 548.5 434.72 548.5 C 437.758 548.5 440.22 550.962 440.22 554 Z" fill="#fb9105"><title>Control point 2 outgoing</title></path>
+  <path id="element-11" d="M 489.24 677 L 442.24 635" fill="none" stroke="#fb9105" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><title>Control handle 3 incoming</title></path>
+  <path id="element-12" d="M 447.74 635 C 447.74 638.038 445.278 640.5 442.24 640.5 C 439.202 640.5 436.74 638.038 436.74 635 C 436.74 631.962 439.202 629.5 442.24 629.5 C 445.278 629.5 447.74 631.962 447.74 635 Z" fill="#fb9105"><title>Control point 3 incoming</title></path>
+  <path id="element-13" d="M 705.04 464 C 705.04 468.971 701.011 473 696.04 473 C 691.069 473 687.04 468.971 687.04 464 C 687.04 459.029 691.069 455 696.04 455 C 701.011 455 705.04 459.029 705.04 464 Z" fill="#faf3eb" stroke="#fb9105" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"><title>Smooth anchor 1</title></path>
+  <path id="element-14" d="M 482.18 489 L 498.18 489 L 498.18 505 L 482.18 505 Z" fill="#fb9105"><title>Selected anchor 2</title></path>
+  <path id="element-15" d="M 498.24 677 C 498.24 681.971 494.211 686 489.24 686 C 484.269 686 480.24 681.971 480.24 677 C 480.24 672.029 484.269 668 489.24 668 C 494.211 668 498.24 672.029 498.24 677 Z" fill="#faf3eb" stroke="#fb9105" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"><title>Smooth anchor 3</title></path>
+  <path id="element-16" d="M 694.7 681 C 694.7 685.971 690.671 690 685.7 690 C 680.729 690 676.7 685.971 676.7 681 C 676.7 676.029 680.729 672 685.7 672 C 690.671 672 694.7 676.029 694.7 681 Z" fill="#faf3eb" stroke="#fb9105" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"><title>Smooth anchor 4</title></path>
+</svg>

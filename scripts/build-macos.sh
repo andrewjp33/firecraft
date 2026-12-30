@@ -91,6 +91,7 @@ sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_VERSION@/$bundle_version/g" -e "s/
     apps/firecraft/macos/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 printf 'APPL????' >"$app/Contents/PkgInfo"
+cp apps/firecraft/macos/FireCraft.icns "$app/Contents/Resources/"
 # The licence notices travel with the program (see ATTRIBUTION.md).
 cp README.md LICENSE-MIT LICENSE-APACHE ATTRIBUTION.md "$app/Contents/Resources/"
 
