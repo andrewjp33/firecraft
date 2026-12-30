@@ -284,10 +284,9 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   see-through. Where a pixel only gets fainter, as with the Erase mode, nothing is painted: the art is
   erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the Symbol
   Editor), such a stroke first turns it into plain pixels that look the same.
-* **Disable Erasing / Enable Erasing** (Modify > Symbol, the canvas' and the Layers row's context menus,
-  "Erasing" in the Property inspector; only when something is erased): shows the art whole, like
-  Disable Mask, for all instances. What was erased is kept. Erasing (Eraser, Delete, Cut) switches it
-  on again, and so does a stroke that has to hide art. Paint that the Eraser took away doesn't come
+* **Disable Erasing / Enable Erasing** (Modify > Symbol, the canvas' and the Layers row's context menus; only
+  when something is erased): shows the art whole, like Disable Mask, for all instances. What was erased
+  is kept. Erasing (Eraser, Delete, Cut) switches it on again, and so does a stroke that has to hide art. Paint that the Eraser took away doesn't come
   back: it was erased from the Painting itself.
 * **Pixel selections** (Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Select All) choose a
   selected Bitmap symbol's instance, or the one under the pointer, as they would a bitmap, and stay in
@@ -308,7 +307,8 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
 * **Undo**: strokes are the document's steps. The Symbol Editor's changes to the symbol's own objects
   stay through them, as for other symbols.
 * **Symbol Editor**: a locked Painting layer on top holds "Painting" and the hidden "Erased Area" (red
-  where the art is gone). The editor shows the art whole; unlock the layer to change either:
+  where the art is gone). The editor always shows the art whole, and must keep a way to (the user's
+  rule): should it ever show what is erased as erased, it needs a switch for that. Unlock the layer to change either:
   erasing from the Erased Area brings the art back.
 * **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
   which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a

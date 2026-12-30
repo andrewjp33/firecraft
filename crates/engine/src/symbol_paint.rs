@@ -659,9 +659,11 @@ pub(crate) mod tests {
     fn the_erased_area_can_be_edited_in_the_symbol_editor() {
         let (mut s, id) = editor();
         let whole = s.docs[0].doc.render(0);
+        let art = s.docs[1].doc.render(0);
         stroke(&mut s.docs[0], PaintTool::Eraser, &[(90.5, 75.5), (110.5, 75.5)], &options());
         assert!(s.docs[0].doc.render(0) != whole);
         s.sync_symbols();
+        assert!(s.docs[1].doc.render(0) == art, "the editor shows the art whole, whatever is erased");
         let at = s.docs[1].doc.layers.iter().position(Retouch::is_layer).expect("the layer");
         assert!(!s.docs[1].doc.layers[at].elements(0)[0].visible, "shown only on request");
         // Deleted there, the art is whole again.

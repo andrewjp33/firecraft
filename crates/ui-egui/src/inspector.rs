@@ -1010,16 +1010,6 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             {
                 d.break_apart();
             }
-            // What was erased from a Bitmap symbol, as Disable Mask does for a mask.
-            if let Some(d) = app.session.active_doc_mut()
-                && let Some((id, mut on)) = d.selected_erasing()
-                && ui
-                    .checkbox(&mut on, tl!("Erasing"))
-                    .on_hover_text(tl!("When cleared, the symbol's own objects show whole. What was erased is kept: check this again or use the Eraser to hide it."))
-                    .changed()
-            {
-                d.set_erasing(id, on);
-            }
         });
         ui.separator();
     }
