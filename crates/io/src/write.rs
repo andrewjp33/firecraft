@@ -6,8 +6,9 @@
 //! observed in Fireworks MX output (see docs/fireworks-png.md).
 
 use firecraft_doc::{
-    Bitmap, Contour, Document, Element, ElementKind, Layer, MaskMode, Path, RectShape, SymbolKind,
+    Bitmap, Contour, Document, Element, ElementKind, Layer, MaskMode, Path, RectShape, Symbol, SymbolKind,
 };
+use firecraft_doc::retouch::MARK;
 use firecraft_fwpng::{Node, Tile};
 use firecraft_raster::transform::Affine;
 use firecraft_raster::{ColorMath, Rgba, RgbaImage};
@@ -341,7 +342,7 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
             put(&mut n, Node::string("UNM", &s.name));
             put(&mut n, Node::int("MSN", i64::from(s.id)));
             let kind = match s.kind {
-                SymbolKind::Graphic => None,
+                SymbolKind::Graphic | SymbolKind::Bitmap => None,
                 SymbolKind::Button => Some(1),
                 SymbolKind::Animation => Some(2),
             };
@@ -416,13 +417,21 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
                 None => n.children.retain(|c| !c.is("NGS")),
             }
             let frames = s.frames.max(1);
-            let layers = s
-                .layers
-                .iter()
-                .map(|l| crate::sublayers::nested(write_layer(l, frames, w), l))
-                .collect();
+            let nodes = |layers: &[Layer], w: &mut Writer| -> Vec<Node> {
+                layers.iter().map(|l| crate::sublayers::nested(write_layer(l, frames, w), l)).collect()
+            };
+            let layers = if s.kind == SymbolKind::Bitmap {
+                bitmap_symbol_layers(s, w, nodes)
+            } else {
+                nodes(&s.layers, w)
+            };
             put(&mut n, Node::vector("LYL", layers));
             put(&mut n, Node::int("FRC", frames as i64));
+            // FireCraft's Bitmap symbol. (Last: Fireworks ignores it.)
+            n.children.retain(|c| !c.is(MARK));
+            if s.kind == SymbolKind::Bitmap {
+                n.children.push(Node::int(MARK, 1));
+            }
             n
         })
         .collect();
@@ -440,6 +449,32 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
             root.children.insert(at, msl);
         }
     }
+}
+
+/// A Bitmap symbol's layers as Fireworks can show them: what is erased hidden by ordinary bitmap
+/// masks, what is painted on a layer over the art. FireCraft's marks (`FCRi`) say which is which:
+/// 1 on the masks' groups and the Painting layer, 2 on the erased area kept in it, a hidden bitmap.
+fn bitmap_symbol_layers(s: &Symbol, w: &mut Writer, nodes: impl Fn(&[Layer], &mut Writer) -> Vec<Node>) -> Vec<Node> {
+    let ctx = firecraft_doc::RenderCtx {
+        symbols: w.symbols,
+        math: w.math,
+        interpolation: w.interpolation,
+        ..firecraft_doc::RenderCtx::EMPTY
+    };
+    let layers = s.plain_layers(&ctx, true);
+    let mut out = nodes(&layers, w);
+    // (The Painting layer is the one added to the symbol's own, under the Web Layer.)
+    let at = s.layers.iter().position(|l| l.web).unwrap_or(s.layers.len());
+    if let Some(painting) = out.get_mut(at) {
+        painting.children.push(Node::int(MARK, 1));
+        let elements = painting.child_mut("CLL").and_then(|c| c.child_mut("CEL")).and_then(|c| c.child_mut("ELM"));
+        // Top first: the erased area is at the bottom.
+        if let Some(e) = elements.and_then(|e| e.children.last_mut()).filter(|_| s.retouch.erased.is_some()) {
+            e.children.retain(|c| !c.is(MARK));
+            e.children.push(Node::int(MARK, 2));
+        }
+    }
+    out
 }
 
 /// A new layer's node, as Fireworks MX writes one.

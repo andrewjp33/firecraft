@@ -1090,6 +1090,7 @@ mod tests {
             layers: vec![layer("Layer 1", vec![bitmap(0, 50)])],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }]);
         let (mut root, tiles) = crate::fireworks_tree(&doc);

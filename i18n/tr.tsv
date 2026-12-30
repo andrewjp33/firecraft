@@ -1450,3 +1450,8 @@ anti-alias	Classic	Klasik
 	XOR	XOR
 	Erase (classic)	Sil (klasik)
 	Tint (classic)	Renk tonu (klasik)
+	Painting	Boyama
+	Erased Area	Silinen Alan
+	From Painting Layer	Boyama Katmanından
+	Bitmap symbol	Bitmap sembolü
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Fırça, Kurşun Kalem, Silgi ve Damga, tuvaldeki örnekler üzerinde doğrudan ve sembolün çözünürlüğünde çalışır. Sembolün kendi nesneleri olduğu gibi kalır; boyadıklarınız bunların üzerindeki bir katmanda durur.

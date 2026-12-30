@@ -1453,3 +1453,8 @@ anti-alias	Classic	Klassisch
 	XOR	XOR
 	Erase (classic)	Radieren (klassisch)
 	Tint (classic)	Tonwert (klassisch)
+	Painting	Gemaltes
+	Erased Area	Radierter Bereich
+	From Painting Layer	Aus der Ebene „Gemaltes“
+	Bitmap symbol	Bitmap-Symbol
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Pinsel, Bleistift, Radiergummi und Stempel wirken auf der Arbeitsfläche direkt auf die Instanzen, in der Auflösung des Symbols. Die eigenen Objekte des Symbols bleiben, wie sie sind; was Sie malen, liegt auf einer Ebene darüber.

@@ -1450,3 +1450,8 @@ anti-alias	Classic	Классическое
 	XOR	XOR
 	Erase (classic)	Стереть (классический)
 	Tint (classic)	Оттенок (классический)
+	Painting	Рисунок
+	Erased Area	Стёртая область
+	From Painting Layer	Из слоя «Рисунок»
+	Bitmap symbol	Растровый символ
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Кисть, карандаш, ластик и штамп работают с экземплярами прямо на холсте, в разрешении символа. Собственные объекты символа остаются без изменений, а нарисованное хранится на слое над ними.

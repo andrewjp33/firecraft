@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use firecraft_doc::{Document, Element, ElementKind, Frame, Layer, Symbol, SymbolKind};
+use firecraft_doc::{Document, Element, ElementKind, Frame, Layer, Retouch, Symbol, SymbolKind};
 use firecraft_raster::transform::Affine;
 use instant::SystemTime;
 
@@ -240,6 +240,7 @@ impl DocState {
                 layers: vec![layer, web],
                 frames,
                 nine: nine.then(|| thirds(x - cx, y - cy, w, h)),
+                retouch: Default::default(),
                 raw: None,
             };
             Arc::make_mut(&mut s.doc.symbols).push(sym);
@@ -330,6 +331,9 @@ impl DocState {
         // (A sub-pixel place the user chose isn't hidden: it stays.)
         let (dx, dy) = placing.off_grid(matrix);
         let on_grid = Affine::translate(-dx, -dy).then(matrix);
+        if s.kind == SymbolKind::Bitmap {
+            return None;
+        }
         let mut drawn = Vec::new();
         for c in s.layers.iter().filter(|l| !l.web).flat_map(|l| l.elements(0)) {
             let ElementKind::Bitmap(p) = &c.kind else { return None };
@@ -429,7 +433,7 @@ impl DocState {
                 interpolation: self.doc.interpolation,
                 ..firecraft_doc::RenderCtx::EMPTY
             };
-            let Some(mut objects) = self.element(m).map(|e| e.pass_through_children(&ctx)) else {
+            let Some(mut objects) = self.element(m).map(|e| e.broken_apart(&ctx)) else {
                 return;
             };
             let replacement = match objects.len() {
@@ -456,7 +460,7 @@ impl DocState {
             };
             let parts: Vec<(ElementRef, Vec<Element>)> = instances
                 .iter()
-                .filter_map(|r| Some((*r, self.element(*r)?.pass_through_children(&ctx))))
+                .filter_map(|r| Some((*r, self.element(*r)?.broken_apart(&ctx))))
                 .collect();
             self.edit("Break Apart", |s| {
                 let mut selection: Vec<ElementRef> = Vec::new();
@@ -496,7 +500,7 @@ impl DocState {
             .iter()
             .filter_map(|r| {
                 let e = self.element(*r)?;
-                matches!(e.kind, ElementKind::Instance { .. }).then(|| (*r, e.pass_through_children(&ctx)))
+                matches!(e.kind, ElementKind::Instance { .. }).then(|| (*r, e.broken_apart(&ctx)))
             })
             .collect();
         self.edit("Break Apart", |s| {
@@ -680,6 +684,12 @@ impl DocState {
                 l
             })
             .collect();
+        if sym.kind == SymbolKind::Bitmap {
+            // What was painted and erased on the canvas, on a layer of its own over the art.
+            let mut retouch = sym.retouch.clone();
+            retouch.translate(offset.0, offset.1);
+            show_retouch(&mut doc.layers, &retouch);
+        }
         if !doc.layers.iter().any(|l| l.web) {
             doc.layers.push(Layer::web_layer());
         }
@@ -720,8 +730,18 @@ impl DocState {
         else {
             return;
         };
-        sym.layers = editor
-            .layers
+        let mut layers = editor.layers.clone();
+        let mut retouch = None;
+        if sym.kind == SymbolKind::Bitmap {
+            let mut now = Retouch::take_from(&mut layers, &sym.retouch);
+            now.translate(-offset.0, -offset.1);
+            // Undone in this document while the Symbol Editor doesn't change it.
+            if !now.same(&sym.retouch) {
+                sym.retouch = now.clone();
+                retouch = Some(now);
+            }
+        }
+        sym.layers = layers
             .iter()
             .map(|l| {
                 let mut l = l.clone();
@@ -738,6 +758,7 @@ impl DocState {
             sym.nine = g;
         }
         let edited = (sym.layers.clone(), sym.frames, sym.nine);
+        let kind = sym.kind;
         // Tiles the edited objects refer to (pasted textures...).
         for (k, t) in editor.raw_tiles.iter() {
             if !self.doc.raw_tiles.contains_key(k) {
@@ -760,8 +781,14 @@ impl DocState {
             if let Some((_, patched)) = done.iter().find(|(k, _)| *k == key) {
                 d.symbols = patched.clone();
             } else {
-                if let Some(s) = Arc::make_mut(&mut d.symbols).iter_mut().find(|s| s.id == id) {
+                // (Not where it was of another type: a Bitmap symbol turned into a Graphic one has
+                // what was painted among its layers.)
+                let same = |s: &&mut Symbol| s.id == id && (s.kind == SymbolKind::Bitmap) == (kind == SymbolKind::Bitmap);
+                if let Some(s) = Arc::make_mut(&mut d.symbols).iter_mut().find(same) {
                     (s.layers, s.frames, s.nine) = edited.clone();
+                    if let Some(r) = &retouch {
+                        s.retouch = r.clone();
+                    }
                 }
                 done.push((key, d.symbols.clone()));
             }
@@ -773,6 +800,67 @@ impl DocState {
             refresh_instances(d, id);
         }
         self.mark_changed();
+    }
+}
+
+/// The Painting layer with `retouch` on top of a Symbol Editor's `layers` (in place of the one there).
+fn show_retouch(layers: &mut Vec<Layer>, retouch: &Retouch) {
+    let new = retouch.layer();
+    if let Some(l) = layers.iter_mut().find(|l| Retouch::is_layer(l)) {
+        l.cells = new.cells;
+        return;
+    }
+    let at = layers.iter().position(|l| l.web).unwrap_or(layers.len());
+    layers.insert(at, new);
+}
+
+impl DocState {
+    /// In a Symbol Editor: show the symbol's `retouch` (in symbol space; `None`: it isn't a Bitmap
+    /// symbol, its layers now being `baked`) if it isn't what is shown. The document undoes painting
+    /// on the canvas, so the undo steps here all get it.
+    fn take_retouch(&mut self, retouch: Option<Retouch>, baked: Option<Vec<Layer>>, offset: (f64, f64)) {
+        let layer = self.doc.layers.iter().find(|l| Retouch::is_layer(l));
+        let Some(mut new) = retouch else {
+            // Turned into a Graphic symbol: what was on the Painting layer is in its own layers.
+            if let (Some(_), Some(mut layers)) = (layer, baked) {
+                for e in layers.iter_mut().flat_map(|l| l.cells.iter_mut()).flatten() {
+                    e.translate(offset.0, offset.1);
+                }
+                self.edit("Symbol Properties", |s| s.doc.layers = layers);
+            }
+            return;
+        };
+        new.translate(offset.0, offset.1);
+        if layer.is_some() {
+            let shown = Retouch::take_from(&mut self.doc.layers.clone(), &new);
+            // (The layer's eye may hide what is there.)
+            let hidden = layer.is_some_and(|l| !l.visible);
+            let mut wanted = new.clone();
+            wanted.paint.iter_mut().for_each(|p| p.visible &= !hidden);
+            if shown.same(&wanted) {
+                return;
+            }
+        }
+        show_retouch(&mut self.doc.layers, &new);
+        let live = self.live_edit.as_mut().map(|e| &mut e.before);
+        for d in self.history.docs_mut().chain(live) {
+            show_retouch(&mut d.layers, &new);
+        }
+        self.mark_changed();
+    }
+
+    /// Symbol `id` as it looks, as a document of its own (the Library's preview).
+    pub fn symbol_picture(&self, id: u32) -> Option<Document> {
+        let (mut doc, offset) = self.symbol_document(id)?;
+        let sym = self.doc.symbols.iter().find(|s| s.id == id)?;
+        if sym.kind == SymbolKind::Bitmap {
+            let ctx = firecraft_doc::RenderCtx { symbols: &self.doc.symbols, ..firecraft_doc::RenderCtx::EMPTY };
+            doc.layers = sym.plain_layers(&ctx, false);
+            for e in doc.layers.iter_mut().flat_map(|l| l.cells.iter_mut()).flatten() {
+                e.translate(offset.0, offset.1);
+            }
+        }
+        Some(doc)
     }
 }
 
@@ -970,10 +1058,17 @@ impl Session {
                 parent.revision,
             );
             // (Its guides too: the Library turns them on and off.)
-            let guides = symbols.iter().find(|s| s.id == link.symbol).and_then(|s| s.nine);
+            let own = symbols.iter().find(|s| s.id == link.symbol);
+            let guides = own.and_then(|s| s.nine);
+            // Painted on the canvas (or that undone, or its type changed in the Library).
+            let retouch = own.map(|s| (s.kind == SymbolKind::Bitmap).then(|| s.retouch.clone()));
+            let baked = own.filter(|s| s.kind != SymbolKind::Bitmap).map(|s| s.layers.clone());
             if let Some(editor) = self.docs.get_mut(i) {
                 editor.symbol_nine = guides;
                 let same = Arc::ptr_eq(&editor.doc.symbols, &symbols);
+                if let Some(r) = retouch {
+                    editor.take_retouch(r, baked, link.offset);
+                }
                 if !same {
                     editor.doc.symbols = symbols;
                     editor.doc.raw_tiles = tiles;

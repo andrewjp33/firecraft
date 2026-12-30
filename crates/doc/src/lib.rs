@@ -21,6 +21,7 @@ pub mod auto_shape;
 mod fingerprint;
 mod identity;
 mod pages;
+pub mod retouch;
 mod sublayers;
 mod thumbnail;
 pub mod effects;
@@ -35,6 +36,7 @@ pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, Palett
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
 pub use identity::{ObjectId, settle_ids};
 pub use pages::{Page, PageContent, Pages, SharedLayer};
+pub use retouch::Retouch;
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
@@ -57,6 +59,9 @@ pub enum SymbolKind {
     Button,
     /// `MSYi` 2.
     Animation,
+    /// FireCraft's own: a graphic the bitmap tools work on right on the canvas (see
+    /// [`retouch`]). To Fireworks it is a Graphic.
+    Bitmap,
 }
 
 impl SymbolKind {
@@ -65,6 +70,7 @@ impl SymbolKind {
             SymbolKind::Graphic => "Graphic",
             SymbolKind::Button => "Button",
             SymbolKind::Animation => "Animation",
+            SymbolKind::Bitmap => "Bitmap",
         }
     }
 }
@@ -83,6 +89,8 @@ pub struct Symbol {
     /// symbol space. Scaled instances keep the corners' size, stretch the edges one way and the
     /// middle both ways.
     pub nine: Option<(f64, f64, f64, f64)>,
+    /// What was painted and erased on a Bitmap symbol.
+    pub retouch: Retouch,
     /// Original Fireworks node (`MSTv`), for properties FireCraft does not model yet.
     pub raw: Option<Node>,
 }
@@ -96,6 +104,7 @@ impl Symbol {
             .iter()
             .filter(|l| !l.web)
             .flat_map(|l| l.elements(0).iter().filter_map(Element::bounds))
+            .chain(self.retouch.paint.as_ref().filter(|p| p.visible).and_then(Element::bounds))
             .collect();
         let x0 = bs.iter().map(|b| b.0).fold(f64::MAX, f64::min);
         let y0 = bs.iter().map(|b| b.1).fold(f64::MAX, f64::min);
@@ -123,6 +132,7 @@ impl Symbol {
         for l in self.layers.iter().filter(|l| !l.web) {
             l.elements(0).iter().for_each(|e| add(e, &mut all));
         }
+        self.retouch.paint.iter().filter(|p| p.visible).for_each(|p| add(p, &mut all));
         all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0))
     }
 }
@@ -615,6 +625,7 @@ mod animation_tests {
                 layers: Vec::new(),
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             })
             .collect()
@@ -747,6 +758,7 @@ mod tests {
                 layers: vec![l],
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             }
         };
@@ -820,6 +832,7 @@ mod tests {
                 layers: vec![l],
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             }
         };
@@ -873,6 +886,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }];
         let mut inst = Element::new(ElementKind::Instance {

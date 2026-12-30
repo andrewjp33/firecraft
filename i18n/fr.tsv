@@ -1452,3 +1452,8 @@ anti-alias	Classic	Classique
 	XOR	XOR
 	Erase (classic)	Effacer (classique)
 	Tint (classic)	Nuance (classique)
+	Painting	Peinture
+	Erased Area	Zone effacée
+	From Painting Layer	Du calque Peinture
+	Bitmap symbol	Symbole bitmap
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Le Pinceau, le Crayon, la Gomme et le Tampon agissent sur ses occurrences directement sur le canevas, à la résolution du symbole. Le symbole garde ses propres objets tels quels, et ce que vous peignez se trouve sur un calque au-dessus d'eux.

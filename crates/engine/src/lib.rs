@@ -41,6 +41,7 @@ mod stamp;
 pub use stamp::StampSource;
 mod sublayers;
 pub use sublayers::{CopyPlace, Dragged, Spot, find_item, items_in};
+mod symbol_paint;
 mod symbols;
 pub mod text;
 mod tools;

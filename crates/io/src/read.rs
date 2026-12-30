@@ -4,8 +4,9 @@ use std::collections::HashMap;
 
 use firecraft_doc::{
     BezierPoint, Bitmap, Contour, Document, Element, ElementKind, Fill, Frame, Layer, MaskMode, PageContent, Path,
-    PolyLine, PolyPoint, RectShape, StoredPolyline, Stroke, Symbol, Text, TextRun,
+    PolyLine, PolyPoint, RectShape, Retouch, StoredPolyline, Stroke, Symbol, Text, TextRun,
 };
+use firecraft_doc::retouch::MARK;
 use firecraft_fwpng::{FwPng, Node, Tile};
 use firecraft_raster::gradient::{Gradient, GradientKind};
 use firecraft_raster::pattern::PatternFill;
@@ -282,16 +283,20 @@ fn read_element(n: &Node, ctx: &Ctx, depth: usize) -> Option<Element> {
 /// `MSTv`: name `UNMs`, id `MSNi`, frame count `FRCi`, its own `LYLv`.
 fn read_symbol(m: &Node, ctx: &Ctx) -> Option<Symbol> {
     let id = m.u32_of("MSN")?;
-    let layers = m
+    let mut layers: Vec<Layer> = m
         .child("LYL")
         .map(|l| l.children_tagged("LAY").map(|l| read_layer(l, ctx)).collect())
         .unwrap_or_default();
-    Some(Symbol {
+    // FireCraft's Bitmap symbol: a Graphic to Fireworks, with a Painting layer.
+    let on_canvas = m.int_of(MARK) == Some(1) && m.int_of("MSY").is_none();
+    let painting = layers.iter().position(|l| on_canvas && Retouch::is_layer(l)).map(|i| layers.remove(i));
+    let mut symbol = Symbol {
         id,
         name: m.str_of("UNM").unwrap_or("Symbol").to_owned(),
         kind: match m.int_of("MSY") {
             Some(1) => firecraft_doc::SymbolKind::Button,
             Some(2) => firecraft_doc::SymbolKind::Animation,
+            _ if on_canvas => firecraft_doc::SymbolKind::Bitmap,
             _ => firecraft_doc::SymbolKind::Graphic,
         },
         layers,
@@ -316,8 +321,13 @@ fn read_symbol(m: &Node, ctx: &Ctx) -> Option<Symbol> {
                 _ => None,
             }
         }),
+        retouch: Retouch::default(),
         raw: Some(m.clone()),
-    })
+    };
+    if on_canvas {
+        symbol.read_plain(painting);
+    }
+    Some(symbol)
 }
 
 /// Union of the symbol's frame-1 content bounds.
@@ -327,6 +337,7 @@ fn symbol_bounds(s: &Symbol) -> Option<(f64, f64, f64, f64)> {
         .iter()
         .filter(|l| !l.web)
         .flat_map(|l| l.elements(0))
+        .chain(s.retouch.paint.as_ref().filter(|p| p.visible))
         .filter_map(|e| e.bounds())
         .collect();
     if bs.is_empty() {
@@ -1143,5 +1154,120 @@ mod tests {
         let b = read_bitmap(&n, &ctx).expect("a bitmap");
         assert_eq!((b.image.width(), b.image.height()), (100, 80));
         assert!(b.image.pixels().iter().all(|p| *p == Rgba::new(255, 0, 0, 255)));
+    }
+}
+
+#[cfg(test)]
+mod bitmap_symbol_tests {
+    use firecraft_doc::{Animation, Bitmap, Document, Element, ElementKind, Layer, Retouch, Symbol, SymbolKind};
+    use firecraft_fwpng::Node;
+    use firecraft_raster::transform::Affine;
+    use firecraft_raster::{Rgba, RgbaImage};
+
+    fn bitmap(x: i64, y: i64, w: u32, h: u32, c: Rgba) -> Bitmap {
+        let mut image = RgbaImage::new(w, h, c);
+        image.set(1, 1, Rgba::new(1, 2, 3, c.a));
+        Bitmap { x, y, image }
+    }
+
+    /// A Bitmap symbol of two layers, painted and half erased.
+    fn doc() -> Document {
+        let mut doc = Document::new(80, 60, 72.0, None);
+        let layer = |name: &str, b: Bitmap| {
+            let mut l = Layer::new(name);
+            l.cells = vec![vec![Element::new(ElementKind::Bitmap(b))]];
+            l
+        };
+        let mut retouch = Retouch::default();
+        retouch.set_paint(Some(bitmap(-25, -5, 30, 8, Rgba::new(0, 0, 200, 180))));
+        retouch.set_erased(Some(bitmap(-10, -10, 12, 25, Rgba::new(255, 0, 0, 128))));
+        doc.symbols = std::sync::Arc::new(vec![Symbol {
+            id: 7,
+            name: "S".into(),
+            kind: SymbolKind::Bitmap,
+            layers: vec![
+                layer("One", bitmap(-20, -15, 40, 30, Rgba::new(200, 100, 0, 255))),
+                layer("Two", bitmap(5, 5, 20, 20, Rgba::new(0, 150, 60, 255))),
+                Layer::web_layer(),
+            ],
+            frames: 1,
+            nine: None,
+            retouch,
+            raw: None,
+        }]);
+        let bounds = doc.symbols[0].content_bounds().map(|(x, y, w, h)| (x + 40.0, y + 30.0, w, h));
+        doc.layers[0].cells[0].push(Element::new(ElementKind::Instance {
+            symbol: 7,
+            name: "S".into(),
+            matrix: Affine::translate(40.0, 30.0),
+            bounds,
+            anim: Animation::default(),
+            interpolation: None,
+            placing: Default::default(),
+        }));
+        doc
+    }
+
+    /// The document as FireCraft reads it back, or with its symbols as after Fireworks dropped what it
+    /// doesn't know.
+    fn read_back(doc: &Document, fireworks: bool) -> Document {
+        let mut back = crate::open(&crate::save_fireworks_png(doc).expect("saved"), None).expect("opened");
+        if fireworks {
+            fn strip(n: &mut Node) {
+                n.children.retain(|c| !c.is(super::MARK));
+                n.children.iter_mut().for_each(strip);
+            }
+            let (mut root, tiles) = crate::write::fireworks_tree(doc);
+            strip(&mut root);
+            let tiles = tiles.into_iter().map(|t| (t.id, t)).collect();
+            let ctx = super::Ctx {
+                tiles: &tiles,
+                origin: (0.0, 0.0),
+                cs: false,
+                symbols: Default::default(),
+                mx_text: true,
+            };
+            let msl = root.child("MSL").expect("symbols");
+            let symbols = msl.children_tagged("MST").filter_map(|m| super::read_symbol(m, &ctx)).collect();
+            back.symbols = std::sync::Arc::new(symbols);
+        }
+        back
+    }
+
+    #[test]
+    fn a_bitmap_symbol_comes_back_as_it_was() {
+        let doc = doc();
+        // Twice: what was read is written again from its nodes.
+        let mut back = doc.clone();
+        for _ in 0..2 {
+            back = read_back(&back, false);
+            let (a, b) = (&doc.symbols[0], &back.symbols[0]);
+            assert_eq!(b.kind, SymbolKind::Bitmap);
+            assert!(a.retouch.same(&b.retouch));
+            assert_eq!(b.layers.len(), 3);
+            for (la, lb) in a.layers.iter().zip(&b.layers) {
+                assert_eq!((&la.name, la.elements(0).len()), (&lb.name, lb.elements(0).len()));
+                assert!(la.elements(0).iter().zip(lb.elements(0)).all(|(x, y)| x.kind == y.kind));
+            }
+            assert!(back.render(0) == doc.render(0));
+        }
+    }
+
+    #[test]
+    fn to_fireworks_it_is_a_graphic_symbol_that_looks_the_same() {
+        let doc = doc();
+        let back = read_back(&doc, true);
+        let s = &back.symbols[0];
+        assert_eq!((s.kind, s.layers.len(), s.retouch.is_empty()), (SymbolKind::Graphic, 4, true));
+        // Fireworks MX would mask a lone bitmap twice, but not a group.
+        let ElementKind::Masked { content, .. } = &s.layers[0].elements(0)[0].kind else {
+            panic!("the art behind a mask");
+        };
+        assert!(matches!(&content[0].kind, ElementKind::Group(g) if g.len() == 1));
+        let (a, b) = (doc.render(0), back.render(0));
+        // (Where the two layers overlap and are half erased, each is masked for itself.)
+        for (p, q) in a.pixels().iter().zip(b.pixels()) {
+            assert!(p.a.abs_diff(q.a) <= 1 && p.r.abs_diff(q.r) <= 2 && p.b.abs_diff(q.b) <= 2, "{p:?} {q:?}");
+        }
     }
 }

@@ -430,6 +430,7 @@ mod nine_tests {
             layers: vec![layer, Layer::web_layer()],
             frames: 1,
             nine: Some((-10.0, 10.0, -7.0, 7.0)),
+            retouch: Default::default(),
             raw: None,
         };
         doc.symbols = std::sync::Arc::new(vec![sym]);
@@ -485,6 +486,7 @@ mod cs_compat_tests {
             layers: vec![layer, Layer::web_layer()],
             frames: 1,
             nine: Some((-10.0, 10.0, -7.0, 7.0)),
+            retouch: Default::default(),
             raw: None,
         }
     }

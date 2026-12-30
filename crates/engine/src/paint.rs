@@ -14,6 +14,7 @@ use firecraft_doc::element::{PolyLine, StoredPolyline};
 #[cfg(test)]
 use firecraft_doc::{BezierPoint, Contour, Path};
 use firecraft_doc::{Bitmap, Element, ElementKind, Fill, Stroke, stroke_fw};
+use firecraft_doc::retouch::Way;
 use firecraft_raster::blend::BlendMode;
 use firecraft_raster::mask::Combine;
 use firecraft_raster::wand::magic_wand;
@@ -308,7 +309,7 @@ pub struct LivePaint {
     paused: bool,
     /// A part before this one, with other settings, changed something (`base` has it).
     changed: bool,
-    target: ElementRef,
+    pub(crate) target: ElementRef,
     /// Canvas position of the buffer's top-left pixel.
     origin: (i64, i64),
     /// The buffer before the stroke.
@@ -342,6 +343,8 @@ pub struct LivePaint {
     fed: usize,
     /// Start again from the segment's first point at the next update.
     restart: bool,
+    /// On a Bitmap symbol: its pixels, and the way there from the canvas.
+    pub(crate) symbol: Option<Box<crate::symbol_paint::SymbolStroke>>,
 }
 
 impl LivePaint {
@@ -394,16 +397,21 @@ impl LivePaint {
         if let (Some(ink), Some(c)) = (&mut self.ink, self.options.stroke) {
             // (The Pencil's tip has no settings.)
             if self.tool == PaintTool::Brush {
-                ink.start_segment(&options.new_stroke(c));
+                let mut stroke = options.new_stroke(c);
+                if let Some(s) = &self.symbol {
+                    stroke.diameter = s.tip(stroke.diameter);
+                }
+                ink.start_segment(&stroke);
             } else if let Some(stroke) = &self.stroke {
                 ink.start_segment(stroke);
             }
         }
+        let tip = self.symbol.as_ref().map_or_else(|| options.paint.clone(), |s| s.tips(&options.paint));
         if let Some(e) = &mut self.erase {
-            e.dab = eraser_dab(&options.paint);
+            e.dab = eraser_dab(&tip);
         }
         if let Some(clone) = &mut self.clone {
-            clone.start_segment(&options.paint);
+            clone.start_segment(&tip);
         } else {
             self.mark = Some(Box::new(Mark { ink: self.ink.clone(), keep: self.keep.clone() }));
         }
@@ -411,7 +419,7 @@ impl LivePaint {
         self.first += self.points.len();
         #[cfg(test)]
         self.segments.push(self.points.clone());
-        self.points = vec![at];
+        self.points = vec![self.symbol.as_mut().map_or(at, |s| s.press(at))];
         self.fed = 0;
         self.carry = 0.0;
         self.restart = false;
@@ -577,18 +585,20 @@ impl LivePaint {
         out
     }
 
+    /// How much of the buffer's pixel (x, y) the eraser takes away, 0 to 1. Opacity applies to the
+    /// whole stroke: overlapping dabs don't add up past it.
+    fn erased(&self, x: i64, y: i64, opacity: f64) -> f64 {
+        let inside = self.clip.as_ref().map_or(1.0, |m| f64::from(m.get(x, y)) / 255.0);
+        let at = y * i64::from(self.base.width()) + x;
+        let left = self.keep.get(at as usize).copied().unwrap_or(1.0);
+        (1.0 - f64::from(left)) * opacity * inside
+    }
+
     fn erase_into(&self, out: &mut RgbaImage, area: Area, e: &Erase) {
         let (l, t, r, _) = area;
-        let (aw, bw) = ((r - l) as usize, self.base.width() as usize);
-        // Opacity applies to the whole stroke: overlapping dabs don't add up past it.
+        let aw = r - l;
         for (i, px) in out.pixels_mut().iter_mut().enumerate() {
-            let (x, y) = (l as usize + i % aw, t as usize + i / aw);
-            let inside = self
-                .clip
-                .as_ref()
-                .map_or(1.0, |m| m.get(x as i64, y as i64) as f64 / 255.0);
-            let left = self.keep.get(y * bw + x).copied().unwrap_or(1.0) as f64;
-            let cover = (1.0 - left) * e.opacity * inside;
+            let cover = self.erased(l + i as i64 % aw, t + i as i64 / aw, e.opacity);
             if cover > 0.0 {
                 px.a = (px.a as f64 * (1.0 - cover)).round() as u8;
             }
@@ -610,6 +620,14 @@ fn point_seed(seed: u32, i: usize) -> u32 {
 /// exactly as it was.
 fn kept_alpha(new: Rgba, old: Rgba) -> Rgba {
     if old.a == 0 { old } else { Rgba { a: old.a, ..new } }
+}
+
+/// The Pencil's stroke: one pixel wide.
+fn pencil(color: Rgba, anti_alias: bool) -> Stroke {
+    let name = if anti_alias { "bn_1-Pixel Anti-Aliased" } else { "bn_1-Pixel" };
+    let preset = firecraft_doc::brush_presets::find("bc_Pencil", name)
+        .unwrap_or_else(firecraft_doc::brush_presets::default_index);
+    Stroke::from_preset(color, preset, 1.0)
 }
 
 fn percent(p: u8) -> u8 {
@@ -651,6 +669,13 @@ impl DocState {
         if self.is_painting() || (tool == PaintTool::RubberStamp) != copy_from.is_some() {
             return false;
         }
+        let on_symbol = match &earlier {
+            Some(e) => Some(e.target).filter(|r| self.paints_on_symbol(*r)),
+            None => self.symbol_paint_target(x, y),
+        };
+        if let Some(r) = on_symbol {
+            return self.begin_symbol_stroke(r, tool, (x, y), opts, copy_from, earlier);
+        }
         let paint = &opts.paint;
         let target = match &earlier {
             Some(e) => Some(e.target),
@@ -681,16 +706,7 @@ impl DocState {
         };
         let stroke = match tool {
             PaintTool::Eraser | PaintTool::RubberStamp => None,
-            PaintTool::Pencil => {
-                let name = if paint.pencil_anti_alias {
-                    "bn_1-Pixel Anti-Aliased"
-                } else {
-                    "bn_1-Pixel"
-                };
-                let preset = firecraft_doc::brush_presets::find("bc_Pencil", name)
-                    .unwrap_or_else(firecraft_doc::brush_presets::default_index);
-                Some(Stroke::from_preset(color, preset, 1.0))
-            }
+            PaintTool::Pencil => Some(pencil(color, paint.pencil_anti_alias)),
             PaintTool::Brush => Some(opts.new_stroke(color)),
         };
         let erase = (tool == PaintTool::Eraser).then(|| Erase {
@@ -817,7 +833,127 @@ impl DocState {
             carry: 0.0,
             fed: 0,
             restart: false,
+            symbol: None,
         });
+        self.flush_paint();
+        true
+    }
+
+    /// [`begin_stroke`](Self::begin_stroke) on the Bitmap symbol that `target` is an instance of.
+    fn begin_symbol_stroke(
+        &mut self,
+        target: ElementRef,
+        tool: PaintTool,
+        at: (f64, f64),
+        opts: &ToolOptions,
+        copy_from: Option<(i64, i64)>,
+        earlier: Option<Earlier>,
+    ) -> bool {
+        let paint = &opts.paint;
+        let keep_alpha = paint.preserve_transparency && matches!(tool, PaintTool::Brush | PaintTool::Pencil);
+        let way = match tool {
+            PaintTool::Eraser => Way::Erase,
+            _ if keep_alpha || paint.blend != BlendMode::Normal => Way::Replace,
+            _ => Way::Over,
+        };
+        let Some(mut on) = self.symbol_stroke(target, way) else { return false };
+        let point = on.press(at);
+        let (origin, (bw, bh)) = (on.work.origin, on.work.size());
+        let color = match tool {
+            PaintTool::Eraser | PaintTool::RubberStamp => Rgba::TRANSPARENT,
+            _ => {
+                let Some(stroke) = opts.stroke else { return false };
+                let (px, py) = (point.0.floor() as i64 - origin.0, point.1.floor() as i64 - origin.1);
+                match opts.fill {
+                    Some(fill)
+                        if tool == PaintTool::Pencil
+                            && paint.pencil_auto_erase
+                            && on.work.before().get(px, py) == Some(stroke) =>
+                    {
+                        fill
+                    }
+                    _ => stroke,
+                }
+            }
+        };
+        // The tips are as big as on the canvas, in the symbol's own pixels.
+        let stroke = match tool {
+            PaintTool::Eraser | PaintTool::RubberStamp => None,
+            PaintTool::Pencil => Some(pencil(color, paint.pencil_anti_alias)),
+            PaintTool::Brush => Some(opts.new_stroke(color)),
+        }
+        .map(|s| Stroke { diameter: on.tip(s.diameter), ..s });
+        let tips = on.tips(paint);
+        let erase = (tool == PaintTool::Eraser).then(|| Erase {
+            dab: eraser_dab(&tips),
+            opacity: f64::from(paint.eraser_opacity.min(100)) / 100.0,
+        });
+        let goes_on = earlier.is_some();
+        let (changed, source) = earlier.map_or((false, None), |e| (e.changed, e.source));
+        let clone = copy_from.map(|way| {
+            let (dx, dy) = on.vector(way);
+            let (source, from) = match source {
+                Some((s, at)) => (s, (at.0 + origin.0, at.1 + origin.1)),
+                // Use Entire Document copies from the picture as it looks, at the symbol's size.
+                None if paint.stamp_entire_document => {
+                    let window = (origin.0 + dx, origin.1 + dy, origin.0 + dx + i64::from(bw), origin.1 + dy + i64::from(bh));
+                    match on.symbol_part(self.doc.render(self.frame()), window) {
+                        Some(b) => (b.image, (origin.0 + dx - b.x, origin.1 + dy - b.y)),
+                        None => (RgbaImage::new(1, 1, Rgba::TRANSPARENT), (0, 0)),
+                    }
+                }
+                None => (on.work.before().clone(), (dx, dy)),
+            };
+            CloneInk::new(&tips, source, from, (bw, bh))
+        });
+        if !goes_on {
+            self.begin_live_edit(tool.label());
+        }
+        self.selection = vec![target];
+        let clip = self.pixels.as_ref().map(|p| on.selection(&p.mask, (p.x, p.y)));
+        let seed = point_seed(
+            (self.revision as u32) ^ ((point.0 * 16.0) as u32).rotate_left(11) ^ (point.1 * 16.0) as u32,
+            0,
+        );
+        let ink = stroke
+            .as_ref()
+            .map(|s| stroke_fw::LiveDraw::new(s, bw, bh, (-(origin.0 as f64), -(origin.1 as f64))));
+        self.live_paint = Some(LivePaint {
+            tool,
+            options: opts.clone(),
+            copy_from,
+            paused: false,
+            changed,
+            target,
+            origin,
+            base: on.work.base().clone(),
+            clip,
+            keep_alpha,
+            opacity: match tool {
+                PaintTool::Eraser => 255,
+                PaintTool::RubberStamp => (u32::from(paint.opacity.min(100)) * 255 / 100) as u8,
+                PaintTool::Brush | PaintTool::Pencil => percent(paint.opacity),
+            },
+            blend: paint.blend,
+            stroke,
+            seed,
+            points: vec![point],
+            first: 0,
+            mark: None,
+            #[cfg(test)]
+            segments: Vec::new(),
+            painted: None,
+            pending: None,
+            ink,
+            clone,
+            keep: if erase.is_some() { vec![1.0; bw as usize * bh as usize] } else { Vec::new() },
+            erase,
+            carry: 0.0,
+            fed: 0,
+            restart: false,
+            symbol: Some(Box::new(on)),
+        });
+        self.show_symbol_stroke(None);
         self.flush_paint();
         true
     }
@@ -841,19 +977,24 @@ impl DocState {
         let Some(live) = self.live_paint.as_mut() else {
             return;
         };
-        if live.points.last() == Some(&(x, y)) {
-            return;
-        }
+        let canvas = (x, y);
+        let (x, y) = live.symbol.as_ref().map_or(canvas, |s| s.point(canvas));
         if constrain && live.clone.is_none() {
             let Some(&start) = live.points.first() else { return };
-            let end = constrained(start, (x, y));
+            // (Level and upright on the canvas, however the symbol is turned.)
+            let end = match &live.symbol {
+                Some(s) => s.point(constrained(s.pressed, canvas)),
+                None => constrained(start, canvas),
+            };
             live.points = vec![start, end];
             // The old stroke goes too.
             live.pending = live.painted.map(|p| union(live.pending, p)).or(live.pending);
             live.restart = true;
             return;
         }
-        live.points.push((x, y));
+        if live.points.last() != Some(&(x, y)) {
+            live.points.push((x, y));
+        }
     }
 
     /// Bring the bitmap up to date with the points given so far (once per screen update: a
@@ -870,6 +1011,17 @@ impl DocState {
             return;
         };
         let (l, t) = (area.0, area.1);
+        if let Some(mut on) = live.symbol.take() {
+            if let Some(e) = &live.erase {
+                on.work.erase(area, |x, y| live.erased(x, y, e.opacity));
+            } else {
+                on.work.paint(area, &live.render(area, math));
+            }
+            live.painted = Some(union(live.painted, area));
+            live.symbol = Some(on);
+            self.show_symbol_stroke(Some(area));
+            return;
+        }
         let part = live.render(area, math);
         live.painted = Some(union(live.painted, area));
         let target = live.target;
@@ -903,6 +1055,10 @@ impl DocState {
         };
         if let Some(e) = self.element_mut(live.target) {
             e.live = false;
+        }
+        if let Some(on) = &live.symbol {
+            self.end_symbol_stroke(live.target, on, live.changed);
+            return;
         }
         let Some(Element {
             kind: ElementKind::Bitmap(b),
@@ -981,6 +1137,9 @@ impl DocState {
         }
         let Some(mut live) = self.live_paint.take() else { return };
         let painted = match self.element(live.target).map(|e| &e.kind) {
+            _ if live.symbol.is_some() => {
+                live.symbol.as_ref().is_some_and(|on| self.store_symbol_stroke(on))
+            }
             Some(ElementKind::Bitmap(b)) => b.image != live.base,
             _ => false,
         };

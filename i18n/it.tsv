@@ -1451,3 +1451,8 @@ anti-alias	Classic	Classico
 	XOR	XOR
 	Erase (classic)	Cancella (classico)
 	Tint (classic)	Tinta (classico)
+	Painting	Pittura
+	Erased Area	Area cancellata
+	From Painting Layer	Dal livello Pittura
+	Bitmap symbol	Simbolo bitmap
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Pennello, Matita, Gomma e Timbro agiscono sulle sue istanze direttamente sulla tela, alla risoluzione del simbolo. Il simbolo conserva i propri oggetti così come sono e ciò che dipingi si trova su un livello sopra di essi.

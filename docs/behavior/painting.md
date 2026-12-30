@@ -14,6 +14,9 @@ replaying them with `crates/engine/examples/paint_probe.rs`.
 | Nothing selected, press on empty canvas | A new bitmap on the current layer, left selected |
 | A marquee drawn on empty canvas with no bitmap being edited | A new bitmap on the current layer, only inside the marquee ([selection.md](selection.md)) |
 
+In FireCraft a press on an instance of a Bitmap symbol paints on the symbol
+([symbols.md](symbols.md#bitmap-symbols-firecraft-2026-12-30)).
+
 So a second stroke elsewhere continues the bitmap the first one made. The Eraser works on the
 selected bitmap or the one under the press and never makes one. A pixel selection confines all
 of them. Fireworks shows no selection box while a painting tool is active.

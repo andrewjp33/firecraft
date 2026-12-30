@@ -1453,3 +1453,8 @@ anti-alias	Classic	クラシック
 	XOR	XOR
 	Erase (classic)	消去 (クラシック)
 	Tint (classic)	濃度 (クラシック)
+	Painting	ペイント
+	Erased Area	消去した領域
+	From Painting Layer	ペイントレイヤーから
+	Bitmap symbol	ビットマップシンボル
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	ブラシ、鉛筆、消しゴム、スタンプをキャンバス上のインスタンスに直接使えます。描画はシンボルの解像度で行われます。シンボル自体のオブジェクトはそのまま残り、描いた内容はその上のレイヤーに保存されます。

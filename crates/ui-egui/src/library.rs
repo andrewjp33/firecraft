@@ -53,8 +53,21 @@ fn kind_icon(ui: &mut egui::Ui, kind: SymbolKind) -> egui::Response {
             p.rect_stroke(sq, 1.0, egui::Stroke::new(1.2, col), egui::StrokeKind::Inside);
             p.rect_filled(sq.shrink(3.0), 0.0, col);
         }
+        SymbolKind::Bitmap => {
+            // Pixels: a checkered square.
+            let at = c - egui::vec2(4.5, 4.5);
+            for i in (0..9).step_by(2) {
+                let cell = at + egui::vec2((i % 3) as f32, (i / 3) as f32) * 3.0;
+                p.rect_filled(egui::Rect::from_min_size(cell, egui::vec2(3.0, 3.0)), 0.0, col);
+            }
+        }
     }
     resp
+}
+
+/// What a Bitmap symbol is for.
+pub(crate) fn bitmap_symbol_hint() -> &'static str {
+    tl!("The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.")
 }
 
 pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -197,10 +210,19 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let mut duplicate = false;
     let mut delete = false;
     let mut nine: Option<bool> = None;
+    let mut bitmap: Option<bool> = None;
     if let Some(id) = sel {
         let mut on = nines.contains(&id);
+        let kind = symbols.iter().find(|s| s.0 == id).map(|s| s.2);
+        if matches!(kind, Some(SymbolKind::Graphic | SymbolKind::Bitmap)) {
+            let mut paintable = kind == Some(SymbolKind::Bitmap);
+            let check = egui::Checkbox::new(&mut paintable, tl!("Bitmap symbol"));
+            if ui.add_enabled(!on, check).on_hover_text(bitmap_symbol_hint()).changed() {
+                bitmap = Some(paintable);
+            }
+        }
         if ui
-            .checkbox(&mut on, tl!("9-slice scaling guides"))
+            .add_enabled(kind != Some(SymbolKind::Bitmap), egui::Checkbox::new(&mut on, tl!("9-slice scaling guides")))
             .on_hover_text(tl!("Scaled instances keep their corners' size (Fireworks CS); move the guides in the Symbol Editor. Fireworks MX ignores them."))
             .changed()
         {
@@ -246,6 +268,9 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         if let Some(on) = nine {
             d.set_symbol_nine(id, on);
         }
+        if let Some(on) = bitmap {
+            d.set_symbol_bitmap(id, on);
+        }
     }
     if let Some(id) = edit {
         app.session.edit_symbol(active, id);
@@ -254,7 +279,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 /// The symbol's first frame, at most 200 px across.
 fn render_preview(d: &firecraft_engine::DocState, id: u32) -> Option<firecraft_raster::RgbaImage> {
-    let (mut doc, _) = d.symbol_document(id)?;
+    let mut doc = d.symbol_picture(id)?;
     doc.canvas = Some(firecraft_raster::Rgba::WHITE);
     let img = doc.render(0);
     let scale = (200.0 / img.width().max(img.height()) as f64).min(1.0);

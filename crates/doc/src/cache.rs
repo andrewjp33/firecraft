@@ -684,6 +684,39 @@ pub(crate) fn kept_contents(
     Some(((*kept.image).clone(), kept.x, kept.y))
 }
 
+/// Bitmap symbols' pictures: see [`kept_symbol_picture`].
+static SYMBOL_PICTURES: std::sync::Mutex<Memory> = std::sync::Mutex::new(Memory::new(64));
+
+/// What a Bitmap symbol shows, as one picture, made once while its art (`art`, in symbol space) and
+/// what was painted and erased stay the same. The same pixels also mean the same picture for the
+/// render cache, which goes by the image. `Some(None)`: nothing; `None`: too big to draw.
+pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx: &RenderCtx) -> Option<Option<crate::Bitmap>> {
+    let mut h = DefaultHasher::new();
+    art.len().hash(&mut h);
+    for e in art.iter().chain(&retouch.paint) {
+        hash_element(e, (0, 0), ctx, &mut h);
+        e.opacity.to_bits().hash(&mut h);
+        e.blend.hash(&mut h);
+    }
+    if let Some(b) = retouch.erased_bitmap() {
+        (b.x, b.y).hash(&mut h);
+        fingerprint::image(&b.image, &mut h);
+    }
+    (ctx.depth, ctx.math as u8, ctx.interpolation.key(), ctx.mx_perspective).hash(&mut h);
+    let key = h.finish();
+    let bitmap = |k: Kept| (k.image.width() > 0).then(|| crate::Bitmap { x: k.x, y: k.y, image: (*k.image).clone() });
+    if let Some(k) = SYMBOL_PICTURES.lock().ok().and_then(|mut m| m.get(key)) {
+        return Some(bitmap(k));
+    }
+    let made = crate::retouch::picture(art, retouch, ctx)?;
+    let made = made.unwrap_or(crate::Bitmap { x: 0, y: 0, image: RgbaImage::new(0, 0, Rgba::TRANSPARENT) });
+    let kept = Kept { image: Arc::new(made.image), x: made.x, y: made.y, ms: 0.0 };
+    if let Ok(mut m) = SYMBOL_PICTURES.lock() {
+        m.put(key, kept.clone());
+    }
+    Some(bitmap(kept))
+}
+
 type Rect = (f64, f64, f64, f64);
 
 /// Symbols' and groups' drawing reach: see [`kept_reach`].
@@ -907,6 +940,7 @@ mod tests {
             layers: vec![l],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         });
         if let Some(v) = doc.layers[0].elements_mut(0) {

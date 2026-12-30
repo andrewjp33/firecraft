@@ -1765,10 +1765,14 @@ impl Element {
     }
 
     fn instance_elements(&self, ctx: &RenderCtx) -> Option<Vec<Element>> {
+        self.place_children(self.symbol_elements(ctx)?, ctx)
+    }
+
+    /// `out`, objects in this instance's symbol space, placed on the canvas as it shows them.
+    fn place_children(&self, mut out: Vec<Element>, ctx: &RenderCtx) -> Option<Vec<Element>> {
         let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else {
             return None;
         };
-        let mut out = self.symbol_elements(ctx)?;
         if let Some((slices, rest)) = self.nine_split(ctx) {
             let plain = rest.is_affine()
                 && (rest.a - 1.0).abs() < 1e-9
@@ -1786,9 +1790,16 @@ impl Element {
             return Some(out);
         }
         let method = ctx.deeper(self).interpolation;
+        let sym = ctx.symbols.iter().find(|s| s.id == *symbol);
+        // A Bitmap symbol's picture stays where it is when painting makes it bigger.
+        if sym.is_some_and(|s| s.kind == crate::SymbolKind::Bitmap) && matrix.is_affine() {
+            let matrix = crate::retouch::drawn_matrix(matrix, placing);
+            out.iter_mut().for_each(|e| map_instance_child(e, &matrix, method, true));
+            return Some(out);
+        }
         // Given an exact size that covers whole pixels, all its bitmaps go on them (one inside it
         // rarely does by itself): two halves make the same size as a whole one.
-        let content = ctx.symbols.iter().find(|s| s.id == *symbol).and_then(crate::Symbol::content_bounds);
+        let content = sym.and_then(crate::Symbol::content_bounds);
         let whole = *placing == Placing::Exact && content.is_some_and(|b| covers_whole_pixels(b, matrix));
         let placing = if whole { Placing::Grid } else { *placing };
         out.iter_mut().for_each(|e| map_placed_child(e, matrix, &placing, method));
@@ -1853,11 +1864,33 @@ impl Element {
         } else {
             ctx.frame % sym.frames.max(1)
         };
-        let mut out = Vec::new();
-        for layer in sym.layers.iter().filter(|l| l.visible_in(frame) && !l.web) {
-            out.extend(layer.elements(frame).iter().cloned());
+        let art = sym.art(frame);
+        if sym.kind != crate::SymbolKind::Bitmap {
+            return Some(art);
         }
-        Some(out)
+        // One picture at the symbol's resolution. (Too big for that: its objects.)
+        let inner = ctx.deeper(self);
+        let picture = crate::cache::kept_symbol_picture(&art, &sym.retouch, &inner);
+        Some(match picture {
+            Some(b) => b.map(|b| Element::new(ElementKind::Bitmap(b))).into_iter().collect(),
+            None => sym.plain_objects(frame, &inner),
+        })
+    }
+
+    /// The objects Break Apart makes of an instance, placed as it shows them.
+    pub fn broken_apart(&self, ctx: &RenderCtx) -> Vec<Element> {
+        let sym = match &self.kind {
+            ElementKind::Instance { symbol, .. } => ctx.symbols.iter().find(|s| s.id == *symbol),
+            _ => None,
+        };
+        match sym {
+            // What was painted and erased as ordinary objects, not the one picture.
+            Some(s) if s.kind == crate::SymbolKind::Bitmap && !ctx.inside_symbol(s.id) => {
+                let objects = s.plain_objects(ctx.frame % s.frames.max(1), &ctx.deeper(self));
+                self.place_children(objects, ctx).unwrap_or_default()
+            }
+            _ => self.pass_through_children(ctx),
+        }
     }
 
     /// Apply a 9-slice mapping (see `firecraft_raster::nine`) to the element's geometry. Bitmaps

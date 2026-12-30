@@ -258,6 +258,49 @@ and moves with it.)
 Some saved images show the stripes one or two rows off: a stale drawing. Redrawn (every symbol level nudged
 and saved again, in Fireworks MX on Windows and under Wine alike), they're anchored at the canvas origin.
 
+## Bitmap symbols (FireCraft, 2026-12-30)
+
+A symbol type of FireCraft's own, for retouching high-resolution art without flattening it: the
+Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas. Choose Bitmap in
+Convert to Symbol, or check "Bitmap symbol" in the Library for a Graphic one (cleared, the work
+becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
+`crates/engine/src/symbol_paint.rs`.
+
+* **What is kept**: the symbol's own objects are never changed. What is painted is one bitmap above
+  them all; what is erased is a mask over them (and is taken out of the paint). Both are at the
+  symbol's resolution (the user's choice), so an instance can be resized later, or the symbol used
+  at several sizes: exact at 100%, good where the symbol is larger than its place on the canvas.
+* **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
+  in the symbol. Turned and skewed instances are painted under the pointer too.
+* **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
+  a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
+* **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
+  Pencil, Eraser, and Rubber Stamp, with opacity, a blend mode, and Preserve Transparency). A brush
+  with a blend mode or Preserve Transparency stores the resulting pixels, over the art erased there.
+* **Drawing**: the symbol is flattened at its own resolution and scaled as one picture, its place
+  rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
+  in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
+* **During a stroke** only the instance painted on shows it; the others follow at the release.
+* **Undo**: strokes are the document's steps. The Symbol Editor's changes to the symbol's own objects
+  stay through them, as for other symbols.
+* **Symbol Editor**: a locked Painting layer on top holds "Painting" and the hidden "Erased Area" (red
+  where the art is gone). The editor shows the art whole; unlock the layer to change either:
+  erasing from the Erased Area brings the art back.
+* **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
+  which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a
+  Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
+  a mask over a single bitmap twice
+  ([masks.md](masks.md#a-fireworks-mx-bug-a-mask-over-one-bitmap-applied-twice)): checked with 17 gray
+  steps, all the same. Saved by Fireworks MX, the marks are gone (a Graphic symbol with the masks and the
+  layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
+  the objects one by one, so edges in a scaled instance differ slightly.
+* **Limits**: pixels copied by the Rubber Stamp (or a blend mode) don't follow later changes of the
+  art, and moved art leaves the touch-ups behind. Not painted on: 9-slice symbols, instances in
+  perspective, symbols with several frames while playing, and instances inside a Symbol Editor.
+* **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
+  about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
+  up to 0.5 s at that size.
+
 ## Animation symbols
 
 Fireworks MX's "animation symbols" (Modify > Animation > Animate Selection) are instances with

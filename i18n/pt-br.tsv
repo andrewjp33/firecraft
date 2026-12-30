@@ -1450,3 +1450,8 @@ anti-alias	Classic	Clássica
 	XOR	XOR
 	Erase (classic)	Apagar (clássico)
 	Tint (classic)	Tonalidade (clássico)
+	Painting	Pintura
+	Erased Area	Área apagada
+	From Painting Layer	Da camada Pintura
+	Bitmap symbol	Símbolo de bitmap
+	The Brush, Pencil, Eraser, and Rubber Stamp work on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	O Pincel, o Lápis, a Borracha e o Carimbo atuam nas instâncias diretamente na tela, na resolução do símbolo. O símbolo mantém seus próprios objetos como estão, e o que você pinta fica em uma camada acima deles.

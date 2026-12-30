@@ -1,0 +1,650 @@
+//! Painting on Bitmap symbols right on the canvas: the Brush, Pencil, Eraser and Rubber Stamp
+//! pressed on an instance work in the symbol, at its resolution ([`firecraft_doc::retouch`]). The
+//! stroke itself is [`crate::paint`]'s; here are the way from the canvas into the symbol, what the
+//! canvas shows meanwhile, and what the symbol gets in the end.
+
+use std::sync::Arc;
+
+use firecraft_doc::retouch::{Way, Work, drawn_matrix, mask_in_symbol};
+use firecraft_doc::{Bitmap, EffectEntry, Element, ElementKind, RenderCtx, SymbolKind};
+use firecraft_raster::transform::{Affine, Resample};
+use firecraft_raster::{Mask, RgbaImage};
+
+use crate::paint::Area;
+use crate::symbols::refresh_instances;
+use crate::{DocState, ElementRef, PaintOptions};
+
+/// The biggest tip in the symbol's own pixels.
+const MAX_TIP: f64 = 2000.0;
+
+/// A stroke's place in a Bitmap symbol.
+#[derive(Clone, Debug)]
+pub(crate) struct SymbolStroke {
+    symbol: u32,
+    /// Symbol space to canvas, as the instance is drawn, and back.
+    to_canvas: Affine,
+    to_symbol: Affine,
+    /// Symbol pixels to a canvas pixel.
+    per_pixel: f64,
+    /// The canvas point the stroke (or its part) was pressed at.
+    pub pressed: (f64, f64),
+    pub work: Work,
+    /// How the instance shows its picture.
+    method: Resample,
+    effects: Vec<EffectEntry>,
+    /// The instance's picture on the canvas before its effects, and the canvas area it covers.
+    shown: RgbaImage,
+    window: Area,
+    /// The part of the buffer the picture had pixels in when `shown` was drawn.
+    held: Option<Area>,
+}
+
+impl SymbolStroke {
+    /// A canvas point in symbol space.
+    pub fn point(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        self.to_symbol.apply(x, y)
+    }
+
+    /// The stroke goes on from this canvas point; it in symbol space.
+    pub fn press(&mut self, at: (f64, f64)) -> (f64, f64) {
+        self.pressed = at;
+        self.point(at)
+    }
+
+    /// A way on the canvas in whole symbol pixels.
+    pub fn vector(&self, (dx, dy): (i64, i64)) -> (i64, i64) {
+        let m = &self.to_symbol;
+        let (dx, dy) = (dx as f64, dy as f64);
+        ((m.a * dx + m.c * dy).round() as i64, (m.b * dx + m.d * dy).round() as i64)
+    }
+
+    /// The size in symbol pixels of a tip `size` canvas pixels big.
+    pub fn tip(&self, size: f64) -> f64 {
+        (size * self.per_pixel).round().clamp(1.0, MAX_TIP)
+    }
+
+    /// The tools' settings with their tips in symbol pixels.
+    pub fn tips(&self, paint: &PaintOptions) -> PaintOptions {
+        let mut out = paint.clone();
+        for size in [&mut out.eraser_size, &mut out.stamp_size] {
+            *size = self.tip(f64::from((*size).max(1))) as _;
+        }
+        out
+    }
+
+    /// A pixel selection of the canvas (`mask` with its top-left at `at`) in the stroke's buffer.
+    pub fn selection(&self, mask: &Mask, at: (i64, i64)) -> Mask {
+        mask_in_symbol(mask, at, &self.to_canvas, self.work.origin, self.work.size())
+    }
+
+    /// The canvas' picture in symbol space, within `window`.
+    pub fn symbol_part(&self, picture: RgbaImage, window: Area) -> Option<Bitmap> {
+        let made = firecraft_raster::transform::transform_image_in(
+            &picture,
+            0,
+            0,
+            &self.to_symbol,
+            self.method,
+            Some(window),
+        )?;
+        Some(Bitmap { x: made.1, y: made.2, image: made.0 })
+    }
+
+    /// The canvas area the buffer's `area` shows in, with what resampling spreads it.
+    fn on_canvas(&self, area: Area) -> Area {
+        let (ox, oy) = self.work.origin;
+        let (x, y, w, h) = self.to_canvas.map_rect(
+            (ox + area.0) as f64,
+            (oy + area.1) as f64,
+            (area.2 - area.0) as f64,
+            (area.3 - area.1) as f64,
+        );
+        let m = 3.0 + 2.0 / self.per_pixel;
+        let out = |v: f64| v.clamp(-1e9, 1e9) as i64;
+        let (l, t) = (out((x - m).floor()), out((y - m).floor()));
+        let (r, b) = (out((x + w + m).ceil()), out((y + h + m).ceil()));
+        let win = self.window;
+        (l.max(win.0), t.max(win.1), r.min(win.2), b.min(win.3))
+    }
+
+    /// Bring `shown` up to date after the buffer's `area` changed (`None`: all of it); the canvas
+    /// area that did.
+    fn update(&mut self, area: Option<Area>) -> Area {
+        // A picture that reaches further has other edges: all of it is drawn again.
+        let same = self.held == self.work.held();
+        self.held = self.work.held();
+        let part = match area {
+            Some(a) if same => self.on_canvas(a),
+            _ => self.window,
+        };
+        let (w, h) = ((part.2 - part.0).max(0) as u32, (part.3 - part.1).max(0) as u32);
+        if w == 0 || h == 0 {
+            return part;
+        }
+        let mut out = RgbaImage::new(w, h, firecraft_raster::Rgba::TRANSPARENT);
+        if let Some(b) = self.work.on_canvas(&self.to_canvas, self.method, part) {
+            out.copy_from(&b.image, b.x - part.0, b.y - part.1);
+        }
+        self.shown.copy_from(&out, part.0 - self.window.0, part.1 - self.window.1);
+        part
+    }
+}
+
+impl DocState {
+    fn symbol_ctx(&self) -> RenderCtx<'_> {
+        RenderCtx {
+            mx_perspective: self.doc.mx_perspective,
+            symbols: &self.doc.symbols,
+            frame: self.frame(),
+            math: self.doc.color_math,
+            interpolation: self.doc.interpolation,
+            ..RenderCtx::EMPTY
+        }
+    }
+
+    /// Whether the bitmap tools can paint on `r`: an instance of a Bitmap symbol, moved, scaled,
+    /// turned or slanted, but not in perspective, sliced or playing an animation. Not in a Symbol
+    /// Editor, whose document's symbols are only copies.
+    pub(crate) fn paints_on_symbol(&self, r: ElementRef) -> bool {
+        let Some(ElementKind::Instance { symbol, matrix, anim, .. }) = self.element(r).map(|e| &e.kind) else {
+            return false;
+        };
+        let sym = self.doc.symbols.iter().find(|s| s.id == *symbol);
+        self.symbol_link.is_none()
+            && sym.is_some_and(|s| s.kind == SymbolKind::Bitmap && s.nine.is_none())
+            && matrix.is_affine()
+            && matrix.invert().is_some()
+            && !anim.plays()
+    }
+
+    /// The Bitmap symbol's instance a stroke pressed at (`x`, `y`) paints on: the selected one, else
+    /// the one under the press. A selected bitmap, or one with the pixel selection, goes first.
+    pub(crate) fn symbol_paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
+        let is_bitmap = |r: &ElementRef| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
+        if self.pixels.as_ref().is_some_and(|p| p.target.is_some()) || self.selection.iter().any(is_bitmap) {
+            return None;
+        }
+        let selected = self.selection.iter().copied().find(|r| self.paints_on_symbol(*r));
+        selected.or_else(|| self.hit_test(x, y).filter(|r| self.paints_on_symbol(*r)))
+    }
+
+    /// What a stroke on instance `r` works with.
+    pub(crate) fn symbol_stroke(&self, r: ElementRef, way: Way) -> Option<SymbolStroke> {
+        let el = self.element(r)?;
+        let ElementKind::Instance { symbol, matrix, placing, .. } = &el.kind else { return None };
+        let sym = self.doc.symbols.iter().find(|s| s.id == *symbol)?;
+        let to_canvas = drawn_matrix(matrix, placing);
+        let to_symbol = to_canvas.invert()?;
+        let inner = self.symbol_ctx().deeper(el);
+        let (w, h) = (i64::from(self.doc.width), i64::from(self.doc.height));
+        let (cx, cy, cw, ch) = to_symbol.map_rect(0.0, 0.0, w as f64, h as f64);
+        let canvas = (cx.floor() as i64, cy.floor() as i64, (cx + cw).ceil() as i64, (cy + ch).ceil() as i64);
+        let work = Work::new(sym, self.frame() % sym.frames.max(1), canvas, way, &inner)?;
+        // What effects draw at the canvas' edge depends on what is just outside it.
+        let m = el.effect_margin().clamp(0, 500);
+        let window = (-m, -m, w + m, h + m);
+        Some(SymbolStroke {
+            symbol: *symbol,
+            per_pixel: 1.0 / to_canvas.scale().max(1e-6),
+            to_canvas,
+            to_symbol,
+            pressed: (0.0, 0.0),
+            work,
+            method: inner.interpolation,
+            effects: el.effects.clone(),
+            shown: RgbaImage::new((w + 2 * m) as u32, (h + 2 * m) as u32, firecraft_raster::Rgba::TRANSPARENT),
+            window,
+            held: None,
+        })
+    }
+
+    /// Show the stroke on its instance, the buffer's `area` having changed (`None`: all of it). The
+    /// symbol itself, and so its other instances, get it when the stroke ends.
+    pub(crate) fn show_symbol_stroke(&mut self, area: Option<Area>) {
+        let Some(live) = self.live_paint.as_mut() else { return };
+        let target = live.target;
+        let Some(on) = live.symbol.as_mut() else { return };
+        let part = on.update(area);
+        let (x, y) = (on.window.0, on.window.1);
+        let picture = Bitmap { x, y, image: on.shown.clone() };
+        let effects = on.effects.clone();
+        let plain = effects.iter().all(|e| e.active().is_none());
+        let shown = if plain {
+            picture
+        } else {
+            let ctx = self.symbol_ctx();
+            let mut e = Element::new(ElementKind::Bitmap(picture.clone()));
+            e.effects = effects;
+            let (w, h) = (picture.image.width(), picture.image.height());
+            match e.pixels(x, y, w, h, &ctx) {
+                Some((image, dx, dy)) => Bitmap { x: x + dx, y: y + dy, image },
+                None => picture,
+            }
+        };
+        if let Some(e) = self.element_mut(target) {
+            e.live = true;
+            e.preview = Some(Arc::new(shown));
+        }
+        self.touch_part((plain && area.is_some()).then_some(part));
+    }
+
+    /// Put what the stroke has painted so far into the symbol; whether it changed anything.
+    pub(crate) fn store_symbol_stroke(&mut self, on: &SymbolStroke) -> bool {
+        let changed = on.work.changed();
+        if changed
+            && let Some(s) = Arc::make_mut(&mut self.doc.symbols).iter_mut().find(|s| s.id == on.symbol)
+        {
+            on.work.store(&mut s.retouch);
+        }
+        changed
+    }
+
+    /// The stroke is done: one undo step, unless it (and the parts before, `changed`) did nothing.
+    pub(crate) fn end_symbol_stroke(&mut self, target: ElementRef, on: &SymbolStroke, changed: bool) {
+        if !(self.store_symbol_stroke(on) || changed) {
+            self.cancel_live_edit();
+            return;
+        }
+        if let Some(e) = self.element_mut(target) {
+            e.preview = None;
+        }
+        refresh_instances(&mut self.doc, on.symbol);
+        self.touch();
+        self.commit_live_edit();
+    }
+
+    /// Library: make a Graphic symbol a Bitmap symbol, which the bitmap tools work on on the canvas
+    /// (`on`), or the reverse: what was painted and erased then becomes ordinary objects in it.
+    pub fn set_symbol_bitmap(&mut self, id: u32, on: bool) {
+        let from = if on { SymbolKind::Graphic } else { SymbolKind::Bitmap };
+        let Some(sym) = self.doc.symbols.iter().find(|s| s.id == id && s.kind == from) else { return };
+        let plain = (!on && !sym.retouch.is_empty()).then(|| sym.plain_layers(&self.symbol_ctx(), false));
+        self.edit("Symbol Properties", |s| {
+            if let Some(sym) = Arc::make_mut(&mut s.doc.symbols).iter_mut().find(|x| x.id == id) {
+                sym.kind = if on { SymbolKind::Bitmap } else { SymbolKind::Graphic };
+                if let Some(layers) = plain {
+                    sym.layers = layers;
+                    sym.retouch = Default::default();
+                }
+            }
+            refresh_instances(&mut s.doc, id);
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{PaintTool, Session, StampSource, ToolOptions};
+    use firecraft_doc::{Document, Placing, Retouch};
+    use firecraft_raster::{BlendMode, Rgba};
+
+    const RED: Rgba = Rgba::new(220, 30, 20, 255);
+
+    /// A picture with a different color at every pixel, see-through in its lower right quarter.
+    fn art(w: u32, h: u32) -> RgbaImage {
+        let mut image = RgbaImage::new(w, h, Rgba::TRANSPARENT);
+        for (i, p) in image.pixels_mut().iter_mut().enumerate() {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            let a = if x > w / 2 && y > h / 2 { 90 } else { 255 };
+            *p = Rgba::new((x * 2 % 256) as u8, (y * 3 % 256) as u8, ((x + y) % 256) as u8, a);
+        }
+        image
+    }
+
+    /// A 200 x 160 canvas with the picture at (40, 30), 120 x 90.
+    fn flat() -> DocState {
+        let mut d = DocState::new(Document::new(200, 160, 72.0, None));
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 40, y: 30, image: art(120, 90) })), "Add");
+        d
+    }
+
+    /// The same as a Bitmap symbol, its instance scaled and turned by `m` about its middle.
+    fn symbol(m: Affine) -> (DocState, u32) {
+        let mut d = flat();
+        let id = d.convert_to_symbol("S", SymbolKind::Bitmap).expect("a symbol");
+        let r = d.selection[0];
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *matrix = matrix.then(&m);
+        }
+        refresh_instances(&mut d.doc, id);
+        (d, id)
+    }
+
+    fn scaled(s: f64) -> Affine {
+        Affine { a: s, d: s, ..Affine::IDENTITY }
+    }
+
+    fn retouch(d: &DocState, id: u32) -> &Retouch {
+        &d.doc.symbols.iter().find(|s| s.id == id).expect("the symbol").retouch
+    }
+
+    fn options() -> ToolOptions {
+        ToolOptions { stroke: Some(RED), stroke_size: 6, stroke_softness: 0, ..Default::default() }
+    }
+
+    fn stroke(d: &mut DocState, tool: PaintTool, points: &[(f64, f64)], o: &ToolOptions) {
+        assert!(d.begin_paint(tool, points[0].0, points[0].1, o));
+        for p in &points[1..] {
+            d.extend_paint(p.0, p.1, false);
+            d.flush_paint();
+        }
+        d.end_paint();
+    }
+
+    fn worst(a: &RgbaImage, b: &RgbaImage) -> u8 {
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        let far = |a: &Rgba, b: &Rgba| {
+            if a.a == 0 && b.a == 0 {
+                return 0;
+            }
+            [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)].iter().map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
+        };
+        a.pixels().iter().zip(b.pixels()).map(|(a, b)| far(a, b)).max().unwrap_or(0)
+    }
+
+    const LINE: [(f64, f64); 3] = [(50.5, 40.5), (90.5, 70.5), (150.5, 110.5)];
+
+    #[test]
+    fn at_full_size_it_paints_as_on_a_flat_bitmap() {
+        let mut soft = options();
+        soft.stroke_softness = 80;
+        soft.paint.opacity = 60;
+        let mut multiply = options();
+        multiply.paint.blend = BlendMode::Multiply;
+        let mut keep = options();
+        keep.paint.preserve_transparency = true;
+        let mut half = options();
+        half.paint.eraser_opacity = 50;
+        half.paint.eraser_edge = 40;
+        let steps = [
+            (PaintTool::Brush, options()),
+            (PaintTool::Brush, soft),
+            (PaintTool::Pencil, options()),
+            (PaintTool::Eraser, half.clone()),
+            (PaintTool::Brush, multiply),
+            (PaintTool::Brush, keep),
+            (PaintTool::Eraser, options()),
+        ];
+        // Each on its own, then one after the other.
+        let (mut a, (mut b, _)) = (flat(), symbol(Affine::IDENTITY));
+        assert_eq!(worst(&a.doc.render(0), &b.doc.render(0)), 0);
+        for (i, (tool, o)) in steps.iter().enumerate() {
+            let (mut one, (mut other, _)) = (flat(), symbol(Affine::IDENTITY));
+            stroke(&mut one, *tool, &LINE, o);
+            stroke(&mut other, *tool, &LINE, o);
+            let off = worst(&one.doc.render(0), &other.doc.render(0));
+            assert!(off <= 1, "step {i} {tool:?}: {off} off");
+            let shift = i as f64 * 3.0;
+            let line = LINE.map(|(x, y)| (x + shift, y - shift));
+            stroke(&mut a, *tool, &line, o);
+            stroke(&mut b, *tool, &line, o);
+            let off = worst(&a.doc.render(0), &b.doc.render(0));
+            // (Kept in layers, colors round a few times more where little alpha is left.)
+            assert!(off <= 6, "after step {i} {tool:?}: {off} off");
+        }
+    }
+
+    #[test]
+    fn the_stamp_copies_the_symbols_picture() {
+        for everything in [false, true] {
+            let (mut a, (mut b, id)) = (flat(), symbol(Affine::IDENTITY));
+            let mut o = options();
+            o.paint.stamp_size = 14;
+            o.paint.stamp_entire_document = everything;
+            for d in [&mut a, &mut b] {
+                let mut s = StampSource::default();
+                d.pick_stamp_source(&mut s, 60.5, 50.5);
+                assert!(d.begin_stamp(&mut s, 110.5, 60.5, &o));
+                d.extend_paint(130.5, 65.5, false);
+                d.end_paint();
+            }
+            assert!(retouch(&b, id).paint.is_some());
+            let off = worst(&a.doc.render(0), &b.doc.render(0));
+            assert!(off <= 1, "entire document {everything}: {off} off");
+        }
+    }
+
+    #[test]
+    fn the_brush_is_as_big_on_the_canvas_and_bigger_in_the_symbol() {
+        let (mut d, id) = symbol(scaled(0.5));
+        let art = d.doc.symbols[0].layers.clone();
+        let mut o = options();
+        o.stroke_size = 5;
+        // Level, through the middle of the canvas' pixels.
+        stroke(&mut d, PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &o);
+        let b = retouch(&d, id).paint_bitmap().expect("paint").clone();
+        assert!((10..=12).contains(&b.image.height()), "{} high in the symbol", b.image.height());
+        assert!((50..=52).contains(&b.image.width()), "{} wide in the symbol", b.image.width());
+        // The symbol's own objects are as they were.
+        assert_eq!(d.doc.symbols[0].layers, art);
+        let shown = d.doc.render(0);
+        let red = |y: i64| shown.get(100, y).is_some_and(|p| p.r > 200 && p.g < 60);
+        assert_eq!((70..82).filter(|y| red(*y)).count(), 5);
+        assert_eq!(d.history.next_undo(), Some("Brush Tool"));
+        d.undo();
+        assert!(retouch(&d, id).is_empty());
+        d.redo();
+        assert_eq!(retouch(&d, id).paint_bitmap(), Some(&b));
+    }
+
+    #[test]
+    fn during_the_stroke_it_looks_as_it_will() {
+        let turned = Affine { a: 0.4, b: 0.3, c: -0.3, d: 0.4, ..Affine::IDENTITY };
+        for m in [Affine::IDENTITY, scaled(0.5), scaled(0.37), scaled(1.6), turned] {
+            for tool in [PaintTool::Brush, PaintTool::Eraser] {
+                let (mut d, id) = symbol(m);
+                let mut o = options();
+                o.paint.eraser_size = 8;
+                assert!(d.begin_paint(tool, 95.5, 72.5, &o));
+                for p in [(100.5, 74.5), (105.5, 78.5)] {
+                    d.extend_paint(p.0, p.1, false);
+                    d.flush_paint();
+                }
+                let live = d.doc.render(0);
+                assert!(retouch(&d, id).is_empty(), "the symbol gets it at the end");
+                d.end_paint();
+                assert!(!retouch(&d, id).is_empty());
+                let off = worst(&live, &d.doc.render(0));
+                assert!(off <= 1, "{tool:?} {m:?}: {off} off");
+            }
+        }
+    }
+
+    #[test]
+    fn a_turned_symbol_is_painted_under_the_pointer() {
+        let turn = Affine { a: 0.0, b: 0.5, c: -0.5, d: 0.0, ..Affine::IDENTITY };
+        let (mut d, _) = symbol(turn);
+        stroke(&mut d, PaintTool::Brush, &[(95.5, 60.5), (95.5, 90.5)], &options());
+        let shown = d.doc.render(0);
+        for y in [62, 75, 88] {
+            assert!(shown.get(95, y).is_some_and(|p| p.r > 200 && p.g < 60), "at {y}");
+        }
+        assert!(shown.get(105, 75).is_some_and(|p| p.r < 200 || p.g > 60));
+    }
+
+    #[test]
+    fn painting_past_the_edge_moves_nothing() {
+        let (mut d, id) = symbol(scaled(0.37));
+        let before = d.doc.render(0);
+        stroke(&mut d, PaintTool::Brush, &[(20.5, 20.5), (30.5, 24.5)], &options());
+        let b = retouch(&d, id).paint_bitmap().expect("paint");
+        assert!(b.x < -60, "outside the art");
+        let after = d.doc.render(0);
+        // Inside the art, away from its edges.
+        for (x, y) in [(90, 70), (100, 75), (112, 85)] {
+            assert_eq!(before.get(x, y), after.get(x, y));
+        }
+        // The pointer finds it by what is painted too.
+        assert!(d.hit_test(25.5, 22.5).is_some());
+    }
+
+    #[test]
+    fn half_erased_paint_shows_no_more_of_the_art() {
+        let (mut d, id) = symbol(Affine::IDENTITY);
+        stroke(&mut d, PaintTool::Brush, &[(60.5, 50.5), (80.5, 50.5)], &options());
+        let mut o = options();
+        o.paint.eraser_opacity = 50;
+        o.paint.eraser_size = 20;
+        stroke(&mut d, PaintTool::Eraser, &[(60.5, 50.5), (80.5, 50.5)], &o);
+        let p = d.doc.render(0).get(70, 50).expect("a pixel");
+        assert!(p.a.abs_diff(128) <= 1 && p.r > 200 && p.g < 60, "{p:?}");
+        // The art itself is whole: without the work on it, it is all there.
+        d.set_symbol_bitmap(id, false);
+        let q = d.doc.render(0).get(70, 50).expect("a pixel");
+        assert!(q.a.abs_diff(p.a) <= 1, "as a Graphic symbol: {q:?}");
+        assert!(retouch(&d, id).is_empty());
+        d.undo();
+        assert!(!retouch(&d, id).is_empty());
+    }
+
+    #[test]
+    fn a_stroke_that_does_nothing_leaves_no_step_and_esc_takes_one_back() {
+        let (mut d, id) = symbol(scaled(0.5));
+        let steps = d.history.labels().count();
+        let shown = d.doc.render(0);
+        stroke(&mut d, PaintTool::Eraser, &[(5.5, 5.5), (8.5, 5.5)], &options());
+        assert_eq!(d.history.labels().count(), steps);
+        assert!(d.begin_paint(PaintTool::Brush, 100.5, 75.5, &options()));
+        d.extend_paint(110.5, 75.5, false);
+        d.flush_paint();
+        d.cancel_paint();
+        assert_eq!(d.history.labels().count(), steps);
+        assert!(retouch(&d, id).is_empty());
+        assert!(d.doc.render(0) == shown);
+    }
+
+    #[test]
+    fn a_paused_stroke_goes_on_with_another_color() {
+        let (mut d, _) = symbol(scaled(0.5));
+        let steps = d.history.labels().count();
+        assert!(d.begin_paint(PaintTool::Brush, 85.5, 70.5, &options()));
+        d.extend_paint(95.5, 70.5, false);
+        d.pause_stroke();
+        let blue = ToolOptions { stroke: Some(Rgba::new(0, 0, 255, 255)), ..options() };
+        d.resume_stroke(105.5, 80.5, &blue);
+        d.extend_paint(115.5, 80.5, false);
+        d.end_paint();
+        let shown = d.doc.render(0);
+        assert!(shown.get(90, 70).is_some_and(|p| p.r > 200));
+        assert!(shown.get(110, 80).is_some_and(|p| p.b > 240 && p.r < 20));
+        assert_eq!(d.history.labels().count(), steps + 1);
+    }
+
+    #[test]
+    fn a_marquee_keeps_the_brush_inside() {
+        let (mut d, _) = symbol(scaled(0.5));
+        d.selection.clear();
+        let mut mask = Mask::new(10, 40);
+        mask.data_mut().iter_mut().for_each(|v| *v = 255);
+        d.pixels = Some(crate::PixelSelection { target: None, x: 95, y: 55, mask });
+        let before = d.doc.render(0);
+        stroke(&mut d, PaintTool::Brush, &[(98.5, 75.5), (120.5, 75.5)], &options());
+        let after = d.doc.render(0);
+        assert!(after.get(100, 75).is_some_and(|p| p.r > 200 && p.g < 60));
+        assert_eq!(before.get(110, 75), after.get(110, 75));
+    }
+
+    #[test]
+    fn other_symbols_are_not_painted_on() {
+        let mut d = flat();
+        d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+        let r = d.selection[0];
+        stroke(&mut d, PaintTool::Brush, &LINE, &options());
+        assert_ne!(d.selection, vec![r], "a new bitmap, as before");
+        assert!(matches!(d.element(d.selection[0]).map(|e| &e.kind), Some(ElementKind::Bitmap(_))));
+    }
+
+    #[test]
+    fn all_instances_show_it() {
+        let (mut d, id) = symbol(scaled(0.5));
+        // (Beside the first, which is at half size about (100, 75).)
+        d.insert_instance(id, -10.0, 10.0);
+        stroke(&mut d, PaintTool::Brush, &[(20.5, 20.5), (30.5, 20.5)], &options());
+        assert!(d.doc.render(0).get(117, 80).is_some_and(|p| p.r > 180 && p.g < 80));
+    }
+
+    #[test]
+    fn broken_apart_it_looks_the_same() {
+        let (mut d, _) = symbol(Affine::IDENTITY);
+        stroke(&mut d, PaintTool::Brush, &LINE, &options());
+        stroke(&mut d, PaintTool::Eraser, &[(60.5, 100.5), (120.5, 45.5)], &options());
+        let shown = d.doc.render(0);
+        d.break_apart();
+        assert_eq!(d.selection.len(), 2, "the art behind a mask, and the paint");
+        let off = worst(&shown, &d.doc.render(0));
+        assert!(off <= 2, "{off} off");
+    }
+
+    /// The document with its Bitmap symbol open in the Symbol Editor (the active one).
+    fn editor() -> (Session, u32) {
+        let (d, id) = symbol(scaled(0.5));
+        let mut s = Session::default();
+        s.docs = vec![d];
+        s.active = 0;
+        s.edit_symbol(0, id);
+        assert_eq!((s.docs.len(), s.active), (2, 1));
+        (s, id)
+    }
+
+    fn painting(d: &DocState) -> &firecraft_doc::Layer {
+        d.doc.layers.iter().find(|l| Retouch::is_layer(l)).expect("a Painting layer")
+    }
+
+    #[test]
+    fn the_symbol_editor_shows_the_work_and_keeps_to_its_own_undo() {
+        let (mut s, id) = editor();
+        assert!(painting(&s.docs[1]).locked && painting(&s.docs[1]).elements(0).is_empty());
+        // Painted on the canvas while the editor is open.
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        s.sync_symbols();
+        assert_eq!(painting(&s.docs[1]).elements(0).len(), 1);
+        // The art changes in the editor: the paint stays, and the document can still undo it.
+        s.docs[1].edit("Move", |d| d.doc.layers[0].cells[0][0].translate(6.0, 0.0));
+        s.sync_symbols();
+        let sym = &s.docs[0].doc.symbols[0];
+        assert_eq!(sym.layers.len(), 2, "the Painting layer isn't among the symbol's own");
+        assert!(sym.retouch.paint.is_some());
+        let moved = sym.layers.clone();
+        s.docs[0].undo();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).is_empty());
+        assert_eq!(s.docs[0].doc.symbols[0].layers, moved, "the editor's change stays");
+        assert!(painting(&s.docs[1]).elements(0).is_empty());
+        s.docs[0].redo();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).paint.is_some());
+        // The editor undoes its own change, not the painting.
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert_ne!(s.docs[0].doc.symbols[0].layers, moved);
+        assert!(retouch(&s.docs[0], id).paint.is_some());
+    }
+
+    #[test]
+    fn the_erased_area_can_be_edited_in_the_symbol_editor() {
+        let (mut s, id) = editor();
+        let whole = s.docs[0].doc.render(0);
+        stroke(&mut s.docs[0], PaintTool::Eraser, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        assert!(s.docs[0].doc.render(0) != whole);
+        s.sync_symbols();
+        let at = s.docs[1].doc.layers.iter().position(Retouch::is_layer).expect("the layer");
+        assert!(!s.docs[1].doc.layers[at].elements(0)[0].visible, "shown only on request");
+        // Deleted there, the art is whole again.
+        s.docs[1].edit("Delete", |d| d.doc.layers[at].cells[0].clear());
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).is_empty());
+        assert!(s.docs[0].doc.render(0) == whole);
+        // Something else put on the layer isn't lost.
+        s.docs[1].edit("Add", |d| d.doc.layers[at].cells[0].push(Element::new(ElementKind::Group(Vec::new()))));
+        s.sync_symbols();
+        assert_eq!(s.docs[0].doc.symbols[0].layers.len(), 3);
+    }
+
+    #[test]
+    fn a_sub_pixel_place_is_kept() {
+        let m = Affine::translate(10.4, 5.7);
+        assert_eq!(drawn_matrix(&m, &Placing::Grid), Affine::translate(10.0, 6.0));
+        assert_eq!(drawn_matrix(&m, &Placing::Exact), m);
+    }
+}
