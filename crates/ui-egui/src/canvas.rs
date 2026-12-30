@@ -994,24 +994,41 @@ fn paint_input(
 /// pixel corner): the edge pixels of a disc (`round`) or of a square. The disc takes the
 /// pixels whose middles lie within `half - 0.15` of the centre, which reproduces Fireworks MX's
 /// circles at 2, 4, 6 and 14 pixels exactly (and its 40-pixel one to 16 of 112 pixels).
-fn tip_outline(half: i64, round: bool) -> Vec<(i64, i64)> {
+/// Here row `y` of it, right of the middle: the pixels from..to (left of it they are mirrored). Row
+/// by row, as only those in view matter: 1000 px at 6400% are 64000 pixels across.
+fn tip_outline_row(half: i64, round: bool, y: i64) -> Option<(i64, i64)> {
     let r = half as f64 - 0.15;
-    let inside = |x: i64, y: i64| {
-        if round {
-            (x as f64 + 0.5).hypot(y as f64 + 0.5) <= r
-        } else {
-            (-half..half).contains(&x) && (-half..half).contains(&y)
+    // How many pixels right of the middle belong to the tip, in a row counted from the middle.
+    let width = |row: i64| {
+        if !round {
+            return if row < half { half } else { 0 };
         }
+        let dy = row as f64 + 0.5;
+        let inside = |x: i64| (x as f64 + 0.5).hypot(dy) <= r;
+        // The estimate can be one off where the edge just touches a pixel's middle.
+        let mut w = ((r * r - dy * dy).max(0.0).sqrt() + 0.5) as i64;
+        while w > 0 && !inside(w - 1) {
+            w -= 1;
+        }
+        while inside(w) {
+            w += 1;
+        }
+        w
     };
-    let mut out = Vec::new();
-    for y in -half - 1..=half {
-        for x in -half - 1..=half {
-            if inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1)) {
-                out.push((x, y));
-            }
-        }
-    }
-    out
+    let row = if y < 0 { -1 - y } else { y };
+    let to = width(row);
+    // The last pixel, and those with nothing beyond them in the next row.
+    (to > 0).then(|| (width(row + 1).min(to - 1), to))
+}
+
+/// The tip's size, in the middle of it (at `pos`) while it's dragged.
+fn size_label(p: &egui::Painter, pos: Pos2, size: f32) {
+    let pal = theme::pal();
+    let font = egui::TextStyle::Body.resolve(&p.ctx().global_style());
+    let text = p.layout_no_wrap(format!("{size:.0} px"), font, pal.text);
+    let at = Rect::from_center_size(pos, text.size());
+    p.rect_filled(at.expand2(vec2(4.0, 2.0)), 2.0, pal.panel);
+    p.galley(at.min, text, pal.text);
 }
 
 /// A shape tool's drag from `a` to `b` (canvas points) with its modifiers, as Fireworks MX draws
@@ -2123,11 +2140,22 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                 let across = size * z * ctx.pixels_per_point();
                 let half = ((across / 2.0).ceil() as i64).max(1);
                 let (cx, cy) = px.grid(pos);
-                for (x, y) in tip_outline(half, round) {
-                    px.rect(cx + x, cy + y, cx + x + 1, cy + y + 1, theme::HANDLE_BLUE);
+                let (top, bottom) = px.rows();
+                for y in (top - cy).max(-half)..(bottom - cy).min(half) {
+                    if let Some((from, to)) = tip_outline_row(half, round, y) {
+                        px.row(cy + y, cx + from, cx + to, |_, _| theme::HANDLE_BLUE);
+                        px.row(cy + y, cx - to, cx - from, |_, _| theme::HANDLE_BLUE);
+                    }
                 }
                 px.paint(&p);
-                if half <= 2 && sizing.is_none() {
+                if sizing.is_some() {
+                    size_label(&p, pos, size);
+                }
+                // Zoomed in, a large tip's outline can be all around the view.
+                let around = [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()]
+                    .iter()
+                    .all(|c| c.distance(pos) * ctx.pixels_per_point() < half as f32 - 1.0);
+                if (half <= 2 || around) && sizing.is_none() {
                     crate::cursors::set(&ctx, crate::cursors::Cur::Precise, app.prefs.cursor_style);
                 } else {
                     ctx.set_cursor_icon(egui::CursorIcon::None);
@@ -2863,6 +2891,33 @@ mod shape_tests {
     }
 
     /// Fireworks MX's brush outline for a 13 px tip at 100%: 14 pixels across, as captured.
+    fn tip_outline(half: i64, round: bool) -> Vec<(i64, i64)> {
+        let row = |y| tip_outline_row(half, round, y).map(|(from, to)| (-to..-from).chain(from..to).map(move |x| (x, y)));
+        (-half - 1..=half).filter_map(row).flatten().collect()
+    }
+
+    /// The outline is the tip's pixels with one beside them that isn't.
+    #[test]
+    fn tip_outline_is_the_edge_of_the_tip() {
+        for round in [true, false] {
+            for half in (1..60).chain([200, 333]) {
+                let r = half as f64 - 0.15;
+                let inside = |x: i64, y: i64| {
+                    if round {
+                        (x as f64 + 0.5).hypot(y as f64 + 0.5) <= r
+                    } else {
+                        (-half..half).contains(&x) && (-half..half).contains(&y)
+                    }
+                };
+                let edge = |&(x, y): &(i64, i64)| {
+                    inside(x, y) && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))
+                };
+                let all = (-half - 1..=half).flat_map(|y| (-half - 1..=half).map(move |x| (x, y)));
+                assert!(all.filter(edge).eq(tip_outline(half, round)), "{half} {round}");
+            }
+        }
+    }
+
     #[test]
     fn tip_outline_matches_fireworks_mx() {
         let rows = [

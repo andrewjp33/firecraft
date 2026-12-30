@@ -1,7 +1,7 @@
 //! `[` and `]`: the painting tools' tip smaller and larger, and with Shift its Edge lower and
 //! higher (the user's request, after Photoshop's keys; Fireworks has none). See
 //! docs/behavior/painting.md, "Size and Edge keys". Dragging with Alt and the right button changes
-//! the size too, pixel by pixel.
+//! the size too, more finely.
 
 use std::ops::RangeInclusive;
 
@@ -88,19 +88,26 @@ pub struct SizeDrag {
     /// Where it began: the tip shows there meanwhile.
     pub from: Pos2,
     last: f32,
-    /// Not rounded.
-    size: f64,
+    /// How far the size is along the drag, from 0 pixels (`drag_way`).
+    way: f64,
+}
+
+/// Up to this size a drag changes it by 1 for each pixel; from there on by as much more as the tip is
+/// larger, so that every size is within reach (1000 after 522 pixels).
+const EVEN_TO: f64 = 200.0;
+
+/// How long a drag from 0 to `size` is.
+fn drag_way(size: f64) -> f64 {
+    if size <= EVEN_TO { size } else { EVEN_TO * (1.0 + (size / EVEN_TO).ln()) }
 }
 
 impl SizeDrag {
-    /// The pointer went to `x` with the canvas at `zoom` (1: 100%): as many pixels of size as it
-    /// went over canvas pixels, zoomed out no more than screen pixels. Past the ends it turns back at
-    /// once.
-    fn follow(&mut self, x: f32, zoom: f32, max: u32) -> u32 {
-        self.size += f64::from((x - self.last) / zoom.max(1.0));
-        self.size = self.size.clamp(1.0, f64::from(max));
+    /// The pointer went to `x`. The same at every zoom. Past the ends it turns back at once.
+    fn follow(&mut self, x: f32, max: u32) -> u32 {
+        self.way = (self.way + f64::from(x - self.last)).clamp(1.0, drag_way(f64::from(max)));
         self.last = x;
-        self.size.round() as u32
+        let size = if self.way <= EVEN_TO { self.way } else { EVEN_TO * (self.way / EVEN_TO - 1.0).exp() };
+        (size.round() as u32).clamp(1, max)
     }
 }
 
@@ -114,27 +121,36 @@ pub fn drag_size(app: &mut crate::FireCraftApp, index: usize, resp: &egui::Respo
     let options = &mut app.session.options;
     let has_tip = tool != Tool::Brush || options.stroke.is_some();
     let Some((size, max, _)) = tip(tool, options).filter(|_| has_tip) else { return false };
+    // All of it can be in one slow frame: the press counts where it was made, and the way from there
+    // to where the button was let go.
     let (press, x, down) = resp.ctx.input(|i| {
-        let press = i.events.iter().find_map(|e| match e {
-            Event::PointerButton { pos, button: PointerButton::Secondary, pressed: true, modifiers } if modifiers.alt => {
-                Some(*pos)
+        let button = |e: &Event| match e {
+            Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers } => {
+                Some((*pos, *pressed, modifiers.alt))
             }
             _ => None,
+        };
+        let pressed = i.events.iter().enumerate().rev().find_map(|(n, e)| Some((n, button(e).filter(|b| b.1)?)));
+        let press = pressed.filter(|(_, b)| b.2 && !i.pointer.primary_down()).map(|(_, b)| b.0);
+        let since = i.events.iter().skip(pressed.map_or(0, |(n, _)| n + 1));
+        let x = since.take_while(|e| button(e).is_none_or(|b| b.1)).filter_map(|e| match e {
+            Event::PointerMoved(p) => Some(p.x),
+            _ => None,
         });
-        let free = !i.pointer.primary_down();
-        (press.filter(|_| free), i.pointer.latest_pos().map(|p| p.x), i.pointer.secondary_down())
+        (press, x.last(), i.pointer.secondary_down())
     });
     if let Some(from) = press
-        && resp.hovered()
+        && resp.interact_rect.contains(from)
+        && resp.ctx.layer_id_at(from) == Some(resp.layer_id)
         && (!d.is_painting() || d.stroke_paused())
     {
-        app.size_drag = Some(SizeDrag { doc: d.id, tool, from, last: from.x, size: f64::from(*size) });
+        app.size_drag = Some(SizeDrag { doc: d.id, tool, from, last: from.x, way: drag_way(f64::from(*size)) });
         // Not the Eyedropper, or what else Alt gives.
         app.held_tool = None;
     }
     let Some(drag) = app.size_drag.as_mut().filter(|s| s.doc == d.id && s.tool == tool) else { return false };
     if let Some(x) = x {
-        *size = drag.follow(x, d.zoom, max);
+        *size = drag.follow(x, max);
     }
     if !down {
         app.size_drag = None;
@@ -177,16 +193,34 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_changes_the_size_pixel_by_pixel() {
-        let mut drag = SizeDrag { doc: 1, tool: Tool::Brush, from: Pos2::new(50.0, 0.0), last: 50.0, size: 13.0 };
-        assert_eq!(drag.follow(51.0, 1.0, 999), 14);
-        assert_eq!(drag.follow(40.0, 0.25, 999), 3, "zoomed out as at 100%");
-        // At 400% it takes four screen pixels, however they come.
-        assert_eq!([41.0, 42.0, 43.0, 44.0].map(|x| drag.follow(x, 4.0, 999)), [3, 4, 4, 4]);
+    fn a_drag_reaches_every_size() {
+        let drag = |size: u32| SizeDrag {
+            doc: 1,
+            tool: Tool::Brush,
+            from: Pos2::ZERO,
+            last: 0.0,
+            way: drag_way(f64::from(size)),
+        };
+        let mut d = drag(13);
+        assert_eq!([1.0, 2.0, 1.0, -10.0].map(|x| d.follow(x, 999)), [14, 15, 14, 3]);
+        assert_eq!(drag(13).follow(187.0, 999), 200);
+        assert_eq!((drag(1).follow(521.0, 1000), drag(1).follow(521.0, 999)), (1000, 999));
+        // Large tips change faster, but by no more than half a percent for each pixel.
+        assert_eq!((drag(400).follow(1.0, 999), drag(1000).follow(-1.0, 1000)), (402, 995));
+        // Every size starts from itself, and going there and back comes out where it began.
+        for size in 1..=1000 {
+            let mut d = drag(size);
+            assert_eq!(d.follow(0.0, 1000), size);
+            if (30..950).contains(&size) {
+                d.follow(8.0, 1000);
+                assert_eq!(d.follow(0.0, 1000), size);
+            }
+        }
         // It stops at the ends, and turns back at once.
-        assert_eq!(drag.follow(-300.0, 1.0, 999), 1);
-        assert_eq!(drag.follow(-298.0, 1.0, 999), 3);
-        assert_eq!((drag.follow(5000.0, 1.0, 999), drag.follow(4990.0, 1.0, 999)), (999, 989));
+        let mut d = drag(50);
+        assert_eq!([-300.0, -298.0].map(|x| d.follow(x, 999)), [1, 3]);
+        assert_eq!(d.follow(5000.0, 999), 999);
+        assert!(d.follow(4990.0, 999) < 960);
     }
 
     #[test]

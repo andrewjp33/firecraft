@@ -47,6 +47,11 @@ impl PixelMesh {
         ((q.x * self.ppp).round() as i64, (q.y * self.ppp).round() as i64)
     }
 
+    /// The rows (from..to) anything drawn can be seen in.
+    pub(crate) fn rows(&self) -> (i64, i64) {
+        (self.clip.1, self.clip.3)
+    }
+
     /// `points` interface points in whole physical pixels (at least 1).
     pub(crate) fn pixels(&self, points: f32) -> i64 {
         ((points * self.ppp).round() as i64).max(1)

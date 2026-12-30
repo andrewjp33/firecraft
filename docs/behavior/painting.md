@@ -127,7 +127,8 @@ Over the canvas the Brush, Eraser and Rubber Stamp hide the pointer and show the
 selection blue (#00A8FF), round (a square Eraser: square), centred on the pointer, its size on
 screen rounded up to an even number of pixels (Fireworks MX, measured 2026-11-26: a 13 px tip drew
 14, 5 drew 6, 3 drew 4, 1 drew 2, 40 drew 40; at 200% 13 drew 26). While the outline is 4 pixels or
-less a small open cross shows as well (2 at 200% did, 3 at 200% didn't). FireCraft's circle takes
+less a small open cross shows as well (2 at 200% did, 3 at 200% didn't); in FireCraft also when the outline is
+all around the view, so that the pointer isn't lost. FireCraft's circle takes
 the pixels within `half - 0.15` of the centre, matching those circles exactly up to 14 pixels (the
 40-pixel one differs in 16 of its 112 pixels). The Pencil keeps a pencil cursor, no outline.
 
@@ -144,9 +145,10 @@ nothing, but a paused one goes on with the new tip.
 * The Edge goes from 0 to 100% by the same steps (Photoshop's by quarters; the user wanted it finer). It is
   a softness, so Shift+`]` makes the tip softer; Photoshop's keys change the hardness, where Shift+`]`
   makes it harder. The user prefers it this way round.
-* **Alt+right-drag** on the canvas changes the size pixel by pixel, right for larger and left for smaller (after
-  Photoshop's; the user's request, 2026-12-30). It takes one canvas pixel of drag for each pixel of size, zoomed out
-  one screen pixel. The tip shows where the drag began. Alt can be let go once it has begun, and Alt+right-click
+* **Alt+right-drag** on the canvas changes the size finely, right for larger and left for smaller (after
+  Photoshop's; the user's request, 2026-12-30): by 1 for each screen pixel up to 200, from there on by half a percent,
+  so that 1 to 1000 takes about 520 pixels, at every zoom. (At first it went by canvas pixels: zoomed in, the
+  screen ended before the size did.) The tip shows where the drag began, with its size as a number. Alt can be let go once it has begun, and Alt+right-click
   opens no context menu with these tools. Many Linux window managers (MATE's among them) keep Alt+drag for
   moving and resizing windows: Ctrl+Alt+right-drag does the same.
 * On keyboards without the brackets there (German, French...), the two keys right of P do the same.
