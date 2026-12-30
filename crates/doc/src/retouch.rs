@@ -20,7 +20,7 @@ pub const MARK: &str = "FCR";
 const MAX_PIXELS: i64 = 40_000_000;
 
 /// The color the erased area shows in when it is looked at in the Symbol Editor.
-const ERASED_COLOR: Rgba = Rgba::new(255, 0, 0, 255);
+pub const ERASED_COLOR: Rgba = Rgba::new(255, 0, 0, 255);
 
 /// Left, top, right, bottom (exclusive).
 type Area = (i64, i64, i64, i64);
@@ -102,8 +102,60 @@ impl Retouch {
     }
 
     /// The Painting layer the Symbol Editor shows on top of the art's: locked, so the art's
-    /// objects are what is worked on until it is unlocked.
-    pub fn layer(&self) -> Layer {
+    /// objects are what is worked on until it is unlocked. Erased Area is always listed, to be
+    /// painted on.
+    pub fn editor_layer(&self) -> Layer {
+        let mut l = self.layer();
+        let mut erased = self.erased.clone().unwrap_or_else(Self::nothing_erased);
+        mark_erased(&mut erased);
+        l.cells = vec![[erased].into_iter().chain(self.paint.clone()).collect()];
+        l
+    }
+
+    /// The Erased Area with nothing erased: a transparent pixel, hidden.
+    pub fn nothing_erased() -> Element {
+        let mut e = Element::new(ElementKind::Bitmap(no_pixels()));
+        e.name = Some(names::local_name("Erased Area"));
+        e.visible = false;
+        mark_erased(&mut e);
+        e
+    }
+
+    /// Whether `e`, on a Painting layer, is its Erased Area.
+    pub fn is_erased_area(e: &Element) -> bool {
+        // (3: written for a while on 2026-12-30.)
+        matches!(e.kind, ElementKind::Bitmap(_)) && e.raw.as_ref().is_some_and(|r| matches!(r.int_of(MARK), Some(2 | 3)))
+    }
+
+    /// Whether `e` is a bitmap with nothing on it but the one pixel of [`nothing_erased`](Self::nothing_erased).
+    pub fn is_blank(e: &Element) -> bool {
+        matches!(&e.kind, ElementKind::Bitmap(b)
+            if (b.image.width(), b.image.height()) == (1, 1) && b.image.get(0, 0).is_none_or(|p| p.a == 0))
+    }
+
+    /// After an edit of the Erased Area `e` (`before`: as it was): only how opaque its pixels are
+    /// counts, so they are red whatever was put there, drawn as they are.
+    pub fn settle_erased(e: &mut Element, before: Option<&Element>) {
+        mark_erased(e);
+        (e.opacity, e.blend) = (100.0, BlendMode::Normal);
+        e.effects.clear();
+        let ElementKind::Bitmap(b) = &mut e.kind else { return };
+        if let Some(ElementKind::Bitmap(old)) = before.map(|e| &e.kind)
+            && old.image.stamp() == b.image.stamp()
+        {
+            return;
+        }
+        if !b.image.pixels().iter().any(|p| p.a > 0) {
+            *b = no_pixels();
+        } else if b.image.pixels().iter().any(|p| p.a > 0 && Rgba { a: 255, ..*p } != ERASED_COLOR) {
+            for p in b.image.pixels_mut().iter_mut().filter(|p| p.a > 0) {
+                *p = Rgba { a: p.a, ..ERASED_COLOR };
+            }
+        }
+    }
+
+    /// [`editor_layer`](Self::editor_layer) with only what there is.
+    fn layer(&self) -> Layer {
         let mut l = Layer::new(names::local_name("Painting"));
         l.shared = true;
         l.locked = true;
@@ -125,17 +177,22 @@ impl Retouch {
         let mut l = layers.remove(at);
         let mut objects: Vec<Element> = l.cells.iter_mut().flat_map(std::mem::take).collect();
         let mut take = |known: &Option<Element>| {
-            let id = known.as_ref()?.id;
-            let i = objects.iter().position(|e| e.id == id && matches!(e.kind, ElementKind::Bitmap(_)))?;
+            let id = known.as_ref()?.id.number();
+            let i = objects.iter().position(|e| e.id.number() == id && matches!(e.kind, ElementKind::Bitmap(_)))?;
             Some(objects.remove(i))
         };
-        out.erased = take(&before.erased);
+        let known = take(&before.erased);
         out.paint = take(&before.paint);
+        out.erased = known.or_else(|| {
+            let i = objects.iter().position(Self::is_erased_area)?;
+            Some(objects.remove(i))
+        });
         if out.paint.is_none() {
             // Painted there with nothing painted before.
             let i = objects.iter().position(|e| matches!(e.kind, ElementKind::Bitmap(_)));
             out.paint = i.map(|i| objects.remove(i));
         }
+        out.erased = out.erased.filter(|e| !matches!(&e.kind, ElementKind::Bitmap(b) if b.image.pixels().iter().all(|p| p.a == 0)));
         // (Looked at in the editor, it still isn't drawn on the canvas.)
         out.erased.iter_mut().for_each(|e| e.visible = false);
         // The layer's eye hides the paint.
@@ -150,6 +207,31 @@ impl Retouch {
             layers.insert(at, l);
         }
         out
+    }
+}
+
+impl Layer {
+    /// Whether it is the Painting layer of a Bitmap symbol's Symbol Editor.
+    pub fn is_painting(&self) -> bool {
+        Retouch::is_layer(self)
+    }
+
+    /// Whether it is neither the Web Layer nor a Painting layer, which stay on top, shared, and as
+    /// they are named.
+    pub fn is_ordinary(&self) -> bool {
+        !self.web && !self.is_painting()
+    }
+}
+
+fn no_pixels() -> Bitmap {
+    Bitmap { x: 0, y: 0, image: RgbaImage::new(1, 1, Rgba::TRANSPARENT) }
+}
+
+fn mark_erased(e: &mut Element) {
+    let raw = e.raw.get_or_insert_with(|| Node::vector("IMG", Vec::new()));
+    if raw.int_of(MARK) != Some(2) {
+        raw.children.retain(|c| !c.is(MARK));
+        raw.children.push(Node::int(MARK, 2));
     }
 }
 

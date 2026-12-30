@@ -207,7 +207,6 @@ impl DocState {
         let clip = self.pixels.as_ref().map(|p| p.local(at.0, at.1, w, h));
         let clear = clear_in(&picture, paint.aware_fill_transparent);
 
-        let layer = layer.unwrap_or_else(|| self.writable_layer());
         self.begin_live_edit(LABEL);
         let target = match target.filter(|_| has_bitmap) {
             Some(t) => {
@@ -216,8 +215,12 @@ impl DocState {
                 t
             }
             None => {
-                let new = Bitmap { x: origin.0, y: origin.1, image: base.clone() };
-                let Some(r) = self.push_new(layer, vec![Element::new(ElementKind::Bitmap(new))]).pop() else {
+                let new = ElementKind::Bitmap(Bitmap { x: origin.0, y: origin.1, image: base.clone() });
+                let (layer, new) = match layer {
+                    Some(l) => (l, Element::new(new)),
+                    None => self.place_for_pixels(new),
+                };
+                let Some(r) = self.push_new(layer, vec![new]).pop() else {
                     self.discard_live_edit();
                     return Err(ContentFilled::NoBitmap);
                 };
@@ -315,7 +318,7 @@ impl DocState {
     /// cut-out.
     fn brush_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         let target = self.paint_target(x, y);
-        if target.is_some() || self.pixels.is_some() || self.hit_test(x, y).is_some() {
+        if target.is_some() || self.pixels.is_some() || self.works_on_painting() || self.hit_test(x, y).is_some() {
             return target;
         }
         let f = self.frame();

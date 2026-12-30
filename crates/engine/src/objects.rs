@@ -528,9 +528,17 @@ impl DocState {
         out
     }
 
+    /// Whether Modify > Group has something to group: not a Bitmap symbol's Painting or Erased Area.
+    pub fn can_group(&self) -> bool {
+        !self.selection.is_empty() && !self.painting_selected()
+    }
+
     /// Modify > Group: the selected objects become one group, placed where the topmost of them
     /// was.
     pub fn group(&mut self) {
+        if !self.can_group() {
+            return;
+        }
         let refs = self.stacking_selection();
         let Some(&top) = refs.last() else { return };
         if self.pixels.is_some() {
@@ -678,7 +686,9 @@ impl DocState {
 
     /// Modify > Arrange: move the selected objects up or down within their layers.
     pub fn arrange(&mut self, how: Arrange) {
-        let refs = self.stacking_selection();
+        let mut refs = self.stacking_selection();
+        // (Painting stays over Erased Area.)
+        refs.retain(|r| !self.on_painting_layer(*r));
         if refs.is_empty() {
             return;
         }
@@ -988,11 +998,15 @@ impl DocState {
     /// content becomes an ordinary object (as if broken apart). They stay selected.
     /// Whether the selected objects may move to layer `layer`: only web objects (slices,
     /// hotspots) go on the Web Layer, and they stay there (Fireworks MX refuses a file with an
-    /// ordinary object on its Web Layer).
+    /// ordinary object on its Web Layer). What is on the Painting layer stays there too, and
+    /// nothing goes on it.
     pub fn selection_fits_layer(&self, layer: usize) -> bool {
-        let Some(target) = self.doc.layers.get(layer) else {
+        let Some(target) = self.doc.layers.get(layer).filter(|l| !l.is_painting()) else {
             return false;
         };
+        if self.painting_selected() {
+            return false;
+        }
         self.selection.iter().all(|r| {
             let from_web = self.doc.layers.get(r.layer).is_some_and(|l| l.web);
             if target.web {
@@ -1083,11 +1097,11 @@ impl DocState {
     }
 
     /// Layers panel: move layer `from` so it ends up at position `to` (indices bottom first;
-    /// the Web Layer stays on top).
+    /// the Web Layer stays on top, a Painting layer under it).
     pub fn move_layer(&mut self, from: usize, to: usize) {
         let n = self.doc.layers.len();
-        let web_top = self.doc.layers.iter().position(|l| l.web).unwrap_or(n);
-        if from >= n || self.doc.layers.get(from).is_some_and(|l| l.web) {
+        let web_top = self.doc.layers.iter().position(|l| !l.is_ordinary()).unwrap_or(n);
+        if from >= n || self.doc.layers.get(from).is_some_and(|l| !l.is_ordinary()) {
             return;
         }
         let to = to.min(web_top.saturating_sub(1)).min(n - 1);
@@ -1127,7 +1141,7 @@ impl DocState {
     /// Rename a layer (Layers panel double-click).
     pub fn rename_layer(&mut self, i: usize, name: &str) {
         let name = name.trim();
-        if name.is_empty() || self.doc.layers.get(i).is_none_or(|l| l.name == name) {
+        if name.is_empty() || self.doc.layers.get(i).is_none_or(|l| l.name == name || l.is_painting()) {
             return;
         }
         let name = name.to_owned();

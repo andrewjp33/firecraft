@@ -1123,6 +1123,7 @@ anti-alias	Classic	Classico
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	I limiti della selezione. Ridimensionare o spostare da qui i pixel selezionati non è ancora possibile.
 	The texture makes the fill transparent instead of lighter	La texture rende il riempimento trasparente invece che più chiaro
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Il livello Web contiene oggetti area attiva e sezione. Non può essere rinominato, reso non condiviso, duplicato o eliminato.
+	The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, duplicated, or deleted.	Il livello Pittura contiene ciò che è stato dipinto e cancellato sulla tela. Non può essere rinominato, reso non condiviso, duplicato o eliminato.
 	Theme:	Tema:
 	Thick	Spesso
 	Thin	Sottile

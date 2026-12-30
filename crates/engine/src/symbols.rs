@@ -288,7 +288,7 @@ impl DocState {
     /// itself, still the mask). Not with pixels selected.
     pub fn can_convert_to_symbol(&self) -> bool {
         let refs = self.stacking_selection();
-        if refs.is_empty() || self.pixels.is_some() || self.selection_bounds().is_none() {
+        if refs.is_empty() || self.pixels.is_some() || self.selection_bounds().is_none() || self.painting_selected() {
             return false;
         }
         match refs.as_slice() {
@@ -803,10 +803,14 @@ impl DocState {
     }
 }
 
-/// The Painting layer with `retouch` on top of a Symbol Editor's `layers` (in place of the one there).
+/// The Painting layer with `retouch` on top of a Symbol Editor's `layers` (in place of the one there,
+/// Erased Area staying shown if it is).
 fn show_retouch(layers: &mut Vec<Layer>, retouch: &Retouch) {
-    let new = retouch.layer();
-    if let Some(l) = layers.iter_mut().find(|l| Retouch::is_layer(l)) {
+    let mut new = retouch.editor_layer();
+    if let Some(l) = layers.iter_mut().find(|l| l.is_painting()) {
+        let shown = l.cells.iter().flatten().any(|e| Retouch::is_erased_area(e) && e.visible);
+        let erased = new.cells.iter_mut().flatten().filter(|e| Retouch::is_erased_area(e));
+        erased.for_each(|e| e.visible = shown);
         l.cells = new.cells;
         return;
     }

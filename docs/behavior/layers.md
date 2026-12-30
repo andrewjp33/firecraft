@@ -180,3 +180,6 @@ Paste puts it back on a Web Layer, also in a new document (the user's test, 2026
 the Web Layer, nor web objects off it (no drop line there); drawing and pasting already go to a
 normal layer when the Web Layer is current.
 
+A Bitmap symbol's Painting layer in the Symbol Editor (FireCraft) has rules like these:
+[symbols.md](symbols.md#the-painting-layer-in-the-symbol-editor).
+

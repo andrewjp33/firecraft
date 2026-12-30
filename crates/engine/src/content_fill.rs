@@ -165,6 +165,9 @@ impl DocState {
     /// a new one), and the layer it is on.
     pub(crate) fn lay_into(&self, x: f64, y: f64) -> (Option<ElementRef>, Option<usize>) {
         let target = self.paint_target(x, y);
+        if self.works_on_painting() {
+            return (target, None);
+        }
         let layer = target.or_else(|| self.hit_test(x, y)).map(|r| r.layer);
         let plain = |e: &Element| e.effects.is_empty() && e.opacity >= 100.0 && e.blend == BlendMode::Normal;
         (target.filter(|t| !t.is_nested() && self.element(*t).is_some_and(plain)), layer)

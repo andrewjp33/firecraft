@@ -189,7 +189,9 @@ impl DocState {
             return None;
         }
         let selected = self.selection.iter().copied().find(|r| self.paints_on_symbol(*r));
-        selected.or_else(|| self.hit_test(x, y).filter(|r| self.paints_on_symbol(*r)))
+        // (On the Painting layer whatever is under the pointer isn't what is worked on.)
+        let under = || self.hit_test(x, y).filter(|r| self.paints_on_symbol(*r) && !self.works_on_painting());
+        selected.or_else(under)
     }
 
     /// What a stroke on instance `r` works with.
@@ -630,11 +632,12 @@ pub(crate) mod tests {
     #[test]
     fn the_symbol_editor_shows_the_work_and_keeps_to_its_own_undo() {
         let (mut s, id) = editor();
-        assert!(painting(&s.docs[1]).locked && painting(&s.docs[1]).elements(0).is_empty());
+        let empty = |s: &Session| matches!(painting(&s.docs[1]).elements(0), [e] if Retouch::is_erased_area(e) && Retouch::is_blank(e));
+        assert!(painting(&s.docs[1]).locked && empty(&s));
         // Painted on the canvas while the editor is open.
         stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
         s.sync_symbols();
-        assert_eq!(painting(&s.docs[1]).elements(0).len(), 1);
+        assert_eq!(painting(&s.docs[1]).elements(0).len(), 2);
         // The art changes in the editor: the paint stays, and the document can still undo it.
         s.docs[1].edit("Move", |d| d.doc.layers[0].cells[0][0].translate(6.0, 0.0));
         s.sync_symbols();
@@ -646,7 +649,7 @@ pub(crate) mod tests {
         s.sync_symbols();
         assert!(retouch(&s.docs[0], id).is_empty());
         assert_eq!(s.docs[0].doc.symbols[0].layers, moved, "the editor's change stays");
-        assert!(painting(&s.docs[1]).elements(0).is_empty());
+        assert!(empty(&s));
         s.docs[0].redo();
         s.sync_symbols();
         assert!(retouch(&s.docs[0], id).paint.is_some());
@@ -673,10 +676,191 @@ pub(crate) mod tests {
         s.sync_symbols();
         assert!(retouch(&s.docs[0], id).is_empty());
         assert!(s.docs[0].doc.render(0) == whole);
-        // Something else put on the layer isn't lost.
+        assert!(Retouch::is_blank(&s.docs[1].doc.layers[at].elements(0)[0]), "listed all the same");
+        // Something else put on the layer goes on the art's.
+        let art = s.docs[1].doc.layers[0].elements(0).len();
         s.docs[1].edit("Add", |d| d.doc.layers[at].cells[0].push(Element::new(ElementKind::Group(Vec::new()))));
+        assert_eq!(s.docs[1].doc.layers[at].elements(0).len(), 1);
+        assert_eq!(s.docs[1].doc.layers[0].elements(0).len(), art + 1);
         s.sync_symbols();
-        assert_eq!(s.docs[0].doc.symbols[0].layers.len(), 3);
+        assert_eq!(s.docs[0].doc.symbols[0].layers.len(), 2);
+    }
+
+    /// The Symbol Editor's document with the Painting layer unlocked and current, and where that is.
+    fn on_painting(s: &mut Session) -> usize {
+        let d = &mut s.docs[1];
+        let at = d.painting_layer().expect("the layer");
+        d.doc.layers[at].locked = false;
+        d.selection = vec![ElementRef::new(0, 0)];
+        d.set_current_layer(at);
+        assert!(d.selection.is_empty(), "the bitmap tools now work on this layer");
+        at
+    }
+
+    /// Where the middle of the art is in the Symbol Editor.
+    fn middle(d: &DocState) -> (f64, f64) {
+        let (x, y, w, h) = d.element(ElementRef::new(0, 0)).and_then(Element::bounds).expect("art");
+        ((x + w / 2.0).floor() + 0.5, (y + h / 2.0).floor() + 0.5)
+    }
+
+    #[test]
+    fn the_first_stroke_on_the_painting_layer_makes_painting() {
+        let (mut s, id) = editor();
+        let at = on_painting(&mut s);
+        let art = s.docs[1].doc.layers[0].clone();
+        let (x, y) = middle(&s.docs[1]);
+        assert!(!s.docs[1].begin_paint(PaintTool::Eraser, x, y, &options()), "nothing to erase there");
+        for k in 0..2 {
+            stroke(&mut s.docs[1], PaintTool::Brush, &[(x, y + 8.0 * f64::from(k)), (x + 20.0, y)], &options());
+            assert_eq!(s.docs[1].selection, vec![ElementRef::new(at, 1)], "one Painting, over Erased Area");
+            s.docs[1].selection.clear();
+        }
+        stroke(&mut s.docs[1], PaintTool::Eraser, &[(x + 20.0, y), (x + 21.0, y)], &options());
+        assert_eq!(s.docs[1].doc.layers[0], art, "the art is left alone");
+        assert_eq!(s.docs[1].doc.layers[at].elements(0).len(), 2);
+        s.sync_symbols();
+        let r = retouch(&s.docs[0], id);
+        assert!(r.paint.is_some() && r.erased.is_none());
+        // A fill makes it too.
+        let (mut s, id) = editor();
+        on_painting(&mut s);
+        s.docs[1].paint_bucket(x, y, &options());
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).paint.is_some());
+        // With a bitmap in the art selected that is what is painted on.
+        s.docs[1].selection = vec![ElementRef::new(0, 0)];
+        stroke(&mut s.docs[1], PaintTool::Brush, &[(x, y), (x + 20.0, y)], &options());
+        assert_eq!(s.docs[1].selection, vec![ElementRef::new(0, 0)]);
+    }
+
+    #[test]
+    fn brushing_on_the_erased_area_hides_the_art_in_red() {
+        let (mut s, id) = editor();
+        let whole = s.docs[0].doc.render(0);
+        let at = on_painting(&mut s);
+        let (x, y) = middle(&s.docs[1]);
+        let erased = ElementRef::new(at, 0);
+        s.docs[1].show_picked(&[erased]);
+        s.docs[1].selection = vec![erased];
+        s.docs[1].drop_empty_bitmaps();
+        let mut opts = options();
+        opts.stroke = Some(Rgba::new(0, 90, 255, 255));
+        opts.paint.blend = firecraft_raster::BlendMode::Multiply;
+        stroke(&mut s.docs[1], PaintTool::Brush, &[(x, y), (x + 20.0, y)], &opts);
+        assert_eq!(s.docs[1].selection, vec![erased]);
+        let red = |s: &Session| {
+            let ElementKind::Bitmap(b) = &s.docs[1].doc.layers[at].elements(0)[0].kind else { return false };
+            b.image.pixels().iter().any(|p| p.a > 0) && b.image.pixels().iter().all(|p| p.a == 0 || (p.r, p.g, p.b) == (255, 0, 0))
+        };
+        assert!(red(&s));
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).erased.is_some() && s.docs[0].doc.render(0) != whole);
+        // Filled in another color it is red as well.
+        opts.fill = Some(Rgba::new(0, 200, 0, 255));
+        opts.paint.blend = firecraft_raster::BlendMode::Normal;
+        s.docs[1].paint_bucket(x, y, &opts);
+        assert!(red(&s));
+        // Erasing brings the art back, and it stays listed when nothing is left.
+        opts.paint.eraser_size = 200;
+        stroke(&mut s.docs[1], PaintTool::Eraser, &[(x, y), (x + 20.0, y)], &opts);
+        s.docs[1].selection.clear();
+        s.docs[1].drop_empty_bitmaps();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).is_empty() && s.docs[0].doc.render(0) == whole);
+        assert_eq!(s.docs[1].doc.layers[at].elements(0).len(), 1);
+        // With nothing erased a fill hides all of it.
+        s.docs[1].selection = vec![erased];
+        s.docs[1].paint_bucket(x, y, &opts);
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).erased.is_some());
+    }
+
+    #[test]
+    fn the_painting_layer_stays_as_it_is() {
+        let (mut s, _) = editor();
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        s.sync_symbols();
+        let at = on_painting(&mut s);
+        let d = &mut s.docs[1];
+        let (web, before) = (at + 1, d.doc.layers.clone());
+        assert!(d.doc.layers[web].web && at == web - 1);
+        d.move_layer(at, 0);
+        d.rename_layer(at, "Mine");
+        d.delete_layer(at);
+        d.delete_selection_or_layer();
+        d.duplicate_layer(1, crate::CopyPlace::Top);
+        d.unshare_layer(at, true);
+        d.new_sublayer();
+        let both = vec![ElementRef::new(at, 0), ElementRef::new(at, 1)];
+        for selected in [vec![both[0]], vec![both[1]], both.clone()] {
+            d.selection = selected;
+            d.group();
+            d.group_as_mask();
+            d.add_mask(true);
+            d.flatten_selection();
+            d.merge_down();
+            assert!(d.convert_to_symbol("S", SymbolKind::Graphic).is_none());
+            d.arrange(crate::Arrange::BringToFront);
+            d.move_selection_into(0, None, 0);
+            d.set_blend(firecraft_raster::BlendMode::Multiply);
+            d.set_effects(vec![EffectEntry { params: Vec::new(), effect: None }], "Add Effect");
+            assert!(!d.can_group() && !d.can_animate_selection() && !d.selection_fits_layer(0));
+        }
+        d.selection = vec![both[0]];
+        d.set_opacity(50.0, false);
+        assert!(d.doc.layers == before, "nothing changed");
+        assert_eq!(d.history.next_undo(), None, "and no undo step");
+        d.selection = vec![both[1]];
+        d.set_opacity(50.0, false);
+        assert_eq!(d.doc.layers[at].elements(0)[1].opacity, 50.0);
+        // Pasted attributes give Painting only their opacity.
+        d.selection = vec![ElementRef::new(0, 0)];
+        d.set_blend(firecraft_raster::BlendMode::Multiply);
+        let clip = d.copy().expect("a clipboard");
+        d.selection = both.clone();
+        d.paste_attributes(&clip);
+        let kept = d.doc.layers[at].elements(0);
+        assert!(kept.iter().all(|e| e.blend == firecraft_raster::BlendMode::Normal && e.opacity == 100.0));
+        // A layer never goes over it, a new one neither.
+        d.new_layer();
+        assert!(d.doc.layers[at].is_ordinary() && d.doc.layers[web].is_painting());
+        d.move_layer(0, web);
+        assert!(d.doc.layers[web].is_painting());
+        // Flatten Layers leaves it.
+        d.flatten_layers();
+        assert_eq!(d.doc.layers.iter().map(firecraft_doc::Layer::is_ordinary).collect::<Vec<_>>(), [true, false, false]);
+        assert_eq!(d.doc.layers[1].elements(0).len(), 2);
+    }
+
+    #[test]
+    fn new_objects_go_under_the_painting_layer() {
+        let (mut s, _) = editor();
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        s.sync_symbols();
+        let at = on_painting(&mut s);
+        let d = &mut s.docs[1];
+        d.add_element(Element::new(ElementKind::Group(Vec::new())), "Rectangle");
+        assert_eq!(d.selection, vec![ElementRef::new(0, 1)]);
+        // A copy of Painting is an ordinary bitmap.
+        d.set_current_layer(at);
+        d.selection = vec![ElementRef::new(at, 1)];
+        d.duplicate(true);
+        assert_eq!(d.selection, vec![ElementRef::new(0, 2)]);
+        assert_eq!(d.doc.layers[at].elements(0).len(), 2);
+        d.selection = vec![ElementRef::new(at, 0), ElementRef::new(at, 1)];
+        d.duplicate_moved(5.0, 5.0);
+        assert_eq!(d.doc.layers[at].elements(0).len(), 2);
+        assert_eq!(d.doc.layers[0].elements(0).len(), 5);
+        // With no layer to take them, on a new one.
+        d.doc.layers[0].locked = true;
+        d.selection = vec![ElementRef::new(at, 1)];
+        d.duplicate(true);
+        assert_eq!(d.selection, vec![ElementRef::new(1, 0)]);
+        assert!(d.doc.layers[1].is_ordinary() && d.doc.layers[2].is_painting());
+        // Deleted, Painting is gone and Erased Area still there.
+        d.selection = vec![ElementRef::new(2, 0), ElementRef::new(2, 1)];
+        d.delete();
+        assert!(matches!(d.doc.layers[2].elements(0), [e] if Retouch::is_blank(e)));
     }
 
     #[test]

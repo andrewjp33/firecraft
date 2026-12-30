@@ -649,7 +649,10 @@ impl DocState {
     pub(crate) fn paint_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         match &self.pixels {
             // A marquee drawn with no bitmap being edited: a new bitmap.
-            Some(p) => p.target.filter(|t| self.has_pixels(*t)),
+            Some(p) => match p.target {
+                Some(t) => Some(t).filter(|t| self.has_pixels(*t)),
+                None => self.painting_target().filter(|_| self.works_on_painting()),
+            },
             None => self.pixel_target(x, y),
         }
     }
@@ -689,8 +692,14 @@ impl DocState {
         if matches!(tool, PaintTool::Eraser | PaintTool::RubberStamp) && target.is_none() {
             return false;
         }
+        // On the Erased Area only how opaque the paint is counts.
+        let on_erased = target.is_some_and(|r| self.is_erased_area(r));
         let color = match tool {
             PaintTool::Eraser | PaintTool::RubberStamp => Rgba::TRANSPARENT,
+            _ if on_erased => {
+                let Some(c) = opts.stroke else { return false };
+                Rgba { a: c.a, ..firecraft_doc::retouch::ERASED_COLOR }
+            }
             PaintTool::Pencil if paint.pencil_auto_erase => {
                 let Some(stroke) = opts.stroke else { return false };
                 let under = target.and_then(|r| match self.element(r).map(|e| &e.kind) {
@@ -753,12 +762,7 @@ impl DocState {
             }
             None => {
                 let buf = RgbaImage::new(cw.max(1) as u32, ch.max(1) as u32, Rgba::TRANSPARENT);
-                let layer = self.writable_layer();
-                let el = Element::new(ElementKind::Bitmap(Bitmap {
-                    x: 0,
-                    y: 0,
-                    image: buf.clone(),
-                }));
+                let (layer, el) = self.place_for_pixels(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image: buf.clone() }));
                 let Some(r) = self.push_new(layer, vec![el]).pop() else {
                     self.discard_live_edit();
                     return false;
@@ -801,8 +805,10 @@ impl DocState {
         } else {
             Vec::new()
         };
+        let shown = self.on_painting_layer(target);
         if let Some(e) = self.element_mut(target) {
             e.live = true;
+            e.visible |= shown;
         }
         self.live_paint = Some(LivePaint {
             tool,
@@ -821,7 +827,7 @@ impl DocState {
                 PaintTool::RubberStamp => (u32::from(paint.opacity.min(100)) * 255 / 100) as u8,
                 PaintTool::Brush | PaintTool::Pencil => percent(paint.opacity),
             },
-            blend: paint.blend,
+            blend: if on_erased && paint.blend != BlendMode::Erase { BlendMode::Normal } else { paint.blend },
             stroke,
             erase,
             seed,
@@ -1319,13 +1325,21 @@ impl DocState {
     /// What a fill pressed at this point works on, and the pixels of it the fill can reach
     /// (`true`: all of them; otherwise only its opaque area).
     pub(crate) fn fill_target(&self, x: f64, y: f64) -> Option<(FillArea, bool)> {
+        let (cw, ch) = (i64::from(self.doc.width.max(1)), i64::from(self.doc.height.max(1)));
+        let canvas = || Bitmap { x: 0, y: 0, image: RgbaImage::new(cw as u32, ch as u32, Rgba::TRANSPARENT) };
         let Some(sel) = &self.pixels else {
-            let target = self.pixel_target(x, y)?;
+            let Some(target) = self.pixel_target(x, y) else {
+                // Nothing painted yet on the Painting layer: a new bitmap.
+                return self.works_on_painting().then(|| (FillArea { target: None, bitmap: canvas() }, true));
+            };
             let Some(ElementKind::Bitmap(b)) = self.element(target).map(|e| &e.kind) else {
                 return None;
             };
             // An empty bitmap (Insert > Empty Bitmap) is all there until it is left.
             let fresh = self.is_empty_bitmap(target);
+            if fresh && self.is_erased_area(target) {
+                return Some((FillArea { target: Some(target), bitmap: canvas() }, true));
+            }
             return Some((FillArea { target: Some(target), bitmap: b.clone() }, fresh));
         };
         // A pixel selection: Fireworks MX works on the bitmap being edited as if it covered the
@@ -1337,7 +1351,8 @@ impl DocState {
             sel.x + sel.mask.width() as i64,
             sel.y + sel.mask.height() as i64,
         );
-        let Some(target) = sel.target else {
+        let painting = || self.painting_target().filter(|_| self.works_on_painting());
+        let Some(target) = sel.target.or_else(painting) else {
             // A marquee drawn on empty canvas: a new bitmap.
             let (l, t, r, b) = mask_rect;
             let bitmap = Bitmap {
@@ -1401,24 +1416,27 @@ impl DocState {
     /// current one, and becomes the bitmap being edited.
     pub(crate) fn put_filled(&mut self, label: &str, area: FillArea, layer: Option<usize>) {
         let FillArea { target, bitmap } = area;
-        let layer = match target {
-            Some(t) => t.layer,
-            None => layer.unwrap_or_else(|| self.writable_layer()),
-        };
+        let shown = target.is_some_and(|t| self.on_painting_layer(t));
         self.edit(label, |s| {
             let r = match target {
                 Some(t) => {
                     if let Some(Element {
                         kind: ElementKind::Bitmap(b),
+                        visible,
                         ..
                     }) = s.element_mut(t)
                     {
                         *b = bitmap;
+                        *visible |= shown;
                     }
                     t
                 }
                 None => {
-                    let new = Element::new(ElementKind::Bitmap(bitmap));
+                    let new = ElementKind::Bitmap(bitmap);
+                    let (layer, new) = match layer {
+                        Some(l) => (l, Element::new(new)),
+                        None => s.place_for_pixels(new),
+                    };
                     let Some(r) = s.push_new(layer, vec![new]).pop() else {
                         return;
                     };

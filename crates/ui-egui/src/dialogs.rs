@@ -86,9 +86,16 @@ pub struct Dialogs {
     pub share_layer: Option<ShareLayer>,
     pub duplicate_layer: Option<DuplicateLayer>,
     pub share_to_pages: Option<ShareToPages>,
-    /// The Web Layer can't be renamed, unshared, duplicated or deleted (Fireworks MX's notice);
-    /// the value is its Don't show again box.
-    pub web_layer_notice: Option<bool>,
+    /// The Web Layer or a Painting layer can't be renamed, unshared, duplicated or deleted
+    /// (Fireworks MX's notice).
+    pub layer_notice: Option<LayerNotice>,
+}
+
+/// Which layer the notice is about, and its Don't show again box.
+#[derive(Clone, Copy, Debug)]
+pub struct LayerNotice {
+    painting: bool,
+    dont_show: bool,
 }
 
 /// The Animate dialog (Fireworks MX's, values as it shows them).
@@ -151,7 +158,7 @@ impl Dialogs {
             || self.share_layer.is_some()
             || self.duplicate_layer.is_some()
             || self.share_to_pages.is_some()
-            || self.web_layer_notice.is_some()
+            || self.layer_notice.is_some()
     }
 }
 
@@ -554,7 +561,7 @@ impl Default for Dialogs {
             share_layer: None,
             duplicate_layer: None,
             share_to_pages: None,
-            web_layer_notice: None,
+            layer_notice: None,
         }
     }
 }
@@ -733,21 +740,26 @@ fn duplicate_layer(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Renaming, unsharing, duplicating or deleting the Web Layer: Fireworks MX's notice, unless
-/// its Don't show again was ticked (then nothing happens, as in Fireworks MX).
-pub(crate) fn offer_web_layer_notice(app: &mut FireCraftApp) {
-    if app.prefs.web_layer_notice {
-        app.dialogs.web_layer_notice = Some(false);
+/// Renaming, unsharing, duplicating or deleting the Web Layer (or the Painting layer of a Bitmap
+/// symbol, `painting`): Fireworks MX's notice, unless its Don't show again was ticked (then nothing
+/// happens, as in Fireworks MX).
+pub(crate) fn offer_layer_notice(app: &mut FireCraftApp, painting: bool) {
+    if if painting { app.prefs.painting_layer_notice } else { app.prefs.web_layer_notice } {
+        app.dialogs.layer_notice = Some(LayerNotice { painting, dont_show: false });
     }
 }
 
 /// "The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated
-/// or deleted." (Fireworks MX's words), with Don't show again and OK.
-fn web_layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
-    let Some(mut dont_show) = app.dialogs.web_layer_notice else { return };
+/// or deleted." (Fireworks MX's words), with Don't show again and OK. The Painting layer's is alike.
+fn layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(LayerNotice { painting, mut dont_show }) = app.dialogs.layer_notice else { return };
     let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
     dialog("FireCraft").show(ctx, |ui| {
-        ui.label(tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted."));
+        ui.label(if painting {
+            tl!("The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, duplicated, or deleted.")
+        } else {
+            tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.")
+        });
         ui.separator();
         ui.horizontal(|ui| {
             ui.checkbox(&mut dont_show, tl!("Don't show again"));
@@ -755,11 +767,11 @@ fn web_layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
             ok |= ui.button(tl!("OK")).clicked();
         });
     });
-    app.dialogs.web_layer_notice = Some(dont_show);
+    app.dialogs.layer_notice = Some(LayerNotice { painting, dont_show });
     if ok {
-        app.dialogs.web_layer_notice = None;
+        app.dialogs.layer_notice = None;
         if dont_show {
-            app.prefs.web_layer_notice = false;
+            *(if painting { &mut app.prefs.painting_layer_notice } else { &mut app.prefs.web_layer_notice }) = false;
         }
     }
 }
@@ -1352,7 +1364,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     share_layer(app, ctx);
     duplicate_layer(app, ctx);
     share_to_pages(app, ctx);
-    web_layer_notice(app, ctx);
+    layer_notice(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);
     convert_symbol(app, ctx);

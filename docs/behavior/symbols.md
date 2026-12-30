@@ -318,8 +318,8 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   stay through them, as for other symbols.
 * **Symbol Editor**: a locked Painting layer on top holds "Painting" and the hidden "Erased Area" (red
   where the art is gone). The editor always shows the art whole, and must keep a way to (the user's
-  rule): should it ever show what is erased as erased, it needs a switch for that. Unlock the layer to change either:
-  erasing from the Erased Area brings the art back.
+  rule): should it ever show what is erased as erased, it needs a switch for that. Unlock the layer to
+  work on either (below).
 * **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
   which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a
   Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
@@ -334,6 +334,29 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
   up to 0.5 s at that size.
+
+### The Painting layer in the Symbol Editor
+
+Decided with the user (2026-12-30): restricted like the Web Layer, but the bitmap tools work on it.
+
+* The layer stays on top (under the Web Layer), shared across frames, with its name. It can't be
+  duplicated or deleted, and has no sublayers; Flatten Layers and Merge Down leave it out. Where the
+  Web Layer shows its notice this one shows its own, with its own **Don't show again**
+  (`painting_layer_notice`). The eye and the lock work as on any layer.
+* **Only the two bitmaps are on it.** New objects (shapes, paths, text, pasted, or duplicated ones)
+  go on the nearest unlocked layer below it, a new one if there is none; nothing can be dragged onto
+  it or off it. Copy or Cut, then Paste, takes a bitmap elsewhere.
+* **Painting** has its opacity, but no blend mode or effects. **Erased Area** has none of them: only how
+  opaque its pixels are counts. Neither can be grouped, masked, flattened, arranged, or converted to a
+  symbol. (A blend mode or effects from an earlier file stay as they are.) They can be moved,
+  transformed, hidden, locked, and deleted: that clears the paint, or brings all the art back.
+* **Bitmap tools** work on the selected one of the two. With the layer current, unlocked, and nothing
+  selected they work on Painting, whatever is under the pointer, and the first Brush or Pencil stroke
+  or fill makes it. (Picking the layer deselects what is on others; a bitmap selected on another layer
+  is still what they work on.)
+* **Erased Area** is always listed, even with nothing erased (then it is a transparent pixel, not part
+  of the symbol). Brushing on it hides the art, erasing on it brings the art back. Whatever is put
+  there turns red, in any color or blend mode. Selecting it in the Layers panel shows it.
 
 ## Animation symbols
 

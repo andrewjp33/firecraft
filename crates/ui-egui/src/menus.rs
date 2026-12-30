@@ -43,6 +43,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let has_pixels = app.session.active_doc().is_some_and(|d| d.pixels.is_some());
     let has_objects = app.session.active_doc().is_some_and(|d| !d.selection.is_empty());
     let several = app.session.active_doc().is_some_and(|d| d.selection.len() >= 2);
+    let can_group = app.session.active_doc().is_some_and(|d| d.can_group());
     let can_ungroup = app.session.active_doc().is_some_and(|d| d.can_ungroup());
     let can_flatten = app.session.active_doc().is_some_and(|d| d.can_flatten_selection());
     let can_merge = app.session.active_doc().is_some_and(|d| d.can_merge_down());
@@ -306,7 +307,7 @@ pub fn menu_bar(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             ui.menu_button(tl!("Combine Paths"), |ui| combine_items(app, ui));
             todo(ui, tl!("Alter Path"), "");
             ui.separator();
-            if item(ui, tl!("Group"), "Ctrl+G", has_objects) {
+            if item(ui, tl!("Group"), "Ctrl+G", can_group) {
                 with_doc(app, |d| d.group());
             }
             if item(ui, tl!("Ungroup"), "Ctrl+Shift+G", can_ungroup) {
@@ -525,6 +526,9 @@ fn animation_items(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 
 /// Modify > Arrange (also in the canvas context menu).
 fn arrange_items(app: &mut FireCraftApp, ui: &mut egui::Ui, has_objects: bool) {
+    // (A Bitmap symbol's Painting stays over its Erased Area.)
+    let movable = |d: &DocState| d.selection.iter().any(|r| !d.on_painting_layer(*r));
+    let has_objects = has_objects && app.session.active_doc().is_some_and(movable);
     for (label, key, how) in ARRANGE {
         if item(ui, tl!(label), key, has_objects) {
             with_doc(app, |d| d.arrange(how));
@@ -612,13 +616,14 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let (id, layer, single_frame) = (d.id, d.doc.current_layer, d.doc.frames.len() <= 1);
     let current = d.doc.layers.get(layer);
     let (shared, name) = current.map_or((false, String::new()), |l| (l.shared, if l.web { tl!("Web Layer").to_owned() } else { l.name.clone() }));
-    // The Web Layer's items show Fireworks MX's notice instead.
-    let web = current.is_some_and(|l| l.web);
+    // The Web Layer's items show Fireworks MX's notice instead, the Painting layer's one like it.
+    let fixed = current.is_some_and(|l| !l.is_ordinary());
+    let painting = current.is_some_and(firecraft_doc::Layer::is_painting);
     // (Sublayers can't be shared across frames, as in Fireworks CS6: docs/behavior/layers.md.)
     let sub = d.current_sublayer().is_some();
-    let can_share = (web || d.can_share_layer(layer)) && !sub;
+    let can_share = (fixed || d.can_share_layer(layer)) && !sub;
     let can_sub = d.can_add_sublayer();
-    let can_delete = web || sub || d.doc.layers.iter().filter(|l| !l.web).count() > 1;
+    let can_delete = fixed || sub || d.doc.layers.iter().filter(|l| l.is_ordinary()).count() > 1;
     let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
     let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
     if item(ui, tl!("New Image"), "", true) {
@@ -631,17 +636,17 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     if item(ui, tl!("New Sublayer"), "", can_sub) {
         with_doc(app, |d| d.new_sublayer());
     }
-    if item(ui, tl!("Duplicate Layer..."), "", web || can_sub) {
-        if web {
-            crate::dialogs::offer_web_layer_notice(app);
+    if item(ui, tl!("Duplicate Layer..."), "", fixed || can_sub) {
+        if fixed {
+            crate::dialogs::offer_layer_notice(app, painting);
         } else {
             app.dialogs.duplicate_layer = Some(crate::dialogs::DuplicateLayer { doc: id, ..Default::default() });
         }
     }
     let mut on = shared;
     let clicked = ui.add_enabled(can_share, egui::Checkbox::new(&mut on, tl!("Share This Layer"))).clicked();
-    if clicked && web {
-        crate::dialogs::offer_web_layer_notice(app);
+    if clicked && fixed {
+        crate::dialogs::offer_layer_notice(app, painting);
         ui.close();
     } else if clicked && single_frame {
         // One frame: nothing to delete or copy, and Fireworks MX doesn't ask.
@@ -660,8 +665,8 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     todo(ui, tl!("Single Layer Editing"), "");
     if item(ui, tl!("Delete Layer"), "", can_delete) {
-        if web {
-            crate::dialogs::offer_web_layer_notice(app);
+        if fixed {
+            crate::dialogs::offer_layer_notice(app, painting);
         } else {
             with_doc(app, |d| d.delete_current_layer());
         }
@@ -704,7 +709,7 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     };
     let has_pixels = d.pixels.is_some();
     let has_objects = !d.selection.is_empty();
-    let can_ungroup = d.can_ungroup();
+    let (can_group, can_ungroup) = (d.can_group(), d.can_ungroup());
     let can_flatten = d.can_flatten_selection();
     let can_merge = d.can_merge_down();
     let can_flatten_layers = d.can_flatten_layers();
@@ -779,7 +784,7 @@ pub(crate) fn context_menu(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.menu_button(tl!("Arrange"), |ui| arrange_items(app, ui, true));
         ui.menu_button(tl!("Transform"), |ui| transform_items(app, ui, true));
         ui.separator();
-        if item(ui, tl!("Group"), "Ctrl+G", true) {
+        if item(ui, tl!("Group"), "Ctrl+G", can_group) {
             with_doc(app, |d| d.group());
         }
         if item(ui, tl!("Ungroup"), "Ctrl+Shift+G", can_ungroup) {
