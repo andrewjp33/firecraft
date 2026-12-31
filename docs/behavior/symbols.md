@@ -47,7 +47,7 @@ transform (rotation, skew, flip, perspective) applies on top, so a 9-slice insta
 slices under every transform. Instances smaller than the corners scale plainly.
 
 FireCraft writes `NGSv` the way Fireworks CS does (after `GDSv`; `NGLb` 0, `NGKi` ff0000ff,
-the four `NGCf`, empty `NGMv`/`NGVv`), so 9-slice symbols made or edited in FireCraft keep
+the four `NGCf`, the symbol's size `NGMv`, the view it was edited in `NGVv`), so 9-slice symbols made or edited in FireCraft keep
 their guides for CS, while Fireworks MX opens the file normally and scales them plainly
 (checked: MX opens a FireCraft file with a 9-slice symbol; a CS file's `NGSv` survives a
 FireCraft save unchanged). Guides are enabled in Convert to Symbol or the Library and moved
@@ -68,11 +68,21 @@ of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
   line's start one font size above the baseline. An instance narrower than its symbol doesn't show those
   at all, and one whose stored picture reaches the symbol's left or top edge goes to that corner (the
   "2" in `9slicesymbol.png`). On an axis that isn't stretched, every strip counts as a corner's.
-* **Bitmaps** across both guides of an axis are sliced. Others keep their size in a corner; elsewhere
-  they are placed and scaled as the whole symbol is, but one along an edge doesn't grow across it.
+* **Bitmaps** (measured again on 2026-12-30 with 50 placements of one, enlarged and shrunk: 48 are the
+  same picture within 12 levels, two in an upper corner are a pixel lower in CS6) keep their size in a
+  corner. Elsewhere a bitmap's box is scaled as the whole symbol is, and the bitmap is sliced within that
+  box: what is past a guide keeps its size. One along an edge doesn't grow across it (it stays at its
+  outer side), and shrunk it is scaled plainly on both axes. Boxes are on whole pixels: the start rounded,
+  the size rounded up.
+* **Bitmap masks** are sliced only over a lone path. Over anything else (a bitmap, two objects, a group) the
+  mask is scaled as the whole symbol is, while what is behind it is sliced. (Not matched: over a lone
+  bitmap that isn't in the middle, CS6 leaves the mask unscaled.)
 
-Not measured: a bitmap across both guides of one axis only, several lines of text, text turned or scaled
-in its symbol, symbols in symbols.
+CS6 takes the symbol's size from the file (`NGMv`). Until 2026-12-30 FireCraft left `NGMv` and `NGVv` empty, and
+CS6 then moved bitmaps along the edges and in the corners elsewhere, some of them 19,000 pixels away.
+Any view will do. FireCraft fills in what is missing when it saves, and `ATMv` too.
+
+Not measured: several lines of text, text turned or scaled in its symbol, symbols in symbols.
 
 Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
 moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.
@@ -288,15 +298,20 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   Symbol or the Library and moved in the Symbol Editor, and every tool above works on the sliced
   instances. `crates/doc/src/route.rs` has the way from the symbol's pixels to the canvas (the slices,
   then the rest of the matrix); the instance is drawn along it and strokes go back along it.
-  * The symbol is sliced as one picture in both settings of *Perspective symbols*, unlike
-    [Classic](#9-slice-symbols-fireworks-cs) for other symbols: text in it stretches too.
+  * With *Perspective symbols: Pixel correct* the symbol is sliced as one picture: text in it stretches too.
+  * With **Classic** (the user's choice) a stroke is drawn as in Pixel correct, so it follows the pointer, and
+    once it is released the instance looks as Fireworks CS6 shows the saved file: the art and the paint are
+    each sliced for themselves by [its rules](#9-slice-symbols-fireworks-cs). So paint can move when it is
+    released, and what is erased moves too, except over a lone path. It is the same pixels in the symbol:
+    the other setting shows them where they were drawn. The bitmap tools (marquee, fill, copy) go by the
+    Pixel correct picture. At 100% nothing is sliced and nothing moves. On a skewed or distorted instance
+    the sliced symbol is then warped, as other symbols are, but CS shows that one without slices (above).
   * On an upright instance (or one flipped or turned by quarters) the slices lie on whole pixels, so
     the corners keep the symbol's pixels exactly. A slice that shrinks is averaged.
   * Tips are round and as big as set in every slice (drawn on the sheet), also across a guide.
   * **What is painted past the art's edge** goes on with the outer slices, at their size. It doesn't
     count as the symbol's size: the slices, the outline, and the transform handles stay with the art, or
-    painting there would move the corners. Fireworks CS does count it, and slices the art and the paint
-    each for itself (above), so there such an instance looks different.
+    painting there would move the corners. The file says so too (`NGMv`), and Fireworks CS6 goes by that.
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,

@@ -63,6 +63,12 @@ impl Axis {
         (self.scale - 1.0).abs() < 1e-6
     }
 
+    /// What reaches from `from` to `to`, scaled as the whole symbol is.
+    fn scaled(&self, from: f64, to: f64) -> AxisMap {
+        let (lo2, hi2) = (from * self.scale, to * self.scale);
+        AxisMap { lo: from, hi: to, m1: 0.0, m2: 0.0, lo2, hi2, nine: false }
+    }
+
     /// Where a path's point goes.
     fn point(&self, v: f64, sliced: bool) -> f64 {
         let m = &self.map;
@@ -86,6 +92,12 @@ impl Axis {
     }
 }
 
+/// A bitmap's place in whole pixels: its start rounded, its size rounded up.
+fn whole(m: AxisMap) -> AxisMap {
+    let lo2 = (m.lo2 + 0.5).floor();
+    AxisMap { lo2, hi2: lo2 + (m.hi2 - m.lo2 - 1e-6).ceil().max(1.0), ..m }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Classic {
     x: Axis,
@@ -107,8 +119,17 @@ impl Classic {
             }
             ElementKind::Group(children) => return children.iter_mut().for_each(|c| self.apply(c)),
             ElementKind::Masked { content, mask, cache, .. } => {
+                // A bitmap mask is only sliced over a lone path, else scaled as the whole symbol is.
+                let path = matches!(content.as_slice(), [Element { kind: ElementKind::Path(_), .. }]);
                 content.iter_mut().for_each(|c| self.apply(c));
-                self.apply(mask);
+                match &mask.kind {
+                    ElementKind::Bitmap(b) if !path => {
+                        let (x, y) = (b.x as f64, b.y as f64);
+                        let (w, h) = (f64::from(b.image.width()), f64::from(b.image.height()));
+                        mask.map_nine(&whole(self.x.scaled(x, x + w)), &whole(self.y.scaled(y, y + h)));
+                    }
+                    _ => self.apply(mask),
+                }
                 if let Some(c) = cache {
                     self.apply(c);
                 }
@@ -162,22 +183,31 @@ impl Classic {
     fn bitmap(&self, b: &Bitmap) -> Result<(f64, f64), (AxisMap, AxisMap)> {
         let (x0, y0) = (b.x as f64, b.y as f64);
         let (x1, y1) = (x0 + f64::from(b.image.width()), y0 + f64::from(b.image.height()));
-        let across = |a: &Axis, from: f64, to: f64| from < a.guides().0 && to > a.guides().1;
-        if across(&self.x, x0, x1) || across(&self.y, y0, y1) {
-            let whole = |a: &Axis| AxisMap { nine: self.sliced, ..a.map };
-            return Err((whole(&self.x), whole(&self.y)));
-        }
         let (column, row) = (self.x.strip(x0, x1), self.y.strip(y0, y1));
         if (column != Strip::Middle || self.x.plain()) && (row != Strip::Middle || self.y.plain()) {
             return Ok((self.x.with_edge(column), self.y.with_edge(row)));
         }
-        // Placed as the whole symbol is scaled; in a strip along an edge it doesn't grow across it.
+        // Else its box is scaled as the whole symbol is, and it is sliced within that. In a strip along
+        // an edge it doesn't grow across it, and stays at its outer side.
         let side = |a: &Axis, strip: Strip, from: f64, to: f64| {
-            let scale = if strip == Strip::Middle { a.scale } else { a.scale.min(1.0) };
-            let at = from * a.scale;
-            AxisMap { lo: from, hi: to, m1: 0.0, m2: 0.0, lo2: at, hi2: at + (to - from) * scale, nine: false }
+            let (low, high) = a.guides();
+            let all = a.scaled(from, to);
+            match strip {
+                Strip::Middle => {
+                    let (m1, m2) = ((low - from).max(0.0), (to - high).max(0.0));
+                    let fits = m1 + m2 <= all.hi2 - all.lo2;
+                    fits.then_some(AxisMap { m1, m2, nine: m1 + m2 > 0.0, ..all })
+                }
+                _ if a.scale < 1.0 && !a.plain() => None,
+                Strip::Low => Some(AxisMap { hi2: all.lo2 + to - from, ..all }),
+                Strip::High => Some(AxisMap { lo2: all.hi2 - to + from, ..all }),
+            }
         };
-        Err((side(&self.x, column, x0, x1), side(&self.y, row, y0, y1)))
+        let (x, y) = match (side(&self.x, column, x0, x1), side(&self.y, row, y0, y1)) {
+            (Some(x), Some(y)) if self.sliced => (x, y),
+            _ => (self.x.scaled(x0, x1), self.y.scaled(y0, y1)),
+        };
+        Err((whole(x), whole(y)))
     }
 }
 
@@ -309,9 +339,84 @@ mod tests {
         // The middle, also across one guide.
         assert_eq!(at(2.0, 1.5, 40, -20, 50, 36), (552, 194, 100, 54));
         assert_eq!(at(2.0, 1.5, -200, -10, 80, 20), (72, 209, 160, 30));
+        // Along the right and lower edges it stays at the outer side.
+        assert_eq!(at(2.0, 1.5, 190, -20, 30, 36), (882, 194, 30, 54));
+        assert_eq!(at(2.0, 1.5, 0, 100, 40, 20), (472, 384, 80, 20));
         // Across the symbol: sliced.
         // (Its top is between two pixels.)
         let (x, y, w, h) = at(2.0, 1.5, -236, -149, 471, 297);
         assert!(x == 0 && y.abs() <= 1 && w == 942 && h.abs_diff(446) <= 1, "{x} {y} {w} {h}");
+    }
+
+    /// Measured on 2026-12-30 with a symbol of 240 x 160 about its middle, guides at 40 and 27 from it.
+    #[test]
+    fn bitmaps_are_sliced_within_their_own_boxes() {
+        let classic = |sx: f64, sy: f64| {
+            let x = AxisMap::new(-120.0, 120.0, -40.0, 40.0, -120.0 * sx, 120.0 * sx);
+            let y = AxisMap::new(-80.0, 80.0, -27.0, 27.0, -80.0 * sy, 80.0 * sy);
+            Classic::new(Axis::new(x, sx, None), Axis::new(y, sy, None))
+        };
+        let maps = |sx: f64, sy: f64, (x, y, w, h): (i64, i64, u32, u32)| {
+            classic(sx, sy).bitmap(&Bitmap { x, y, image: RgbaImage::new(w, h, Rgba::WHITE) })
+        };
+        // Its first and last pixels' edges, and how much of it keeps its size at either end.
+        let x_of = |sx: f64, sy: f64, b: (i64, i64, u32, u32)| {
+            let (x, _) = maps(sx, sy, b).expect_err("mapped");
+            (x.lo2.round() as i64, x.hi2.round() as i64, x.m1 as i64, x.m2 as i64)
+        };
+        // Across one guide, both, and past the symbol's edges.
+        assert_eq!(x_of(1.6, 1.25, (-60, -10, 40, 20)), (-96, -32, 20, 0));
+        assert_eq!(x_of(1.6, 1.25, (20, -10, 50, 20)), (32, 112, 0, 30));
+        assert_eq!(x_of(1.6, 1.25, (-90, -10, 180, 20)), (-144, 144, 50, 50));
+        assert_eq!(x_of(1.6, 1.25, (-125, -10, 250, 20)), (-200, 200, 85, 85));
+        assert_eq!(x_of(0.75, 0.8, (20, -10, 50, 20)), (15, 53, 0, 30));
+        // Along the left and right edges.
+        assert_eq!(x_of(1.6, 1.25, (-110, -10, 40, 20)), (-176, -136, 0, 0));
+        assert_eq!(x_of(1.6, 1.25, (60, -10, 40, 20)), (120, 160, 0, 0));
+        // On whole pixels: the start rounded, the size rounded up.
+        let y = maps(1.6, 1.25, (-20, -40, 40, 25)).expect_err("mapped").1;
+        assert_eq!((y.lo2, y.hi2), (-50.0, -18.0));
+        let y = maps(1.6, 1.25, (-20, -10, 40, 20)).expect_err("mapped").1;
+        assert_eq!((y.lo2, y.hi2), (-12.0, 13.0));
+        // Along the top, shrunk: not sliced either way.
+        let (x, y) = maps(0.75, 0.8, (-120, -70, 240, 30)).expect_err("mapped");
+        assert!(!x.nine && !y.nine && (y.lo2, y.hi2) == (-56.0, -32.0), "{x:?} {y:?}");
+        // A corner's keeps its size, past the symbol's edge too.
+        assert_eq!(maps(1.6, 1.25, (90, -100, 50, 40)).expect("moved"), (72.0, -20.0));
+    }
+
+    /// Fireworks CS6, 2026-12-30: over a lone path a bitmap mask is sliced, over anything else (a
+    /// bitmap, two paths, a group) scaled as the whole symbol is.
+    #[test]
+    fn only_a_lone_paths_mask_is_sliced() {
+        use crate::element::{MaskFlags, MaskMode};
+        let picture = |x: i64| Bitmap { x, y: -149, image: RgbaImage::new(471, 297, Rgba::WHITE) };
+        let shown = |content: Vec<Element>| {
+            // Its columns' levels tell where they came from.
+            let mut mask = picture(-236);
+            for (i, p) in mask.image.pixels_mut().iter_mut().enumerate() {
+                let v = (i % 471 / 2) as u8;
+                *p = Rgba::new(v, v, v, 255);
+            }
+            let mut e = Element::new(ElementKind::Masked {
+                content,
+                mask: Box::new(Element::new(ElementKind::Bitmap(mask))),
+                mode: MaskMode::Grayscale,
+                cache: None,
+                cache_key: 0,
+                flags: MaskFlags::default(),
+            });
+            slices(2.0, 1.5, None).apply(&mut e);
+            let ElementKind::Masked { mask, .. } = &e.kind else { panic!("a mask") };
+            let ElementKind::Bitmap(b) = &mask.kind else { panic!("a bitmap") };
+            assert_eq!((b.x, b.image.width()), (-472, 942));
+            b.image.get(60, 200).map_or(0, |p| i64::from(p.r) * 2)
+        };
+        let path = || Element::new(ElementKind::Path(Default::default()));
+        let bitmap = || Element::new(ElementKind::Bitmap(picture(-236)));
+        assert!((58..=62).contains(&shown(vec![path()])), "in the left column: as it is");
+        for content in [vec![bitmap()], vec![path(), path()], vec![Element::new(ElementKind::Group(vec![bitmap()]))]] {
+            assert!((28..=32).contains(&shown(content)), "twice as wide");
+        }
     }
 }

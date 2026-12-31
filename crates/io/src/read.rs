@@ -1244,6 +1244,20 @@ mod bitmap_symbol_tests {
                 *matrix = Affine::translate(40.0, 30.0).then(&m);
                 *bounds = Some(matrix.map_rect(-20.0, -15.0, 45.0, 40.0));
             }
+            // Without these Fireworks CS6 puts bitmaps in its corners and edges elsewhere. (It hangs on a
+            // slanted instance of a symbol with guides, so that has none in the file.)
+            let (root, _) = crate::write::fireworks_tree(&doc);
+            let at = |path: &[&str], tag: &str| path.iter().try_fold(&root, |n, t| n.child(t)).and_then(|n| n.float_of(tag));
+            if m.c == 0.0 {
+                let size = ["LFT", "TOP", "RIT", "BOT"].map(|t| at(&["MSL", "MST", "NGS", "NGM"], t));
+                assert_eq!(size, [Some(-20.0), Some(-15.0), Some(25.0), Some(25.0)], "the art's");
+                let half = (f64::from(doc.width) / 2.0, f64::from(doc.height) / 2.0);
+                let view = ["LFT", "TOP", "RIT", "BOT"].map(|t| at(&["MSL", "MST", "NGS", "NGV"], t));
+                assert_eq!(view, [Some(-half.0), Some(-half.1), Some(half.0), Some(half.1)]);
+                let placed = ["M00", "M01", "M11", "M20", "M21"]
+                    .map(|t| at(&["LYL", "LAY", "CLL", "CEL", "ELM", "ALS", "ATM"], t));
+                assert_eq!(placed, [Some(1.0), Some(0.0), Some(1.0), Some(40.0), Some(30.0)]);
+            }
             let back = read_back(&read_back(&doc, false), false);
             let (a, b) = (&doc.symbols[0], &back.symbols[0]);
             assert_eq!((b.kind, b.nine), (SymbolKind::Bitmap, a.nine));

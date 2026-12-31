@@ -671,6 +671,10 @@ pub(crate) mod tests {
         for (m, (start, id)) in uneven() {
             for mx in [false, true] {
                 for (tool, o) in &steps {
+                    // (Released, Classic shows it as Fireworks CS does: tested below.)
+                    if mx && m.starts_with("sliced") {
+                        continue;
+                    }
                     let mut d = start.clone();
                     d.doc.mx_perspective = mx;
                     let before = d.doc.render(0);
@@ -847,6 +851,68 @@ pub(crate) mod tests {
             }
             assert_eq!(own, bounds(&d), "{name}: the outline");
         }
+    }
+
+    /// Classic: drawn as in Pixel correct, and from the release on as Fireworks CS6 draws the file,
+    /// which slices the art and the paint each for itself.
+    #[test]
+    fn in_classic_a_stroke_ends_as_fireworks_cs_shows_it() {
+        let red = |d: &RgbaImage| {
+            let on = |x: i64, y: i64| d.get(x, y).is_some_and(|p| p.r > 200 && p.g < 60 && p.b < 60 && p.a > 200);
+            let at: Vec<_> = (0..160).flat_map(|y| (0..200).map(move |x| (x, y))).filter(|p| on(p.0, p.1)).collect();
+            let ends = |v: Vec<i64>| (v.iter().min().copied().unwrap_or(-1), v.iter().max().copied().unwrap_or(-1));
+            (ends(at.iter().map(|p| p.0).collect()), ends(at.iter().map(|p| p.1).collect()))
+        };
+        // 174 x 117 about (100, 75), its corners 20 wide and high.
+        let m = Affine { a: 1.45, d: 1.3, ..Affine::IDENTITY };
+        let run = |classic: bool, points: &[(f64, f64)]| {
+            let (mut d, _) = sliced(m);
+            d.set_mx_perspective(classic);
+            assert!(d.begin_paint(PaintTool::Brush, points[0].0, points[0].1, &options()));
+            for p in &points[1..] {
+                d.extend_paint(p.0, p.1, false);
+                d.flush_paint();
+            }
+            let live = d.doc.render(0);
+            d.end_paint();
+            let done = d.doc.render(0);
+            // The render cache agrees.
+            assert!(d.doc.render_cached(0, &mut firecraft_doc::RenderCache::new()) == done);
+            (d, live, done)
+        };
+        // In a corner it stays; in the middle it goes where the whole symbol's scale puts it; past the
+        // edge its outer end does.
+        let cases = [((18.5, 22.5), (24.5, 22.5), 0), ((60.5, 75.5), (75.5, 75.5), 5), ((176.5, 75.5), (194.5, 75.5), 4)];
+        for (from, to, right) in cases {
+            let ((c, live, done), (p, same, still)) = (run(true, &[from, to]), run(false, &[from, to]));
+            assert_eq!(worst(&live, &same), 0, "{from:?}: while drawing");
+            assert!(worst(&same, &still) <= 24, "{from:?}: Pixel correct, after");
+            let moved = (red(&done).0.1 - red(&live).0.1).abs();
+            assert!((moved - right).abs() <= 2, "{from:?}: {:?} {:?}", red(&live), red(&done));
+            // The outline is the art's, and the paint the same, in both.
+            let bounds = |d: &DocState| d.element(d.selection[0]).and_then(Element::bounds);
+            assert_eq!(bounds(&c), bounds(&p));
+            assert!(c.doc.symbols[0].retouch == p.doc.symbols[0].retouch);
+        }
+    }
+
+    /// Fireworks CS slices only a lone path's mask: over a bitmap what is erased is scaled plainly.
+    #[test]
+    fn erased_in_classic_it_shows_as_in_fireworks_cs() {
+        let (mut d, _) = sliced(Affine { a: 1.45, d: 1.3, ..Affine::IDENTITY });
+        d.set_mx_perspective(true);
+        let mut o = options();
+        o.paint.eraser_size = 12;
+        let clear = |i: &RgbaImage, x: i64, y: i64| i.get(x, y).is_some_and(|p| p.a < 8);
+        // 13 from the left edge and 24 from the top: so in the symbol, whose scale makes it 19 and 31.
+        assert!(d.begin_paint(PaintTool::Eraser, 26.5, 40.5, &o));
+        d.extend_paint(26.5, 41.5, false);
+        d.flush_paint();
+        let live = d.doc.render(0);
+        assert!(clear(&live, 26, 41) && !clear(&live, 35, 47));
+        d.end_paint();
+        let done = d.doc.render(0);
+        assert!(clear(&done, 32, 48) && !clear(&done, 23, 41));
     }
 
     #[test]

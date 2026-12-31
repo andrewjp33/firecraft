@@ -601,7 +601,9 @@ mod tests {
         o.paint.bucket_fill_selection = true;
         let large = Affine { a: 1.45, d: 1.3, ..Affine::IDENTITY };
         let starts = [symbol(leaning()).0, sliced(leaning()).0, sliced(large).0];
-        for (start, mx) in starts.iter().flat_map(|d| [(d, false), (d, true)]) {
+        // (In Classic a fill in a sliced one ends as Fireworks CS shows it.)
+        let settings = |d| [(d, false), (d, true)].into_iter().filter(|(d, mx): &(&DocState, bool)| !mx || d.doc.symbols[0].nine.is_none());
+        for (start, mx) in starts.iter().flat_map(settings) {
             for fill in [None, Some(false), Some(true)] {
                 let mut d = start.clone();
                 d.doc.mx_perspective = mx;

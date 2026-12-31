@@ -118,9 +118,9 @@ impl Symbol {
         (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
     }
 
-    /// [`content_bounds`](Self::content_bounds) without the symbol's text: its size to Fireworks
-    /// CS's 9-slice scaling (`NGMv`). `None` if it has nothing else.
-    pub(crate) fn bounds_without_text(&self) -> Option<(f64, f64, f64, f64)> {
+    /// The symbol's size to Fireworks CS's 9-slice scaling (`NGMv`): its [content's](Self::content_bounds)
+    /// without text, unless there is nothing else.
+    pub fn sliced_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         fn add(e: &Element, out: &mut Option<(f64, f64, f64, f64)>) {
             match &e.kind {
                 ElementKind::Text(_) => {}
@@ -137,8 +137,7 @@ impl Symbol {
         for l in self.layers.iter().filter(|l| !l.web) {
             l.elements(0).iter().for_each(|e| add(e, &mut all));
         }
-        self.retouch.paint.iter().filter(|p| p.visible).for_each(|p| add(p, &mut all));
-        all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0))
+        all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0)).or_else(|| self.content_bounds())
     }
 }
 

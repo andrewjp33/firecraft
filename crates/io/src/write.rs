@@ -42,6 +42,8 @@ struct Writer<'a> {
     /// While a path-outline mask is written: its depth. Its hidden members are written as
     /// [`hidden_outline_member`]s.
     outline_mask: Option<usize>,
+    /// The canvas's size.
+    canvas: (f64, f64),
 }
 
 impl Writer<'_> {
@@ -88,6 +90,7 @@ pub(crate) fn fireworks_trees(doc: &Document) -> (Node, Vec<Node>, Vec<Tile>) {
         interpolation: doc.interpolation,
         symbols: &doc.symbols,
         outline_mask: None,
+        canvas: (f64::from(doc.width), f64::from(doc.height)),
     };
     let (root, pages) = if with_page {
         crate::pages::write(doc, &mut |page, first| page_root(page, first, true, &mut w))
@@ -394,6 +397,19 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
                         )
                     });
                     ngs.children.retain(|c| !c.is("NGC"));
+                    // The symbol's size and the view it was edited in: without them Fireworks CS puts the
+                    // bitmaps in its corners and edges elsewhere, some of them far away.
+                    let edges = |(l, t, r, b): (f64, f64, f64, f64)| [("LFT", l), ("TOP", t), ("RIT", r), ("BOT", b)];
+                    let size = s.sliced_bounds().map(|(x, y, w, h)| edges((x, y, x + w, y + h)));
+                    let half = (w.canvas.0 / 2.0, w.canvas.1 / 2.0);
+                    let view = Some(edges((-half.0, -half.1, half.0, half.1)));
+                    for (tag, ours, keep) in [("NGM", size, 1.0), ("NGV", view, f64::INFINITY)] {
+                        let (Some(ours), Some(n)) = (ours, ngs.child_mut(tag)) else { continue };
+                        // (Fireworks' own stays: its size can be half a pixel off.)
+                        if !ours.iter().all(|(k, v)| n.float_of(k).is_some_and(|f| (f - v).abs() <= keep)) {
+                            n.children = ours.iter().map(|(k, v)| Node::float(k, *v)).collect();
+                        }
+                    }
                     let at = ngs
                         .children
                         .iter()
@@ -607,6 +623,15 @@ fn write_inline_mask(mask: &Element, mode: MaskMode, w: &mut Writer, depth: usiz
     n
 }
 
+/// Where an instance of a 9-slice symbol with the matrix `m` was placed, at 100%, unless its node `n`
+/// says so. Without it Fireworks CS can put the symbol's bitmaps in the wrong corners.
+fn put_placing(n: &mut Node, m: &firecraft_raster::transform::Affine, sym: Option<&firecraft_doc::Symbol>) {
+    if sym.is_some_and(|s| s.nine.is_some()) && n.child("ATM").is_none() {
+        let at = [("M00", 1.0), ("M01", 0.0), ("M02", 0.0), ("M10", 0.0), ("M11", 1.0), ("M12", 0.0), ("M20", m.e), ("M21", m.f), ("M22", 1.0)];
+        n.children.push(Node::vector("ATM", at.iter().map(|(t, v)| Node::float(t, *v)).collect()));
+    }
+}
+
 fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
     if !el.visible && w.outline_mask.is_some_and(|d| depth > d) {
         return hidden_outline_member(el, w, depth);
@@ -739,6 +764,7 @@ fn write_element(el: &Element, w: &mut Writer, depth: usize) -> Node {
             );
             put(&mut n, mtx);
             put_animation(&mut n, anim);
+            put_placing(&mut n, &m, w.symbols.iter().find(|s| s.id == *symbol));
             // FireCraft's own: the Interpolation the instance is drawn with, so the file reopens
             // looking as saved whatever the preferences there. Fireworks ignores it (and drops it
             // when it re-saves); 1-4 as Fireworks numbers its setting.

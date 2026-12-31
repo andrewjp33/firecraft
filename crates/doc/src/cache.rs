@@ -691,6 +691,50 @@ static SYMBOL_PICTURES: std::sync::Mutex<Memory> = std::sync::Mutex::new(Memory:
 /// what was painted and erased stay the same. The same pixels also mean the same picture for the
 /// render cache, which goes by the image. `Some(None)`: nothing; `None`: too big to draw.
 pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx: &RenderCtx) -> Option<Option<crate::Bitmap>> {
+    let key = symbol_key(art, retouch, ctx);
+    let bitmap = |k: Kept| (k.image.width() > 0).then(|| crate::Bitmap { x: k.x, y: k.y, image: (*k.image).clone() });
+    if let Some(k) = SYMBOL_PICTURES.lock().ok().and_then(|mut m| m.get(key)) {
+        return Some(bitmap(k));
+    }
+    let made = crate::retouch::picture(art, retouch, ctx)?;
+    let made = made.unwrap_or(crate::Bitmap { x: 0, y: 0, image: RgbaImage::new(0, 0, Rgba::TRANSPARENT) });
+    let kept = Kept { image: Arc::new(made.image), x: made.x, y: made.y, ms: 0.0 };
+    if let Ok(mut m) = SYMBOL_PICTURES.lock() {
+        m.put(key, kept.clone());
+    }
+    Some(bitmap(kept))
+}
+
+thread_local! {
+    /// Bitmap symbols' work as ordinary objects: see [`kept_symbol_objects`].
+    static SYMBOL_OBJECTS: RefCell<Vec<(u64, Vec<Element>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What `make` makes of a Bitmap symbol, its objects with masks where it is erased, made once while the
+/// same goes in: the masks are as big as the art.
+pub(crate) fn kept_symbol_objects(
+    art: &[Element],
+    retouch: &crate::Retouch,
+    ctx: &RenderCtx,
+    make: impl FnOnce() -> Vec<Element>,
+) -> Vec<Element> {
+    const LIMIT: usize = 8;
+    let key = symbol_key(art, retouch, ctx);
+    if let Some(kept) = SYMBOL_OBJECTS.with_borrow(|m| m.iter().find(|(k, _)| *k == key).map(|e| e.1.clone())) {
+        return kept;
+    }
+    let made = make();
+    SYMBOL_OBJECTS.with_borrow_mut(|m| {
+        if m.len() >= LIMIT {
+            m.remove(0);
+        }
+        m.push((key, made.clone()));
+    });
+    made
+}
+
+/// What a Bitmap symbol's look depends on.
+fn symbol_key(art: &[Element], retouch: &crate::Retouch, ctx: &RenderCtx) -> u64 {
     let mut h = DefaultHasher::new();
     art.len().hash(&mut h);
     for e in art.iter().chain(&retouch.paint) {
@@ -703,18 +747,7 @@ pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx
         fingerprint::image(&b.image, &mut h);
     }
     (ctx.depth, ctx.math as u8, ctx.interpolation.key(), ctx.mx_perspective).hash(&mut h);
-    let key = h.finish();
-    let bitmap = |k: Kept| (k.image.width() > 0).then(|| crate::Bitmap { x: k.x, y: k.y, image: (*k.image).clone() });
-    if let Some(k) = SYMBOL_PICTURES.lock().ok().and_then(|mut m| m.get(key)) {
-        return Some(bitmap(k));
-    }
-    let made = crate::retouch::picture(art, retouch, ctx)?;
-    let made = made.unwrap_or(crate::Bitmap { x: 0, y: 0, image: RgbaImage::new(0, 0, Rgba::TRANSPARENT) });
-    let kept = Kept { image: Arc::new(made.image), x: made.x, y: made.y, ms: 0.0 };
-    if let Ok(mut m) = SYMBOL_PICTURES.lock() {
-        m.put(key, kept.clone());
-    }
-    Some(bitmap(kept))
+    h.finish()
 }
 
 type Rect = (f64, f64, f64, f64);

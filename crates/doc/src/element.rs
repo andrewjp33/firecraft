@@ -1738,17 +1738,20 @@ impl Element {
         };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
         let nine = sym.nine?;
-        // A Bitmap symbol is one picture in either setting: nothing in it moves by itself.
-        if sym.kind == crate::SymbolKind::Bitmap {
+        let bitmap = sym.kind == crate::SymbolKind::Bitmap;
+        if bitmap && !ctx.mx_perspective {
             let route = self.route(ctx)?;
             let nearest = ctx.deeper(self).interpolation == Resample::NearestNeighbor;
             return route.slices().map(|(mx, my)| (Slices::Picture(*mx, *my, nearest), *route.rest()));
         }
-        // Fireworks CS doesn't count a symbol's text in its size.
-        let content = if ctx.mx_perspective { sym.bounds_without_text() } else { None }.or_else(|| sym.content_bounds())?;
+        let content = if ctx.mx_perspective { sym.sliced_bounds() } else { sym.content_bounds() }?;
         let (x, y, w, h) = content;
         let (x1, y1) = (x + w, y + h);
         let (mx, my, (sx, sy)) = crate::route::slices(nine, content, matrix)?;
+        // (At its own size a Bitmap symbol is the one picture that is painted on.)
+        if bitmap && (sx - 1.0).abs() < 1e-9 && (sy - 1.0).abs() < 1e-9 {
+            return None;
+        }
         let unstretch = Affine {
             a: 1.0 / sx,
             d: 1.0 / sy,
@@ -1914,13 +1917,15 @@ impl Element {
         if sym.kind != crate::SymbolKind::Bitmap {
             return Some(art);
         }
-        // One picture at the symbol's resolution. (Too big for that: its objects.)
+        // One picture at the symbol's resolution. (Too big for that: its objects.) Sliced in Classic
+        // its objects too: Fireworks CS slices each for itself.
         let inner = ctx.deeper(self);
+        let objects = || crate::cache::kept_symbol_objects(&art, &sym.retouch, &inner, || sym.plain_objects(frame, &inner));
+        if matches!(self.nine_split(ctx), Some((Slices::Classic(..), _))) {
+            return Some(objects());
+        }
         let picture = crate::cache::kept_symbol_picture(&art, &sym.retouch, &inner);
-        Some(match picture {
-            Some(b) => b.map(|b| Element::new(ElementKind::Bitmap(b))).into_iter().collect(),
-            None => sym.plain_objects(frame, &inner),
-        })
+        Some(picture.map_or_else(objects, |b| b.map(|b| Element::new(ElementKind::Bitmap(b))).into_iter().collect()))
     }
 
     /// The objects Break Apart makes of an instance, placed as it shows them.
@@ -2589,7 +2594,7 @@ impl Element {
                 };
                 let kids = self.symbol_elements(ctx);
                 // A sliced picture: where its corners go, which keep their size.
-                if let Some(route) = self.route(ctx).filter(|r| r.slices().is_some()) {
+                if let Some(route) = self.route(ctx).filter(|r| !ctx.mx_perspective && r.slices().is_some()) {
                     return reach(kids).map(|(x, y, w, h)| route.map_rect(x, y, w, h)).or_else(|| self.deep_bounds(ctx));
                 }
                 let drawn_in_symbol = reach(kids.clone()).map(|(x, y, w, h)| matrix.map_rect(x, y, w, h));
