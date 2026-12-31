@@ -519,6 +519,12 @@ pub(crate) mod tests {
         a.pixels().iter().zip(b.pixels()).map(|(a, b)| far(a, b)).max().unwrap_or(0)
     }
 
+    /// How different two pixels look: a color counts as much as it shows.
+    fn seen_off(a: &Rgba, b: &Rgba) -> i32 {
+        let seen = |p: &Rgba| [p.r, p.g, p.b, 255].map(|c| i32::from(c) * i32::from(p.a) / 255);
+        seen(a).iter().zip(seen(b)).map(|(a, b)| (a - b).abs()).max().unwrap_or(0)
+    }
+
     pub(crate) const LINE: [(f64, f64); 3] = [(50.5, 40.5), (90.5, 70.5), (150.5, 110.5)];
 
     #[test]
@@ -1114,6 +1120,94 @@ pub(crate) mod tests {
         assert!(d.hit_test(25.5, 22.5).is_some());
     }
 
+    /// A symbol with a small text over a box, six times as large on the canvas, or in perspective
+    /// (then without the text).
+    fn small_vectors(perspective: bool) -> (DocState, u32) {
+        use firecraft_doc::{BezierPoint, Contour, Path};
+        let mut d = DocState::new(Document::new(600, 400, 72.0, None));
+        let points = [(270.0, 185.0), (331.0, 189.0), (326.0, 217.0), (274.0, 214.0)].map(|(x, y)| BezierPoint::corner(x, y));
+        let path = Path {
+            contours: vec![Contour { points: points.to_vec(), closed: true }],
+            fill: Some(crate::fills::solid_fill(Rgba::new(250, 220, 90, 255))),
+            ..Path::default()
+        };
+        d.add_element(Element::new(ElementKind::Path(path)), "Add");
+        if !perspective {
+            let o = ToolOptions::default();
+            let mut t = crate::text::new_text((274.0, 190.0, 275.0, 210.0), true, &o);
+            crate::text::insert(&mut t, 0, "Hamogi", None);
+            crate::text::refresh(&mut t);
+            d.add_element(Element::new(ElementKind::Text(t)), "Add");
+        }
+        d.selection = (0..d.doc.layers[0].elements(0).len()).map(|i| ElementRef::new(0, i)).collect();
+        let id = d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+        let (r, m) = (d.selection[0], if perspective {
+            let quad = [(-150.0, -100.0), (150.0, -120.0), (220.0, 130.0), (-200.0, 110.0)];
+            Affine::rect_to_quad((-32.0, -17.0, 64.0, 34.0), quad).expect("a perspective")
+        } else {
+            scaled(6.0)
+        });
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            (matrix.e, matrix.f) = (matrix.e.round(), matrix.f.round());
+            *matrix = matrix.then(&m);
+        }
+        refresh_instances(&mut d.doc, id);
+        (d, id)
+    }
+
+    #[test]
+    fn text_and_paths_stay_sharp_in_a_painted_symbol_of_another_type() {
+        for perspective in [false, true] {
+            let (mut d, id) = small_vectors(perspective);
+            let r = d.selection[0];
+            let clean = d.doc.render(0);
+            d.set_symbol_kind(id, SymbolKind::Bitmap);
+            let mut o = options();
+            (o.stroke_size, o.paint.eraser_size) = (40, 40);
+            stroke(&mut d, PaintTool::Brush, &[(200.5, 200.5), (260.5, 200.5)], &o);
+            d.selection = vec![r];
+            stroke(&mut d, PaintTool::Eraser, &[(380.5, 200.5), (420.5, 200.5)], &o);
+            let soft = d.doc.render(0);
+            d.set_symbol_kind(id, SymbolKind::Graphic);
+            let sharp = d.doc.render(0);
+            // Away from the strokes (y 170 to 230) nothing tells that it was painted on.
+            let (mut far, mut far_soft) = (0, 0);
+            for y in (0..160).chain(240..400) {
+                for x in 0..600 {
+                    let off = |i: &RgbaImage| seen_off(&i.get(x, y).expect("a pixel"), &clean.get(x, y).expect("a pixel"));
+                    (far, far_soft) = (far.max(off(&sharp)), far_soft.max(off(&soft)));
+                }
+            }
+            // (In perspective the outline is averaged from another size.)
+            assert!(far <= if perspective { 48 } else { 0 } && far_soft > 120, "perspective {perspective}: {far}, as one picture {far_soft}");
+            // The paint and the erased area are there, at the same places.
+            let (paint, gone) = (sharp.get(220, 200).expect("paint"), sharp.get(400, 200).expect("erased"));
+            assert!(paint.r > 200 && paint.g < 60 && gone.a == 0, "{paint:?} {gone:?}");
+        }
+    }
+
+    #[test]
+    fn sliced_in_another_type_only_what_was_painted_changes() {
+        for (scale, classic) in [(1.6, false), (0.8, false), (1.6, true)] {
+            let (mut d, id) = sliced(Affine { a: scale, d: 1.3, ..Affine::IDENTITY });
+            d.set_mx_perspective(classic);
+            d.set_symbol_kind(id, SymbolKind::Graphic);
+            let clean = d.doc.render(0);
+            d.set_mx_perspective(false);
+            d.set_symbol_kind(id, SymbolKind::Bitmap);
+            stroke(&mut d, PaintTool::Brush, &[(70.5, 60.5), (90.5, 60.5)], &options());
+            stroke(&mut d, PaintTool::Eraser, &[(105.5, 60.5), (120.5, 60.5)], &options());
+            d.set_mx_perspective(classic);
+            d.set_symbol_kind(id, SymbolKind::Graphic);
+            let now = d.doc.render(0);
+            let far = |i: usize| !(30..95).contains(&(i / 200));
+            let all = now.pixels().iter().zip(clean.pixels()).enumerate();
+            assert_eq!(all.filter(|(i, _)| far(*i)).map(|(_, (a, b))| seen_off(a, b)).max(), Some(0), "{scale} {classic}");
+            assert!(now.get(80, 60).is_some_and(|p| p.r > 200 && p.g < 60), "{scale} {classic}: the paint");
+            assert!(classic || now.get(112, 60).is_some_and(|p| p.a < 30), "{scale}: the erased area");
+        }
+    }
+
     #[test]
     fn half_erased_paint_shows_no_more_of_the_art() {
         let (mut d, id) = symbol(Affine::IDENTITY);
@@ -1143,7 +1237,11 @@ pub(crate) mod tests {
                 assert_eq!((sym.kind, sym.layers.len()), (kind, before.layers.len()));
                 assert_eq!(sym.layers[0].elements(0), before.layers[0].elements(0), "no mask");
                 assert!(sym.retouch == before.retouch);
-                assert!(d.doc.render(0) == shown, "{kind:?} looks the same");
+                // (Object by object: only edges differ a little.)
+                let now = d.doc.render(0);
+                let all: Vec<i32> = now.pixels().iter().zip(shown.pixels()).map(|(a, b)| seen_off(a, b)).collect();
+                assert!(all.iter().all(|d| *d <= 48), "{kind:?} looks the same");
+                assert!(all.iter().filter(|d| **d > 8).count() < 250, "{kind:?}: only edges");
                 assert!(!d.paints_on_symbol(r) && d.symbol_paint_target(100.5, 75.5).is_none());
                 let (editor, _) = d.symbol_document(id).expect("the editor's document");
                 assert_eq!(editor.layers.iter().filter(|l| l.is_painting()).count(), 1);
@@ -1572,7 +1670,8 @@ pub(crate) mod tests {
             assert!(s.docs[1].painting_layer().is_some(), "a Bitmap symbol keeps it");
             s.docs[0].set_symbol_kind(id, SymbolKind::Graphic);
             s.sync_symbols();
-            assert!(s.docs[1].can_delete_painting_layer(at) && s.docs[0].doc.render(0) == painted);
+            assert!(s.docs[1].can_delete_painting_layer(at));
+            let painted_graphic = s.docs[0].doc.render(0);
             delete(&mut s);
             assert!(s.docs[1].painting_layer().is_none() && s.docs[1].doc.layers[s.docs[1].doc.current_layer].is_ordinary());
             assert!(retouch(&s.docs[0], id).is_empty(), "nothing painted or erased");
@@ -1583,7 +1682,7 @@ pub(crate) mod tests {
             assert!(s.docs[1].painting_layer().is_none());
             s.docs[1].undo();
             s.sync_symbols();
-            assert!(retouch(&s.docs[0], id).same(&work) && s.docs[0].doc.render(0) == painted);
+            assert!(retouch(&s.docs[0], id).same(&work) && s.docs[0].doc.render(0) == painted_graphic);
             s.docs[0].rename_symbol(id, "Another");
             s.sync_symbols();
             s.docs[1].redo();

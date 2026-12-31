@@ -705,21 +705,25 @@ pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx
     Some(bitmap(kept))
 }
 
+/// What they are made of, and how much bigger their masks are.
+type ObjectsKey = (u64, i64);
+
 thread_local! {
     /// Bitmap symbols' work as ordinary objects: see [`kept_symbol_objects`].
-    static SYMBOL_OBJECTS: RefCell<Vec<(u64, Vec<Element>)>> = const { RefCell::new(Vec::new()) };
+    static SYMBOL_OBJECTS: RefCell<Vec<(ObjectsKey, Vec<Element>)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// What `make` makes of a Bitmap symbol, its objects with masks where it is erased, made once while the
-/// same goes in: the masks are as big as the art.
+/// same goes in: the masks are as big as the art, and `room` pixels on each side.
 pub(crate) fn kept_symbol_objects(
     art: &[Element],
     retouch: &crate::Retouch,
+    room: i64,
     ctx: &RenderCtx,
     make: impl FnOnce() -> Vec<Element>,
 ) -> Vec<Element> {
     const LIMIT: usize = 8;
-    let key = symbol_key(art, retouch, ctx);
+    let key = (symbol_key(art, retouch, ctx), room);
     if let Some(kept) = SYMBOL_OBJECTS.with_borrow(|m| m.iter().find(|(k, _)| *k == key).map(|e| e.1.clone())) {
         return kept;
     }

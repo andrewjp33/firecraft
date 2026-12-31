@@ -322,6 +322,11 @@ impl Symbol {
     /// and Break Apart take them: the art behind bitmap masks, a Painting layer over it. With `file`
     /// also what only FireCraft reads: marks on those masks and the erased area as it is, hidden.
     pub fn plain_layers(&self, ctx: &RenderCtx, file: bool) -> Vec<Layer> {
+        self.plain_layers_with(ctx, file, 0)
+    }
+
+    /// [`plain_layers`](Self::plain_layers), the masks `room` pixels bigger than what is behind them.
+    fn plain_layers_with(&self, ctx: &RenderCtx, file: bool, room: i64) -> Vec<Layer> {
         let mut layers = self.layers.clone();
         if !self.has_painting() {
             return layers;
@@ -329,7 +334,7 @@ impl Symbol {
         if let Some(gone) = self.retouch.erased_bitmap() {
             for l in layers.iter_mut().filter(|l| !l.web) {
                 for cell in &mut l.cells {
-                    *cell = masked(std::mem::take(cell), gone, ctx, file);
+                    *cell = masked(std::mem::take(cell), gone, ctx, (file, room));
                 }
             }
         }
@@ -346,9 +351,9 @@ impl Symbol {
         layers
     }
 
-    /// The objects of [`plain_layers`](Self::plain_layers) shown in `frame`.
-    pub(crate) fn plain_objects(&self, frame: usize, ctx: &RenderCtx) -> Vec<Element> {
-        let layers = self.plain_layers(ctx, false);
+    /// The objects of [`plain_layers`](Self::plain_layers) shown in `frame`, the masks `room` bigger.
+    pub(crate) fn plain_objects(&self, frame: usize, ctx: &RenderCtx, room: i64) -> Vec<Element> {
+        let layers = self.plain_layers_with(ctx, false, room);
         let shown = layers.iter().filter(|l| l.visible_in(frame) && !l.web);
         shown.flat_map(|l| l.elements(frame).iter().cloned()).collect()
     }
@@ -368,8 +373,8 @@ pub(crate) fn left_by(gone: &Bitmap, x: i64, y: i64) -> u8 {
 }
 
 /// `objects` behind grayscale bitmap masks (one for each run in the same sublayer) that hide what
-/// `gone` erased.
-fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> Vec<Element> {
+/// `gone` erased, `room` pixels bigger than both.
+fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, (mark, room): (bool, i64)) -> Vec<Element> {
     let mut runs: Vec<Vec<Element>> = Vec::new();
     for e in objects {
         match runs.last_mut() {
@@ -388,6 +393,7 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
             })
         });
         let (l, t, r, b) = union(reach, Some(area_of(gone))).unwrap_or((0, 0, 1, 1));
+        let (l, t, r, b) = (l - room, t - room, r + room, b + room);
         let mut image = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::WHITE);
         let w = r - l;
         for (i, p) in image.pixels_mut().iter_mut().enumerate() {

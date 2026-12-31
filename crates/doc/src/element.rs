@@ -270,6 +270,16 @@ fn redraws_at_any_scale(e: &Element) -> bool {
     effects_ok && fill_ok && stroke_ok
 }
 
+/// Whether `e`, of a symbol that was painted on, is the paint, or plain paths behind the mask of what was
+/// erased.
+fn is_painted_art(e: &Element, retouch: &crate::Retouch) -> bool {
+    match &e.kind {
+        ElementKind::Bitmap(_) => retouch.paint.as_ref().is_some_and(|p| p.id.number() == e.id.number()),
+        ElementKind::Masked { content, .. } => e.effects.is_empty() && content.iter().all(redraws_at_any_scale),
+        _ => false,
+    }
+}
+
 /// The most a perspective matrix enlarges at the corners of a rectangle in front of its horizon.
 fn max_stretch(matrix: &Affine, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> f64 {
     let side = matrix.i.signum();
@@ -1738,7 +1748,7 @@ impl Element {
         };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
         let nine = sym.nine?;
-        let bitmap = sym.has_painting();
+        let bitmap = sym.is_one_picture();
         if bitmap && !ctx.mx_perspective {
             let route = self.route(ctx)?;
             let nearest = ctx.deeper(self).interpolation == Resample::NearestNeighbor;
@@ -1773,11 +1783,11 @@ impl Element {
         Some((Slices::Classic(Classic::new(ax, ay), [ax.grown_from(), ay.grown_from()]), rest))
     }
 
-    /// The way an instance shows the picture of its symbol [with a Painting layer](crate::Symbol::has_painting).
+    /// The way an instance shows its symbol [as one picture](crate::Symbol::is_one_picture).
     pub fn route(&self, ctx: &RenderCtx) -> Option<Route> {
         let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else { return None };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
-        sym.has_painting().then(|| Route::new(sym, matrix, placing))?
+        sym.is_one_picture().then(|| Route::new(sym, matrix, placing))?
     }
 
     /// What a 9-slice instance's look depends on besides its matrix and its symbol's objects, for the
@@ -1840,7 +1850,8 @@ impl Element {
         }
         let method = ctx.deeper(self).interpolation;
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol);
-        // A Bitmap symbol's picture stays where it is when painting makes it bigger.
+        // A Bitmap symbol's picture stays where it is when painting makes it bigger. Drawn as objects,
+        // what was painted and erased stays exactly on the art.
         if sym.is_some_and(crate::Symbol::has_painting) {
             let matrix = crate::retouch::drawn_matrix(matrix, placing);
             out.iter_mut().for_each(|e| map_instance_child(e, &matrix, method, true));
@@ -1920,8 +1931,11 @@ impl Element {
         // One picture at the symbol's resolution. (Too big for that: its objects.) Sliced in Classic
         // its objects too: Fireworks CS slices each for itself.
         let inner = ctx.deeper(self);
-        let objects = || crate::cache::kept_symbol_objects(&art, &sym.retouch, &inner, || sym.plain_objects(frame, &inner));
-        if matches!(self.nine_split(ctx), Some((Slices::Classic(..), _))) {
+        let sliced = matches!(self.nine_split(ctx), Some((Slices::Classic(..), _)));
+        // (Scaled up, the edge of a mask as big as the art would soften the art's.)
+        let room = if sliced || sym.is_one_picture() { 0 } else { 2 };
+        let objects = || crate::cache::kept_symbol_objects(&art, &sym.retouch, room, &inner, || sym.plain_objects(frame, &inner, room));
+        if sliced || !sym.is_one_picture() {
             return Some(objects());
         }
         let picture = crate::cache::kept_symbol_picture(&art, &sym.retouch, &inner);
@@ -1937,7 +1951,7 @@ impl Element {
         match sym {
             // What was painted and erased as ordinary objects, not the one picture.
             Some(s) if s.has_painting() && !ctx.inside_symbol(s.id) => {
-                let objects = s.plain_objects(ctx.frame % s.frames.max(1), &ctx.deeper(self));
+                let objects = s.plain_objects(ctx.frame % s.frames.max(1), &ctx.deeper(self), 0);
                 self.place_children(objects, ctx).unwrap_or_default()
             }
             _ => self.pass_through_children(ctx),
@@ -2157,7 +2171,11 @@ impl Element {
         let (x0, y0, x1, y1) = extent(&children)?;
         // Vector contents are drawn at the size they're seen, so an enlarged symbol
         // resolves detail instead of magnifying its pixels.
-        let detail = if nine.is_none() && children.iter().all(redraws_at_any_scale) {
+        // (What was painted and erased is magnified with them.)
+        let ElementKind::Instance { symbol, .. } = &self.kind else { return None };
+        let painted = ctx.symbols.iter().find(|s| s.id == *symbol && s.has_painting() && !s.is_one_picture());
+        let redraws = |c: &Element| redraws_at_any_scale(c) || painted.is_some_and(|s| is_painted_art(c, &s.retouch));
+        let detail = if nine.is_none() && children.iter().all(redraws) {
             warp_detail(matrix, (x0, y0, x1, y1))
         } else {
             1.0

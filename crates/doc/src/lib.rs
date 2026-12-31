@@ -100,10 +100,16 @@ pub struct Symbol {
 }
 
 impl Symbol {
-    /// Whether it has a Painting layer: a Bitmap symbol, or one painted or erased on while it was. It
-    /// is drawn as one picture then. (Only a Bitmap symbol is painted on on the canvas.)
+    /// Whether it has a Painting layer: a Bitmap symbol, or one painted or erased on while it was.
+    /// (Only a Bitmap symbol is painted on on the canvas.)
     pub fn has_painting(&self) -> bool {
         self.kind == SymbolKind::Bitmap || !self.retouch.is_empty()
+    }
+
+    /// Whether its instances show it as one picture at its own resolution: a Bitmap symbol. Any other is
+    /// drawn object by object, also one that was painted on, so its text and paths are sharp at any size.
+    pub fn is_one_picture(&self) -> bool {
+        self.kind == SymbolKind::Bitmap
     }
 
     /// Make it a symbol of type `kind`, everything in it staying. A Button has four states (Up, Over,

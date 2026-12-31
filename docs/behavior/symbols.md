@@ -297,8 +297,13 @@ one. Code: `crates/doc/src/retouch.rs`,
   a Bitmap symbol again. Only the tools on the canvas leave the symbol alone then
   (`DocState::paints_on_symbol` goes by the type, everything else by `Symbol::has_painting`). A Button's
   or an animation's Painting layer is the same in all its frames. A symbol nothing was painted or erased on
-  has no such layer. It is drawn as any other then, object by object, so scaled bitmaps in it look a
-  little different from the Bitmap symbol's one picture (*Drawing*, below; up to 46 levels in an unpainted sample at 50%).
+  has no such layer. Either way it is drawn as any other symbol, object by object (`Symbol::is_one_picture`; the
+  user's choice), so text and paths stay sharp at any size and only the paint and the mask of the erased area are
+  scaled as bitmaps, exactly on the art. Until later on 2026-12-30 a painted one was one picture, like a Bitmap
+  symbol, and its text got soft. So changing the type changes edges a little (up to 46 levels in an
+  unpainted bitmap at 50%), and enlarged text and paths a lot. In perspective (Pixel correct) a painted symbol of plain paths
+  is still drawn at the size it is seen; text there, and in Pixel correct 9-slice symbols, is stretched as pixels, painted on or not.
+  Enlarged 8 times (a 600 x 90 text) a redraw takes 0.23 s, as one picture 0.07 s (debug build).
   Fireworks CS6 opened painted symbols saved with each type and drew them all the same. (Until then the work became ordinary layers and masks, which stay in symbols
   changed that way.)
 * **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
@@ -370,7 +375,7 @@ one. Code: `crates/doc/src/retouch.rs`,
   Entire Document from the canvas as it looks, at the canvas' resolution.
 * **Filters** need a bitmap (the user's choice): they ask, and convert the instance first, also with
   pixels selected in it. Live Effects work as on any object.
-* **Drawing**: the symbol is flattened at its own resolution and scaled as one picture, its place
+* **Drawing**: a Bitmap symbol is flattened at its own resolution and scaled as one picture, its place
   rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
   in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
 * **During a stroke** only the instance painted on shows it; the others follow at the release.
