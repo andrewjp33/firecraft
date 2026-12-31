@@ -428,7 +428,18 @@ pub fn transform_image_in(
         });
         return Some((out, x0, y0));
     }
-    each_pixel(&mut out, |tx, ty| {
+    // Where the picture has pixels lands on a part of the box only: a small one in a strong perspective.
+    // (The nearest pixel's color is taken even if it's transparent.)
+    let used = if method == Resample::NearestNeighbor {
+        (0, 0, img.width(), img.height())
+    } else {
+        let Some(used) = img.content_rect() else { return Some((out, x0, y0)) };
+        used
+    };
+    // (Three pixels to spare: the kernels reach two.)
+    let (l, t) = ((x + i64::from(used.0)) as f64 - 3.0, (y + i64::from(used.1)) as f64 - 3.0);
+    let shape = Outline::of((l, t, l + f64::from(used.2) + 6.0, t + f64::from(used.3) + 6.0), m);
+    each_pixel_in(&mut out, |ty, w| shape.as_ref().map_or((0, w), |s| s.span((y0 + ty) as f64 + 0.5, x0, w)), |tx, ty| {
         let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
         let (sx, sy) = (sx - x as f64 - 0.5, sy - y as f64 - 0.5);
         match method {
@@ -445,13 +456,58 @@ pub fn transform_image_in(
 
 /// Set each pixel (x, y) of `out` to what `f` makes of its place, on several threads if it's big.
 fn each_pixel(out: &mut RgbaImage, f: impl Fn(i64, i64) -> Rgba + Sync) {
+    each_pixel_in(out, |_, w| (0, w), f);
+}
+
+/// [`each_pixel`], in each row only from..to, which `span` tells for (y, the width).
+fn each_pixel_in(out: &mut RgbaImage, span: impl Fn(i64, usize) -> (usize, usize) + Sync, f: impl Fn(i64, i64) -> Rgba + Sync) {
     let w = out.width().max(1) as usize;
-    crate::splat::par_rows(out.pixels_mut(), w, |first, part| {
-        for (i, p) in part.iter_mut().enumerate() {
-            let i = first + i;
-            *p = f((i % w) as i64, (i / w) as i64);
+    crate::splat::par_bands(out.pixels_mut(), w, |first, part| {
+        for (k, row) in part.chunks_mut(w).enumerate() {
+            let y = (first / w + k) as i64;
+            let (from, to) = span(y, row.len());
+            for (x, p) in row.iter_mut().enumerate().take(to).skip(from) {
+                *p = f(x as i64, y);
+            }
         }
     });
+}
+
+/// Where a matrix puts a rectangle, to draw only there: in a perspective that can be a small, slanted part
+/// of the box around it.
+pub struct Outline([(f64, f64); 4]);
+
+impl Outline {
+    /// `rect` (left, top, right, bottom) through `m`; `None` if not all of it is on this side of the
+    /// perspective's horizon.
+    pub fn of((x0, y0, x1, y1): (f64, f64, f64, f64), m: &Affine) -> Option<Self> {
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let depth = |p: &(f64, f64)| (m.g * p.0 + m.h * p.1 + m.i) * m.i.signum();
+        corners.iter().all(|p| depth(p) > 1e-6).then(|| Self(corners.map(|p| m.apply(p.0, p.1))))
+    }
+
+    /// The pixels from..to it may touch in the row whose middle is at `y`, of `width` pixels from `left`
+    /// on; a pixel or more to spare each way.
+    pub fn span(&self, y: f64, left: i64, width: usize) -> (usize, usize) {
+        let (top, bottom) = (y - 1.5, y + 1.5);
+        let (mut from, mut to) = (f64::MAX, f64::MIN);
+        for (a, b) in self.0.iter().zip(self.0.iter().cycle().skip(1)) {
+            let (a, b) = if a.1 <= b.1 { (a, b) } else { (b, a) };
+            if b.1 < top || a.1 > bottom {
+                continue;
+            }
+            // The part of this side within the row.
+            let at = |y: f64| a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+            for x in if b.1 > a.1 { [at(top), at(bottom)] } else { [a.0, b.0] } {
+                (from, to) = (from.min(x), to.max(x));
+            }
+        }
+        if from > to {
+            return (0, 0);
+        }
+        let place = |x: f64| (x - left as f64).clamp(0.0, width as f64) as usize;
+        (place((from - 1.5).floor()), place((to + 1.5).ceil()))
+    }
 }
 
 /// One output pixel of [`stretch`] along an axis: the first source pixel and the weights from
@@ -938,19 +994,19 @@ fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64, rim: Rim) ->
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let (xi, yi) = (x0 as i64, y0 as i64);
+    let across = [-1, 0, 1, 2_i64].map(|i| k(i as f64 - fx));
+    let near = around::<4>(img, xi - 1, yi - 1);
     let (mut a, mut r, mut g, mut b) = (0.0, 0.0, 0.0, 0.0);
-    for j in -1..=2_i64 {
+    for (j, line) in (-1..=2_i64).zip(&near) {
         let wy = k(j as f64 - fy);
         if wy == 0.0 {
             continue;
         }
         let mut row = [0f64; 4];
-        for i in -1..=2_i64 {
-            let w = k(i as f64 - fx);
+        for (p, w) in line.iter().zip(across) {
             if w == 0.0 {
                 continue;
             }
-            let p = img.get(xi + i, yi + j).unwrap_or(Rgba::TRANSPARENT);
             let pa = f64::from(p.a) * w;
             row[0] += pa;
             row[1] += f64::from(p.r) * pa;
@@ -971,13 +1027,35 @@ fn sample_cubic(img: &RgbaImage, x: f64, y: f64, k: fn(f64) -> f64, rim: Rim) ->
     Rgba::new(ch(r), ch(g), ch(b), a.round().clamp(0.0, 255.0) as u8)
 }
 
+/// The `N` x `N` pixels from (`x`, `y`) on, transparent outside the image.
+fn around<const N: usize>(img: &RgbaImage, x: i64, y: i64) -> [[Rgba; N]; N] {
+    let mut out = [[Rgba::TRANSPARENT; N]; N];
+    let (w, h, n) = (i64::from(img.width()), i64::from(img.height()), N as i64);
+    if x >= 0 && x + n <= w && y >= 0 && y + n <= h {
+        // (All inside: whole rows at once.)
+        let rows = img.pixels().get((y * w + x) as usize..).unwrap_or_default().chunks(w as usize);
+        for (line, row) in out.iter_mut().zip(rows) {
+            if let Some(row) = row.first_chunk::<N>() {
+                *line = *row;
+            }
+        }
+    } else if x + n > 0 && x < w && y + n > 0 && y < h {
+        for (dy, line) in (0..).zip(&mut out) {
+            for (dx, p) in (0..).zip(line) {
+                *p = img.get(x + dx, y + dy).unwrap_or(Rgba::TRANSPARENT);
+            }
+        }
+    }
+    out
+}
+
 /// Bilinear sample with transparent outside (premultiplied interpolation).
 pub fn sample(img: &RgbaImage, x: f64, y: f64) -> Rgba {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let (xi, yi) = (x0 as i64, y0 as i64);
-    let px = |dx: i64, dy: i64| img.get(xi + dx, yi + dy).unwrap_or(Rgba::TRANSPARENT);
-    let ps = [px(0, 0), px(1, 0), px(0, 1), px(1, 1)];
+    let [[p, q], [r, s]] = around::<2>(img, xi, yi);
+    let ps = [p, q, r, s];
     let w = [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
     let alpha: f64 = ps.iter().zip(w).map(|(p, w)| p.a as f64 * w).sum();
     if alpha < 0.5 {
@@ -1220,6 +1298,56 @@ mod tests {
             .invert()
             .is_none()
         );
+    }
+
+    /// Drawing only where the picture lands gives the pixels that drawing all of the box does.
+    #[test]
+    fn only_the_rows_parts_in_use_are_drawn() {
+        // Transparent around the middle, as a warped symbol's picture often is.
+        let mut img = RgbaImage::new(90, 70, Rgba::new(9, 8, 7, 0));
+        for (x, y) in (11..70).flat_map(|x| (5..52).map(move |y| (x, y))) {
+            img.set(x, y, Rgba::new((x * 3) as u8, (y * 5) as u8, 90, if x % 3 == 0 { 100 } else { 255 }));
+        }
+        let window = (-150, -140, 260, 230);
+        let mut drawn = 0;
+        for k in 0..60 {
+            let (sin, cos) = (f64::from(k) * 0.37).sin_cos();
+            let far = f64::from(k % 6) * 0.0035;
+            let m = Affine { a: 1.6 * cos, b: sin, c: -1.3 * sin, d: cos, e: 7.3, f: -4.1, g: far * cos, h: far * sin, i: 0.8 };
+            let inv = m.invert().expect("it turns back");
+            for method in [Resample::Bilinear, Resample::Bicubic, Resample::Soft, Resample::NearestNeighbor] {
+                if Shrink::plan(&m, method, &img).is_some() {
+                    continue;
+                }
+                let Some((out, x0, y0)) = transform_image_in(&img, -20, -30, &m, method, Some(window)) else { continue };
+                for (ty, tx) in (0..i64::from(out.height())).flat_map(|y| (0..i64::from(out.width())).map(move |x| (y, x))) {
+                    let (sx, sy) = inv.apply((x0 + tx) as f64 + 0.5, (y0 + ty) as f64 + 0.5);
+                    let (sx, sy) = (sx + 20.0 - 0.5, sy + 30.0 - 0.5);
+                    let plain = match method {
+                        Resample::Bilinear => sample(&img, sx, sy),
+                        Resample::NearestNeighbor => img.get(sx.round() as i64, sy.round() as i64).unwrap_or(Rgba::TRANSPARENT),
+                        Resample::Bicubic => sample_cubic(&img, sx, sy, catmull_rom, Rim::Clean),
+                        Resample::Soft => sample_cubic(&img, sx, sy, b_spline, Rim::Clean),
+                    };
+                    assert_eq!(out.get(tx, ty), Some(plain), "{k} {method:?} at {tx}, {ty}");
+                    drawn += usize::from(plain.a > 0);
+                }
+            }
+        }
+        assert!(drawn > 100_000, "{drawn}");
+    }
+
+    /// Bands cover all the rows once, whoever draws them.
+    #[test]
+    fn bands_cover_every_row() {
+        for (row, rows) in [(400, 301), (70_000, 1), (3, 20_000), (1, 5)] {
+            let mut data = vec![0u32; row * rows];
+            crate::splat::par_bands(&mut data, row, |first, part| {
+                assert_eq!((first % row, part.len() % row), (0, 0));
+                part.iter_mut().enumerate().for_each(|(i, v)| *v += (first + i) as u32 + 1);
+            });
+            assert!(data.iter().enumerate().all(|(i, v)| *v == i as u32 + 1), "{row} x {rows}");
+        }
     }
 
     #[test]

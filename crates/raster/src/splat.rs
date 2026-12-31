@@ -215,6 +215,37 @@ pub fn par_rows<T: Send>(data: &mut [T], row: usize, f: impl Fn(usize, &mut [T])
     f(0, data);
 }
 
+/// [`par_rows`] for work that differs from row to row (a slanted shape's): in bands of a few rows, each
+/// taken by the next thread that is free.
+pub fn par_bands<T: Send>(data: &mut [T], row: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let rows = data.len() / row.max(1);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(16).min(rows);
+        if threads > 1 && data.len() > 1 << 15 {
+            let band = rows.div_ceil(threads * 8).max(1) * row.max(1);
+            let bands = std::sync::Mutex::new(data.chunks_mut(band).enumerate());
+            let work = || {
+                loop {
+                    // (Not held while drawing.)
+                    let next = bands.lock().unwrap_or_else(std::sync::PoisonError::into_inner).next();
+                    let Some((k, part)) = next else { return };
+                    f(k * band, part);
+                }
+            };
+            std::thread::scope(|scope| {
+                for _ in 1..threads {
+                    scope.spawn(work);
+                }
+                work();
+            });
+            return;
+        }
+    }
+    let _ = rows;
+    f(0, data);
+}
+
 /// A row of distances being filled: its y and its values (the threaded path; none on the web).
 #[cfg(not(target_arch = "wasm32"))]
 type DistanceRow<'a> = (usize, &'a mut [Option<f64>]);

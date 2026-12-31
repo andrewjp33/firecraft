@@ -9,6 +9,7 @@ use crate::nine_classic::{Axis, Classic};
 use firecraft_raster::path::{Pt, fill_feathered_from, flatten_cubic};
 use firecraft_raster::pattern::{PatternFill, web_dither_at};
 use firecraft_raster::transform::{
+    Outline,
     Affine, Resample, sample, transform_image_in, transform_image_with, transform_instance_image,
 };
 use firecraft_raster::{BlendMode, Rgba, RgbaImage};
@@ -340,9 +341,21 @@ pub(crate) fn warp_pixels(
         (sx * detail - fx as f64 - 0.5, sy * detail - fy as f64 - 0.5)
     };
     let mut layer = RgbaImage::new(w, h, Rgba::TRANSPARENT);
-    for ty in 0..h as i64 {
-        for tx in 0..w as i64 {
-            let (u, v) = ((ox + tx) as f64 + 0.5, (oy + ty) as f64 + 0.5);
+    if w == 0 || h == 0 {
+        return Some(layer);
+    }
+    // (Two pixels to spare for blending at its edges.)
+    let (x0, y0) = ((fx - 2) as f64 / detail, (fy - 2) as f64 / detail);
+    let size = (f64::from(flat.width()) + 4.0, f64::from(flat.height()) + 4.0);
+    let shape = Outline::of((x0, y0, x0 + size.0 / detail, y0 + size.1 / detail), matrix);
+    let draw_row = |ty: usize, row: &mut [Rgba]| {
+        let v = (oy + ty as i64) as f64 + 0.5;
+        let (from, to) = shape.as_ref().map_or((0, row.len()), |s| {
+            s.span(v, ox, row.len())
+        });
+        let Some(shown) = row.get_mut(from..to.max(from)) else { return };
+        for (tx, out) in (from as i64..).zip(shown) {
+            let u = (ox + tx) as f64 + 0.5;
             let (sx, sy) = inv.apply(u, v);
             if (matrix.g * sx + matrix.h * sy + matrix.i) * side <= 0.0 {
                 continue;
@@ -350,14 +363,19 @@ pub(crate) fn warp_pixels(
             let p = if detail > 1.0 {
                 sample_footprint(flat, u, v, &texel)
             } else {
-                let (px, py) = texel(u, v);
-                sample(flat, px, py)
+                sample(flat, sx * detail - fx as f64 - 0.5, sy * detail - fy as f64 - 0.5)
             };
             if p.a != 0 {
-                layer.set(tx, ty, p);
+                *out = p;
             }
         }
-    }
+    };
+    let width = w as usize;
+    firecraft_raster::splat::par_bands(layer.pixels_mut(), width, |first, rows| {
+        for (k, row) in rows.chunks_mut(width).enumerate() {
+            draw_row(first / width + k, row);
+        }
+    });
     Some(layer)
 }
 
@@ -3113,4 +3131,50 @@ fn union_rects(items: &mut dyn Iterator<Item = (f64, f64, f64, f64)>) -> Option<
         y1 = y1.max(by + bh);
     }
     if x0 <= x1 { Some((x0, y0, x1 - x0, y1 - y0)) } else { None }
+}
+
+#[cfg(test)]
+mod warp_tests {
+    use super::*;
+
+    /// [`warp_pixels`] draws each pixel as if it went through the whole area, one by one.
+    #[test]
+    fn a_warp_is_the_same_drawn_in_parts() {
+        let mut flat = RgbaImage::new(120, 90, Rgba::TRANSPARENT);
+        for (x, y) in (0..120).flat_map(|x| (0..90).map(move |y| (x, y))) {
+            flat.set(x, y, Rgba::new((x * 2) as u8, (y * 2) as u8, 60, if (x + y) % 4 == 0 { 120 } else { 255 }));
+        }
+        let mut drawn = 0;
+        for k in 0..40 {
+            let (sin, cos) = (f64::from(k) * 0.41).sin_cos();
+            let far = f64::from(k % 5) * 0.004;
+            let matrix = Affine { a: 1.4 * cos, b: sin, c: -sin, d: 1.7 * cos, e: 5.2, f: 3.9, g: far * sin, h: far * cos, i: 0.9 };
+            let (inv, side) = (matrix.invert().expect("it turns back"), matrix.i.signum());
+            for detail in [1.0, 3.0] {
+                let ((fx, fy), (ox, oy, w, h)) = ((-60, -45), (-200, -180, 390, 370));
+                let out = warp_pixels(&flat, (fx, fy), &matrix, detail, (ox, oy, w, h)).expect("drawn");
+                let texel = |u: f64, v: f64| {
+                    let (sx, sy) = inv.apply(u, v);
+                    (sx * detail - fx as f64 - 0.5, sy * detail - fy as f64 - 0.5)
+                };
+                for (ty, tx) in (0..i64::from(h)).flat_map(|y| (0..i64::from(w)).map(move |x| (y, x))) {
+                    let (u, v) = ((ox + tx) as f64 + 0.5, (oy + ty) as f64 + 0.5);
+                    let (sx, sy) = inv.apply(u, v);
+                    let shows = (matrix.g * sx + matrix.h * sy + matrix.i) * side > 0.0;
+                    let plain = if !shows {
+                        Rgba::TRANSPARENT
+                    } else if detail > 1.0 {
+                        sample_footprint(&flat, u, v, &texel)
+                    } else {
+                        let (px, py) = texel(u, v);
+                        sample(&flat, px, py)
+                    };
+                    let plain = if plain.a == 0 { Rgba::TRANSPARENT } else { plain };
+                    assert_eq!(out.get(tx, ty), Some(plain), "{k} x{detail} at {tx}, {ty}");
+                    drawn += usize::from(plain.a > 0);
+                }
+            }
+        }
+        assert!(drawn > 100_000, "{drawn}");
+    }
 }
