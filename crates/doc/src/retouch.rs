@@ -336,7 +336,9 @@ impl Symbol {
         let mut l = self.retouch.layer();
         l.raw = None;
         l.locked = false;
-        if !file {
+        if file {
+            l.cells = vec![[self.erased_for_file()].into_iter().chain(self.retouch.paint.clone()).collect()];
+        } else {
             l.cells.iter_mut().for_each(|c| c.retain(|e| e.visible));
         }
         let at = layers.iter().position(|l| l.web).unwrap_or(layers.len());
@@ -350,45 +352,19 @@ impl Symbol {
         let shown = layers.iter().filter(|l| l.visible_in(frame) && !l.web);
         shown.flat_map(|l| l.elements(frame).iter().cloned()).collect()
     }
-
-    /// [`plain_layers`](Self::plain_layers) for a file, read back: `painting` is the Painting layer
-    /// among `layers`.
-    pub fn read_plain(&mut self, painting: Option<Layer>) {
-        for cell in self.layers.iter_mut().flat_map(|l| l.cells.iter_mut()) {
-            if !cell.iter().any(is_wrapper) {
-                continue;
-            }
-            for e in std::mem::take(cell) {
-                match e {
-                    Element { kind: ElementKind::Masked { content, .. }, ref raw, place, .. } if is_wrapped(raw) => {
-                        let own = content.into_iter().flat_map(|c| match c {
-                            Element { kind: ElementKind::Group(inner), ref raw, .. } if is_wrapped(raw) => inner,
-                            c => vec![c],
-                        });
-                        cell.extend(own.map(|c| Element { place, ..c }));
-                    }
-                    e => cell.push(e),
-                }
-            }
-        }
-        for e in painting.into_iter().flat_map(|l| l.cells).flatten() {
-            let mark = e.raw.as_ref().and_then(|r| r.int_of(MARK));
-            match (&e.kind, mark) {
-                // (3: written for a while on 2026-12-30.)
-                (ElementKind::Bitmap(_), Some(2 | 3)) => self.retouch.erased = Some(e),
-                (ElementKind::Bitmap(_), _) => self.retouch.paint = Some(e),
-                _ => {}
-            }
-        }
-    }
 }
 
-fn is_wrapped(raw: &Option<Node>) -> bool {
+pub(crate) fn is_wrapped(raw: &Option<Node>) -> bool {
     raw.as_ref().is_some_and(|r| r.is("GRP") && r.int_of(MARK).is_some())
 }
 
-fn is_wrapper(e: &Element) -> bool {
+pub(crate) fn is_wrapper(e: &Element) -> bool {
     matches!(e.kind, ElementKind::Masked { .. }) && is_wrapped(&e.raw)
+}
+
+/// How much of the art `gone` leaves at (`x`, `y`): the gray of its mask there.
+pub(crate) fn left_by(gone: &Bitmap, x: i64, y: i64) -> u8 {
+    255 - gone.image.get(x - gone.x, y - gone.y).map_or(0, |g| g.a)
 }
 
 /// `objects` behind grayscale bitmap masks (one for each run in the same sublayer) that hide what
@@ -415,8 +391,7 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
         let mut image = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::WHITE);
         let w = r - l;
         for (i, p) in image.pixels_mut().iter_mut().enumerate() {
-            let (x, y) = (i as i64 % w + l - gone.x, i as i64 / w + t - gone.y);
-            let v = 255 - gone.image.get(x, y).map_or(0, |g| g.a);
+            let v = left_by(gone, i as i64 % w + l, i as i64 / w + t);
             *p = Rgba::new(v, v, v, 255);
         }
         let place = content.first().and_then(|e| e.place);

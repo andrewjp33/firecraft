@@ -385,9 +385,20 @@ one. Code: `crates/doc/src/retouch.rs`,
   Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
   a mask over a single bitmap twice
   ([masks.md](masks.md#a-fireworks-mx-bug-a-mask-over-one-bitmap-applied-twice)): checked with 17 gray
-  steps, all the same. Saved by Fireworks MX, the marks are gone (a Graphic symbol with the masks and the
-  layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
+  steps, all the same. Saved by Fireworks MX, the marks are gone, and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
   the objects one by one, so edges in a scaled instance differ slightly.
+* **Back from Fireworks** (2026-12-30; `crates/doc/src/retouch_file.rs`): MX and CS6 drop FireCraft's marks when they save
+  the file, but keep the layer, the bitmaps, the masks, and an effect's parameters. So the hidden Erased Area
+  is always written, a transparent pixel if nothing is erased, with an effect that is off and carries a note.
+  With it the symbol comes back as it was: tried with both programs, painted, erased, and untouched, as each
+  type. Files from before the note are known by the names in them, in any of FireCraft's languages, and by
+  an empty layer of that name (these always come back as Bitmap symbols). What was changed in Fireworks goes first:
+  * its type there (Button, Animation) stays;
+  * masks that are no longer exactly those of the Erased Area, or new objects beside them, keep all the masks,
+    now ordinary ones, and nothing counts as erased: it looks as it did there;
+  * other objects put on the Painting layer go on a layer below it, "From Painting Layer";
+  * with another layer above the Painting layer nothing is taken back: it would change what covers what.
+  * MX also drops the 9-slice guides, as for every symbol.
 * **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
   art, and moved art leaves the touch-ups behind. Not painted on: instances inside a Symbol Editor.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes

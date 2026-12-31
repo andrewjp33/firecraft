@@ -22,6 +22,7 @@ mod fingerprint;
 mod identity;
 mod pages;
 pub mod retouch;
+mod retouch_file;
 pub mod route;
 pub mod sheet;
 mod sublayers;
