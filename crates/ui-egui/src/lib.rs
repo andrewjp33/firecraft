@@ -20,6 +20,7 @@
 #[macro_use]
 pub mod i18n;
 mod align_panel;
+pub mod browser_keys;
 mod canvas;
 mod closing;
 mod content_brush;

@@ -1813,6 +1813,34 @@ export async function writeTo(handle, bytes) {
         }));
     }
 
+    /// Keep FireCraft's shortcuts from the browser (`firecraft_ui_egui::browser_keys`).
+    ///
+    /// eframe has no setting for which keys to keep, but it asks for each key press whether to
+    /// stop it from reaching the rest of the page, while the browser waits. The presses to keep
+    /// are let through, to a listener on the document that tells the browser to ignore them. So
+    /// they are the keys as egui understands them, and only while FireCraft has the keyboard.
+    fn keep_shortcuts(document: &web_sys::Document, options: &mut eframe::WebOptions) -> Result<(), JsValue> {
+        let keep = Rc::new(Cell::new(false));
+        let asked = keep.clone();
+        options.should_stop_propagation = Box::new(move |event| {
+            let ours = firecraft_ui_egui::browser_keys::keep_from_browser(event);
+            if ours {
+                asked.set(true);
+            }
+            !ours
+        });
+        let listener = Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |e: web_sys::KeyboardEvent| {
+            // Windows reports AltGr as Ctrl+Alt: AltGr+7 types { on a German keyboard.
+            if keep.replace(false) && !e.get_modifier_state("AltGraph") {
+                e.prevent_default();
+            }
+        });
+        document.add_event_listener_with_callback("keydown", listener.as_ref().unchecked_ref())?;
+        // It stays for as long as the page does.
+        listener.forget();
+        Ok(())
+    }
+
     pub fn start() {
         spawn_local(async {
             let Some(document) = web_sys::window().and_then(|w| w.document()) else {
@@ -1826,10 +1854,14 @@ export async function writeTo(handle, bytes) {
             };
             let runner = eframe::WebRunner::new();
             report_panics();
+            let mut options = eframe::WebOptions::default();
+            if let Err(e) = keep_shortcuts(&document, &mut options) {
+                web_sys::console::warn_1(&e);
+            }
             let result = runner
                 .start(
                     canvas,
-                    eframe::WebOptions::default(),
+                    options,
                     Box::new(|cc| {
                         firecraft_ui_egui::theme::install_fonts(&cc.egui_ctx);
                         let mut app = FireCraftApp::new(Box::new(Browser::new(cc.egui_ctx.clone())));
