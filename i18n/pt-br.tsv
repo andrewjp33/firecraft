@@ -426,6 +426,8 @@ paragraph	After:	Depois:
 	Changing a color here makes it a two-color, opaque gradient	Alterar uma cor aqui transforma o preenchimento em um gradiente opaco de duas cores
 	Changing the Edge redoes the selection this tool just made	Alterar a borda refaz a seleção que esta ferramenta acabou de criar
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Alterar a tolerância ou a borda refaz a seleção que a Varinha mágica acabou de criar
+	Close gaps:	Fechar aberturas:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Aberturas de até esta largura em pixels contam como fechadas, para que a seleção não escape por elas
 	Channel:	Canal:
 	Charcoal	Carvão
 	Chisel Hard	Cinzel duro

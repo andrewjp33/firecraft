@@ -427,6 +427,8 @@ paragraph	After:	Dopo:
 	Changing a color here makes it a two-color, opaque gradient	Modificare un colore qui lo trasforma in un gradiente opaco a due colori
 	Changing the Edge redoes the selection this tool just made	Modificare il bordo rifà la selezione appena creata da questo strumento
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Modificare la tolleranza o il bordo rifà la selezione appena creata dalla bacchetta magica
+	Close gaps:	Chiudi aperture:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Le aperture larghe fino a questo numero di pixel sono considerate chiuse, così la selezione non ne esce
 	Channel:	Canale:
 	Charcoal	Carboncino
 	Chisel Hard	Scalpello duro

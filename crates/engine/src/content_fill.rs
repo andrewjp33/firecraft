@@ -45,6 +45,7 @@ pub(crate) fn area_at(image: &RgbaImage, (x, y): (i64, i64), selected: Option<&M
             tolerance: paint.bucket_tolerance,
             edge: Edge::Hard,
             aa_style: AntiAliasStyle::Classic,
+            close_gaps: 0,
             contiguous: true,
         },
     );

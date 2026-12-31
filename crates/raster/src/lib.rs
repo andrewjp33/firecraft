@@ -8,6 +8,7 @@ pub mod content_fill;
 pub mod effects;
 pub mod filters;
 pub mod fwhsl;
+mod gaps;
 pub mod gradient;
 pub mod image;
 pub mod mask;

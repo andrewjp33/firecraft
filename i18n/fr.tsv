@@ -428,6 +428,8 @@ paragraph	After:	Après :
 	Changing a color here makes it a two-color, opaque gradient	Modifier une couleur ici en fait un dégradé opaque à deux couleurs
 	Changing the Edge redoes the selection this tool just made	Modifier le bord refait la sélection que cet outil vient de créer
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Modifier la tolérance ou le bord refait la sélection que la baguette magique vient de créer
+	Close gaps:	Fermer les trous :
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Les ouvertures jusqu’à cette largeur en pixels sont considérées comme fermées, pour que la sélection ne s’échappe pas
 	Channel:	Couche :
 	Charcoal	Fusain
 	Chisel Hard	Ciseau dur

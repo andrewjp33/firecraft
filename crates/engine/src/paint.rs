@@ -1554,6 +1554,7 @@ pub(crate) fn bucket_region(
                     tolerance: paint.bucket_tolerance,
                     edge: paint.bucket_edge,
                     aa_style: firecraft_raster::AntiAliasStyle::Classic,
+                    close_gaps: 0,
                     contiguous: true,
                 },
             );

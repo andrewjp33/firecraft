@@ -425,6 +425,8 @@ paragraph	After:	Danach:
 	Changing a color here makes it a two-color, opaque gradient	Eine Farbänderung hier macht daraus einen deckenden Verlauf aus zwei Farben
 	Changing the Edge redoes the selection this tool just made	Eine Änderung der Kante erstellt die soeben mit diesem Werkzeug erstellte Auswahl neu
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Eine Änderung von Toleranz oder Kante erstellt die soeben mit dem Zauberstab erstellte Auswahl neu
+	Close gaps:	Lücken schließen:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Öffnungen bis zu dieser Breite in Pixeln gelten als geschlossen, sodass die Auswahl nicht durch sie ausläuft
 	Channel:	Kanal:
 	Charcoal	Kohle
 	Chisel Hard	Meißel hart

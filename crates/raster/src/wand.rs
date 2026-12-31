@@ -55,6 +55,9 @@ pub struct WandOptions {
     pub tolerance: u8,
     pub edge: Edge,
     pub aa_style: AntiAliasStyle,
+    /// Openings up to this many pixels wide count as closed (FireCraft's own; 0: none). Only from
+    /// the clicked pixel.
+    pub close_gaps: u32,
     /// `true`: flood from the clicked pixel (Magic Wand). `false`: every matching pixel in the
     /// image (Select > Select Similar).
     pub contiguous: bool,
@@ -67,6 +70,7 @@ impl Default for WandOptions {
             tolerance: 32,
             edge: Edge::AntiAlias,
             aa_style: AntiAliasStyle::Smooth,
+            close_gaps: 0,
             contiguous: true,
         }
     }
@@ -111,6 +115,14 @@ pub fn magic_wand(img: &RgbaImage, x: i64, y: i64, opts: WandOptions) -> Mask {
                 }
             }
         }
+        if opts.close_gaps > 0 {
+            let mut region: Vec<bool> = mask.data().iter().map(|&v| v != 0).collect();
+            let at = y as usize * img.width() as usize + x as usize;
+            crate::gaps::close_gaps(&mut region, img.width(), img.height(), at, opts.close_gaps);
+            for (m, r) in mask.data_mut().iter_mut().zip(region) {
+                *m = if r { 255 } else { 0 };
+            }
+        }
     } else {
         for (m, &p) in mask.data_mut().iter_mut().zip(img.pixels()) {
             if distance(seed, p) <= tol {
@@ -151,6 +163,8 @@ fn anti_alias(img: &RgbaImage, mask: &mut Mask, seed: Rgba, opts: WandOptions) {
         .map(|&(x, y)| {
             let Some(p) = img.get(x, y) else { return 0 };
             match opts.aa_style {
+                // Beyond a closed gap: the seed's color goes on, so only the shape counts.
+                _ if distance(seed, p) as i64 <= tol => geometric_coverage(mask, x, y),
                 AntiAliasStyle::Classic => (255 + tol - distance(seed, p) as i64).clamp(0, 255) as u8,
                 AntiAliasStyle::Smooth => smooth_coverage(img, mask, seed, x, y, p),
             }
@@ -159,6 +173,13 @@ fn anti_alias(img: &RgbaImage, mask: &mut Mask, seed: Rgba, opts: WandOptions) {
     for (&(x, y), v) in ring.iter().zip(values) {
         mask.set(x, y, v);
     }
+}
+
+/// Share of the 3x3 block inside the region (a straight edge gives 1/3).
+fn geometric_coverage(mask: &Mask, x: i64, y: i64) -> u8 {
+    let around = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (x + dx, y + dy)));
+    let inside = around.filter(|&(x, y)| mask.get(x, y) == 255).count();
+    (inside as f32 / 9.0 * 255.0).round() as u8
 }
 
 /// Coverage for one edge pixel: max of colour unmixing and geometric smoothing.
@@ -242,6 +263,7 @@ mod tests {
             tolerance: tol,
             edge,
             aa_style: AntiAliasStyle::Classic,
+            close_gaps: 0,
             contiguous: true,
         }
     }

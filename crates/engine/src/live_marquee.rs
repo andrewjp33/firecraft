@@ -276,6 +276,34 @@ mod tests {
         assert!(!d.live_reselect(LiveTool::Marquee, &o, false));
     }
 
+    /// Close gaps changed after the click: the selection that ran out is cut off, in the same step
+    /// as long as the number is dragged.
+    #[test]
+    fn closing_gaps_redoes_the_wand() {
+        let mut img = RgbaImage::new(120, 100, Rgba::WHITE);
+        // A black frame from 20 to 80, 4 thick, with an opening of 11 pixels on the right.
+        for y in 20..80 {
+            for x in 20..80 {
+                let inside = (24..76).contains(&x) && (24..76).contains(&y);
+                if !inside && !(x >= 76 && (45..56).contains(&y)) {
+                    img.set(x, y, Rgba::BLACK);
+                }
+            }
+        }
+        let mut d = DocState::new(Document::from_image(img, None));
+        let mut o = ToolOptions::default();
+        d.magic_wand(40.0, 40.0, &o, Combine::Replace);
+        assert_eq!(selected(&d, 5, 5), 255);
+        let steps = d.history.labels().count();
+        for gaps in 1..=11 {
+            o.wand_gaps = gaps;
+            assert!(d.live_reselect(LiveTool::MagicWand, &o, true));
+            assert_eq!(selected(&d, 5, 5), if gaps < 11 { 255 } else { 0 }, "{gaps}");
+        }
+        assert_eq!(d.history.labels().count(), steps + 1);
+        assert_eq!([(24, 24), (75, 75), (75, 50), (90, 50)].map(|(x, y)| selected(&d, x, y)), [255, 255, 255, 0]);
+    }
+
     #[test]
     fn a_drag_amends_one_step() {
         let mut d = doc();

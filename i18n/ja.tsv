@@ -425,6 +425,8 @@ paragraph	After:	後:
 	Changing a color here makes it a two-color, opaque gradient	ここで色を変更すると、不透明な2色グラデーションになります
 	Changing the Edge redoes the selection this tool just made	エッジを変更すると、このツールで今作成した選択範囲が作り直されます
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	許容値またはエッジを変更すると、自動選択で今作成した選択範囲が作り直されます
+	Close gaps:	隙間を閉じる:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	この幅（ピクセル）までの隙間は閉じているものとして扱い、選択範囲が外に漏れないようにします
 	Channel:	チャンネル:
 	Charcoal	木炭
 	Chisel Hard	チゼルハード

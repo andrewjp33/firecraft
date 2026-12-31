@@ -426,6 +426,8 @@ paragraph	After:	Sonra:
 	Changing a color here makes it a two-color, opaque gradient	Burada bir rengi değiştirmek onu iki renkli, opak bir degradeye dönüştürür
 	Changing the Edge redoes the selection this tool just made	Kenarı değiştirmek, bu aracın az önce yaptığı seçimi yeniden oluşturur
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Toleransı veya kenarı değiştirmek, Sihirli Değnek'in az önce yaptığı seçimi yeniden oluşturur
+	Close gaps:	Boşlukları kapat:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Bu piksel genişliğine kadar olan açıklıklar kapalı sayılır; böylece seçim bunlardan dışarı taşmaz
 	Channel:	Kanal:
 	Charcoal	Kömür
 	Chisel Hard	Sert Keski

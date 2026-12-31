@@ -425,6 +425,8 @@ paragraph	After:	После:
 	Changing a color here makes it a two-color, opaque gradient	Изменение цвета здесь превращает его в непрозрачный двухцветный градиент
 	Changing the Edge redoes the selection this tool just made	Изменение края заново создаёт выделение, только что сделанное этим инструментом
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Изменение допуска или края заново создаёт выделение, только что сделанное волшебной палочкой
+	Close gaps:	Закрыть зазоры:
+	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Зазоры не шире этого числа пикселей считаются закрытыми, чтобы выделение не выходило через них
 	Channel:	Канал:
 	Charcoal	Уголь
 	Chisel Hard	Резец жёсткий

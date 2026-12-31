@@ -66,5 +66,27 @@ computers; it matches user reports that the setting is "very picky".
   its picture out to the canvas's edges, not to the bitmap's. (Reported by the user from MX,
   2026-12-21; until then FireCraft stopped at the bitmap's bounds.)
 
+## Close gaps
+
+FireCraft's own (the user's request, 2026-12-31): outlines that don't quite meet let the selection run out
+between them. **Close gaps** in the Properties panel (0 to 999 pixels, at first 0: off) counts openings up to
+that width as closed. Fireworks has nothing like it: there it took Contract Marquee, the Lasso and Expand
+Marquee.
+
+* The selection is cut off where the opening is **narrowest**, straight across, and reaches into every
+  corner of the shape. A larger number than needed gives the same as long as the shape itself is wider.
+* The number changed after the click redoes the selection (Live marquee): drag it up until the
+  selection no longer runs out.
+* A narrow place **within** the shape is closed as well, if the shape is wider than the gap on both sides
+  of it: a second click with Shift adds the other part.
+* A click in a shape smaller than the gap still stays in it, if it is half as wide again as its opening.
+* The canvas's edges are no walls: a shape open to them reaches them.
+* Measured between pixel centers, so an opening of an even width is closed by a number one smaller too.
+* The Paint Bucket and Content-Aware Fill don't have it.
+
+`crates/raster/src/gaps.rs`: each pixel's distance to the edge of the similar colors; places farther from it
+than half the gap are rooms, and the rest is given to the rooms by the widest way (a watershed). About
+10 ms more for 500 x 500 pixels (`wand_gaps`, which also draws the results).
+
 Unknowns: how alpha in the source participates in the distance (all tests used opaque images), and
 the region's connectivity for diagonal-only paths (assumed 4-connected like the ring).

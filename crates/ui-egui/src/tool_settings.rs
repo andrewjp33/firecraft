@@ -163,6 +163,7 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("gradient_tool", stops_text(&o.gradient_tool)),
         ("tolerance", o.tolerance.to_string()),
         ("wand_edge", edge_text(o.wand_edge)),
+        ("wand_gaps", o.wand_gaps.to_string()),
         ("wand_live", o.wand_live.to_string()),
         ("marquee_edge", edge_text(o.marquee_edge)),
         ("marquee_style", o.marquee_style.code().to_string()),
@@ -318,6 +319,10 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "tolerance" => set(&mut o.tolerance, v),
             "wand_edge" => o.wand_edge = parse_edge(v).unwrap_or(o.wand_edge),
             "marquee_edge" => o.marquee_edge = parse_edge(v).unwrap_or(o.marquee_edge),
+            "wand_gaps" => {
+                set(&mut o.wand_gaps, v);
+                o.wand_gaps = o.wand_gaps.min(999);
+            }
             "wand_live" => set(&mut o.wand_live, v),
             "marquee_live" => set(&mut o.marquee_live, v),
             "lasso_edge" => o.lasso_edge = parse_edge(v).unwrap_or(o.lasso_edge),
@@ -629,6 +634,7 @@ mod tests {
                 smoothing: 5,
             },
             fade: firecraft_engine::Fade::Waves,
+            wand_gaps: 12,
             wand_live: false,
             text_anti_alias: 2,
             text_auto_kern: false,
