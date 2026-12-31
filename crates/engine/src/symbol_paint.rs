@@ -1186,6 +1186,77 @@ pub(crate) mod tests {
         }
     }
 
+    /// A symbol of the letters "HHHH" alone on a transparent canvas, at `scale`; the canvas box of a
+    /// band across their middle.
+    fn letters(scale: f64) -> (DocState, u32, Area) {
+        let mut d = DocState::new(Document::new(900, 400, 72.0, None));
+        let mut t = crate::text::new_text((400.0, 185.0, 401.0, 215.0), true, &ToolOptions::default());
+        crate::text::insert(&mut t, 0, "HHHH", None);
+        for r in &mut t.runs {
+            r.size = 40.0;
+        }
+        crate::text::refresh(&mut t);
+        d.add_element(Element::new(ElementKind::Text(t)), "Add");
+        d.selection = vec![ElementRef::new(0, 0)];
+        let id = d.convert_to_symbol("S", SymbolKind::Bitmap).expect("a symbol");
+        let r = d.selection[0];
+        if let Some(ElementKind::Instance { matrix, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+            *matrix = Affine { a: scale, d: scale, e: 450.0, f: 200.0, ..Affine::IDENTITY };
+        }
+        refresh_instances(&mut d.doc, id);
+        let (x, y, w, h) = d.doc.render(0).content_rect().map(|(x, y, w, h)| (i64::from(x), i64::from(y), i64::from(w), i64::from(h))).expect("letters");
+        (d, id, (x, y + h * 3 / 10, x + w, y + h * 7 / 10))
+    }
+
+    /// (The eraser used to mark only the letters' own pixels as erased, and letters drawn at another
+    /// size left their outlines.)
+    #[test]
+    fn erased_letters_leave_no_outlines_at_another_size() {
+        for scale in [0.35, 1.0, 5.0] {
+            for how in ["Eraser", "Erase mode", "marquee", "Magic Wand"] {
+                let (mut d, id, (l, t, r, b)) = letters(scale);
+                let r0 = d.selection[0];
+                let mut o = options();
+                let middle = (t + b) as f64 / 2.0;
+                let ends = [(l as f64 - 20.0, middle), (r as f64 + 20.0, middle)];
+                (o.paint.eraser_size, o.stroke_size) = ((b - t) as _, (b - t) as _);
+                match how {
+                    "Eraser" => stroke(&mut d, PaintTool::Eraser, &ends, &o),
+                    "Erase mode" => {
+                        o.paint.blend = firecraft_raster::BlendMode::Erase;
+                        stroke(&mut d, PaintTool::Brush, &ends, &o);
+                    }
+                    "marquee" => {
+                        d.marquee((l as f64 - 9.0, t as f64, r as f64 + 9.0, b as f64), false, &o, firecraft_raster::mask::Combine::Replace);
+                        d.delete();
+                    }
+                    _ => {
+                        // The whole first letter, by its left stem.
+                        d.magic_wand(l as f64 + (3.0 * scale).max(1.0), middle, &o, firecraft_raster::mask::Combine::Replace);
+                        d.delete();
+                    }
+                }
+                assert!(retouch(&d, id).erased.is_some(), "{how} at {scale}");
+                d.selection = vec![r0];
+                let soft = d.doc.render(0);
+                d.set_symbol_kind(id, SymbolKind::Graphic);
+                let shown = d.doc.render(0);
+                // Well inside the stroke, where as one picture nothing is left either (the Magic Wand
+                // leaves the letter's soft edge).
+                let inset = ((b - t) / 4).max(1);
+                let bare = |x: i64, y: i64| {
+                    (y - 1..=y + 1).all(|y| (x - 1..=x + 1).all(|x| soft.get(x, y).is_none_or(|p| p.a <= 6)))
+                };
+                let inside = (t + inset..b - inset).flat_map(|y| (l - 5..r + 5).map(move |x| (x, y)));
+                let bare: Vec<_> = inside.filter(|&(x, y)| bare(x, y)).collect();
+                assert!(bare.len() as i64 > (r - l) * (b - t - 2 * inset) / 6, "{how} at {scale}: {}", bare.len());
+                let most = bare.iter().filter_map(|&(x, y)| shown.get(x, y)).map(|p| p.a).max();
+                // (The Magic Wand takes the soft edges only partly.)
+                assert!(most <= Some(if how == "Magic Wand" { 40 } else { 0 }), "{how} at {scale}: {most:?}");
+            }
+        }
+    }
+
     #[test]
     fn sliced_in_another_type_only_what_was_painted_changes() {
         for (scale, classic) in [(1.6, false), (0.8, false), (1.6, true)] {

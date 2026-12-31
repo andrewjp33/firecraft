@@ -392,7 +392,8 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, (mark, room): (
                 union(a, Some((b.0 as i64, b.1 as i64, b.2 as i64, b.3 as i64)))
             })
         });
-        let (l, t, r, b) = union(reach, Some(area_of(gone))).unwrap_or((0, 0, 1, 1));
+        // (The erased area reaches past them.)
+        let (l, t, r, b) = reach.unwrap_or((0, 0, 1, 1));
         let (l, t, r, b) = (l - room, t - room, r + room, b + room);
         let mut image = RgbaImage::new((r - l) as u32, (b - t) as u32, Rgba::WHITE);
         let w = r - l;
@@ -475,7 +476,16 @@ pub struct Work {
     math: ColorMath,
     /// Where the picture has pixels, in the buffer.
     held: Option<Area>,
+    /// The art's own pixels in the buffer and [`NEAR`] around them: as far as erasing is kept.
+    near: Area,
+    /// What was erased follows the art's shape: it goes on beside it ([`beside_art`](Self::beside_art)).
+    shaped: bool,
 }
+
+/// How far around the art (and, for what follows its shape, into the gaps in it) the erased area goes.
+/// Nothing is there at the symbol's resolution, but text and paths drawn at another size reach past
+/// their pixels here, and a smaller picture mixes the mask's with those around.
+const NEAR: i64 = 8;
 
 impl Work {
     /// The buffer for a stroke on `sym` (its frame `frame`), whose instance `to_canvas` draws, reaching
@@ -525,7 +535,14 @@ impl Work {
             look,
             math: ctx.math,
             held: None,
+            near: (0, 0, 0, 0),
+            shaped: way == Way::Replace,
         };
+        if let Some((x, y, aw, ah)) = work.art.content_rect() {
+            let (x, y) = (i64::from(x), i64::from(y));
+            let (r, b) = (x + i64::from(aw) + NEAR, y + i64::from(ah) + NEAR);
+            work.near = ((x - NEAR).max(0), (y - NEAR).max(0), r.min(w), b.min(h));
+        }
         work.flat = work.compose((0, 0, w, h));
         if settle {
             for ((p, g), shown) in work.paint.pixels_mut().iter_mut().zip(&mut work.gone).zip(work.flat.pixels()) {
@@ -681,9 +698,10 @@ impl Work {
         if px.a == 0 {
             px = Rgba::TRANSPARENT;
         }
-        // Nothing to erase in empty room.
-        let empty = self.art.get(x, y).is_none_or(|a| a.a == 0);
-        (px, if empty { gone } else { 255 - (left * 255.0).round() as u8 })
+        // All of the stroke, the gaps in the art too (NEAR), but not the empty room far from it.
+        let (l, t, r, b) = self.near;
+        let near = (l..r).contains(&x) && (t..b).contains(&y);
+        (px, if near { 255 - (left * 255.0).round() as u8 } else { gone })
     }
 
     /// Erase what `mask` (of the buffer's size) selects.
@@ -691,6 +709,8 @@ impl Work {
         let Some((l, t, w, h)) = mask.bounds() else { return };
         let (l, t) = (i64::from(l), i64::from(t));
         let area = (l, t, l + i64::from(w), t + i64::from(h));
+        // (The Magic Wand's follows the art.)
+        self.shaped = true;
         self.erase(area, |x, y| f64::from(mask.get(x, y)) / 255.0);
     }
 
@@ -724,9 +744,58 @@ impl Work {
         self.flat.copy_from(&part, area.0, area.1);
     }
 
-    /// Whether the stroke changed anything.
+    /// Whether the stroke changed anything: erasing does only on the art or right beside it.
     pub fn changed(&self) -> bool {
-        self.now.0 != self.paint || self.now.1 != self.gone
+        let bw = i64::from(self.art.width()).max(1);
+        let on_art = |i: usize| {
+            let (x, y) = (i as i64 % bw, i as i64 / bw);
+            (y - 1..=y + 1).any(|y| (x - 1..=x + 1).any(|x| self.art.get(x, y).is_some_and(|p| p.a > 0)))
+        };
+        let erased = || self.now.1.iter().zip(&self.gone).enumerate().any(|(i, (now, was))| now != was && on_art(i));
+        self.now.0 != self.paint || erased()
+    }
+
+    /// The erased amounts now. If what was erased follows the art's shape, the empty pixels beside the
+    /// art (up to [`NEAR`]) that have none get the mean of those next to them, one row of pixels at a time.
+    fn beside_art(&self) -> Vec<u8> {
+        let mut gone = self.now.1.clone();
+        let bw = i64::from(self.art.width()).max(1);
+        // Around what this stroke erased only: the art can be large.
+        let new = self.now.1.iter().zip(&self.gone).enumerate().filter(|(_, (now, was))| now != was);
+        let new = new.fold(None, |a, (i, _)| {
+            let (x, y) = (i as i64 % bw, i as i64 / bw);
+            union(a, Some((x, y, x + 1, y + 1)))
+        });
+        let Some(new) = new.filter(|_| self.shaped) else { return gone };
+        let near = self.near;
+        let (l, t) = ((new.0 - NEAR).max(near.0), (new.1 - NEAR).max(near.1));
+        let (r, b) = ((new.2 + NEAR).min(near.2), (new.3 + NEAR).min(near.3));
+        let at = |x: i64, y: i64| (y * bw + x) as usize;
+        let mut known: Vec<bool> = self.art.pixels().iter().map(|p| p.a > 0).collect();
+        for _ in 0..NEAR {
+            let mut found = Vec::new();
+            for y in t..b {
+                for x in (l..r).filter(|&x| !known.get(at(x, y)).copied().unwrap_or(true)) {
+                    let (mut sum, mut n) = (0, 0);
+                    for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                        let inside = (l..r).contains(&nx) && (t..b).contains(&ny);
+                        if inside && known.get(at(nx, ny)).copied().unwrap_or(false) {
+                            sum += u32::from(gone.get(at(nx, ny)).copied().unwrap_or(0));
+                            n += 1;
+                        }
+                    }
+                    if let Some(mean) = (sum + n / 2).checked_div(n) {
+                        found.push((at(x, y), mean as u8));
+                    }
+                }
+            }
+            for (i, v) in found {
+                if let (Some(g), Some(k)) = (gone.get_mut(i), known.get_mut(i)) {
+                    (*g, *k) = ((*g).max(v), true);
+                }
+            }
+        }
+        gone
     }
 
     /// Write the stroke into the symbol's `retouch`.
@@ -741,7 +810,7 @@ impl Work {
             }
         }
         let mut gone = RgbaImage::new(self.art.width(), self.art.height(), Rgba::TRANSPARENT);
-        for (p, g) in gone.pixels_mut().iter_mut().zip(&self.now.1).filter(|(_, g)| **g > 0) {
+        for (p, g) in gone.pixels_mut().iter_mut().zip(&self.beside_art()).filter(|(_, g)| **g > 0) {
             *p = Rgba { a: *g, ..ERASED_COLOR };
         }
         retouch.set_erased(trimmed(Bitmap { x: l, y: t, image: gone }));

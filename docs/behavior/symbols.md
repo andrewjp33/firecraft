@@ -363,6 +363,11 @@ one. Code: `crates/doc/src/retouch.rs`,
 * **Erasing** takes the paint away and marks the art under it as gone, both at once. The paint is gone
   for good (but for Undo); the art itself is untouched, and can be seen and brought back in the
   Symbol Editor. The document has no switch for it (the user's choice).
+  All of the stroke is marked, the gaps in the art and up to 8 pixels around it too. (Until the end of 2026-12-30 only
+  the art's own pixels were, so the mask of erased text was the text in pixels, and drawn at another
+  size its outline showed around it, up to 102 of 255.) What follows the art's shape (the Magic Wand's
+  Delete, the Erase mode, Content-Aware Fill) goes on 8 pixels into the empty room beside it. Something put in an
+  erased gap later is hidden there. A stroke over nothing at all leaves no step.
 * **Pixel selections** (Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Select All) choose a
   selected Bitmap symbol's instance, or the one under the pointer, as they would a bitmap, and stay in
   canvas pixels. Delete and Cut erase at the symbol's resolution. Copy, Cut, and Bitmap Via Copy/Cut
