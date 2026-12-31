@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use firecraft_doc::retouch::{Way, Work, mask_in_symbol};
+use firecraft_doc::retouch::{Way, Work, mask_in_symbol, unchanged_from};
 use firecraft_doc::route::Route;
 use firecraft_doc::sheet::{Sheet, seen};
 use firecraft_doc::{Bitmap, EffectEntry, Element, ElementKind, RenderCtx, SymbolKind};
@@ -49,6 +49,11 @@ pub(crate) struct SymbolStroke {
     /// The instance's picture on the canvas before its effects, and the canvas area it covers.
     shown: RgbaImage,
     window: Area,
+    /// Sliced in Classic, the instance rests otherwise than strokes are drawn on it: how it was shown at
+    /// the press (like `shown`), which stays where the stroke changes nothing.
+    pub resting: Option<RgbaImage>,
+    /// And the picture strokes are drawn on, as it was then.
+    before: Option<RgbaImage>,
     /// The part of the buffer the picture had pixels in when `shown` was drawn.
     held: Option<Area>,
 }
@@ -243,6 +248,12 @@ impl SymbolStroke {
         (l.max(win.0), t.max(win.1), r.min(win.2), b.min(win.3))
     }
 
+    /// What a further part of the stroke starts from, where the instance rests otherwise than it is
+    /// painted on: what is shown now.
+    pub fn at_rest_now(&self) -> Option<RgbaImage> {
+        self.resting.is_some().then(|| self.shown.clone())
+    }
+
     /// Bring `shown` up to date after the buffer's `area` changed (`None`: all of it); the canvas
     /// area that did.
     fn update(&mut self, area: Option<Area>) -> Area {
@@ -260,6 +271,14 @@ impl SymbolStroke {
         let mut out = RgbaImage::new(w, h, firecraft_raster::Rgba::TRANSPARENT);
         if let Some(b) = self.work.on_canvas(&self.route, self.method, self.nearest, part) {
             out.copy_from(&b.image, b.x - part.0, b.y - part.1);
+        }
+        let at = (part.0 - self.window.0, part.1 - self.window.1);
+        if let Some(rest) = &self.resting {
+            match &self.before {
+                Some(before) => unchanged_from(&mut out, at, before, rest),
+                // (The press: all of the window, nothing changed yet.)
+                None => self.before = Some(std::mem::replace(&mut out, rest.clone())),
+            }
         }
         self.shown.copy_from(&out, part.0 - self.window.0, part.1 - self.window.1);
         part
@@ -341,6 +360,8 @@ impl DocState {
             effects: el.effects.clone(),
             shown: RgbaImage::new((w + 2 * m) as u32, (h + 2 * m) as u32, firecraft_raster::Rgba::TRANSPARENT),
             window,
+            resting: None,
+            before: None,
             held: None,
         })
     }
@@ -359,6 +380,9 @@ impl DocState {
 
     /// [`show_symbol_stroke`](Self::show_symbol_stroke) for the stroke `on` instance `target`.
     pub(crate) fn show_on_symbol(&mut self, target: ElementRef, on: &mut SymbolStroke, area: Option<Area>) {
+        if self.doc.mx_perspective && on.route.slices().is_some() && on.resting.is_none() {
+            on.resting = self.element(target).map(|e| self.at_rest(e, on.window));
+        }
         let part = on.update(area);
         let (x, y) = (on.window.0, on.window.1);
         let picture = Bitmap { x, y, image: on.shown.clone() };
@@ -381,6 +405,19 @@ impl DocState {
             e.preview = Some(Arc::new(shown));
         }
         self.touch_part((plain && area.is_some()).then_some(part));
+    }
+
+    /// Instance `e` as the document draws it in the canvas area `window`, before its effects.
+    fn at_rest(&self, e: &Element, (l, t, r, b): Area) -> RgbaImage {
+        let (w, h) = ((r - l).max(0) as u32, (b - t).max(0) as u32);
+        let mut out = RgbaImage::new(w, h, firecraft_raster::Rgba::TRANSPARENT);
+        let mut e = e.clone();
+        e.effects.clear();
+        e.preview = None;
+        if let Some((image, x, y)) = e.pixels(l, t, w, h, &self.symbol_ctx()) {
+            out.copy_from(&image, x, y);
+        }
+        out
     }
 
     /// Put what the stroke has painted so far into the symbol; whether it changed anything.
@@ -885,7 +922,7 @@ pub(crate) mod tests {
         let cases = [((18.5, 22.5), (24.5, 22.5), 0), ((60.5, 75.5), (75.5, 75.5), 5), ((176.5, 75.5), (194.5, 75.5), 4)];
         for (from, to, right) in cases {
             let ((c, live, done), (p, same, still)) = (run(true, &[from, to]), run(false, &[from, to]));
-            assert_eq!(worst(&live, &same), 0, "{from:?}: while drawing");
+            assert_eq!(red(&live), red(&same), "{from:?}: while drawing");
             assert!(worst(&same, &still) <= 24, "{from:?}: Pixel correct, after");
             let moved = (red(&done).0.1 - red(&live).0.1).abs();
             assert!((moved - right).abs() <= 2, "{from:?}: {:?} {:?}", red(&live), red(&done));
@@ -893,6 +930,45 @@ pub(crate) mod tests {
             let bounds = |d: &DocState| d.element(d.selection[0]).and_then(Element::bounds);
             assert_eq!(bounds(&c), bounds(&p));
             assert!(c.doc.symbols[0].retouch == p.doc.symbols[0].retouch);
+        }
+    }
+
+    /// Classic: a press moves nothing, whatever was painted before; only the stroke itself is drawn as in
+    /// Pixel correct. A stroke that is paused and goes on keeps its first part where it is.
+    #[test]
+    fn in_classic_a_stroke_leaves_the_rest_as_it_is_shown() {
+        for m in [Affine { a: 1.437, d: 1.281, e: 0.4, f: 0.7, ..Affine::IDENTITY }, leaning(), scaled(0.7)] {
+            let (mut d, _) = sliced(m);
+            d.set_mx_perspective(true);
+            // Paint and an erased spot that Classic shows elsewhere than they were drawn.
+            stroke(&mut d, PaintTool::Brush, &[(70.5, 60.5), (90.5, 60.5)], &options());
+            stroke(&mut d, PaintTool::Eraser, &[(80.5, 85.5), (95.5, 85.5)], &options());
+            let rest = d.doc.render(0);
+            let elsewhere = |a: &RgbaImage, from: i64| {
+                let mut most = 0;
+                for (x, y) in (0..160).flat_map(|y| (0..200).map(move |x| (x, y))).filter(|(x, y)| *x < from || *y < 64 || *y > 88) {
+                    let (p, q) = (a.get(x, y).expect("a pixel"), rest.get(x, y).expect("a pixel"));
+                    most = most.max([p.r.abs_diff(q.r), p.g.abs_diff(q.g), p.b.abs_diff(q.b), p.a.abs_diff(q.a)].into_iter().max().unwrap_or(0));
+                }
+                most
+            };
+            assert!(d.begin_paint(PaintTool::Brush, 108.5, 76.5, &options()));
+            d.extend_paint(118.5, 76.5, false);
+            d.flush_paint();
+            let live = d.doc.render(0);
+            assert_eq!(elsewhere(&live, 98), 0, "{m:?}");
+            let on = |i: &RgbaImage, x: i64| i.get(x, 76).is_some_and(|p| p.r > 200 && p.g < 60 && p.a > 200);
+            assert!(on(&live, 112), "{m:?}");
+            // Going on in another color starts another part.
+            d.pause_stroke();
+            let green = ToolOptions { stroke: Some(Rgba::new(0, 200, 0, 255)), ..options() };
+            d.resume_stroke(108.5, 82.5, &green);
+            d.flush_paint();
+            let live = d.doc.render(0);
+            assert!(on(&live, 112) && elsewhere(&live, 98) == 0, "{m:?}: gone on");
+            d.end_paint();
+            d.undo();
+            assert_eq!(worst(&d.doc.render(0), &rest), 0);
         }
     }
 

@@ -286,6 +286,8 @@ pub(crate) struct Earlier {
     target: ElementRef,
     /// Whether that part changed anything.
     changed: bool,
+    /// On a Bitmap symbol: [`SymbolStroke::at_rest_now`](crate::symbol_paint::SymbolStroke::at_rest_now).
+    shown: Option<RgbaImage>,
     /// Rubber Stamp: what it copies from, and where in it the canvas point (0, 0) is.
     source: Option<(RgbaImage, (i64, i64))>,
 }
@@ -897,6 +899,7 @@ impl DocState {
         // (Otherwise the symbol's pixels see to it.)
         let keep_alpha = keep_alpha && way == Way::Replace;
         let Some(mut on) = self.symbol_stroke(target, way) else { return false };
+        on.resting = earlier.as_ref().and_then(|e| e.shown.clone());
         // The Pencil without Anti-Alias fills whole pixels: the symbol's own.
         if tool != PaintTool::Pencil || paint.pencil_anti_alias {
             on.take_sheet(match tool {
@@ -1218,6 +1221,7 @@ impl DocState {
         let earlier = Earlier {
             target: live.target,
             changed: live.changed || painted,
+            shown: live.symbol.as_ref().and_then(|on| on.at_rest_now()),
             source: live.clone.as_ref().filter(|_| same_source).map(|c| {
                 let (source, from) = c.source();
                 // (On a sheet it's where the source itself begins.)

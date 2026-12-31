@@ -444,6 +444,19 @@ fn masked(objects: Vec<Element>, gone: &Bitmap, ctx: &RenderCtx, mark: bool) -> 
     runs.into_iter().map(wrap).collect()
 }
 
+/// Give the pixels of `image` (its top-left at `at` in the others) that are as in `before` those of `rest`.
+pub fn unchanged_from(image: &mut RgbaImage, at: (i64, i64), before: &RgbaImage, rest: &RgbaImage) {
+    let w = i64::from(image.width()).max(1);
+    for (i, p) in image.pixels_mut().iter_mut().enumerate() {
+        let (x, y) = (i as i64 % w + at.0, i as i64 / w + at.1);
+        if let (Some(b), Some(r)) = (before.get(x, y), rest.get(x, y))
+            && *p == b
+        {
+            *p = r;
+        }
+    }
+}
+
 /// How a stroke goes into a Bitmap symbol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {

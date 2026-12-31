@@ -73,7 +73,8 @@ of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
   corner. Elsewhere a bitmap's box is scaled as the whole symbol is, and the bitmap is sliced within that
   box: what is past a guide keeps its size. One along an edge doesn't grow across it (it stays at its
   outer side), and shrunk it is scaled plainly on both axes. Boxes are on whole pixels: the start rounded,
-  the size rounded up.
+  the size rounded up. (Not matched: at a fractional position CS6 draws such a bitmap half a pixel further up and to
+  the left, softened; paths are the same there.)
 * **Bitmap masks** are sliced only over a lone path. Over anything else (a bitmap, two objects, a group) the
   mask is scaled as the whole symbol is, while what is behind it is sliced. (Not matched: over a lone
   bitmap that isn't in the middle, CS6 leaves the mask unscaled.)
@@ -302,7 +303,8 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   * With **Classic** (the user's choice) a stroke is drawn as in Pixel correct, so it follows the pointer, and
     once it is released the instance looks as Fireworks CS6 shows the saved file: the art and the paint are
     each sliced for themselves by [its rules](#9-slice-symbols-fireworks-cs). So paint can move when it is
-    released, and what is erased moves too, except over a lone path. It is the same pixels in the symbol:
+    released, and what is erased moves too, except over a lone path. The rest of the instance stays as Classic
+    shows it during the stroke, so a press moves nothing. It is the same pixels in the symbol:
     the other setting shows them where they were drawn. The bitmap tools (marquee, fill, copy) go by the
     Pixel correct picture. At 100% nothing is sliced and nothing moves. On a skewed or distorted instance
     the sliced symbol is then warped, as other symbols are, but CS shows that one without slices (above).
