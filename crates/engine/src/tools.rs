@@ -333,6 +333,8 @@ pub struct ToolOptions {
     pub lasso_live: bool,
     /// The Marquee Brush's tip: its size and the softness of its edge (percent).
     pub marquee_brush_size: u32,
+    /// Round, or square (the Eraser's shapes).
+    pub marquee_brush_round: bool,
     pub marquee_brush_edge: u8,
     /// Modify > Convert Path to Marquee's Edge (Fireworks CS6's `ConvertMarqueeMode` and
     /// `ConvertMarqueeAmount`; Anti-alias by default).
@@ -424,6 +426,7 @@ impl Default for ToolOptions {
             lasso_edge: Edge::AntiAlias,
             lasso_live: true,
             marquee_brush_size: 30,
+            marquee_brush_round: true,
             // Just enough to be anti-aliased (0 is hard), as the Eraser's.
             marquee_brush_edge: 2,
             expand_by: 10,

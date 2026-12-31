@@ -309,7 +309,8 @@ selection. Neither Fireworks MX nor CS6 has such a tool.
 * The marching ants show what the selection becomes while the stroke is drawn. It changes when the
   button is let go: one undo step, "Select Pixels". **Escape** drops the stroke; the next one ends the
   selection. The letter keys and the size keys wait until the stroke ends.
-* **Size** (30) and **Edge** (2%, just anti-aliased; 0 is hard) are the tip's, as the Eraser's, with the
+* **Size** (30), **Round** or **Square** (since 2026-12-31, the user's request), and **Edge** (2%, just
+  anti-aliased; 0 is hard) are the tip's, as the Eraser's, with the
   [size and edge keys](painting.md#size-and-edge-keys). A soft edge selects softly, as a feather does.
   Going over a place again, in the same stroke or another, doesn't select it more strongly.
 

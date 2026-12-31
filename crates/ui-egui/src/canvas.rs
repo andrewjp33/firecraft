@@ -2120,7 +2120,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         Tool::Eraser => Some((options.paint.eraser_size as f32, options.paint.eraser_round)),
         Tool::RubberStamp => Some((options.paint.stamp_size as f32, true)),
         Tool::ContentBrush => Some((options.paint.aware_size as f32, true)),
-        Tool::MarqueeBrush => Some((options.marquee_brush_size as f32, true)),
+        Tool::MarqueeBrush => Some((options.marquee_brush_size as f32, options.marquee_brush_round)),
         _ => None,
     };
     // While its size is dragged it stays where that began.

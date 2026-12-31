@@ -20,6 +20,8 @@ pub struct MarqueeStroke {
     /// Where anything was brushed, on the canvas.
     touched: Option<Area>,
     dab: Dab,
+    /// How far it may go between two dabs, and how far both across and down (see `brush`).
+    apart: (f64, f64),
     /// Where it was pressed, and where it is.
     start: (f64, f64),
     last: (f64, f64),
@@ -75,8 +77,8 @@ impl MarqueeStroke {
     fn brush(&mut self, to: (f64, f64)) {
         let (w, h) = (i64::from(self.area.width()), i64::from(self.area.height()));
         let from = std::mem::replace(&mut self.last, to);
-        let apart = (f64::from(self.dab.width()) / 12.0).max(1.0);
-        let n = ((to.0 - from.0).hypot(to.1 - from.1) / apart).ceil().max(1.0) as u32;
+        let (dx, dy) = ((to.0 - from.0).abs(), (to.1 - from.1).abs());
+        let n = (dx.hypot(dy) / self.apart.0).max(dx.min(dy) / self.apart.1).ceil().max(1.0) as u32;
         for k in 0..=n {
             let s = f64::from(k) / f64::from(n);
             let p = (from.0 + (to.0 - from.0) * s, from.1 + (to.1 - from.1) * s);
@@ -109,10 +111,16 @@ impl DocState {
     /// Start a Marquee Brush stroke at a canvas point; `subtract` (Alt) takes away from the
     /// selection.
     pub fn begin_marquee_stroke(&self, x: f64, y: f64, opts: &ToolOptions, subtract: bool) -> MarqueeStroke {
+        let (size, edge) = (f64::from(opts.marquee_brush_size.max(1)), f64::from(opts.marquee_brush_edge));
+        let apart = (size / 12.0).max(1.0);
+        // Going aslant, a square tip's corners draw a stair of as many pixels as the dabs are apart:
+        // a pixel at a time, or as much more as its soft edge hides.
+        let aslant = if opts.marquee_brush_round { apart } else { (apart * edge.min(100.0) / 200.0).max(1.0) };
         let mut s = MarqueeStroke {
             area: Mask::new(self.doc.width.max(1), self.doc.height.max(1)),
             touched: None,
-            dab: Dab::new(f64::from(opts.marquee_brush_size.max(1)), true, f64::from(opts.marquee_brush_edge)),
+            dab: Dab::new(size, opts.marquee_brush_round, edge),
+            apart: (apart, aslant),
             start: (x, y),
             last: (x, y),
             straight: false,
@@ -262,6 +270,23 @@ mod tests {
         stroke(&mut d, &[(-30.0, 75.0), (230.0, 75.0)], &o, false);
         let p = d.pixels.as_ref().expect("a selection");
         assert_eq!(p.mask.bounds().map(|b| (p.x + i64::from(b.0), b.2)), Some((0, 200)));
+    }
+
+    /// A click selects just the square; slanted sides go down a pixel at a time, however large the
+    /// tip and quick the stroke.
+    #[test]
+    fn a_square_tip() {
+        let square = |size, edge| ToolOptions { marquee_brush_round: false, ..opts(size, edge) };
+        let (mut d, o) = (doc(), square(21, 0));
+        stroke(&mut d, &[(80.0, 70.0)], &o, false);
+        let p = d.pixels.as_ref().expect("a selection");
+        assert_eq!(p.mask.data().iter().filter(|&&v| v == 255).count(), 21 * 21);
+        assert_eq!([(70, 60), (90, 80), (69, 60), (91, 80)].map(|(x, y)| at(&d, x, y)), [255, 255, 0, 0]);
+        let mut d = doc();
+        stroke(&mut d, &[(40.0, 40.0), (150.0, 100.0)], &square(60, 0), false);
+        let top = |x| (0..150).find(|&y| at(&d, x, y) == 255).expect("selected");
+        let tops: Vec<i64> = (70..179).map(top).collect();
+        assert!(tops.windows(2).all(|t| (0..=1).contains(&(t[1] - t[0]))), "{tops:?}");
     }
 
     /// The masks' edges at the default Edge are anti-aliased, not stepped.

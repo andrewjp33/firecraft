@@ -504,7 +504,11 @@ fn marquee_brush_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.vertical(|ui| {
         egui::Grid::new("marquee_brush_tip").num_columns(2).show(ui, |ui| {
             ui.label(tl!("Size:"));
-            tip_size(ui, &mut o.marquee_brush_size);
+            ui.horizontal(|ui| {
+                tip_size(ui, &mut o.marquee_brush_size);
+                ui.selectable_value(&mut o.marquee_brush_round, true, tl!("Round"));
+                ui.selectable_value(&mut o.marquee_brush_round, false, tl!("Square"));
+            });
             ui.end_row();
             ui.label(tl!("Edge:"));
             ui.add(DragValue::new(&mut o.marquee_brush_edge).range(0..=100).suffix("%"));
