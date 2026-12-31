@@ -1769,7 +1769,9 @@ impl Element {
         };
         let rest = matrix.then(&unstretch);
         if !ctx.mx_perspective {
-            return Some((Slices::Correct(mx, my), rest));
+            // (What reaches past the box the slices are made for, such as paint, goes on with the
+            // outer ones; or it would be filled with the pixels at the box's edge.)
+            return Some((Slices::Correct(mx.endless(), my.endless()), rest));
         }
         // Upright, Fireworks CS compares its edges with where the symbol was placed.
         let upright = matrix.is_affine() && matrix.b.abs() < 1e-9 && matrix.c.abs() < 1e-9 && matrix.a > 0.0 && matrix.d > 0.0;

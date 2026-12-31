@@ -1312,6 +1312,37 @@ pub(crate) mod tests {
         }
     }
 
+    /// (The edge of the symbol's box used to be smeared over all paint beyond it.)
+    #[test]
+    fn sliced_in_another_type_paint_past_the_edge_is_as_in_a_bitmap_symbol() {
+        for m in [
+            Affine { a: 1.2, d: 1.3, ..Affine::IDENTITY },
+            Affine { a: 0.8, d: 1.3, ..Affine::IDENTITY },
+            Affine { a: 1.2, b: 0.2, c: -0.1, d: 1.2, g: 0.001, h: 0.0005, ..Affine::IDENTITY },
+        ] {
+            let (mut d, id) = sliced(m);
+            let content = d.doc.symbols[0].content_bounds();
+            let mut o = options();
+            for (x, color) in [(6.5, Rgba::new(220, 30, 20, 255)), (12.5, Rgba::new(20, 160, 30, 255)), (18.5, Rgba::new(30, 60, 220, 255))] {
+                o.stroke = Some(color);
+                stroke(&mut d, PaintTool::Brush, &[(x, 5.5), (x + 30.0, 140.5)], &o);
+            }
+            let paint = retouch(&d, id).paint.as_ref().and_then(Element::bounds).expect("paint");
+            assert!(paint.0 < content.expect("art").0 - 5.0, "past the edge: {paint:?}");
+            let bitmap = d.doc.render(0);
+            d.set_symbol_kind(id, SymbolKind::Graphic);
+            let other = d.doc.render(0);
+            // (Upright, a Bitmap symbol's slices lie on whole pixels, so edges are up to one off.)
+            let near = |x: i64, y: i64, p: &Rgba| {
+                (y - 1..=y + 1).any(|y| (x - 1..=x + 1).any(|x| other.get(x, y).is_some_and(|q| seen_off(p, &q) < 60)))
+            };
+            let all = bitmap.pixels().iter().enumerate();
+            let n = all.filter(|(i, p)| !near(*i as i64 % 200, *i as i64 / 200, p)).count();
+            // (It was about 2000.)
+            assert!(n < 100, "{m:?}: {n} pixels differ");
+        }
+    }
+
     #[test]
     fn half_erased_paint_shows_no_more_of_the_art() {
         let (mut d, id) = symbol(Affine::IDENTITY);

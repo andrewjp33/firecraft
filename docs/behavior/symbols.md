@@ -337,7 +337,8 @@ one. Code: `crates/doc/src/retouch.rs`,
   * Tips are round and as big as set in every slice (drawn on the sheet), also across a guide.
   * **What is painted past the art's edge** goes on with the outer slices, at their size. It doesn't
     count as the symbol's size: the slices, the outline, and the transform handles stay with the art, or
-    painting there would move the corners. The file says so too (`NGMv`), and Fireworks CS6 goes by that.
+    painting there would move the corners. The same goes for the other types in Pixel correct (until 2026-12-31
+    the pixels at the edge were smeared over everything past it). The file says so too (`NGMv`), and Fireworks CS6 goes by that.
 * **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
   a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
 * **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
@@ -383,7 +384,7 @@ one. Code: `crates/doc/src/retouch.rs`,
 * **Drawing**: a Bitmap symbol is flattened at its own resolution and scaled as one picture, its place
   rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
   in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
-  *Trial (branch `bitmapSymbol-sharp`):* scaled or turned, one with text or paths in it is drawn object by object
+  But (2026-12-31, the user tried it first) scaled or turned, one with text or paths in it is drawn object by object
   as another type is, so they are sharp (`Element::shows_sharp_art`). The tools still work on the one picture; during a
   stroke the pixels it changes show that, the rest stays sharp. In perspective and sliced it is the one picture.
 * **During a stroke** only the instance painted on shows it; the others follow at the release.
