@@ -22,7 +22,7 @@ impl DocState {
             // Fireworks MX there; docs/behavior/objects.md#flatten-selection).
             return matches!(refs.as_slice(), [m] if m.is_mask()) || self.one_list(&refs);
         }
-        refs.iter().any(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
+        refs.iter().any(|r| self.doc.layers.get(r.layer).is_some_and(|l| l.is_ordinary()))
     }
 
     /// Modify > Flatten Selection: the selected objects become one bitmap of what they draw
@@ -124,7 +124,7 @@ impl DocState {
     fn flattenable_selection(&self) -> Vec<ElementRef> {
         self.stacking_selection()
             .into_iter()
-            .filter(|r| self.doc.layers.get(r.layer).is_some_and(|l| !l.web))
+            .filter(|r| self.doc.layers.get(r.layer).is_some_and(|l| l.is_ordinary()))
             .collect()
     }
 
@@ -159,7 +159,7 @@ impl DocState {
         let f = self.frame();
         (0..=bottom.layer).rev().find_map(|li| {
             let l = self.doc.layers.get(li)?;
-            if l.web || !l.visible_in(f) || l.locked {
+            if !l.is_ordinary() || !l.visible_in(f) || l.locked {
                 return None;
             }
             let below = if li == bottom.layer { bottom.index } else { usize::MAX };
@@ -194,7 +194,7 @@ impl DocState {
     /// Whether Flatten Layers has layers to flatten: two or more besides the Web Layer, and no
     /// pixels selected (Fireworks MX disables it otherwise).
     pub fn can_flatten_layers(&self) -> bool {
-        self.pixels.is_none() && self.doc.layers.iter().filter(|l| !l.web).count() >= 2
+        self.pixels.is_none() && self.doc.layers.iter().filter(|l| l.is_ordinary()).count() >= 2
     }
 
     /// Modify > Flatten Layers: every layer but the Web Layer becomes one layer, "Layer", holding
@@ -218,7 +218,7 @@ impl DocState {
             let mut moved: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
             let mut web = Vec::new();
             for (li, l) in layers.into_iter().enumerate() {
-                if l.web {
+                if !l.is_ordinary() {
                     let to = 1 + web.len();
                     for i in 0..l.elements(current).len() {
                         moved.insert((li, i), (to, i));

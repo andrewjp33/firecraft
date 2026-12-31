@@ -15,7 +15,6 @@
 //! FireCraft addition: while a slider or number is dragged, the changes amend one step instead
 //! of making a step for every value passed.
 
-use firecraft_doc::ElementKind;
 use firecraft_raster::mask::Combine;
 use firecraft_raster::wand::magic_wand;
 use firecraft_raster::Mask;
@@ -138,9 +137,7 @@ impl DocState {
     /// The Magic Wand's mask for a click at canvas (`x`, `y`) on bitmap `target`: the bitmap's
     /// canvas position and the mask.
     pub(crate) fn wand_mask(&self, target: Option<ElementRef>, x: f64, y: f64, opts: &ToolOptions) -> Option<(i64, i64, Mask)> {
-        let Some(ElementKind::Bitmap(b)) = self.element(target?).map(|e| &e.kind) else {
-            return None;
-        };
+        let b = self.canvas_pixels(target?)?;
         // Fireworks MX works on the bitmap as if it covered the canvas: a click on its transparent
         // part selects the transparent pixels around its picture out to the canvas's edges, not to
         // the bitmap's (and beyond the bitmap, on the canvas, too).

@@ -233,6 +233,7 @@ impl DocState {
         !self.selection.is_empty()
             && self.pixels.is_none()
             && !self.selection_nested()
+            && !self.painting_selected()
             && self.selected_animation().is_none()
     }
 

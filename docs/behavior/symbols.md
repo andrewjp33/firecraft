@@ -9,6 +9,14 @@ Measured with Fireworks MX (`dom.convertToSymbol` on test shapes, then the saved
   pixels so bitmaps stay sharp.
 * **Types** (`MSYi`): Graphic (absent), Button (1; four frames: Up, Over, Down, Over While Down;
   instances show Up), Animation (2; instances play along with the document's frames).
+* **Symbol Properties** (Fireworks' dialog): name, type, and 9-slice guides, in Convert to Symbol and
+  with **Properties...** in the Library for a symbol there is; one undo step, and an open Symbol Editor
+  follows. Nothing in the symbol is lost by it. A symbol made a Button gets the states it lacks,
+  empty: Fireworks MX's Convert to Symbol puts the objects in Up only (measured 2026-12-30; it also draws the
+  active area's slice on the symbol's Web Layer, which FireCraft doesn't yet), and the user knows its type change to work
+  the same. (Until then FireCraft copied Up to all four; Fireworks has a "copy from Up" button for
+  that.) A Button made something else loses the empty states at its end, or its instances would vanish
+  in some of the document's frames.
 * New symbols get the node Fireworks writes for them (`LUTs`, grid/guides, `ATSb` 1 ...); new
   instances `XFMi` 0, `ANNi` = frame count, `ANXf`/`ANYf` 0, `ASCf` 100.
 * **Symbols of symbols**: an instance's outline (the dotted box, Scale/Skew/Distort handles,
@@ -47,7 +55,7 @@ transform (rotation, skew, flip, perspective) applies on top, so a 9-slice insta
 slices under every transform. Instances smaller than the corners scale plainly.
 
 FireCraft writes `NGSv` the way Fireworks CS does (after `GDSv`; `NGLb` 0, `NGKi` ff0000ff,
-the four `NGCf`, empty `NGMv`/`NGVv`), so 9-slice symbols made or edited in FireCraft keep
+the four `NGCf`, the symbol's size `NGMv`, the view it was edited in `NGVv`), so 9-slice symbols made or edited in FireCraft keep
 their guides for CS, while Fireworks MX opens the file normally and scales them plainly
 (checked: MX opens a FireCraft file with a 9-slice symbol; a CS file's `NGSv` survives a
 FireCraft save unchanged). Guides are enabled in Convert to Symbol or the Library and moved
@@ -68,11 +76,24 @@ of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
   line's start one font size above the baseline. An instance narrower than its symbol doesn't show those
   at all, and one whose stored picture reaches the symbol's left or top edge goes to that corner (the
   "2" in `9slicesymbol.png`). On an axis that isn't stretched, every strip counts as a corner's.
-* **Bitmaps** across both guides of an axis are sliced. Others keep their size in a corner; elsewhere
-  they are placed and scaled as the whole symbol is, but one along an edge doesn't grow across it.
+* **Bitmaps** (measured again on 2026-12-30 with 50 placements of one, enlarged and shrunk: 48 are the
+  same picture within 12 levels, two in an upper corner are a pixel lower in CS6) keep their size in a
+  corner. Elsewhere a bitmap's box is scaled as the whole symbol is, and the bitmap is sliced within that
+  box: what is past a guide keeps its size. One along an edge doesn't grow across it (it stays at its
+  outer side), and shrunk it is scaled plainly on both axes. Boxes are on whole pixels: the start rounded,
+  the size rounded up. (Not matched: at a fractional position CS6 draws such a bitmap half a pixel further up and to
+  the left, softened; paths are the same there.)
+* **Bitmap masks** are sliced only over a lone path. Over anything else (a bitmap, two objects, a group) the
+  mask is scaled as the whole symbol is, while what is behind it is sliced. (Not matched: over a lone
+  bitmap that isn't in the middle, CS6 leaves the mask unscaled. And a lone text behind a bitmap mask isn't
+  drawn at all, 2026-12-31: so CS6 doesn't show a 9-slice symbol's text once any of it is erased in FireCraft, unless
+  there is a bitmap with it. The file is fine: FireCraft shows it, and so does CS6 without the guides.)
 
-Not measured: a bitmap across both guides of one axis only, several lines of text, text turned or scaled
-in its symbol, symbols in symbols.
+CS6 takes the symbol's size from the file (`NGMv`). Until 2026-12-30 FireCraft left `NGMv` and `NGVv` empty, and
+CS6 then moved bitmaps along the edges and in the corners elsewhere, some of them 19,000 pixels away.
+Any view will do. FireCraft fills in what is missing when it saves, and `ATMv` too.
+
+Not measured: several lines of text, text turned or scaled in its symbol, symbols in symbols.
 
 Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
 moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.
@@ -216,6 +237,8 @@ turned themselves.
   inside a Symbol Editor (Convert to Symbol there) join the document's Library.
 * **Save** in the Symbol Editor saves the document the symbol belongs to (MX doesn't save from
   the Symbol Editor; with live updates, saving the document is the useful meaning).
+* **Dragging from the Library**: a press on a symbol's row selects it, however long it is held; the symbol is
+  picked up once the pointer is 8 pixels away and placed only where it is dropped on a canvas. Esc lets go of it.
 * The Pointer picks a symbol instance where its content is (its distorted shape), not
   anywhere inside its dotted bounding rectangle as Fireworks does. Kept deliberately; noted in
   case it matters later (e.g. clicking a heavily distorted instance near its corners).
@@ -257,6 +280,181 @@ and with the instance moved 1 or 2 pixels down or 1 right. (Elsewhere a texture 
 and moves with it.)
 Some saved images show the stripes one or two rows off: a stale drawing. Redrawn (every symbol level nudged
 and saved again, in Fireworks MX on Windows and under Wine alike), they're anchored at the canvas origin.
+
+## Bitmap symbols (FireCraft, 2026-12-30)
+
+A symbol type of FireCraft's own, for retouching high-resolution art without flattening it: the
+painting tools, the pixel selections, the Paint Bucket and Gradient, and Content-Aware Fill and Brush
+work on its instances on the canvas. Choose Bitmap in
+Convert to Symbol or in the Library's Properties, or check "Bitmap symbol" in the Library for a Graphic
+one. Code: `crates/doc/src/retouch.rs`,
+`crates/engine/src/symbol_paint.rs` (strokes), `crates/engine/src/symbol_pixels.rs` (the rest).
+
+* **What is kept**: the symbol's own objects are never changed. What is painted is one bitmap above
+  them all; what is erased is a mask over them (and is taken out of the paint). Both are at the
+  symbol's resolution (the user's choice), so an instance can be resized later, or the symbol used
+  at several sizes: exact at 100%, good where the symbol is larger than its place on the canvas.
+* **With another type** (2026-12-30, the user's choice) the Painting layer stays in the symbol as it is:
+  still shown, drawn, and saved the same way, worked on in the Symbol Editor, and there when it becomes
+  a Bitmap symbol again. Only the tools on the canvas leave the symbol alone then
+  (`DocState::paints_on_symbol` goes by the type, everything else by `Symbol::has_painting`). A Button's
+  or an animation's Painting layer is the same in all its frames. A symbol nothing was painted or erased on
+  has no such layer. Either way it is drawn as any other symbol, object by object (`Symbol::is_one_picture`; the
+  user's choice), so text and paths stay sharp at any size and only the paint and the mask of the erased area are
+  scaled as bitmaps, exactly on the art. Until later on 2026-12-30 a painted one was one picture, like a Bitmap
+  symbol, and its text got soft. So changing the type changes edges a little (up to 46 levels in an
+  unpainted bitmap at 50%), and enlarged text and paths a lot. In perspective (Pixel correct) a painted symbol of plain paths
+  is still drawn at the size it is seen; text there, and in Pixel correct 9-slice symbols, is stretched as pixels, painted on or not.
+  Enlarged 8 times (a 600 x 90 text) a redraw takes 0.23 s, as one picture 0.07 s (debug build).
+  Fireworks CS6 opened painted symbols saved with each type and drew them all the same. (Until then the work became ordinary layers and masks, which stay in symbols
+  changed that way.)
+* **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
+  in the symbol. Turned instances are painted under the pointer too.
+* **The Pencil's are the symbol's** (2026-12-31, the user's choice too): its line is always one of the symbol's
+  pixels wide, with or without Anti-Alias, however the instance is scaled, sliced, or distorted. So it edits single
+  pixels, and a 1 px Brush, as wide as a canvas pixel, is something else. On an instance at 50% the line shows half
+  a pixel wide, so fainter.
+* **Skewed, unevenly scaled, sliced, and distorted instances** (2026-12-30): a tip is round, and as big as
+  set, wherever it is on the canvas, so in the symbol it is an ellipse, in a perspective another one
+  at every place. The stroke is drawn on a *sheet*, the canvas at 1.5 to 4 times its size, and each
+  of the symbol's pixels takes the average of what lies on it (`crates/doc/src/sheet.rs`). A tip
+  covers at least about one of the symbol's pixels. (The Pencil needs no sheet.) The Rubber Stamp copies what is
+  seen, the same way off on the canvas. Both settings of *Perspective symbols* work, and the
+  picture during the stroke is the finished one.
+  * Nothing is painted beyond a perspective's horizon, nor next to it: the paint reaches as far as
+    three times the picture's depth, and half as near as its nearest corner. An instance that itself
+    reaches past the horizon can't be painted on.
+* **9-slice scaling** (2026-12-30) works as for other symbols, with the guides turned on in Convert to
+  Symbol or the Library and moved in the Symbol Editor, and every tool above works on the sliced
+  instances. `crates/doc/src/route.rs` has the way from the symbol's pixels to the canvas (the slices,
+  then the rest of the matrix); the instance is drawn along it and strokes go back along it.
+  * With *Perspective symbols: Pixel correct* the symbol is sliced as one picture: text in it stretches too.
+  * With **Classic** (the user's choice) a stroke is drawn as in Pixel correct, so it follows the pointer, and
+    once it is released the instance looks as Fireworks CS6 shows the saved file: the art and the paint are
+    each sliced for themselves by [its rules](#9-slice-symbols-fireworks-cs). So paint can move when it is
+    released, and what is erased moves too, except over a lone path. The rest of the instance stays as Classic
+    shows it during the stroke, so a press moves nothing. It is the same pixels in the symbol:
+    the other setting shows them where they were drawn. The bitmap tools (marquee, fill, copy) go by the
+    Pixel correct picture. At 100% nothing is sliced and nothing moves. On a skewed or distorted instance
+    the sliced symbol is then warped, as other symbols are, but CS shows that one without slices (above).
+  * On an upright instance (or one flipped or turned by quarters) the slices lie on whole pixels, so
+    the corners keep the symbol's pixels exactly. A slice that shrinks is averaged.
+  * Tips are round and as big as set in every slice (drawn on the sheet), also across a guide.
+  * **What is painted past the art's edge** goes on with the outer slices, at their size. It doesn't
+    count as the symbol's size: the slices, the outline, and the transform handles stay with the art, or
+    painting there would move the corners. The same goes for the other types in Pixel correct (until 2026-12-31
+    the pixels at the edge were smeared over everything past it). The file says so too (`NGMv`), and Fireworks CS6 goes by that.
+* **Which object is painted on**: a selected bitmap, or the one a marquee belongs to, goes first; then
+  a selected Bitmap symbol's instance; then the one under the press. A marquee confines the stroke.
+* **At 100% a stroke gives the same pixels as on a flat bitmap** (tested within 1 of 255 for the Brush,
+  Pencil, Eraser, and Rubber Stamp, with opacity, and for every blend mode but Dissolve, whose grain
+  goes by the pixels' places). Over earlier half-transparent work, a few
+  pixels can be up to 8 off with the modes that make small steps larger.
+* **Blend modes**: the paint gets the blended color at the stroke's opacity, not the finished pixels. For
+  example red with Multiply at 50% over (200, 200, 100) is kept as (200, 0, 0) at 50%, which over that
+  art looks as it should, (200, 100, 50). If the art changes later, it shows through as far as the
+  stroke is see-through, soft edges included; the blended color stays what it was. Every mode but Erase
+  is made of these two steps in Fireworks too, so this is exact (`BlendMode::blended`). A layer per
+  mode would follow the art fully, but the user found that a hassle. Pixels a mode doesn't change
+  aren't painted.
+* **The Erase mode and Content-Aware Fill** store what comes out. The art below is erased only where the
+  result is see-through; where a pixel only gets fainter, as with Erase, nothing is painted and the art
+  is erased, as by the Eraser. If the Painting has an opacity or blend mode of its own (set in the
+  Symbol Editor), these first turn it into plain pixels that look the same.
+* **Preserve Transparency** (Brush, Pencil, Paint Bucket) only limits where the paint goes: the color at
+  the tool's opacity, as without it, on nothing but the picture's pixels. None of the art is copied. On
+  see-through pixels (soft edges) the picture must not get more opaque, so there the paint is fainter
+  and the art below it is erased as far as the paint takes its place. (Colors there are
+  within 2 of a flat bitmap's.)
+* **Erasing** takes the paint away and marks the art under it as gone, both at once. The paint is gone
+  for good (but for Undo); the art itself is untouched, and can be seen and brought back in the
+  Symbol Editor. The document has no switch for it (the user's choice).
+  All of the stroke is marked, the gaps in the art and up to 8 pixels around it too. (Until the end of 2026-12-30 only
+  the art's own pixels were, so the mask of erased text was the text in pixels, and drawn at another
+  size its outline showed around it, up to 102 of 255.) What follows the art's shape (the Magic Wand's
+  Delete, the Erase mode, Content-Aware Fill) goes on 8 pixels into the empty room beside it. Something put in an
+  erased gap later is hidden there. A stroke over nothing at all leaves no step.
+* **Pixel selections** (Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Select All) choose a
+  selected Bitmap symbol's instance, or the one under the pointer, as they would a bitmap, and stay in
+  canvas pixels. Delete and Cut erase at the symbol's resolution. Copy, Cut, and Bitmap Via Copy/Cut
+  give a bitmap of the pixels as the canvas shows them, at the canvas' resolution and without the
+  instance's effects.
+* **Paint Bucket and Gradient**: the similar pixels are looked for in the symbol's picture, a feather
+  scales with the instance, and a gradient lies on the canvas as on a bitmap. Textures, patterns, and
+  Web Dither keep the canvas' pixels, so they are coarser than the symbol at less than 100%.
+* **Content-Aware Fill and Brush** copy from the symbol's own picture, at its resolution; with Use
+  Entire Document from the canvas as it looks, at the canvas' resolution.
+* **Filters** need a bitmap (the user's choice): they ask, and convert the instance first, also with
+  pixels selected in it. Live Effects work as on any object.
+* **Drawing**: a Bitmap symbol is flattened at its own resolution and scaled as one picture, its place
+  rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
+  in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
+  But (2026-12-31, the user tried it first) scaled or turned, one with text or paths in it is drawn object by object
+  as another type is, so they are sharp (`Element::shows_sharp_art`). The tools still work on the one picture; during a
+  stroke the pixels it changes show that, the rest stays sharp. In perspective and sliced it is the one picture.
+* **During a stroke** only the instance painted on shows it; the others follow at the release.
+* **Undo**: strokes are the document's steps. The Symbol Editor's changes to the symbol's own objects
+  stay through them, as for other symbols.
+* **Symbol Editor**: a locked Painting layer on top holds "Painting" and the hidden "Erased Area" (red
+  where the art is gone). The editor always shows the art whole, and must keep a way to (the user's
+  rule): should it ever show what is erased as erased, it needs a switch for that. Unlock the layer to
+  work on either (below).
+* **Files**: Fireworks MX sees a Graphic symbol with the art behind bitmap masks and a Painting layer,
+  which looks the same; FireCraft's marks (`FCRi`, [fireworks-png.md](../fireworks-png.md)) make it a
+  Bitmap symbol again. A lone bitmap is put in a group behind its mask, because Fireworks MX applies
+  a mask over a single bitmap twice
+  ([masks.md](masks.md#a-fireworks-mx-bug-a-mask-over-one-bitmap-applied-twice)): checked with 17 gray
+  steps, all the same. Saved by Fireworks MX, the marks are gone, and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
+  the objects one by one, so edges in a scaled instance differ slightly.
+* **Back from Fireworks** (2026-12-30; `crates/doc/src/retouch_file.rs`): MX and CS6 drop FireCraft's marks when they save
+  the file, but keep the layer, the bitmaps, the masks, and an effect's parameters. So the hidden Erased Area
+  is always written, a transparent pixel if nothing is erased, with an effect that is off and carries a note.
+  With it the symbol comes back as it was: tried with both programs, painted, erased, and untouched, as each
+  type. Without the note (the Erased Area or its effect deleted in Fireworks) the symbol
+  stays as Fireworks saved it: names are too weak a sign to change a symbol's type (the user's decision). What was changed in Fireworks goes first:
+  * its type there (Button, Animation) stays;
+  * masks that are no longer exactly those of the Erased Area, or new objects beside them, keep all the masks,
+    now ordinary ones, and nothing counts as erased: it looks as it did there;
+  * other objects put on the Painting layer go on a layer below it, "From Painting Layer";
+  * with another layer above the Painting layer nothing is taken back: it would change what covers what.
+  * MX also drops the 9-slice guides, as for every symbol.
+* **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
+  art, and moved art leaves the touch-ups behind. Not painted on: instances inside a Symbol Editor.
+* **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
+  about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
+  up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,
+  25 to 35 ms with a 200 px one, about as long as on one at 40%. Sliced: 1 ms at 900 x 600, 5 to 7 ms at
+  2400 x 1600.
+  Use Entire Document (`content_brush_timing.rs`) takes the picture from what the canvas has already
+  drawn of each object, so a Live Effect that is slow to draw doesn't hold up the press:
+  circles_hi_bs2_fc.png, distorted, with a big blur over the symbol, went from 1.8 s to 0.3 s.
+
+### The Painting layer in the Symbol Editor
+
+Decided with the user (2026-12-30): restricted like the Web Layer, but the bitmap tools work on it.
+
+* Its icon in the Layers panel is a small picture, not a folder.
+* The layer stays on top (under the Web Layer), shared across frames, with its name. It can't be
+  duplicated or, in a Bitmap symbol, deleted, and has no sublayers; Flatten Layers and Merge Down leave it out. Where the
+  Web Layer shows its notice this one shows its own, with its own **Don't show again**
+  (`painting_layer_notice`). The eye and the lock work as on any layer.
+* **In a symbol of another type it can be deleted** (2026-12-30), with Delete Layer or the trash button: what was
+  painted goes, and all the art is back. Undo in the Symbol Editor brings it back. Made a Bitmap symbol
+  again, the symbol gets a new, empty one; undo and redo never leave a Bitmap symbol without it.
+* **Only the two bitmaps are on it.** New objects (shapes, paths, text, pasted, or duplicated ones)
+  go on the nearest unlocked layer below it, a new one if there is none; nothing can be dragged onto
+  it or off it. Copy or Cut, then Paste, takes a bitmap elsewhere.
+* **Painting** has its opacity, but no blend mode or effects. **Erased Area** has none of them: only how
+  opaque its pixels are counts. Neither can be grouped, masked, flattened, arranged, or converted to a
+  symbol. (A blend mode or effects from an earlier file stay as they are.) They can be moved,
+  transformed, hidden, locked, and deleted: that clears the paint, or brings all the art back.
+* **Bitmap tools** work on the selected one of the two. With the layer current, unlocked, and nothing
+  selected they work on Painting, whatever is under the pointer, and the first Brush or Pencil stroke
+  or fill makes it. (Picking the layer deselects what is on others; a bitmap selected on another layer
+  is still what they work on.)
+* **Erased Area** is always listed, even with nothing erased (then it is a transparent pixel, not part
+  of the symbol). Brushing on it hides the art, erasing on it brings the art back. Whatever is put
+  there turns red, in any color or blend mode. Selecting it in the Layers panel shows it.
 
 ## Animation symbols
 

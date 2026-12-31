@@ -32,7 +32,7 @@ const LABEL: &str = "Content-Aware Fill";
 /// The part of `image` a click on its pixel (`x`, `y`) fills: `selected` (of the image's size)
 /// whole with Fill Selection, else the similar pixels connected to the clicked one, grown by
 /// Expand and given the Edge, inside the selection if there is one.
-fn area_at(image: &RgbaImage, (x, y): (i64, i64), selected: Option<&Mask>, paint: &PaintOptions) -> Option<Mask> {
+pub(crate) fn area_at(image: &RgbaImage, (x, y): (i64, i64), selected: Option<&Mask>, paint: &PaintOptions) -> Option<Mask> {
     if let Some(sel) = selected.filter(|_| paint.aware_fill_selection) {
         return (!sel.is_empty()).then(|| sel.clone());
     }
@@ -98,8 +98,29 @@ impl DocState {
             even_out: paint.aware_match_colors,
             picture: None,
         };
+        let on_symbol = |s: &Self, r: &ElementRef| s.paints_on_symbol(*r);
         let made = if paint.aware_entire_document {
+            if let (Some(r), _) = self.lay_into(x, y)
+                && on_symbol(self, &r)
+            {
+                return match self.document_filled((x, y), paint, fill) {
+                    Ok((picture, mask)) => {
+                        self.content_fills += 1;
+                        self.lay_into_symbol(LABEL, r, picture, &mask);
+                        ContentFilled::Done
+                    }
+                    Err(why) => why,
+                };
+            }
             self.fill_from_document((x, y), paint, fill)
+        } else if let Some(r) = self.paint_target(x, y).filter(|r| on_symbol(self, r)) {
+            return match self.content_fill_symbol(LABEL, r, (x, y), paint, fill) {
+                Ok(()) => {
+                    self.content_fills += 1;
+                    ContentFilled::Done
+                }
+                Err(why) => why,
+            };
         } else {
             self.fill_from_bitmap((x, y), paint, fill).map(|area| (area, None))
         };
@@ -114,7 +135,7 @@ impl DocState {
     }
 
     /// Why a click found nothing to fill.
-    fn nothing_there(&self) -> ContentFilled {
+    pub(crate) fn nothing_there(&self) -> ContentFilled {
         if self.pixels.is_some() { ContentFilled::OutsideSelection } else { ContentFilled::NoBitmap }
     }
 
@@ -144,9 +165,31 @@ impl DocState {
     /// a new one), and the layer it is on.
     pub(crate) fn lay_into(&self, x: f64, y: f64) -> (Option<ElementRef>, Option<usize>) {
         let target = self.paint_target(x, y);
+        if self.works_on_painting() {
+            return (target, None);
+        }
         let layer = target.or_else(|| self.hit_test(x, y)).map(|r| r.layer);
         let plain = |e: &Element| e.effects.is_empty() && e.opacity >= 100.0 && e.blend == BlendMode::Normal;
         (target.filter(|t| !t.is_nested() && self.element(*t).is_some_and(plain)), layer)
+    }
+
+    /// The picture as it looks with the area at a canvas point filled from all of it at full
+    /// strength, and that area.
+    fn document_filled(
+        &self,
+        (x, y): (f64, f64),
+        paint: &PaintOptions,
+        fill: ContentFillOptions,
+    ) -> Result<(RgbaImage, Mask), ContentFilled> {
+        let mut picture = self.doc.render_shown(self.frame());
+        let (w, h) = (picture.width(), picture.height());
+        let selected = self.pixels.as_ref().map(|p| p.local(0, 0, w, h));
+        let at = (x.floor() as i64, y.floor() as i64);
+        let mask = area_at(&picture, at, selected.as_ref(), paint).ok_or_else(|| self.nothing_there())?;
+        // Filled at full strength here; the soft edge is for laying it down.
+        let mut whole = mask.clone();
+        whole.data_mut().iter_mut().filter(|v| **v > 0).for_each(|v| *v = 255);
+        if content_fill(&mut picture, &whole, fill) { Ok((picture, mask)) } else { Err(ContentFilled::NothingAround) }
     }
 
     /// An area of the picture as it looks, filled from all of it, laid into the bitmap being
@@ -159,17 +202,7 @@ impl DocState {
         paint: &PaintOptions,
         fill: ContentFillOptions,
     ) -> Result<(FillArea, Option<usize>), ContentFilled> {
-        let mut picture = self.doc.render(self.frame());
-        let (w, h) = (picture.width(), picture.height());
-        let selected = self.pixels.as_ref().map(|p| p.local(0, 0, w, h));
-        let at = (x.floor() as i64, y.floor() as i64);
-        let mask = area_at(&picture, at, selected.as_ref(), paint).ok_or_else(|| self.nothing_there())?;
-        // Filled at full strength here; the soft edge is for laying it down.
-        let mut whole = mask.clone();
-        whole.data_mut().iter_mut().filter(|v| **v > 0).for_each(|v| *v = 255);
-        if !content_fill(&mut picture, &whole, fill) {
-            return Err(ContentFilled::NothingAround);
-        }
+        let (picture, mask) = self.document_filled((x, y), paint, fill)?;
         let (target, layer) = self.lay_into(x, y);
         let own = match target.and_then(|t| self.element(t)).map(|e| &e.kind) {
             Some(ElementKind::Bitmap(b)) => Some(b),

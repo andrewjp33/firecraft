@@ -36,7 +36,7 @@ impl DocState {
     /// as in Fireworks MX, which disables the item otherwise.
     pub fn paste_as_mask_target(&self) -> Option<ElementRef> {
         match self.selection.as_slice() {
-            [r] if !r.is_mask() && self.pixels.is_none() && self.element(*r).is_some() => Some(*r),
+            [r] if !r.is_mask() && self.pixels.is_none() && self.element(*r).is_some() && !self.on_painting_layer(*r) => Some(*r),
             _ => None,
         }
     }
@@ -157,7 +157,7 @@ impl DocState {
             _ => None,
         })?;
         self.element(t)
-            .filter(|e| !matches!(e.kind, ElementKind::Masked { .. }))
+            .filter(|e| !matches!(e.kind, ElementKind::Masked { .. }) && !self.on_painting_layer(t))
             .map(|_| t)
     }
 
@@ -307,7 +307,7 @@ impl DocState {
     /// Whether Modify > Mask > Group as Mask applies: two or more selected objects in one list.
     pub fn can_group_as_mask(&self) -> bool {
         let refs = self.stacking_selection();
-        refs.len() >= 2 && self.pixels.is_none() && self.one_list(&refs)
+        refs.len() >= 2 && self.pixels.is_none() && self.one_list(&refs) && !self.painting_selected()
     }
 
     /// Modify > Mask > Group as Mask (measured in Fireworks MX): the topmost selected object

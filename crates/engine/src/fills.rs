@@ -892,6 +892,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }]);
         let matrix = Affine {
@@ -983,6 +984,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         };
         d.doc.symbols = std::sync::Arc::new(vec![symbol(layer.clone())]);
@@ -1031,6 +1033,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }]);
         let matrix = Affine {
@@ -1102,6 +1105,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }]);
         if let Some(e) = d.doc.layers[0].elements_mut(0) {

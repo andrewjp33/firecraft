@@ -10,6 +10,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
+    // The main thread gets 8 MB of stack, as on Linux and macOS, instead of the linker's 2 MB
+    // (MinGW) or 1 MB (MSVC): a session on Windows ended in a stack overflow, and system code and
+    // graphics drivers use this stack too. Only address space is reserved, not memory.
+    const STACK: u32 = 8 << 20;
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:{STACK}");
+    } else {
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,{STACK}");
+    }
     let dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let manifest = dir.join("windows").join("firecraft.manifest");
     let rc_path = |p: &std::path::Path| p.display().to_string().replace('\\', "\\\\");

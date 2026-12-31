@@ -366,6 +366,8 @@ pub enum Glyph {
     /// The Layers panel's New Bitmap Image: a transparent (checkered) image.
     NewBitmap,
     Folder,
+    /// A Bitmap symbol's Painting layer: a picture.
+    Painting,
     Globe,
     Pencil,
     Bucket,
@@ -526,6 +528,21 @@ fn folder(p: &Painter, r: Rect) {
     let tab = Rect::from_min_size(r.min, vec2(w * 0.44, h * 0.23));
     p.rect_filled(body, 1.0, Color32::from_rgb(240, 200, 90));
     p.rect_filled(tab, 1.0, Color32::from_rgb(220, 170, 60));
+}
+
+/// A framed picture, 11 by 9 points: hills under a sunny sky. Its edges are on whole pixels.
+fn painting(p: &Painter, r: Rect) {
+    let scale = p.pixels_per_point();
+    let o = r.min + vec2(0.0, 1.0);
+    let at = |x: f32, y: f32| pos2(((o.x + x) * scale).round() / scale, ((o.y + y) * scale).round() / scale);
+    let area = |x0, y0, x1, y1| Rect::from_min_max(at(x0, y0), at(x1, y1));
+    p.rect_filled(area(0.0, 0.0, 11.0, 9.0), 0.0, Color32::from_rgb(120, 82, 48));
+    p.rect_filled(area(1.0, 1.0, 10.0, 8.0), 0.0, Color32::from_rgb(140, 200, 245));
+    p.rect_filled(area(7.0, 2.0, 9.0, 4.0), 0.0, Color32::from_rgb(255, 225, 70));
+    let hill = vec![at(1.0, 6.0), at(4.0, 3.0), at(9.0, 8.0), at(1.0, 8.0)];
+    p.add(Shape::convex_polygon(hill, Color32::from_rgb(50, 140, 70), Stroke::NONE));
+    let hill = vec![at(5.0, 8.0), at(8.0, 5.0), at(10.0, 7.0), at(10.0, 8.0)];
+    p.add(Shape::convex_polygon(hill, Color32::from_rgb(90, 175, 80), Stroke::NONE));
 }
 
 /// The Layers panel's New buttons: what they make in gray, with a plus over its lower right corner
@@ -747,6 +764,7 @@ pub fn paint_glyph(p: &Painter, r: Rect, g: Glyph, c: Color32) {
         Glyph::NewPage => NewIcon::new(p, r.min, c).page(),
         Glyph::NewBitmap => NewIcon::new(p, r.min, c).bitmap(),
         Glyph::Folder => folder(p, Rect::from_min_max(at(0.1, 0.2), at(0.9, 0.85))),
+        Glyph::Painting => painting(p, r),
         Glyph::Globe => {
             p.circle_stroke(
                 at(0.5, 0.5),

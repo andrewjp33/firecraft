@@ -4,9 +4,11 @@
 //! Stamp"): the tip is the Eraser's round one, its dabs build up one 8-bit cover for the stroke,
 //! and the pixels are read as they were before the stroke.
 
+use firecraft_doc::sheet::{Sheet, seen};
 use firecraft_raster::{Rgba, RgbaImage};
 
 use crate::paint::{Area, Dab, union};
+use crate::symbol_paint::Copied;
 use crate::{DocState, PaintOptions};
 
 /// Where the Rubber Stamp copies from. One for all documents, as in Fireworks MX, in canvas
@@ -73,6 +75,9 @@ pub(crate) struct CloneInk {
     /// stroke buffer's (0, 0) is.
     source: RgbaImage,
     from: (i64, i64),
+    /// Drawn on a [`Sheet`]: from the symbol's pixels to those copied there. `from` is then where the
+    /// source's own top-left pixel is.
+    through: Option<Copied>,
     /// The stroke's cover of each buffer pixel so far, `width` to a row.
     cover: Vec<u8>,
     width: i64,
@@ -87,9 +92,24 @@ impl CloneInk {
             travel: 0.0,
             source,
             from,
+            through: None,
             cover: vec![0; w as usize * h as usize],
             width: i64::from(w),
         }
+    }
+
+    pub(crate) fn through(self, way: Copied) -> Self {
+        CloneInk { through: Some(way), ..self }
+    }
+
+    /// The copied pixels in `area` of a symbol, drawn on `sheet`.
+    pub(crate) fn layer_on(&self, sheet: &Sheet, area: Area) -> Option<RgbaImage> {
+        let way = self.through.as_ref()?;
+        let mut out = seen(&self.source, self.from, |x, y| way.from(x, y), area);
+        for (px, cover) in out.pixels_mut().iter_mut().zip(sheet.covers(&self.cover, area)) {
+            px.a = ((u32::from(px.a) * u32::from(cover) + 127) / 255) as u8;
+        }
+        Some(out)
     }
 
     /// A fifth of the size, less for a harder edge: 1.6 at 16 with Edge 50.

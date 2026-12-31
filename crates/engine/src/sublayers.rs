@@ -274,14 +274,14 @@ impl DocState {
             let subs = |l: &Layer| l.sublayers.as_ref().is_some_and(|s| s.list.iter().any(|s| s.name == name));
             self.doc.layers.iter().any(|l| l.name == name || subs(l))
         };
-        let first = self.doc.layers.iter().filter(|l| !l.web).count() + 1;
+        let first = self.doc.layers.iter().filter(|l| l.is_ordinary()).count() + 1;
         let name = |n| firecraft_doc::names::local_numbered("Layer {n}", n);
         (first..).map(name).find(|n| !taken(n)).unwrap_or_default()
     }
 
-    /// Whether New Sublayer can make one: not on the Web Layer.
+    /// Whether New Sublayer can make one: not on the Web Layer or the Painting layer.
     pub fn can_add_sublayer(&self) -> bool {
-        self.doc.layers.get(self.doc.current_layer).is_some_and(|l| !l.web)
+        self.doc.layers.get(self.doc.current_layer).is_some_and(Layer::is_ordinary)
     }
 
     /// New Sublayer: an empty one at the top of the current layer or sublayer, current itself.
@@ -329,7 +329,7 @@ impl DocState {
     }
 
     /// Point the selection at where `map` says the objects are now.
-    fn remap(&mut self, map: impl Fn(ElementRef) -> Option<ElementRef>) {
+    pub(crate) fn remap(&mut self, map: impl Fn(ElementRef) -> Option<ElementRef>) {
         self.selection = self.selection.iter().filter_map(|r| map(*r)).collect();
         self.bitmap_edit = self.bitmap_edit.and_then(&map);
         if let Some(p) = &mut self.pixels {
@@ -385,8 +385,12 @@ impl DocState {
             return;
         }
         let i = self.doc.current_layer;
-        let Some(l) = self.doc.layers.get(i).filter(|l| !l.web) else { return };
-        let only = self.doc.layers.iter().filter(|l| !l.web).count() == 1;
+        if self.can_delete_painting_layer(i) {
+            self.delete_layer(i);
+            return;
+        }
+        let Some(l) = self.doc.layers.get(i).filter(|l| l.is_ordinary()) else { return };
+        let only = self.doc.layers.iter().filter(|l| l.is_ordinary()).count() == 1;
         if !only || self.current_sublayer().is_some() {
             self.delete_current_layer();
         } else if l.sublayers.is_some() || l.cells.iter().any(|c| !c.is_empty()) {
@@ -465,12 +469,12 @@ impl DocState {
         !l.locked
             && match what {
                 Dragged::Selection => self.selection_fits_layer(to.layer),
-                Dragged::Sublayer(_, id) => !l.web && !chain.contains(&id),
+                Dragged::Sublayer(_, id) => l.is_ordinary() && !chain.contains(&id),
                 Dragged::Layer(i) => {
                     // A layer shared across frames has one place for what the other has in each.
                     let frames = |from: &Layer| from.shared || from.cells.iter().filter(|c| !c.is_empty()).count() <= 1;
-                    let fits = |from: &Layer| !from.web && (!l.shared || frames(from));
-                    !l.web && i != to.layer && self.doc.layers.get(i).is_some_and(fits)
+                    let fits = |from: &Layer| from.is_ordinary() && (!l.shared || frames(from));
+                    l.is_ordinary() && i != to.layer && self.doc.layers.get(i).is_some_and(fits)
                 }
             }
     }
@@ -664,7 +668,7 @@ impl DocState {
         (new.visible, new.locked, new.disclosed, new.shared) = (s.visible, s.locked, s.disclosed, shared);
         new.cells = vec![Vec::new(); if shared { 1 } else { self.doc.frames.len().max(1) }];
         let out = new.put_tree(f, inside);
-        let web = layers.iter().position(|l| l.web).unwrap_or(layers.len());
+        let web = layers.iter().position(|l| !l.is_ordinary()).unwrap_or(layers.len());
         let slot = slot.min(web);
         layers.insert(slot, new);
         self.edit("Move Layer", |s| {
@@ -683,7 +687,7 @@ impl DocState {
         });
     }
 
-    /// Whether Duplicate Layer can copy what is current: not the Web Layer.
+    /// Whether Duplicate Layer can copy what is current: not the Web Layer or the Painting layer.
     pub fn can_duplicate_layer(&self) -> bool {
         self.can_add_sublayer()
     }
@@ -757,7 +761,7 @@ impl DocState {
             l
         };
         let new: Vec<Layer> = (0..copies).map(|_| copy(&mut taken)).collect();
-        let web = self.doc.layers.iter().position(|l| l.web).unwrap_or(self.doc.layers.len());
+        let web = self.doc.layers.iter().position(|l| !l.is_ordinary()).unwrap_or(self.doc.layers.len());
         let to = place.index(i, web);
         self.edit("Duplicate Layer", |s| {
             s.doc.layers.splice(to..to, new);

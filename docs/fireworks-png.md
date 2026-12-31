@@ -94,7 +94,8 @@ ALSv  symbol instance: MSNi (symbol id), ALNi (buttons), MTXv (M00 M01 M10 M11 M
       count for new instances), ANXf 0, ANYf 0, ASCf 100 (not yet decoded further); ATMv (Fireworks
       CS): where the instance was placed, at scale 1. Moving the instance moves it by the same;
       scaling, turning and flipping leave it (measured in CS6, 2026-12-20). CS6 stretches a 9-slice
-      symbol's bitmaps differently when it doesn't match
+      symbol's bitmaps differently when it doesn't match. FireCraft writes it for new instances of
+      9-slice symbols (since 2026-12-30)
 ```
 
 Bezier control points (`XPC/YPC` predecessor, `XSC/YSC` successor) are **absolute** coordinates and
@@ -254,6 +255,8 @@ where it is (next section).
 | `TXTv` | `FMLb` | `1` = the text is laid out by Fireworks MX's rules although it has Fireworks CS's block (`TFTi`, `LFAf`..`BOAf`, written so CS doesn't treat it as legacy text; [behavior/text.md](behavior/text.md#fireworks-css-legacy-text)). Fireworks CS ignores it. | lost (tested 2026-12-14, MX and CS6; MX drops the CS block too); after a CS6 re-save the text is CS's, as CS laid it out |
 | `TXTv` | `FMYf` | How far `TOPf`/`BOTf` were moved so Fireworks CS's first baseline falls on FireCraft's (CS lays text out from `TOPf` with its own baseline rule; [behavior/text.md](behavior/text.md#fireworks-css-legacy-text)). FireCraft subtracts it on reading. | lost with `FMLb` |
 | `ALSv` (instance) | `FCIi` | The Interpolation the instance is drawn with, numbered as Fireworks' `EditTransformMode`: 1 Bicubic, 2 Bilinear, 3 Soft, 4 Nearest Neighbor. FireCraft writes it on every instance (its own setting, else the document's from Preferences), so the file reopens looking as saved on any computer; absent (Fireworks' files) = Preferences > Interpolation, as Fireworks draws them. Fireworks MX and CS6 open such files normally (2026-12-07, bolBadge.png re-saved by FireCraft: MX's render identical to the original's). | lost (tested, MX and CS6) |
+| `MSTv`, `LAYv`, `GRPv`, `IMGv` | `FCRi` | A Bitmap symbol ([behavior/symbols.md](behavior/symbols.md#bitmap-symbols-firecraft-2026-12-30)): `1` on the symbol (`2` on one of another type that was painted on as a Bitmap symbol), `1` on its Painting layer, and on each group FireCraft wrapped its art in; `2` on the hidden erased area. Without them it is a Graphic symbol with masks and one more layer. | lost (tested, MX and CS6), but `firecraft_symbol` tells |
+| `DCEv` of a disabled Hue/Saturation on the hidden erased area | `firecraft_symbol` | `bitmap` in a Bitmap symbol, `other` in one of another type that was painted on: the same as `FCRi`, for files Fireworks saved. | kept (tested, MX and CS6) |
 | `ALSv` (instance) | `FCXf` `FCYf` | How far the user moved the instance off whole pixels (-0.5 to 0.5, already in `MTXv`): its bitmaps show it ([behavior/symbols.md](behavior/symbols.md)). Written only when not 0. Fireworks MX and CS6 open and draw such a file exactly as without it (2026-12-24, `shrink_probe` with PLACING=moved): the bitmaps on whole pixels. | lost (tested, MX and CS6) |
 | `ALSv` (instance) | `FCEb` | `1` = the user gave the instance a sub-pixel size: its bitmaps are drawn at exactly `MTXv`'s place and size ([behavior/symbols.md](behavior/symbols.md)). Fireworks MX and CS6 open and draw such a file exactly as without it (2026-12-24, `shrink_probe` with PLACING=exact). | lost (tested, MX and CS6) |
 | `MSTv` | `FNGv` | 9-slice guides of a symbol that has a skewed or perspective instance, in place of `NGSv` (same `NGCf` values), because such an instance hangs Fireworks CS5. CS and MX ignore it; FireCraft reads either. | untested |
@@ -295,7 +298,7 @@ Earlier, with the Grayscale effect: Fireworks MX keeps the extra key when the us
 effect in Fireworks MX; it renames the effect ("Hue/Saturation...") and stores its new values
 (minions_banana2_gray.png).
 
-**Two recipes** (not used yet, apart from Grayscale):
+**Two recipes** (Grayscale uses the idea; Bitmap symbols use the second one since 2026-12-30):
 
 1. *Named missing effect*: any `EffectMoaID` no Fireworks has (e.g. `{d810e821-f86b-11d0-4669726543726166}`,
    "FireCraf" in the plug-in host's format), `EffectIsVisible true`, `name` and

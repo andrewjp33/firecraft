@@ -34,6 +34,7 @@ mod objects;
 mod shapes;
 mod pages;
 mod paint;
+mod painting_layer;
 mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
@@ -41,6 +42,8 @@ mod stamp;
 pub use stamp::StampSource;
 mod sublayers;
 pub use sublayers::{CopyPlace, Dragged, Spot, find_item, items_in};
+mod symbol_paint;
+mod symbol_pixels;
 mod symbols;
 pub mod text;
 mod tools;
@@ -746,6 +749,7 @@ impl DocState {
         let selected = self.selected_now();
         self.history.push(label, &self.doc, selected);
         self.make_current_after = None;
+        let painting = self.painting_layer().and_then(|i| self.doc.layers.get(i)).cloned();
         f(self);
         if let Some(before) = self.history.newest() {
             firecraft_doc::settle_sublayers(&mut self.doc.layers, &before.layers);
@@ -755,6 +759,7 @@ impl DocState {
         if let Some(r) = self.make_current_after.take() {
             self.make_current(r);
         }
+        self.settle_painting(painting.as_ref());
         self.touch();
     }
 
@@ -870,7 +875,7 @@ impl DocState {
             .into_iter()
             .filter(|r| self.element(*r).is_some_and(|e| e.visible || r.is_mask()))
             .collect();
-        let target_ok = |s: &Self, r: ElementRef| matches!(s.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
+        let target_ok = |s: &Self, r: ElementRef| s.has_pixels(r);
         if self.pixels.as_ref().is_some_and(|p| p.target.is_some_and(|t| !target_ok(self, t))) {
             self.pixels = None;
         }
@@ -1079,14 +1084,18 @@ impl DocState {
     }
 
     /// The bitmap a pixel tool acts on at canvas point: the selected bitmap if any, else the
-    /// topmost bitmap under the point.
+    /// topmost bitmap under the point. An instance of a Bitmap symbol counts as one.
     pub fn pixel_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         let is_bitmap =
             |r: &ElementRef| matches!(self.element(*r).map(|e| &e.kind), Some(ElementKind::Bitmap(_)));
-        if let Some(r) = self.selection.iter().find(|r| is_bitmap(r)) {
+        let selected = self.selection.iter().find(|r| is_bitmap(r));
+        if let Some(r) = selected.or_else(|| self.selection.iter().find(|r| self.paints_on_symbol(**r))) {
             return Some(*r);
         }
-        self.hit_test(x, y).filter(is_bitmap)
+        if self.works_on_painting() {
+            return self.painting_target();
+        }
+        self.hit_test(x, y).filter(|r| self.has_pixels(*r))
     }
 
     // ---- Commands ------------------------------------------------------------------------
@@ -1094,7 +1103,7 @@ impl DocState {
     pub fn select_all(&mut self) {
         let f = self.frame();
         if let Some(r) = self.pixels.as_ref().and_then(|p| p.target)
-            && let Some(ElementKind::Bitmap(b)) = self.element(r).map(|e| &e.kind)
+            && let Some(b) = self.canvas_pixels(r)
         {
             let mut mask = Mask::new(b.image.width(), b.image.height());
             mask.data_mut().iter_mut().for_each(|v| *v = 255);
@@ -1406,7 +1415,7 @@ impl DocState {
     /// if there is no pixel selection or `r` isn't a bitmap (it is then selected as usual).
     pub fn edit_bitmap(&mut self, r: ElementRef) -> bool {
         let editing = self.pixels.is_some() || self.bitmap_edit.is_some_and(|b| self.selection.contains(&b));
-        if !editing || !matches!(self.element(r).map(|e| &e.kind), Some(ElementKind::Bitmap(_))) {
+        if !editing || !self.has_pixels(r) {
             return false;
         }
         self.select_step("Edit Bitmap", |s| {
@@ -1423,10 +1432,15 @@ impl DocState {
     }
 
     /// Layers panel: make layer `i` current. With pixels selected this ends the pixel
-    /// selection, as an undo step ("Layer Change", measured in Fireworks MX).
+    /// selection, as an undo step ("Layer Change", measured in Fireworks MX). Picking the Painting
+    /// layer deselects objects on others, so that the bitmap tools work on it.
     pub fn set_current_layer(&mut self, i: usize) {
-        if self.doc.layers.get(i).is_some() {
+        if let Some(l) = self.doc.layers.get(i) {
+            let painting = l.is_painting();
             self.set_current(i, None);
+            if painting {
+                self.selection.retain(|r| r.layer == i);
+            }
         }
     }
 
@@ -1646,6 +1660,10 @@ impl DocState {
         if let Some(sel) = self.pixels.clone() {
             // A marquee with no bitmap yet: nothing to delete.
             let Some(target) = sel.target else { return };
+            if self.paints_on_symbol(target) {
+                self.erase_selected_in_symbol(target, Some(label));
+                return;
+            }
             self.edit(label, |s| {
                 if let Some(Element {
                     kind: ElementKind::Bitmap(b),
@@ -1699,14 +1717,9 @@ impl DocState {
     pub fn bitmap_via(&mut self, cut: bool) {
         let Some(sel) = self.pixels.clone() else { return };
         let Some(target) = sel.target else { return };
-        let Some(Element {
-            kind: ElementKind::Bitmap(src),
-            ..
-        }) = self.element(target)
-        else {
-            return;
-        };
-        let local = sel.on(src);
+        // (Of a Bitmap symbol: the pixels as the canvas shows them.)
+        let Some(src) = self.canvas_pixels(target) else { return };
+        let local = sel.on(&src);
         let Some((bx, by, bw, bh)) = local.bounds() else {
             return;
         };
@@ -1720,7 +1733,9 @@ impl DocState {
         }));
         let label = if cut { "New Bitmap Via Cut" } else { "New Bitmap Via Copy" };
         self.edit(label, |s| {
-            if cut {
+            if cut && s.paints_on_symbol(target) {
+                s.erase_selected_in_symbol(target, None);
+            } else if cut {
                 if let Some(Element {
                     kind: ElementKind::Bitmap(b),
                     ..
@@ -1782,6 +1797,9 @@ impl DocState {
     /// Whether `r` is a bitmap from [`insert_empty_bitmap`](Self::insert_empty_bitmap) that
     /// nothing has been painted, filled or pasted into yet.
     pub fn is_empty_bitmap(&self, r: ElementRef) -> bool {
+        if self.is_erased_area(r) && self.element(r).is_some_and(firecraft_doc::Retouch::is_blank) {
+            return true;
+        }
         !self.empty_bitmaps.is_empty()
             && matches!(
                 self.element(r).map(|e| &e.kind),
@@ -1810,6 +1828,7 @@ impl DocState {
             for (ei, el) in layer.elements(f).iter().enumerate() {
                 if let ElementKind::Bitmap(b) = &el.kind
                     && self.empty_bitmaps.contains(&b.image.stamp())
+                    && !self.is_erased_area(ElementRef::new(li, ei))
                     && !in_use(ElementRef::new(li, ei))
                 {
                     gone.push((li, ei));
@@ -2018,6 +2037,17 @@ impl DocState {
         objects.iter().map(|(_, e)| firecraft_doc::known_draw_ms(e, &ctx)).sum()
     }
 
+    /// For timing how long `e` takes to draw while it is transformed: turn it just enough that a Bitmap
+    /// symbol's instance is drawn as it is then. At its own size it is one picture, 3 ms, but its text
+    /// and paths are drawn when it is turned or scaled, 42 ms (pathGap_fc.png). Others stay as they are.
+    pub fn turn_a_little(&self, e: &mut Element) {
+        const TURN: f64 = 1e-4;
+        let ElementKind::Instance { symbol, .. } = &e.kind else { return };
+        if self.doc.symbols.iter().any(|s| s.id == *symbol && s.is_one_picture()) {
+            e.transform(&firecraft_raster::transform::Affine { b: TURN, c: -TURN, ..Default::default() });
+        }
+    }
+
     /// Drawing this document's objects on their own, in the current frame.
     fn object_ctx(&self) -> firecraft_doc::RenderCtx<'_> {
         firecraft_doc::RenderCtx {
@@ -2167,7 +2197,8 @@ impl DocState {
     }
 
     fn effect_refs(&self) -> Vec<ElementRef> {
-        let mut out: Vec<ElementRef> = self.selection.iter().map(|r| self.effect_ref(*r)).collect();
+        let own = self.selection.iter().filter(|r| !self.on_painting_layer(**r));
+        let mut out: Vec<ElementRef> = own.map(|r| self.effect_ref(*r)).collect();
         out.sort();
         out.dedup();
         out
@@ -2190,10 +2221,10 @@ impl DocState {
     /// Replace the selected objects' effect lists (one undo step), as Fireworks' Property
     /// inspector does for every selected object.
     pub fn set_effects(&mut self, list: Vec<firecraft_doc::EffectEntry>, label: &str) {
-        if self.selection.is_empty() {
+        let refs = self.effect_refs();
+        if refs.is_empty() {
             return;
         }
-        let refs = self.effect_refs();
         let source = self.selection.first().map(|r| self.effect_ref(*r));
         self.edit(label, |s| {
             for r in refs {
@@ -2239,6 +2270,7 @@ impl DocState {
             if let Some(r) = self.make_current_after.take() {
                 self.make_current(r);
             }
+            self.settle_painting(e.before.layers.iter().find(|l| l.is_painting()));
             self.history.push(&e.label, &e.before, e.selected);
             self.dirty = true;
         }
@@ -2399,13 +2431,20 @@ impl DocState {
         });
     }
 
-    /// The current layer, or the first editable normal layer.
+    /// The current layer, or the first editable normal layer (with the Painting layer current, the
+    /// nearest below it).
     fn writable_layer(&mut self) -> usize {
         let cur = self.doc.current_layer;
-        if self.doc.layers.get(cur).is_some_and(|l| !l.web && !l.locked) {
+        let open = |l: &Layer| l.is_ordinary() && !l.locked;
+        if self.doc.layers.get(cur).is_some_and(open) {
             return cur;
         }
-        if let Some(i) = self.doc.layers.iter().position(|l| !l.web && !l.locked) {
+        if self.doc.layers.get(cur).is_some_and(Layer::is_painting)
+            && let Some(i) = self.doc.layers.iter().take(cur).rposition(open)
+        {
+            return i;
+        }
+        if let Some(i) = self.doc.layers.iter().position(open) {
             return i;
         }
         self.doc.layers.insert(0, Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1)));
@@ -2418,7 +2457,7 @@ impl DocState {
             .doc
             .layers
             .iter()
-            .position(|l| l.web)
+            .position(|l| !l.is_ordinary())
             .unwrap_or(self.doc.layers.len())
             .min(self.doc.current_layer + 1);
         let frames = self.doc.frames.len();
@@ -2432,8 +2471,18 @@ impl DocState {
     }
 
     pub fn delete_layer(&mut self, i: usize) {
-        if self.doc.layers.get(i).is_none_or(|l| l.web)
-            || self.doc.layers.iter().filter(|l| !l.web).count() <= 1
+        if self.can_delete_painting_layer(i) {
+            self.edit("Delete Layer", |s| {
+                s.doc.layers.remove(i);
+                // (Not the Web Layer, which is above it.)
+                s.doc.current_layer = i.saturating_sub(1);
+                s.selection.clear();
+                s.pixels = None;
+            });
+            return;
+        }
+        if self.doc.layers.get(i).is_none_or(|l| !l.is_ordinary())
+            || self.doc.layers.iter().filter(|l| l.is_ordinary()).count() <= 1
         {
             return;
         }
@@ -2445,9 +2494,9 @@ impl DocState {
     }
 
     /// Whether layer `i` can be shared or unshared (the Layers panel's Share This Layer). The Web
-    /// Layer is always shared.
+    /// Layer and the Painting layer are always shared.
     pub fn can_share_layer(&self, i: usize) -> bool {
-        self.doc.layers.get(i).is_some_and(|l| !l.web)
+        self.doc.layers.get(i).is_some_and(Layer::is_ordinary)
     }
 
     /// Share This Layer turned on for layer `i`: the current frame's objects become the layer's
@@ -2847,7 +2896,9 @@ impl DocState {
     pub fn set_opacity(&mut self, opacity: f32, live: bool) {
         let apply = |s: &mut DocState| {
             for r in s.selection.clone() {
-                if let Some(e) = s.element_mut(r) {
+                if !s.is_erased_area(r)
+                    && let Some(e) = s.element_mut(r)
+                {
                     e.opacity = opacity.clamp(0.0, 100.0);
                 }
             }
@@ -2855,7 +2906,7 @@ impl DocState {
         if live {
             apply(self);
             self.touch();
-        } else {
+        } else if !self.only_erased_area_selected() {
             self.edit("Opacity", apply);
         }
     }
@@ -2884,7 +2935,11 @@ impl DocState {
 
     /// Set the blend mode of the selected objects.
     pub fn set_blend(&mut self, mode: firecraft_raster::BlendMode) {
-        let refs = self.selection.clone();
+        let mut refs = self.selection.clone();
+        refs.retain(|r| !self.on_painting_layer(*r));
+        if refs.is_empty() {
+            return;
+        }
         self.edit("Blend Mode", |s| {
             for r in refs {
                 if let Some(e) = s.element_mut(r) {

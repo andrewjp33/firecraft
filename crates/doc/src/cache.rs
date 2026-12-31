@@ -684,6 +684,76 @@ pub(crate) fn kept_contents(
     Some(((*kept.image).clone(), kept.x, kept.y))
 }
 
+/// Bitmap symbols' pictures: see [`kept_symbol_picture`].
+static SYMBOL_PICTURES: std::sync::Mutex<Memory> = std::sync::Mutex::new(Memory::new(64));
+
+/// What a Bitmap symbol shows, as one picture, made once while its art (`art`, in symbol space) and
+/// what was painted and erased stay the same. The same pixels also mean the same picture for the
+/// render cache, which goes by the image. `Some(None)`: nothing; `None`: too big to draw.
+pub(crate) fn kept_symbol_picture(art: &[Element], retouch: &crate::Retouch, ctx: &RenderCtx) -> Option<Option<crate::Bitmap>> {
+    let key = symbol_key(art, retouch, ctx);
+    let bitmap = |k: Kept| (k.image.width() > 0).then(|| crate::Bitmap { x: k.x, y: k.y, image: (*k.image).clone() });
+    if let Some(k) = SYMBOL_PICTURES.lock().ok().and_then(|mut m| m.get(key)) {
+        return Some(bitmap(k));
+    }
+    let made = crate::retouch::picture(art, retouch, ctx)?;
+    let made = made.unwrap_or(crate::Bitmap { x: 0, y: 0, image: RgbaImage::new(0, 0, Rgba::TRANSPARENT) });
+    let kept = Kept { image: Arc::new(made.image), x: made.x, y: made.y, ms: 0.0 };
+    if let Ok(mut m) = SYMBOL_PICTURES.lock() {
+        m.put(key, kept.clone());
+    }
+    Some(bitmap(kept))
+}
+
+/// What they are made of, and how much bigger their masks are.
+type ObjectsKey = (u64, i64);
+
+thread_local! {
+    /// Bitmap symbols' work as ordinary objects: see [`kept_symbol_objects`].
+    static SYMBOL_OBJECTS: RefCell<Vec<(ObjectsKey, Vec<Element>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// What `make` makes of a Bitmap symbol, its objects with masks where it is erased, made once while the
+/// same goes in: the masks are as big as the art, and `room` pixels on each side.
+pub(crate) fn kept_symbol_objects(
+    art: &[Element],
+    retouch: &crate::Retouch,
+    room: i64,
+    ctx: &RenderCtx,
+    make: impl FnOnce() -> Vec<Element>,
+) -> Vec<Element> {
+    const LIMIT: usize = 8;
+    let key = (symbol_key(art, retouch, ctx), room);
+    if let Some(kept) = SYMBOL_OBJECTS.with_borrow(|m| m.iter().find(|(k, _)| *k == key).map(|e| e.1.clone())) {
+        return kept;
+    }
+    let made = make();
+    SYMBOL_OBJECTS.with_borrow_mut(|m| {
+        if m.len() >= LIMIT {
+            m.remove(0);
+        }
+        m.push((key, made.clone()));
+    });
+    made
+}
+
+/// What a Bitmap symbol's look depends on.
+fn symbol_key(art: &[Element], retouch: &crate::Retouch, ctx: &RenderCtx) -> u64 {
+    let mut h = DefaultHasher::new();
+    art.len().hash(&mut h);
+    for e in art.iter().chain(&retouch.paint) {
+        hash_element(e, (0, 0), ctx, &mut h);
+        e.opacity.to_bits().hash(&mut h);
+        e.blend.hash(&mut h);
+    }
+    if let Some(b) = retouch.erased_bitmap() {
+        (b.x, b.y).hash(&mut h);
+        fingerprint::image(&b.image, &mut h);
+    }
+    (ctx.depth, ctx.math as u8, ctx.interpolation.key(), ctx.mx_perspective).hash(&mut h);
+    h.finish()
+}
+
 type Rect = (f64, f64, f64, f64);
 
 /// Symbols' and groups' drawing reach: see [`kept_reach`].
@@ -907,6 +977,7 @@ mod tests {
             layers: vec![l],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         });
         if let Some(v) = doc.layers[0].elements_mut(0) {

@@ -268,7 +268,11 @@ fn item_target(d: &DocState, (rect, row): (Rect, Row), dragged: Moved, y: f32) -
             let layer = d.doc.layers.get(li)?;
             let edge = rect.height() / 4.0;
             let closed = !layer.disclosed || layer.tree(frame).is_empty();
-            if layer.web || (y > rect.bottom() - edge && closed) {
+            if !layer.is_ordinary() {
+                // (A Painting layer, always under the Web Layer, lists what is on it below its row.)
+                let below = li.checked_sub(1).and_then(|i| d.doc.layers.get(i)).is_none_or(|l| l.is_ordinary());
+                (below && (layer.web || closed)).then_some(Drop::Layer(li, rect.bottom()))
+            } else if y > rect.bottom() - edge && closed {
                 Some(Drop::Layer(li, rect.bottom()))
             } else if y < rect.top() + edge {
                 Some(Drop::Layer(li + 1, rect.top()))
@@ -1308,8 +1312,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     st.open_content
         .retain(|r| matches!(d.element(*r).map(|e| &e.kind), Some(ElementKind::Masked { content, .. }) if content.len() > 1));
     let mut set_current: Option<usize> = None;
-    // Renaming or deleting the Web Layer was tried: Fireworks MX's notice.
-    let mut web_notice = false;
+    // Renaming or deleting the Web Layer (`false`) or the Painting layer was tried: Fireworks MX's
+    // notice.
+    let mut notice: Option<bool> = None;
     let mut toggle_vis: Option<usize> = None;
     let mut toggle_lock: Option<usize> = None;
     let mut toggle_disc: Option<usize> = None;
@@ -1354,7 +1359,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 if lock.on_hover_text(tl!("Lock/Unlock Layer")).clicked() {
                     toggle_lock = Some(li);
                 }
-                let icon = if layer.web { Glyph::Globe } else { Glyph::Folder };
+                let icon = match layer {
+                    l if l.web => Glyph::Globe,
+                    l if l.is_painting() => Glyph::Painting,
+                    _ => Glyph::Folder,
+                };
                 if st
                     .renaming
                     .as_ref()
@@ -1369,21 +1378,21 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 // The Web Layer is described, not named by the user: in the interface language.
                 let name = if layer.web { tl!("Web Layer").to_owned() } else { layer.name.clone() };
                 let name = if current { theme::current_label(ui, name, Sense::hover()) } else { row_name(ui, RichText::new(name)) };
-                if !layer.web {
+                if layer.is_ordinary() {
                     name.on_hover_text(tl!("Double-click to rename; drag to reorder"));
                 }
                 if r.clicked() {
                     set_current = Some(li);
                 }
                 if r.double_clicked() {
-                    if layer.web {
+                    if !layer.is_ordinary() {
                         // Fireworks MX's notice: the Web Layer can't be renamed.
-                        web_notice = true;
+                        notice = Some(layer.is_painting());
                     } else {
                         st.renaming = Some((Row::Layer(li), layer.name.clone()));
                     }
                 }
-                if r.drag_started() && !layer.web {
+                if r.drag_started() && layer.is_ordinary() {
                     st.dragging = Some(Dragged::Layer(li));
                 }
                 // Shared across frames: a film strip at the row's right end, as in Fireworks MX.
@@ -1490,11 +1499,11 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .on_hover_text(tl!("Delete Selection"))
                 .clicked()
             {
-                let web = d.doc.layers.get(d.doc.current_layer).is_some_and(|l| l.web);
+                let fixed = d.doc.layers.get(d.doc.current_layer).filter(|l| !l.is_ordinary()).map(|l| l.is_painting());
                 match d.selection.as_slice() {
                     // A selected mask: apply or discard it?
                     [r] if r.is_mask() => app.dialogs.delete_mask = d.mask_owner(*r),
-                    [] if web && d.pixels.is_none() => web_notice = true,
+                    [] if fixed.is_some() && d.pixels.is_none() && !d.can_delete_painting_layer(d.doc.current_layer) => notice = fixed,
                     _ => d.delete_selection_or_layer(),
                 }
             }
@@ -1533,8 +1542,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             }
         });
     });
-    if web_notice {
-        crate::dialogs::offer_web_layer_notice(app);
+    if let Some(painting) = notice {
+        crate::dialogs::offer_layer_notice(app, painting);
     }
     let area = ui.interact(ui.min_rect(), egui::Id::unique("layers_context_menu"), Sense::hover());
     egui::Popup::menu(&area)

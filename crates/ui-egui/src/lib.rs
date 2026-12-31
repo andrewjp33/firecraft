@@ -389,6 +389,8 @@ pub struct Prefs {
     /// Show the notice that the Web Layer can't be renamed, unshared, duplicated or deleted
     /// (off once its "Don't show again" was ticked; Fireworks MX's `DisableNotice 3132`).
     pub web_layer_notice: bool,
+    /// The same for the Painting layer in a Bitmap symbol's Symbol Editor.
+    pub painting_layer_notice: bool,
     /// The dock's groups shown open (their keys, `panels::GROUP_KEYS`), as the user left them;
     /// Layers and Parameters at first.
     pub dock_open: Vec<String>,
@@ -470,7 +472,7 @@ impl Prefs {
             firecraft_raster::AntiAliasStyle::Classic => "classic",
         };
         format!(
-            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nmx_text={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\ntext_case_language={}\nscale_attributes={}\nscale_strokes_effects={}\nscale_textures={}\nweb_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
+            "tabs={}\nshow_tools={}\nshow_properties={}\nshow_dock={}\nundo_steps={}\nnew_doc_color_math={math}\naa_style={aa}\nnew_doc={}x{}@{}{}:{}\ncursor_style={}\nlive_drag={}\nmouse_highlight={}\ntextures_dir={}\npatterns_dir={}\nmx_perspective={}\nmx_text={}\nfonts_dir={}\nui_scale={}\nadd_frames={}\nimage_size_constrain={}\nimage_size_resample={}\nimage_size_method={}\ninterpolation={}\nalign_to_canvas={}\nalign_anchors={}\nalign_part={}\nalign_spacing={}\nalign_spacing_px={}\ntheme={}\ntheme_follow_system={}\naccent={}\nswatch_feedback={}\ntext_case_language={}\nscale_attributes={}\nscale_strokes_effects={}\nscale_textures={}\nweb_layer_notice={}\npainting_layer_notice={}\ndock_open={}\ndock_tabs={}\nlanguage={}\n",
             self.tabs,
             self.show_tools,
             self.show_properties,
@@ -515,6 +517,7 @@ impl Prefs {
             self.scale_strokes_effects,
             self.scale_textures,
             self.web_layer_notice,
+            self.painting_layer_notice,
             self.dock_open.join(","),
             dock_tabs_text(self.align_tab, self.frames_tab),
             self.language.replace(['\n', '\r'], ""),
@@ -571,6 +574,7 @@ impl Prefs {
                 "scale_strokes_effects" => p.scale_strokes_effects = flag,
                 "scale_textures" => p.scale_textures = flag,
                 "web_layer_notice" => p.web_layer_notice = flag,
+                "painting_layer_notice" => p.painting_layer_notice = flag,
                 "dock_open" => {
                     p.dock_open = v
                         .split(',')
@@ -683,6 +687,7 @@ impl Default for Prefs {
             scale_strokes_effects: true,
             scale_textures: false,
             web_layer_notice: true,
+            painting_layer_notice: true,
             dock_open: vec!["layers".to_owned(), "parameters".to_owned()],
             align_tab: false,
             frames_tab: panels::FramesTab::default(),
@@ -2054,6 +2059,7 @@ mod prefs_tests {
             mouse_highlight: false,
             swatch_feedback: false,
             web_layer_notice: false,
+            painting_layer_notice: false,
             dock_open: vec!["assets".to_owned()],
             align_tab: true,
             frames_tab: panels::FramesTab::Pages,

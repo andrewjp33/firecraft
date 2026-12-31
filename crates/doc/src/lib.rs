@@ -21,6 +21,10 @@ pub mod auto_shape;
 mod fingerprint;
 mod identity;
 mod pages;
+pub mod retouch;
+mod retouch_file;
+pub mod route;
+pub mod sheet;
 mod sublayers;
 mod thumbnail;
 pub mod effects;
@@ -35,6 +39,7 @@ pub use export::{ExportFormat, ExportSettings, PaletteEntry, PaletteKind, Palett
 pub use cache::{Dirty, RenderCache, element_key, kept_hit, known_draw_ms, perspective_hit, picture, render_kept_onto};
 pub use identity::{ObjectId, settle_ids};
 pub use pages::{Page, PageContent, Pages, SharedLayer};
+pub use retouch::Retouch;
 pub use sublayers::{Branch, Item, Place, Sublayer, Sublayers, new_sublayer_id, settle_sublayers};
 pub use thumbnail::thumbnail;
 pub use effects::{EffectEntry, EffectParam};
@@ -57,6 +62,9 @@ pub enum SymbolKind {
     Button,
     /// `MSYi` 2.
     Animation,
+    /// FireCraft's own: a graphic the bitmap tools work on right on the canvas (see
+    /// [`retouch`]). To Fireworks it is a Graphic.
+    Bitmap,
 }
 
 impl SymbolKind {
@@ -65,6 +73,7 @@ impl SymbolKind {
             SymbolKind::Graphic => "Graphic",
             SymbolKind::Button => "Button",
             SymbolKind::Animation => "Animation",
+            SymbolKind::Bitmap => "Bitmap",
         }
     }
 }
@@ -83,20 +92,58 @@ pub struct Symbol {
     /// symbol space. Scaled instances keep the corners' size, stretch the edges one way and the
     /// middle both ways.
     pub nine: Option<(f64, f64, f64, f64)>,
+    /// What was painted and erased while it was a Bitmap symbol. It stays, and shows, when the type
+    /// is changed.
+    pub retouch: Retouch,
     /// Original Fireworks node (`MSTv`), for properties FireCraft does not model yet.
     pub raw: Option<Node>,
 }
 
 impl Symbol {
+    /// Whether it has a Painting layer: a Bitmap symbol, or one painted or erased on while it was.
+    /// (Only a Bitmap symbol is painted on on the canvas.)
+    pub fn has_painting(&self) -> bool {
+        self.kind == SymbolKind::Bitmap || !self.retouch.is_empty()
+    }
+
+    /// Whether its instances show it as one picture at its own resolution: a Bitmap symbol. Any other is
+    /// drawn object by object, also one that was painted on, so its text and paths are sharp at any size.
+    pub fn is_one_picture(&self) -> bool {
+        self.kind == SymbolKind::Bitmap
+    }
+
+    /// Make it a symbol of type `kind`, everything in it staying. A Button has four states (Up, Over,
+    /// Down, Over While Down): the ones it lacks start empty, as in Fireworks MX. When it stops being
+    /// one, empty states at the end go, or its instances would vanish in some of the document's frames.
+    pub fn set_kind(&mut self, kind: SymbolKind) {
+        let frames = if kind == SymbolKind::Button {
+            self.frames.max(4)
+        } else if self.kind == SymbolKind::Button {
+            let empty = |f: usize| self.layers.iter().all(|l| l.shared || l.cells.get(f).is_some_and(Vec::is_empty));
+            (1..self.frames).rev().find(|f| !empty(*f)).map_or(1, |f| f + 1)
+        } else {
+            self.frames
+        };
+        self.kind = kind;
+        if frames != self.frames {
+            self.frames = frames;
+            self.layers.iter_mut().for_each(|l| l.set_frames(frames));
+        }
+    }
+
     /// The symbol's content bounds in frame 1, in symbol space (what an instance's cached
-    /// bounds are mapped from).
+    /// bounds are mapped from). With 9-slice guides, what is painted on a Bitmap symbol doesn't
+    /// count, unless there is nothing else: painting past the edge would move the slices.
     pub fn content_bounds(&self) -> Option<(f64, f64, f64, f64)> {
-        let bs: Vec<(f64, f64, f64, f64)> = self
+        let mut bs: Vec<(f64, f64, f64, f64)> = self
             .layers
             .iter()
             .filter(|l| !l.web)
             .flat_map(|l| l.elements(0).iter().filter_map(Element::bounds))
             .collect();
+        if self.nine.is_none() || bs.is_empty() {
+            bs.extend(self.retouch.paint.as_ref().filter(|p| p.visible).and_then(Element::bounds));
+        }
         let x0 = bs.iter().map(|b| b.0).fold(f64::MAX, f64::min);
         let y0 = bs.iter().map(|b| b.1).fold(f64::MAX, f64::min);
         let x1 = bs.iter().map(|b| b.0 + b.2).fold(f64::MIN, f64::max);
@@ -104,9 +151,9 @@ impl Symbol {
         (!bs.is_empty()).then_some((x0, y0, x1 - x0, y1 - y0))
     }
 
-    /// [`content_bounds`](Self::content_bounds) without the symbol's text: its size to Fireworks
-    /// CS's 9-slice scaling (`NGMv`). `None` if it has nothing else.
-    pub(crate) fn bounds_without_text(&self) -> Option<(f64, f64, f64, f64)> {
+    /// The symbol's size to Fireworks CS's 9-slice scaling (`NGMv`): its [content's](Self::content_bounds)
+    /// without text, unless there is nothing else.
+    pub fn sliced_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         fn add(e: &Element, out: &mut Option<(f64, f64, f64, f64)>) {
             match &e.kind {
                 ElementKind::Text(_) => {}
@@ -123,7 +170,7 @@ impl Symbol {
         for l in self.layers.iter().filter(|l| !l.web) {
             l.elements(0).iter().for_each(|e| add(e, &mut all));
         }
-        all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0))
+        all.map(|(x0, y0, x1, y1)| (x0, y0, x1 - x0, y1 - y0)).or_else(|| self.content_bounds())
     }
 }
 
@@ -312,6 +359,16 @@ impl Layer {
     /// Anything else on one makes Fireworks MX refuse the file.
     pub fn is_web_object(e: &Element) -> bool {
         matches!(e.kind, ElementKind::Other { .. })
+    }
+
+    /// Give it `n` frames: new ones start empty, ones too many go.
+    pub fn set_frames(&mut self, n: usize) {
+        if !self.frame_visible.is_empty() {
+            self.frame_visible.resize(n, true);
+        }
+        if !self.shared {
+            self.cells.resize_with(n.max(1), Vec::new);
+        }
     }
 
     /// Shown in `frame`.
@@ -525,6 +582,17 @@ impl Document {
 
     /// Flatten the given frame to an image (canvas colour underneath).
     pub fn render(&self, frame: usize) -> RgbaImage {
+        self.render_by(frame, |el, out, ctx| el.render_onto(out, 0, 0, ctx))
+    }
+
+    /// [`render`](Self::render) using the objects' pixels the canvas has drawn, where it has them:
+    /// for a tool that needs the picture as a press begins (an object with a big blur can take a
+    /// second to draw again).
+    pub fn render_shown(&self, frame: usize) -> RgbaImage {
+        self.render_by(frame, |el, out, ctx| cache::render_kept_onto(el, out, 0, 0, ctx))
+    }
+
+    fn render_by(&self, frame: usize, draw: impl Fn(&Element, &mut RgbaImage, &RenderCtx)) -> RgbaImage {
         let mut out = RgbaImage::new(self.width, self.height, self.canvas.unwrap_or(Rgba::TRANSPARENT));
         let ctx = RenderCtx {
             mx_perspective: self.mx_perspective,
@@ -538,7 +606,7 @@ impl Document {
         };
         for layer in self.layers.iter().filter(|l| l.visible_in(frame)) {
             for (f, el) in layer.shown(frame, &self.symbols) {
-                el.render_onto(&mut out, 0, 0, &RenderCtx { frame: f, ..ctx });
+                draw(&el, &mut out, &RenderCtx { frame: f, ..ctx });
             }
         }
         out
@@ -615,6 +683,7 @@ mod animation_tests {
                 layers: Vec::new(),
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             })
             .collect()
@@ -747,6 +816,7 @@ mod tests {
                 layers: vec![l],
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             }
         };
@@ -820,6 +890,7 @@ mod tests {
                 layers: vec![l],
                 frames: 1,
                 nine: None,
+                retouch: Default::default(),
                 raw: None,
             }
         };
@@ -873,6 +944,7 @@ mod tests {
             layers: vec![layer],
             frames: 1,
             nine: None,
+            retouch: Default::default(),
             raw: None,
         }];
         let mut inst = Element::new(ElementKind::Instance {

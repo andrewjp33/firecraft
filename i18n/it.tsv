@@ -1123,6 +1123,7 @@ anti-alias	Classic	Classico
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	I limiti della selezione. Ridimensionare o spostare da qui i pixel selezionati non è ancora possibile.
 	The texture makes the fill transparent instead of lighter	La texture rende il riempimento trasparente invece che più chiaro
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	Il livello Web contiene oggetti area attiva e sezione. Non può essere rinominato, reso non condiviso, duplicato o eliminato.
+	The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, or duplicated. It can only be deleted if the symbol is not a Bitmap symbol.	Il livello Pittura contiene ciò che è stato dipinto e cancellato sulla tela. Non può essere rinominato, reso non condiviso o duplicato. Può essere eliminato solo se il simbolo non è un simbolo bitmap.
 	Theme:	Tema:
 	Thick	Spesso
 	Thin	Sottile
@@ -1451,3 +1452,10 @@ anti-alias	Classic	Classico
 	XOR	XOR
 	Erase (classic)	Cancella (classico)
 	Tint (classic)	Tinta (classico)
+	Painting	Pittura
+	Erased Area	Area cancellata
+	From Painting Layer	Dal livello Pittura
+	Bitmap symbol	Simbolo bitmap
+	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Puoi dipingere, cancellare, riempire e selezionare pixel sulle sue istanze direttamente sulla tela, alla risoluzione del simbolo. Il simbolo conserva i propri oggetti così come sono e ciò che dipingi si trova su un livello sopra di essi.
+	Properties...	Proprietà...
+	The symbol's name and type	Il nome e il tipo del simbolo

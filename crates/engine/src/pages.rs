@@ -225,7 +225,7 @@ impl DocState {
     /// Layer nor the master page's (shown on the other pages anyway).
     pub fn can_share_to_pages(&self, li: usize) -> bool {
         let master = self.page_list().iter().position(|(_, m)| *m) == Some(self.current_page());
-        self.page_list().len() > 1 && !master && self.doc.layers.get(li).is_some_and(|l| !l.web && !self.is_master_layer(li))
+        self.page_list().len() > 1 && !master && self.doc.layers.get(li).is_some_and(|l| l.is_ordinary() && !self.is_master_layer(li))
     }
 
     /// Whether layer `li` is the Master Page Layer.

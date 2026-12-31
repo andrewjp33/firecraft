@@ -1149,10 +1149,15 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     // Opacity / blend / effects column.
     let mut opacity = first.as_ref().map(|e| e.opacity).unwrap_or(100.0);
+    // A Bitmap symbol's Painting has no blend mode or effects of its own, its Erased Area no opacity
+    // either.
+    let doc = app.session.active_doc();
+    let (painting, erased) = doc.map_or((false, false), |d| (d.painting_selected(), d.only_erased_area_selected()));
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             icons::glyph(ui, icons::Glyph::Opacity, 16.0);
-            let resp = ui.add(
+            let resp = ui.add_enabled(
+                !erased,
                 DragValue::new(&mut opacity)
                     .range(0.0..=100.0)
                     .max_decimals(1)
@@ -1162,12 +1167,12 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 value_drag(d, &resp, tm!("Opacity"), |d, live| d.set_opacity(opacity, live));
             }
             let current = first.as_ref().map(|e| e.blend).unwrap_or_default();
-            let chosen = blend_combo(ui, "blend", current);
+            let chosen = ui.add_enabled_ui(!painting, |ui| blend_combo(ui, "blend", current)).inner;
             if let (Some(m), Some(d)) = (chosen, app.session.active_doc_mut()) {
                 d.set_blend(m);
             }
         });
-        crate::effects_ui::panel(app, ui);
+        ui.add_enabled_ui(!painting, |ui| crate::effects_ui::panel(app, ui));
     });
 }
 

@@ -10,11 +10,13 @@
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
+use firecraft_doc::retouch::Way;
 use firecraft_doc::{Bitmap, Element, ElementKind};
 use firecraft_raster::content_fill::{ContentFillOptions, GrowingFill, mix};
 use firecraft_raster::{Mask, Rgba, RgbaImage};
 
 use crate::paint::{Area, Dab, union};
+use crate::symbol_paint::SymbolStroke;
 use crate::{ContentFilled, DocState, ElementRef, ToolOptions};
 
 /// The step's name in the History panel.
@@ -32,6 +34,8 @@ pub struct ContentStroke {
     at: (i64, i64),
     /// What was brushed, and how strongly (the tip's soft edge).
     area: Mask,
+    /// The same on the sheet, on a Bitmap symbol that needs one ([`firecraft_doc::sheet`]).
+    drawn: Vec<u8>,
     /// The pixel selection: only inside it can be brushed.
     clip: Option<Mask>,
     /// Without Fill Transparent Pixels, the picture's transparent pixels, which stay as they are;
@@ -43,6 +47,10 @@ pub struct ContentStroke {
     refine: bool,
     dab: Dab,
     last: (f64, f64),
+    /// The canvas point it is at, and on a Bitmap symbol the way from there into it: the picture is
+    /// then the symbol's, and so are the points.
+    pointer: (f64, f64),
+    symbol: Option<Box<SymbolStroke>>,
     /// Paused (P): it goes on with the next press.
     pub(crate) paused: bool,
     /// The job out on another thread.
@@ -82,10 +90,24 @@ impl ContentJob {
     }
 }
 
+/// The transparent pixels of `picture`, if there are any and they aren't to be filled.
+fn clear_in(picture: &RgbaImage, fill_transparent: bool) -> Option<Mask> {
+    if fill_transparent || picture.pixels().iter().all(|p| p.a > 0) {
+        return None;
+    }
+    let mut clear = Mask::new(picture.width(), picture.height());
+    for (m, p) in clear.data_mut().iter_mut().zip(picture.pixels()) {
+        *m = if p.a == 0 { 255 } else { 0 };
+    }
+    Some(clear)
+}
+
 impl ContentStroke {
     /// Brush from the last point to `to`; what changed, in the picture's pixels.
     fn brush(&mut self, to: (f64, f64)) -> Option<Area> {
-        let (w, h) = (i64::from(self.area.width()), i64::from(self.area.height()));
+        let on = self.symbol.as_ref().filter(|on| on.sheet.is_some());
+        let (at, (w, h)) = on.map_or((self.at, (self.area.width(), self.area.height())), |on| on.board());
+        let (w, h) = (i64::from(w), i64::from(h));
         let from = self.last;
         self.last = to;
         // Dabs close enough together that the stroke's sides are smooth.
@@ -94,8 +116,8 @@ impl ContentStroke {
         let mut touched = None;
         for k in 1..=n as u32 {
             let s = f64::from(k) / n;
-            let p = (from.0 + (to.0 - from.0) * s - self.at.0 as f64, from.1 + (to.1 - from.1) * s - self.at.1 as f64);
-            self.dab.raise(p, self.area.data_mut(), w, h);
+            let p = (from.0 + (to.0 - from.0) * s - at.0 as f64, from.1 + (to.1 - from.1) * s - at.1 as f64);
+            self.dab.raise(p, if on.is_some() { &mut self.drawn } else { self.area.data_mut() }, w, h);
             touched = Some(union(touched, self.dab.bounds(p)));
         }
         let (l, t, r, b) = touched?;
@@ -103,6 +125,17 @@ impl ContentStroke {
         if l >= r || t >= b {
             return None;
         }
+        let (l, t, r, b) = match on.and_then(|on| Some((on, on.sheet.as_ref()?))) {
+            Some((on, sheet)) => {
+                let (l, t, r, b) = on.changed_by((l, t, r, b))?;
+                let covers = sheet.covers(&self.drawn, on.in_symbol((l, t, r, b)));
+                for (i, v) in covers.into_iter().enumerate() {
+                    self.area.set(l + i as i64 % (r - l), t + i as i64 / (r - l), v);
+                }
+                (l, t, r, b)
+            }
+            None => (l, t, r, b),
+        };
         if let Some(clip) = &self.clip {
             for y in t..b {
                 for x in l..r {
@@ -160,6 +193,9 @@ impl DocState {
         let (cw, ch) = (i64::from(self.doc.width), i64::from(self.doc.height));
         let whole = paint.aware_entire_document;
         let (target, layer) = if whole { self.lay_into(x, y) } else { (self.brush_target(x, y), None) };
+        if let Some(r) = target.filter(|r| self.paints_on_symbol(*r)) {
+            return self.begin_content_on_symbol(r, (x, y), opts);
+        }
         let own = match target.and_then(|t| self.element(t)).map(|e| &e.kind) {
             Some(ElementKind::Bitmap(b)) => Some(b.clone()),
             _ if whole => None,
@@ -181,18 +217,11 @@ impl DocState {
             }
             None => (RgbaImage::new(cw.max(1) as u32, ch.max(1) as u32, Rgba::TRANSPARENT), (0, 0)),
         };
-        let (picture, at) = if whole { (self.doc.render(self.frame()), (0, 0)) } else { (base.clone(), origin) };
+        let (picture, at) = if whole { (self.doc.render_shown(self.frame()), (0, 0)) } else { (base.clone(), origin) };
         let (w, h) = (picture.width(), picture.height());
         let clip = self.pixels.as_ref().map(|p| p.local(at.0, at.1, w, h));
-        let clear = (!paint.aware_fill_transparent && picture.pixels().iter().any(|p| p.a == 0)).then(|| {
-            let mut clear = Mask::new(w, h);
-            for (m, p) in clear.data_mut().iter_mut().zip(picture.pixels()) {
-                *m = if p.a == 0 { 255 } else { 0 };
-            }
-            clear
-        });
+        let clear = clear_in(&picture, paint.aware_fill_transparent);
 
-        let layer = layer.unwrap_or_else(|| self.writable_layer());
         self.begin_live_edit(LABEL);
         let target = match target.filter(|_| has_bitmap) {
             Some(t) => {
@@ -201,8 +230,12 @@ impl DocState {
                 t
             }
             None => {
-                let new = Bitmap { x: origin.0, y: origin.1, image: base.clone() };
-                let Some(r) = self.push_new(layer, vec![Element::new(ElementKind::Bitmap(new))]).pop() else {
+                let new = ElementKind::Bitmap(Bitmap { x: origin.0, y: origin.1, image: base.clone() });
+                let (layer, new) = match layer {
+                    Some(l) => (l, Element::new(new)),
+                    None => self.place_for_pixels(new),
+                };
+                let Some(r) = self.push_new(layer, vec![new]).pop() else {
                     self.discard_live_edit();
                     return Err(ContentFilled::NoBitmap);
                 };
@@ -223,6 +256,7 @@ impl DocState {
             origin,
             at,
             area: Mask::new(w, h),
+            drawn: Vec::new(),
             clip,
             clear,
             over_clear: false,
@@ -230,6 +264,8 @@ impl DocState {
             refine: paint.aware_refine,
             dab: Dab::new(f64::from(paint.aware_size.max(1)), true, f64::from(paint.aware_edge)),
             last: (x, y),
+            pointer: (x, y),
+            symbol: None,
             paused: false,
             out: None,
             version: 0,
@@ -243,12 +279,64 @@ impl DocState {
         Ok(())
     }
 
+    /// [`begin_content_stroke`](Self::begin_content_stroke) on the Bitmap symbol that `target` is an
+    /// instance of, in the symbol's own pixels.
+    fn begin_content_on_symbol(&mut self, target: ElementRef, at: (f64, f64), opts: &ToolOptions) -> Result<(), ContentFilled> {
+        let paint = &opts.paint;
+        let mut on = self.symbol_stroke(target, Way::Replace).ok_or(ContentFilled::NoBitmap)?;
+        on.take_sheet(f64::from(paint.aware_size));
+        let point = on.press(at);
+        let whole = paint.aware_entire_document;
+        let base = on.work.before().clone();
+        let picture = if whole { on.laid(self.doc.render_shown(self.frame())) } else { base.clone() };
+        let origin = on.work.origin;
+        let (w, h) = on.work.size();
+        let fill = ContentFillOptions {
+            seed: self.content_fills,
+            even_out: paint.aware_match_colors,
+            // What lies around the symbol's picture is only room.
+            picture: on.work.held().filter(|_| !whole),
+        };
+        self.begin_live_edit(LABEL);
+        self.selection = vec![target];
+        let clip = self.pixels.as_ref().map(|p| on.selection(&p.mask, (p.x, p.y)));
+        self.show_on_symbol(target, &mut on, None);
+        self.content_stroke = Some(Box::new(ContentStroke {
+            target,
+            base,
+            origin,
+            at: origin,
+            area: Mask::new(w, h),
+            drawn: on.sheet.as_ref().map_or_else(Vec::new, |s| vec![0; s.size.0 as usize * s.size.1 as usize]),
+            clip,
+            clear: clear_in(&picture, paint.aware_fill_transparent),
+            over_clear: false,
+            fill_transparent: paint.aware_fill_transparent,
+            refine: paint.aware_refine,
+            dab: Dab::new(on.tip(f64::from(paint.aware_size.max(1))), true, f64::from(paint.aware_edge)),
+            last: point,
+            pointer: at,
+            symbol: Some(Box::new(on)),
+            paused: false,
+            out: None,
+            version: 0,
+            grown: 0,
+            settled: 0,
+            filled: picture.clone(),
+            // (Turned, the canvas leaves empty corners in the buffer, which are nothing to copy.)
+            fill: Some(GrowingFill::new(picture, paint.aware_fill_transparent || whole, fill)),
+            done: None,
+        }));
+        self.brush_content(at.0, at.1);
+        Ok(())
+    }
+
     /// The bitmap a stroke pressed at a canvas point changes: the Rubber Stamp's, or where nothing
     /// is drawn the nearest one (the topmost of several), so that a stroke can begin beside a
     /// cut-out.
     fn brush_target(&self, x: f64, y: f64) -> Option<ElementRef> {
         let target = self.paint_target(x, y);
-        if target.is_some() || self.pixels.is_some() || self.hit_test(x, y).is_some() {
+        if target.is_some() || self.pixels.is_some() || self.works_on_painting() || self.hit_test(x, y).is_some() {
             return target;
         }
         let f = self.frame();
@@ -258,12 +346,12 @@ impl DocState {
                 continue;
             }
             for (ei, e) in layer.elements(f).iter().enumerate().rev() {
-                let ElementKind::Bitmap(b) = &e.kind else { continue };
-                if !e.visible || e.locked {
+                if !e.visible || e.locked || !self.has_pixels(ElementRef::new(li, ei)) {
                     continue;
                 }
-                let beside = |v: f64, from: i64, size: u32| (from as f64 - v).max(v - from as f64 - f64::from(size)).max(0.0);
-                let away = beside(x, b.x, b.image.width()).hypot(beside(y, b.y, b.image.height()));
+                let Some((bx, by, bw, bh)) = e.bounds() else { continue };
+                let beside = |v: f64, from: f64, size: f64| (from - v).max(v - from - size).max(0.0);
+                let away = beside(x, bx, bw).hypot(beside(y, by, bh));
                 if nearest.is_none_or(|(best, _)| away < best) {
                     nearest = Some((away, ElementRef::new(li, ei)));
                 }
@@ -280,7 +368,7 @@ impl DocState {
     /// Brush on to a canvas point.
     pub fn extend_content_stroke(&mut self, x: f64, y: f64) {
         let Some(s) = self.content_stroke.as_mut() else { return };
-        if s.version > 0 && s.last == (x, y) {
+        if s.version > 0 && s.pointer == (x, y) {
             return;
         }
         self.brush_content(x, y);
@@ -291,17 +379,27 @@ impl DocState {
     pub(crate) fn resume_content_stroke(&mut self, x: f64, y: f64, opts: &ToolOptions) {
         let Some(s) = self.content_stroke.as_mut() else { return };
         let paint = &opts.paint;
-        s.dab = Dab::new(f64::from(paint.aware_size.max(1)), true, f64::from(paint.aware_edge));
+        let size = f64::from(paint.aware_size.max(1));
+        let (size, at) = match &mut s.symbol {
+            Some(on) => {
+                let at = on.press((x, y));
+                (on.tip(size), at)
+            }
+            None => (size, (x, y)),
+        };
+        s.dab = Dab::new(size, true, f64::from(paint.aware_edge));
         s.refine = paint.aware_refine;
-        s.last = (x, y);
+        s.last = at;
         s.paused = false;
         self.brush_content(x, y);
     }
 
     fn brush_content(&mut self, x: f64, y: f64) {
         let Some(s) = self.content_stroke.as_mut() else { return };
+        s.pointer = (x, y);
+        let to = s.symbol.as_ref().map_or((x, y), |on| on.place((x, y)));
         // Where it's filled already only the tip's soft edge changes.
-        if let Some(touched) = s.brush((x, y))
+        if let Some(touched) = s.brush(to)
             && s.done.is_some()
         {
             self.show_content(touched);
@@ -314,6 +412,9 @@ impl DocState {
         let s = self.content_stroke.as_ref()?;
         let (l, t, w, h) = s.area.bounds()?;
         let (l, t) = (i64::from(l), i64::from(t));
+        if let Some(on) = &s.symbol {
+            return Some(on.mask_on_canvas(&s.area, (l, t, l + i64::from(w), t + i64::from(h))));
+        }
         let mut part = Mask::new(w, h);
         for y in 0..i64::from(h) {
             for x in 0..i64::from(w) {
@@ -393,6 +494,15 @@ impl DocState {
         let Some(s) = &self.content_stroke else { return };
         let (target, (ox, oy)) = (s.target, s.origin);
         let Some((part, (x, y))) = s.render(area) else { return };
+        if let Some(mut on) = self.content_stroke.as_mut().and_then(|s| s.symbol.take()) {
+            let area = (x, y, x + i64::from(part.width()), y + i64::from(part.height()));
+            on.work.paint(area, &part);
+            self.show_on_symbol(target, &mut on, Some(area));
+            if let Some(s) = self.content_stroke.as_mut() {
+                s.symbol = Some(on);
+            }
+            return;
+        }
         if let Some(Element { kind: ElementKind::Bitmap(b), .. }) = self.element_mut(target) {
             b.image.copy_from(&part, x, y);
         }
@@ -413,7 +523,7 @@ impl DocState {
         }
         if s.done.is_none() {
             self.cancel_live_edit();
-            let (x, y) = (s.last.0.floor() as i64, s.last.1.floor() as i64);
+            let (x, y) = (s.pointer.0.floor() as i64, s.pointer.1.floor() as i64);
             let selected = self.pixels.as_ref().is_none_or(|p| p.mask.get(x - p.x, y - p.y) > 0);
             let on_canvas = (0..i64::from(self.doc.width)).contains(&x) && (0..i64::from(self.doc.height)).contains(&y);
             return if !s.area.is_empty() {
@@ -430,6 +540,10 @@ impl DocState {
             };
         }
         self.content_fills += 1;
+        if let Some(on) = &s.symbol {
+            self.end_symbol_stroke(s.target, on, false);
+            return ContentFilled::Done;
+        }
         self.shrink_bitmap(s.target);
         self.touch();
         self.commit_live_edit();
