@@ -59,9 +59,8 @@ Highlights of recent work (the full list is in the release notes):
 - **Selection Brush** (in the Lasso's flyout): paint a selection instead of outlining it.
 - **Magic Wand**: *Close gaps* keeps the selection from running out through openings in an outline, and
   *Use Entire Document* selects by everything visible, paths included.
-- **Quicker brushes**: `[` and `]` or Alt+right-drag change the size, and P pauses a stroke.
-- **More from Fireworks**: Combine Paths > Join and Split, Border and Smooth Marquee, and Feather exactly as
-  Fireworks draws it.
+- **Brush shortcuts**: `[` and `]` or Alt+right-drag change the size, and P pauses a stroke.
+- **More commands**: Combine Paths > Join and Split, and Border and Smooth Marquee.
 - **Content-Aware Fill** (in the Paint Bucket's flyout) and **Content-Aware Brush** (in the Rubber
   Stamp's): click or brush over something, and it smartly fills from matching content.
 
