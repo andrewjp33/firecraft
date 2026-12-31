@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 firecraft-ui-egui = { workspace = true }
-eframe = { workspace = true, features = ["wgpu", "glow", "wayland", "x11", "accesskit", "persistence"] }
+eframe = { workspace = true, features = ["wgpu", "glow", "wayland", "x11", "accesskit", "persistence", "links"] }
 egui = { workspace = true }
 egui_system_font_provider = { workspace = true }
 firecraft-text = { workspace = true }

@@ -863,6 +863,9 @@ fn paste_mask(app: &mut FireCraftApp, ctx: &egui::Context) {
     }
 }
 
+/// Where FireCraft's source is (Help > About FireCraft).
+const REPOSITORY: &str = "https://github.com/andrewjp33/firecraft";
+
 pub(crate) fn dialog(title: &str) -> egui::Window<'_> {
     egui::Window::new(title)
         .collapsible(false)
@@ -1398,6 +1401,8 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             ui.label(crate::i18n::trf("Version {version}", &[("version", env!("CARGO_PKG_VERSION"))]));
             ui.label(tl!("An open-source web graphics editor in the spirit of Macromedia Fireworks MX."));
             ui.label(tl!("Part of the Craft family of apps. MIT OR Apache-2.0."));
+            // A new tab on the web, or it would take FireCraft's place; the browser on the desktop.
+            ui.add(egui::Hyperlink::from_label_and_url("github.com/andrewjp33/firecraft", REPOSITORY).open_in_new_tab(true));
             ui.weak(tl!("Fireworks is a trademark of Adobe. FireCraft is an independent, clean-room project."));
             close = ui.button(tl!("OK")).clicked();
         });

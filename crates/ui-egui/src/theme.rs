@@ -550,6 +550,8 @@ pub fn apply(ctx: &egui::Context, kind: ThemeKind, accent: Option<Color32>) {
         v.panel_fill = p.panel;
         v.window_fill = p.panel;
         v.extreme_bg_color = p.field;
+        // (egui's light blue for light themes hardly reads on their panels.)
+        v.hyperlink_color = if p.dark { Color32::from_rgb(0x6C, 0xB6, 0xFF) } else { Color32::from_rgb(0x00, 0x52, 0xA8) };
         v.selection.bg_fill = p.select;
         v.selection.stroke = Stroke::new(1.0, p.select_text);
         v.window_corner_radius = CornerRadius::same(p.r_card);
