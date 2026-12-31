@@ -85,7 +85,9 @@ of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
   the left, softened; paths are the same there.)
 * **Bitmap masks** are sliced only over a lone path. Over anything else (a bitmap, two objects, a group) the
   mask is scaled as the whole symbol is, while what is behind it is sliced. (Not matched: over a lone
-  bitmap that isn't in the middle, CS6 leaves the mask unscaled.)
+  bitmap that isn't in the middle, CS6 leaves the mask unscaled. And a lone text behind a bitmap mask isn't
+  drawn at all, 2026-12-31: so CS6 doesn't show a 9-slice symbol's text once any of it is erased in FireCraft, unless
+  there is a bitmap with it. The file is fine: FireCraft shows it, and so does CS6 without the guides.)
 
 CS6 takes the symbol's size from the file (`NGMv`). Until 2026-12-30 FireCraft left `NGMv` and `NGVv` empty, and
 CS6 then moved bitmaps along the edges and in the corners elsewhere, some of them 19,000 pixels away.
