@@ -1453,18 +1453,20 @@ impl DocState {
         }
     }
 
-    /// Magic wand click at canvas point.
+    /// Magic wand click at canvas point. On the entire document it needs no bitmap there: the
+    /// selection then applies to none, as a marquee's on empty canvas.
     pub fn magic_wand(&mut self, x: f64, y: f64, opts: &ToolOptions, combine: Combine) {
-        let Some(target) = self.pixel_target(x, y) else {
-            return;
+        let target = match &self.pixels {
+            Some(p) if opts.wand_entire_document => p.target,
+            _ => self.pixel_target(x, y),
         };
-        let Some((bx, by, mask)) = self.wand_mask(Some(target), x, y, opts) else {
+        let Some((bx, by, mask)) = self.wand_mask(target, x, y, opts) else {
             return;
         };
         let base = self.pixels.clone();
-        let next = Self::combined(base.clone(), Some(target), bx, by, mask, combine);
-        self.select_step("Magic Wand Tool", |s| s.apply_pixels(next, Some(target)));
-        self.remember_live(live_marquee::LiveOp::Wand { x, y }, Some(target), base, combine);
+        let next = Self::combined(base.clone(), target, bx, by, mask, combine);
+        self.select_step("Magic Wand Tool", |s| s.apply_pixels(next, target));
+        self.remember_live(live_marquee::LiveOp::Wand { x, y }, target, base, combine);
     }
 
     /// The pixel-grid box a marquee dragged over `rect` (canvas coordinates, any two corners)

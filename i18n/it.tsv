@@ -429,6 +429,7 @@ paragraph	After:	Dopo:
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Modificare la tolleranza o il bordo rifà la selezione appena creata dalla bacchetta magica
 	Close gaps:	Chiudi aperture:
 	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Le aperture larghe fino a questo numero di pixel sono considerate chiuse, così la selezione non ne esce
+	Selects by everything visible, not just by one bitmap	Seleziona in base a tutto ciò che è visibile, non solo a una bitmap
 	Channel:	Canale:
 	Charcoal	Carboncino
 	Chisel Hard	Scalpello duro

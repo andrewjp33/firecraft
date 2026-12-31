@@ -92,5 +92,18 @@ joined unless they are that much wider than the way between them, and the rest g
 widest way (a watershed). About 20 ms for 500 x 500 pixels
 and 1 s for 3000 x 3000 (`wand_gaps`, which also draws the results).
 
+## Use Entire Document
+
+FireCraft's own for the wand (2026-12-31), named and meant as the Rubber Stamp's: it selects by the picture as
+it's seen, all visible objects of the frame and the canvas color, instead of by one bitmap. Off at first.
+With Close gaps, the area between several paths can be selected without a flattened copy of them, and
+Convert Marquee to Path makes a path of it.
+
+* The selection applies to the bitmap it would without the option: the one with the marquee, the selected
+  one, or the one clicked. Where there is none (a path, or empty canvas) it applies to none, as a
+  marquee there: filling or painting in it makes a new bitmap.
+* Hidden objects and layers don't count. Only the canvas is looked at, not what lies beyond it.
+* Ticking it after the click redoes the selection (Live marquee), as the other settings do.
+
 Unknowns: how alpha in the source participates in the distance (all tests used opaque images), and
 the region's connectivity for diagonal-only paths (assumed 4-connected like the ring).

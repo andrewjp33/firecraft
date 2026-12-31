@@ -427,6 +427,7 @@ paragraph	After:	Danach:
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Eine Änderung von Toleranz oder Kante erstellt die soeben mit dem Zauberstab erstellte Auswahl neu
 	Close gaps:	Lücken schließen:
 	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Öffnungen bis zu dieser Breite in Pixeln gelten als geschlossen, sodass die Auswahl nicht durch sie ausläuft
+	Selects by everything visible, not just by one bitmap	Wählt nach allem Sichtbaren aus, nicht nur nach einer Bitmap
 	Channel:	Kanal:
 	Charcoal	Kohle
 	Chisel Hard	Meißel hart

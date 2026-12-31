@@ -430,6 +430,7 @@ paragraph	After:	Después:
 	Changing Tolerance or Edge redoes the selection the Magic Wand just made	Cambiar la tolerancia o el borde rehace la selección que acaba de hacer la varita mágica
 	Close gaps:	Cerrar huecos:
 	Openings up to this many pixels wide count as closed, so the selection doesn't run out through them	Las aberturas de hasta esta anchura en píxeles se consideran cerradas, para que la selección no se escape por ellas
+	Selects by everything visible, not just by one bitmap	Selecciona según todo lo visible, no solo según un mapa de bits
 	Channel:	Canal:
 	Charcoal	Carboncillo
 	Chisel Hard	Cincel duro

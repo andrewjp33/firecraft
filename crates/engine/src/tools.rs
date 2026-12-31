@@ -316,6 +316,8 @@ pub struct ToolOptions {
     pub aa_style: AntiAliasStyle,
     /// The Magic Wand's Close gaps: openings up to this many pixels wide count as closed.
     pub wand_gaps: u32,
+    /// The Magic Wand looks at the picture as it's seen, not at one bitmap.
+    pub wand_entire_document: bool,
     /// Live marquee (Fireworks CS3 and later): changing the Magic Wand's Tolerance or Edge redoes
     /// the selection it just made.
     pub wand_live: bool,
@@ -419,6 +421,7 @@ impl Default for ToolOptions {
             wand_edge: Edge::AntiAlias,
             aa_style: AntiAliasStyle::Smooth,
             wand_gaps: 0,
+            wand_entire_document: false,
             wand_live: true,
             marquee_edge: Edge::AntiAlias,
             // Fireworks MX's and CS6's preferences both start with 1:2 and 64 x 64.

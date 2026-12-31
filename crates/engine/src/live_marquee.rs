@@ -114,6 +114,8 @@ impl DocState {
             &LiveOp::Wand { x, y } => self.wand_mask(live.target, x, y, opts).map(|(bx, by, mask)| ("Magic Wand Tool", bx, by, mask)),
         };
         let Some((label, x, y, mask)) = redo else {
+            // (The wand without the entire document any more, where there is no bitmap.)
+            self.live_selection = Some(live);
             return false;
         };
         let next = Self::combined(live.base.clone(), live.target, x, y, mask, live.combine);
@@ -134,9 +136,13 @@ impl DocState {
         true
     }
 
-    /// The Magic Wand's mask for a click at canvas (`x`, `y`) on bitmap `target`: the bitmap's
-    /// canvas position and the mask.
+    /// The Magic Wand's mask for a click at canvas (`x`, `y`) on bitmap `target`, or on the picture as
+    /// it's seen: its canvas position and the mask.
     pub(crate) fn wand_mask(&self, target: Option<ElementRef>, x: f64, y: f64, opts: &ToolOptions) -> Option<(i64, i64, Mask)> {
+        if opts.wand_entire_document {
+            let seen = self.doc.render_shown(self.frame());
+            return Some((0, 0, magic_wand(&seen, x.floor() as i64, y.floor() as i64, opts.wand())));
+        }
         let b = self.canvas_pixels(target?)?;
         // Fireworks MX works on the bitmap as if it covered the canvas: a click on its transparent
         // part selects the transparent pixels around its picture out to the canvas's edges, not to
@@ -302,6 +308,64 @@ mod tests {
         }
         assert_eq!(d.history.labels().count(), steps + 1);
         assert_eq!([(24, 24), (75, 75), (75, 50), (90, 50)].map(|(x, y)| selected(&d, x, y)), [255, 255, 255, 0]);
+    }
+
+    /// Paths that make a frame with an opening, one of them over a hidden object, and no bitmap: the
+    /// entire document is what is seen, and the selection applies to no bitmap.
+    #[test]
+    fn the_wand_on_the_entire_document() {
+        let mut d = DocState::new(Document::new(120, 100, 72.0, Some(Rgba::WHITE)));
+        let mut o = ToolOptions { fill: Some(Rgba::BLACK), stroke: None, ..Default::default() };
+        for r in [(20.0, 20.0, 80.0, 24.0), (20.0, 20.0, 24.0, 80.0), (20.0, 76.0, 80.0, 80.0), (76.0, 20.0, 80.0, 45.0), (76.0, 56.0, 80.0, 80.0)] {
+            d.add_shape(r, false, &o);
+        }
+        d.add_shape((30.0, 30.0, 60.0, 60.0), false, &o);
+        d.toggle_object_visible(d.selection[0]);
+        d.deselect();
+        o.wand_gaps = 11;
+        d.magic_wand(40.0, 40.0, &o, Combine::Replace);
+        assert!(d.pixels.is_none(), "no bitmap there");
+        o.wand_entire_document = true;
+        d.magic_wand(40.0, 40.0, &o, Combine::Replace);
+        let at = |d: &DocState| [(24, 24), (50, 50), (75, 75), (22, 50), (5, 5), (100, 50)].map(|(x, y)| selected(d, x, y));
+        assert_eq!(at(&d), [255, 255, 255, 0, 0, 0]);
+        assert_eq!(d.pixels.as_ref().map(|p| p.target), Some(None));
+        // Live: open, not on the entire document (which leaves it), and closed again.
+        o.wand_gaps = 0;
+        assert!(d.live_reselect(LiveTool::MagicWand, &o, false));
+        assert_eq!(at(&d), [255, 255, 255, 0, 255, 255]);
+        o.wand_entire_document = false;
+        assert!(!d.live_reselect(LiveTool::MagicWand, &o, false));
+        (o.wand_entire_document, o.wand_gaps) = (true, 11);
+        assert!(d.live_reselect(LiveTool::MagicWand, &o, false));
+        assert_eq!(at(&d), [255, 255, 255, 0, 0, 0]);
+        // And on to a path, on top of the others.
+        let count = |d: &DocState| d.doc.layers.iter().map(|l| l.elements(0).len()).sum::<usize>();
+        let before = count(&d);
+        d.convert_marquee_to_path(&o);
+        assert!(d.pixels.is_none() && count(&d) == before + 1);
+        let r = d.selection_bounds().expect("the path");
+        assert!([(r.0, 24.0), (r.1, 24.0), (r.3, 52.0)].iter().all(|(a, b)| (a - b).abs() < 1.5), "{r:?}");
+    }
+
+    /// With a bitmap selected, it's the one the selection applies to, whatever else is seen.
+    #[test]
+    fn the_wand_on_the_entire_document_keeps_the_bitmap() {
+        let mut d = doc();
+        let bitmap = crate::ElementRef::new(0, 0);
+        let mut o = ToolOptions { fill: Some(Rgba::new(0, 0, 255, 255)), stroke: None, wand_entire_document: true, ..Default::default() };
+        d.add_shape((10.0, 0.0, 14.0, 100.0), false, &o);
+        d.selection = vec![bitmap];
+        d.magic_wand(5.0, 5.0, &o, Combine::Replace);
+        assert_eq!([(5, 5), (12, 5), (40, 5)].map(|(x, y)| selected(&d, x, y)), [255, 0, 0], "the path is in the way");
+        assert_eq!(d.pixels.as_ref().and_then(|p| p.target), Some(bitmap));
+        // A second click adds, for the same bitmap; without the option the path doesn't count.
+        d.magic_wand(40.0, 5.0, &o, Combine::Add);
+        assert_eq!([(5, 5), (12, 5), (40, 5)].map(|(x, y)| selected(&d, x, y)), [255, 0, 255]);
+        assert_eq!(d.pixels.as_ref().and_then(|p| p.target), Some(bitmap));
+        o.wand_entire_document = false;
+        d.magic_wand(5.0, 5.0, &o, Combine::Replace);
+        assert_eq!(selected(&d, 12, 5), 255);
     }
 
     #[test]

@@ -172,7 +172,7 @@ fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
 fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     identity(ui, tm!("Magic Wand tool"), Some(Tool::MagicWand), |_| {});
     let o = &mut app.session.options;
-    let before = (o.tolerance, o.wand_edge, o.aa_style, o.wand_gaps);
+    let before = (o.tolerance, o.wand_edge, o.aa_style, o.wand_gaps, o.wand_entire_document);
     ui.vertical(|ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Tolerance:"));
@@ -203,14 +203,17 @@ fn wand(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 .on_hover_text(tl!("Changing Tolerance or Edge redoes the selection the Magic Wand just made"));
         });
         ui.horizontal(|ui| {
-            // FireCraft's own.
+            // FireCraft's own, both.
             let hint = tl!("Openings up to this many pixels wide count as closed, so the selection doesn't run out through them");
             ui.label(tl!("Close gaps:")).on_hover_text(hint);
             ui.add(DragValue::new(&mut o.wand_gaps).range(0..=999)).on_hover_text(hint);
+            ui.add_space(8.0);
+            ui.checkbox(&mut o.wand_entire_document, tl!("Use Entire Document"))
+                .on_hover_text(tl!("Selects by everything visible, not just by one bitmap"));
         });
     });
     let o = &app.session.options;
-    if o.wand_live && (o.tolerance, o.wand_edge, o.aa_style, o.wand_gaps) != before {
+    if o.wand_live && (o.tolerance, o.wand_edge, o.aa_style, o.wand_gaps, o.wand_entire_document) != before {
         live_marquee(app, ui, LiveTool::MagicWand);
     }
 }
