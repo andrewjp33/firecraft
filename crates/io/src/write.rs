@@ -436,17 +436,18 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
             let nodes = |layers: &[Layer], w: &mut Writer| -> Vec<Node> {
                 layers.iter().map(|l| crate::sublayers::nested(write_layer(l, frames, w), l)).collect()
             };
-            let layers = if s.kind == SymbolKind::Bitmap {
+            let layers = if s.has_painting() {
                 bitmap_symbol_layers(s, w, nodes)
             } else {
                 nodes(&s.layers, w)
             };
             put(&mut n, Node::vector("LYL", layers));
             put(&mut n, Node::int("FRC", frames as i64));
-            // FireCraft's Bitmap symbol. (Last: Fireworks ignores it.)
+            // FireCraft's Bitmap symbol (1), or one of another type painted on when it was (2). (Last:
+            // Fireworks ignores it.)
             n.children.retain(|c| !c.is(MARK));
-            if s.kind == SymbolKind::Bitmap {
-                n.children.push(Node::int(MARK, 1));
+            if s.has_painting() {
+                n.children.push(Node::int(MARK, if s.kind == SymbolKind::Bitmap { 1 } else { 2 }));
             }
             n
         })
@@ -467,7 +468,7 @@ fn write_symbols(root: &mut Node, doc: &Document, w: &mut Writer) {
     }
 }
 
-/// A Bitmap symbol's layers as Fireworks can show them: what is erased hidden by ordinary bitmap
+/// The layers of a symbol with a Painting layer as Fireworks can show them: what is erased hidden by ordinary bitmap
 /// masks, what is painted on a layer over the art. FireCraft's marks (`FCRi`) say which is which:
 /// 1 on the masks' groups and the Painting layer, 2 on the erased area kept in it, a hidden bitmap.
 fn bitmap_symbol_layers(s: &Symbol, w: &mut Writer, nodes: impl Fn(&[Layer], &mut Writer) -> Vec<Node>) -> Vec<Node> {

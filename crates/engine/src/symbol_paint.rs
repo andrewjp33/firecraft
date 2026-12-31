@@ -298,17 +298,16 @@ impl DocState {
     }
 
     /// Whether the bitmap tools can paint on `r`: an instance of a Bitmap symbol, however it's
-    /// transformed or sliced, but not playing an animation. Not in a Symbol Editor, whose document's
-    /// symbols are only copies.
+    /// transformed or sliced. (Only animation symbols play, whatever settings the instance has.) Not in
+    /// a Symbol Editor, whose document's symbols are only copies.
     pub(crate) fn paints_on_symbol(&self, r: ElementRef) -> bool {
-        let Some(ElementKind::Instance { symbol, matrix, anim, .. }) = self.element(r).map(|e| &e.kind) else {
+        let Some(ElementKind::Instance { symbol, matrix, .. }) = self.element(r).map(|e| &e.kind) else {
             return false;
         };
         let sym = self.doc.symbols.iter().find(|s| s.id == *symbol);
         self.symbol_link.is_none()
             && sym.is_some_and(|s| s.kind == SymbolKind::Bitmap)
             && matrix.invert().is_some()
-            && !anim.plays()
     }
 
     /// The Bitmap symbol's instance a stroke pressed at (`x`, `y`) paints on: the selected one, else
@@ -443,24 +442,6 @@ impl DocState {
         refresh_instances(&mut self.doc, on.symbol);
         self.touch();
         self.commit_live_edit();
-    }
-
-    /// Library: make a Graphic symbol a Bitmap symbol, which the bitmap tools work on on the canvas
-    /// (`on`), or the reverse: what was painted and erased then becomes ordinary objects in it.
-    pub fn set_symbol_bitmap(&mut self, id: u32, on: bool) {
-        let from = if on { SymbolKind::Graphic } else { SymbolKind::Bitmap };
-        let Some(sym) = self.doc.symbols.iter().find(|s| s.id == id && s.kind == from) else { return };
-        let plain = (!on && !sym.retouch.is_empty()).then(|| sym.plain_layers(&self.symbol_ctx(), false));
-        self.edit("Symbol Properties", |s| {
-            if let Some(sym) = Arc::make_mut(&mut s.doc.symbols).iter_mut().find(|x| x.id == id) {
-                sym.kind = if on { SymbolKind::Bitmap } else { SymbolKind::Graphic };
-                if let Some(layers) = plain {
-                    sym.layers = layers;
-                    sym.retouch = Default::default();
-                }
-            }
-            refresh_instances(&mut s.doc, id);
-        });
     }
 }
 
@@ -1051,7 +1032,7 @@ pub(crate) mod tests {
         assert_eq!(d.doc.symbols[0].nine, Some((-20.0, 20.0, -15.0, 15.0)));
         assert_eq!(d.element(d.selection[0]).and_then(Element::bounds), Some((40.0, 30.0, 120.0, 90.0)));
         assert_eq!(worst(&shown, &d.doc.render(0)), 0);
-        d.set_symbol_bitmap(id, false);
+        d.set_symbol_kind(id, SymbolKind::Graphic);
         d.undo();
         d.undo();
         assert_eq!(d.doc.symbols[0].nine, None);
@@ -1143,13 +1124,115 @@ pub(crate) mod tests {
         stroke(&mut d, PaintTool::Eraser, &[(60.5, 50.5), (80.5, 50.5)], &o);
         let p = d.doc.render(0).get(70, 50).expect("a pixel");
         assert!(p.a.abs_diff(128) <= 1 && p.r > 200 && p.g < 60, "{p:?}");
-        // The art itself is whole: without the work on it, it is all there.
-        d.set_symbol_bitmap(id, false);
-        let q = d.doc.render(0).get(70, 50).expect("a pixel");
-        assert!(q.a.abs_diff(p.a) <= 1, "as a Graphic symbol: {q:?}");
-        assert!(retouch(&d, id).is_empty());
+        // The art itself is whole, whatever is erased.
+        assert_eq!(d.doc.symbols[0].layers, symbol(Affine::IDENTITY).0.doc.symbols[0].layers);
+        assert!(retouch(&d, id).erased.is_some());
+    }
+
+    #[test]
+    fn a_symbol_of_another_type_keeps_the_work_but_is_not_painted_on() {
+        for m in [scaled(0.5), leaning()] {
+            let (mut d, id) = symbol(m);
+            stroke(&mut d, PaintTool::Brush, &LINE, &options());
+            stroke(&mut d, PaintTool::Eraser, &[(85.5, 90.5), (110.5, 60.5)], &options());
+            let r = d.selection[0];
+            let (shown, before) = (d.doc.render(0), d.doc.symbols[0].clone());
+            for kind in [SymbolKind::Graphic, SymbolKind::Animation, SymbolKind::Button] {
+                d.set_symbol_kind(id, kind);
+                let sym = &d.doc.symbols[0];
+                assert_eq!((sym.kind, sym.layers.len()), (kind, before.layers.len()));
+                assert_eq!(sym.layers[0].elements(0), before.layers[0].elements(0), "no mask");
+                assert!(sym.retouch == before.retouch);
+                assert!(d.doc.render(0) == shown, "{kind:?} looks the same");
+                assert!(!d.paints_on_symbol(r) && d.symbol_paint_target(100.5, 75.5).is_none());
+                let (editor, _) = d.symbol_document(id).expect("the editor's document");
+                assert_eq!(editor.layers.iter().filter(|l| l.is_painting()).count(), 1);
+                assert_eq!(editor.frames.len(), if kind == SymbolKind::Button { 4 } else { 1 });
+                // A stroke there makes a bitmap of its own.
+                stroke(&mut d, PaintTool::Brush, &LINE, &options());
+                assert!(d.doc.symbols[0].retouch == before.retouch);
+                assert_ne!(d.selection, vec![r]);
+                d.undo();
+                d.selection = vec![r];
+            }
+            // A Bitmap symbol again, it goes on where it was (with the Button's frames, and with an
+            // instance that has settings of an animation).
+            if let Some(ElementKind::Instance { anim, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
+                anim.frames = 4;
+            }
+            d.set_symbol_kind(id, SymbolKind::Bitmap);
+            assert!(d.doc.render(0) == shown && d.paints_on_symbol(r));
+            stroke(&mut d, PaintTool::Brush, &[(95.5, 60.5), (105.5, 85.5)], &options());
+            assert!(d.doc.symbols[0].retouch != before.retouch);
+            for _ in 0..5 {
+                d.undo();
+            }
+            assert_eq!(d.doc.symbols[0].kind, SymbolKind::Bitmap);
+            assert_eq!(d.doc.symbols[0].frames, 1);
+            assert!(d.doc.render(0) == shown);
+        }
+    }
+
+    #[test]
+    fn properties_are_one_step_and_let_go_of_selected_pixels() {
+        let (mut d, id) = symbol(scaled(0.5));
+        let steps = d.history.labels().count();
+        d.set_symbol_properties(id, " ", SymbolKind::Bitmap, false);
+        assert_eq!(d.history.labels().count(), steps, "nothing changed");
+        let mut mask = Mask::new(10, 10);
+        mask.data_mut().iter_mut().for_each(|v| *v = 255);
+        d.pixels = Some(crate::PixelSelection { target: Some(d.selection[0]), x: 95, y: 70, mask });
+        d.set_symbol_properties(id, " Logo ", SymbolKind::Button, true);
+        assert_eq!(d.history.labels().count(), steps + 1);
+        let sym = &d.doc.symbols[0];
+        assert_eq!((sym.name.as_str(), sym.kind, sym.frames), ("Logo", SymbolKind::Button, 4));
+        assert_eq!(sym.nine, Some((-20.0, 20.0, -15.0, 15.0)));
+        assert!(sym.layers[0].cells.len() == 4 && sym.layers[0].cells[3] == sym.layers[0].cells[0]);
+        assert!(matches!(&d.element(d.selection[0]).expect("it").kind, ElementKind::Instance { name, .. } if name == "Logo"));
+        assert!(d.pixels.is_none());
         d.undo();
-        assert!(!retouch(&d, id).is_empty());
+        let sym = &d.doc.symbols[0];
+        assert_eq!((sym.name.as_str(), sym.kind, sym.frames, sym.nine), ("S", SymbolKind::Bitmap, 1, None));
+    }
+
+    #[test]
+    fn an_open_symbol_editor_follows_the_type() {
+        let (mut s, id) = editor();
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        s.sync_symbols();
+        let art = s.docs[1].doc.layers[0].cells[0].clone();
+        s.docs[0].set_symbol_kind(id, SymbolKind::Button);
+        s.sync_symbols();
+        s.sync_symbols();
+        assert_eq!((s.docs[0].doc.symbols[0].frames, s.docs[1].doc.frames.len()), (4, 4));
+        assert_eq!(s.docs[1].doc.layers[0].cells, vec![art.clone(); 4]);
+        // The Painting is worked on there all the same.
+        let before = retouch(&s.docs[0], id).clone();
+        on_painting(&mut s);
+        let (x, y) = middle(&s.docs[1]);
+        stroke(&mut s.docs[1], PaintTool::Brush, &[(x, y + 12.0), (x + 20.0, y + 12.0)], &options());
+        s.sync_symbols();
+        let now = retouch(&s.docs[0], id).clone();
+        assert!(!now.same(&before) && s.docs[0].doc.symbols[0].kind == SymbolKind::Button);
+        assert_eq!(s.docs[0].doc.symbols[0].layers.len(), 2);
+        // The editor undoes its stroke, the document the type.
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], id).same(&before));
+        s.docs[0].undo();
+        s.sync_symbols();
+        assert_eq!(s.docs[0].doc.symbols[0].kind, SymbolKind::Bitmap);
+        assert_eq!(s.docs[0].doc.symbols[0].frames, s.docs[1].doc.frames.len());
+        assert!(retouch(&s.docs[0], id).same(&before) && painting(&s.docs[1]).elements(0).len() == 2);
+        // Undone where nothing was edited in the editor, the frames go too.
+        let (mut s, id) = editor();
+        s.docs[0].set_symbol_kind(id, SymbolKind::Button);
+        s.sync_symbols();
+        s.docs[0].undo();
+        s.sync_symbols();
+        s.sync_symbols();
+        assert_eq!((s.docs[0].doc.symbols[0].frames, s.docs[1].doc.frames.len()), (1, 1));
+        assert_eq!(s.docs[1].doc.layers[0].cells.len(), 1);
     }
 
     #[test]

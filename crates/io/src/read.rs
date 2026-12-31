@@ -287,16 +287,18 @@ fn read_symbol(m: &Node, ctx: &Ctx) -> Option<Symbol> {
         .child("LYL")
         .map(|l| l.children_tagged("LAY").map(|l| read_layer(l, ctx)).collect())
         .unwrap_or_default();
-    // FireCraft's Bitmap symbol: a Graphic to Fireworks, with a Painting layer.
-    let on_canvas = m.int_of(MARK) == Some(1) && m.int_of("MSY").is_none();
-    let painting = layers.iter().position(|l| on_canvas && Retouch::is_layer(l)).map(|i| layers.remove(i));
+    // With a Painting layer of FireCraft's: 1 a Bitmap symbol (a Graphic to Fireworks), 2 one of
+    // another type painted on when it was.
+    let mark = m.int_of(MARK);
+    let painted = matches!(mark, Some(1 | 2));
+    let painting = layers.iter().position(|l| painted && Retouch::is_layer(l)).map(|i| layers.remove(i));
     let mut symbol = Symbol {
         id,
         name: m.str_of("UNM").unwrap_or("Symbol").to_owned(),
         kind: match m.int_of("MSY") {
             Some(1) => firecraft_doc::SymbolKind::Button,
             Some(2) => firecraft_doc::SymbolKind::Animation,
-            _ if on_canvas => firecraft_doc::SymbolKind::Bitmap,
+            _ if mark == Some(1) => firecraft_doc::SymbolKind::Bitmap,
             _ => firecraft_doc::SymbolKind::Graphic,
         },
         layers,
@@ -324,7 +326,7 @@ fn read_symbol(m: &Node, ctx: &Ctx) -> Option<Symbol> {
         retouch: Retouch::default(),
         raw: Some(m.clone()),
     };
-    if on_canvas {
+    if painted {
         symbol.read_plain(painting);
     }
     Some(symbol)
@@ -1230,6 +1232,30 @@ mod bitmap_symbol_tests {
                 assert!(la.elements(0).iter().zip(lb.elements(0)).all(|(x, y)| x.kind == y.kind));
             }
             assert!(back.render(0) == doc.render(0));
+        }
+    }
+
+    #[test]
+    fn what_was_painted_comes_back_in_a_symbol_of_another_type() {
+        for kind in [SymbolKind::Graphic, SymbolKind::Animation, SymbolKind::Button] {
+            let mut doc = doc();
+            std::sync::Arc::make_mut(&mut doc.symbols)[0].set_kind(kind);
+            let back = read_back(&read_back(&doc, false), false);
+            let (a, b) = (&doc.symbols[0], &back.symbols[0]);
+            assert_eq!((b.kind, b.frames, b.layers.len()), (kind, a.frames, 3));
+            assert!(a.retouch.same(&b.retouch));
+            for f in 0..a.frames {
+                for (la, lb) in a.layers.iter().zip(&b.layers) {
+                    assert_eq!(la.elements(f).len(), lb.elements(f).len());
+                    assert!(la.elements(f).iter().zip(lb.elements(f)).all(|(x, y)| x.kind == y.kind));
+                }
+            }
+            assert!(back.render(0) == doc.render(0), "{kind:?}");
+            // To Fireworks the masks and the Painting layer, in a symbol of its type.
+            let theirs = read_back(&doc, true);
+            let s = &theirs.symbols[0];
+            assert_eq!((s.kind, s.layers.len(), s.retouch.is_empty()), (kind, 4, true));
+            assert!(s.layers[0].cells.iter().all(|c| matches!(c[0].kind, ElementKind::Masked { .. })));
         }
     }
 

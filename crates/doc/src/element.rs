@@ -1738,7 +1738,7 @@ impl Element {
         };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
         let nine = sym.nine?;
-        let bitmap = sym.kind == crate::SymbolKind::Bitmap;
+        let bitmap = sym.has_painting();
         if bitmap && !ctx.mx_perspective {
             let route = self.route(ctx)?;
             let nearest = ctx.deeper(self).interpolation == Resample::NearestNeighbor;
@@ -1773,11 +1773,11 @@ impl Element {
         Some((Slices::Classic(Classic::new(ax, ay), [ax.grown_from(), ay.grown_from()]), rest))
     }
 
-    /// The way a Bitmap symbol's instance shows the symbol's picture.
+    /// The way an instance shows the picture of its symbol [with a Painting layer](crate::Symbol::has_painting).
     pub fn route(&self, ctx: &RenderCtx) -> Option<Route> {
         let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else { return None };
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol)?;
-        (sym.kind == crate::SymbolKind::Bitmap).then(|| Route::new(sym, matrix, placing))?
+        sym.has_painting().then(|| Route::new(sym, matrix, placing))?
     }
 
     /// What a 9-slice instance's look depends on besides its matrix and its symbol's objects, for the
@@ -1791,7 +1791,7 @@ impl Element {
             Slices::Correct(..) | Slices::Picture(..) => None,
         };
         // (A Bitmap symbol's picture doesn't tell where its slices are.)
-        let own = sym.content_bounds().filter(|_| sym.kind == crate::SymbolKind::Bitmap);
+        let own = sym.content_bounds().filter(|_| sym.has_painting());
         let own = own.map(|(x, y, w, h)| [x, y, w, h].map(f64::to_bits));
         Some(([l, r, t, b].map(f64::to_bits), edges, own))
     }
@@ -1841,7 +1841,7 @@ impl Element {
         let method = ctx.deeper(self).interpolation;
         let sym = ctx.symbols.iter().find(|s| s.id == *symbol);
         // A Bitmap symbol's picture stays where it is when painting makes it bigger.
-        if sym.is_some_and(|s| s.kind == crate::SymbolKind::Bitmap) {
+        if sym.is_some_and(crate::Symbol::has_painting) {
             let matrix = crate::retouch::drawn_matrix(matrix, placing);
             out.iter_mut().for_each(|e| map_instance_child(e, &matrix, method, true));
             return Some(out);
@@ -1914,7 +1914,7 @@ impl Element {
             ctx.frame % sym.frames.max(1)
         };
         let art = sym.art(frame);
-        if sym.kind != crate::SymbolKind::Bitmap {
+        if !sym.has_painting() {
             return Some(art);
         }
         // One picture at the symbol's resolution. (Too big for that: its objects.) Sliced in Classic
@@ -1936,7 +1936,7 @@ impl Element {
         };
         match sym {
             // What was painted and erased as ordinary objects, not the one picture.
-            Some(s) if s.kind == crate::SymbolKind::Bitmap && !ctx.inside_symbol(s.id) => {
+            Some(s) if s.has_painting() && !ctx.inside_symbol(s.id) => {
                 let objects = s.plain_objects(ctx.frame % s.frames.max(1), &ctx.deeper(self));
                 self.place_children(objects, ctx).unwrap_or_default()
             }

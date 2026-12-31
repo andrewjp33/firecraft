@@ -9,6 +9,11 @@ Measured with Fireworks MX (`dom.convertToSymbol` on test shapes, then the saved
   pixels so bitmaps stay sharp.
 * **Types** (`MSYi`): Graphic (absent), Button (1; four frames: Up, Over, Down, Over While Down;
   instances show Up), Animation (2; instances play along with the document's frames).
+* **Symbol Properties** (Fireworks' dialog): name, type, and 9-slice guides, in Convert to Symbol and
+  with **Properties...** in the Library for a symbol there is; one undo step, and an open Symbol Editor
+  follows. Nothing in the symbol is lost by it. Made a Button, a symbol gets the states it lacks as
+  copies of its first frame, as Convert to Symbol does (not compared with Fireworks); made something
+  else, a Button keeps its four frames.
 * New symbols get the node Fireworks writes for them (`LUTs`, grid/guides, `ATSb` 1 ...); new
   instances `XFMi` 0, `ANNi` = frame count, `ANXf`/`ANYf` 0, `ASCf` 100.
 * **Symbols of symbols**: an instance's outline (the dotted box, Scale/Skew/Distort handles,
@@ -274,14 +279,23 @@ and saved again, in Fireworks MX on Windows and under Wine alike), they're ancho
 A symbol type of FireCraft's own, for retouching high-resolution art without flattening it: the
 painting tools, the pixel selections, the Paint Bucket and Gradient, and Content-Aware Fill and Brush
 work on its instances on the canvas. Choose Bitmap in
-Convert to Symbol, or check "Bitmap symbol" in the Library for a Graphic one (cleared, the work
-becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
+Convert to Symbol or in the Library's Properties, or check "Bitmap symbol" in the Library for a Graphic
+one. Code: `crates/doc/src/retouch.rs`,
 `crates/engine/src/symbol_paint.rs` (strokes), `crates/engine/src/symbol_pixels.rs` (the rest).
 
 * **What is kept**: the symbol's own objects are never changed. What is painted is one bitmap above
   them all; what is erased is a mask over them (and is taken out of the paint). Both are at the
   symbol's resolution (the user's choice), so an instance can be resized later, or the symbol used
   at several sizes: exact at 100%, good where the symbol is larger than its place on the canvas.
+* **With another type** (2026-12-30, the user's choice) the Painting layer stays in the symbol as it is:
+  still shown, drawn, and saved the same way, worked on in the Symbol Editor, and there when it becomes
+  a Bitmap symbol again. Only the tools on the canvas leave the symbol alone then
+  (`DocState::paints_on_symbol` goes by the type, everything else by `Symbol::has_painting`). A Button's
+  or an animation's Painting layer is the same in all its frames. A symbol nothing was painted or erased on
+  has no such layer. It is drawn as any other then, object by object, so scaled bitmaps in it look a
+  little different from the Bitmap symbol's one picture (*Drawing*, below; up to 46 levels in an unpainted sample at 50%).
+  Fireworks CS6 opened painted symbols saved with each type and drew them all the same. (Until then the work became ordinary layers and masks, which stay in symbols
+  changed that way.)
 * **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
   in the symbol. Turned instances are painted under the pointer too.
 * **Skewed, unevenly scaled, sliced, and distorted instances** (2026-12-30): a tip is round, and as big as
@@ -370,8 +384,7 @@ becomes ordinary layers and masks). Code: `crates/doc/src/retouch.rs`,
   layer), and so is that group, so there it masks half-erased places twice again. Fireworks MX scales
   the objects one by one, so edges in a scaled instance differ slightly.
 * **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
-  art, and moved art leaves the touch-ups behind. Not painted on: symbols
-  with several frames while playing, and instances inside a Symbol Editor.
+  art, and moved art leaves the touch-ups behind. Not painted on: instances inside a Symbol Editor.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
   up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,

@@ -69,9 +69,8 @@ pub struct Dialogs {
     /// The mode Numeric Transform last closed with OK in (it opens in it again, as in Fireworks
     /// MX).
     pub numeric_mode: NumericMode,
-    /// Modify > Symbol > Convert to Symbol: name and type being chosen.
-    /// (name, type, 9-slice scaling guides).
-    pub convert_symbol: Option<(String, firecraft_doc::SymbolKind, bool)>,
+    /// Modify > Symbol > Convert to Symbol, or the Library's Properties.
+    pub symbol_properties: Option<SymbolProperties>,
     /// Modify > Animation > Animate Selection (or Settings, for an animation symbol).
     pub animate: Option<AnimateDialog>,
     /// "Automatically add new frames?": the frames an animation lacks.
@@ -149,7 +148,7 @@ impl Dialogs {
             || self.marquee_by.is_some()
             || self.fade.is_some()
             || self.numeric.is_some()
-            || self.convert_symbol.is_some()
+            || self.symbol_properties.is_some()
             || self.animate.is_some()
             || self.add_frames.is_some()
             || self.delete_mask.is_some()
@@ -244,17 +243,41 @@ impl Dialogs {
     }
 }
 
-/// Modify > Symbol > Convert to Symbol (Fireworks MX's Symbol Properties dialog).
-fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
+/// What the Symbol Properties dialog holds.
+#[derive(Clone, Debug)]
+pub struct SymbolProperties {
+    /// The symbol it is about, with its document's id; `None`: the selection is made one.
+    of: Option<(u64, u32)>,
+    name: String,
+    kind: firecraft_doc::SymbolKind,
+    /// 9-slice scaling guides.
+    nine: bool,
+}
+
+impl SymbolProperties {
+    /// For Convert to Symbol.
+    pub fn convert() -> Self {
+        Self { of: None, name: tl!("Symbol").into(), kind: firecraft_doc::SymbolKind::Graphic, nine: false }
+    }
+
+    /// For symbol `id` of `d`.
+    pub fn of(d: &firecraft_engine::DocState, id: u32) -> Option<Self> {
+        let s = d.doc.symbols.iter().find(|s| s.id == id)?;
+        Some(Self { of: Some((d.id, id)), name: s.name.clone(), kind: s.kind, nine: s.nine.is_some() })
+    }
+}
+
+/// Fireworks MX's Symbol Properties dialog: Modify > Symbol > Convert to Symbol, and Properties in the
+/// Library.
+fn symbol_properties(app: &mut FireCraftApp, ctx: &egui::Context) {
     use firecraft_doc::SymbolKind;
-    let Some((mut name, mut kind, mut nine)) = app.dialogs.convert_symbol.clone() else {
-        return;
-    };
+    let Some(mut dl) = app.dialogs.symbol_properties.clone() else { return };
+    let SymbolProperties { of, name, kind, nine } = &mut dl;
     let (mut ok, mut cancel) = (false, false);
     dialog(tl!("Symbol Properties")).show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.label(tl!("Name:"));
-            let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(180.0));
+            let r = ui.add(egui::TextEdit::singleline(name).desired_width(180.0));
             if !r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none()) {
                 r.request_focus();
             }
@@ -263,13 +286,13 @@ fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             ui.label(tl!("Type:"));
             for k in [SymbolKind::Graphic, SymbolKind::Animation, SymbolKind::Button, SymbolKind::Bitmap] {
-                let r = ui.radio_value(&mut kind, k, crate::i18n::tr_any(k.label()));
+                let r = ui.radio_value(kind, k, crate::i18n::tr_any(k.label()));
                 if k == SymbolKind::Bitmap {
                     r.on_hover_text(crate::library::bitmap_symbol_hint());
                 }
             }
         });
-        ui.checkbox(&mut nine, tl!("Enable 9-slice scaling guides")).on_hover_text(
+        ui.checkbox(nine, tl!("Enable 9-slice scaling guides")).on_hover_text(
             tl!("Scaled instances keep their corners' size (Fireworks CS). Fireworks MX opens the file and scales the symbol plainly."),
         );
         ui.separator();
@@ -279,15 +302,16 @@ fn convert_symbol(app: &mut FireCraftApp, ctx: &egui::Context) {
         });
     });
     cancel |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    app.dialogs.convert_symbol = Some((name.clone(), kind, nine));
     if ok {
-        app.dialogs.convert_symbol = None;
-        if let Some(d) = app.session.active_doc_mut() {
-            d.convert_to_symbol_with(&name, kind, nine);
+        if let Some((doc, id)) = *of {
+            if let Some(d) = app.session.docs.iter_mut().find(|d| d.id == doc) {
+                d.set_symbol_properties(id, name, *kind, *nine);
+            }
+        } else if let Some(d) = app.session.active_doc_mut() {
+            d.convert_to_symbol_with(name, *kind, *nine);
         }
-    } else if cancel {
-        app.dialogs.convert_symbol = None;
     }
+    app.dialogs.symbol_properties = (!ok && !cancel).then_some(dl);
 }
 
 /// Fireworks MX's Animate dialog: Frames, Move, Direction, Scale to, Opacity from/to, Rotate
@@ -549,7 +573,7 @@ impl Default for Dialogs {
             fade: None,
             numeric: None,
             numeric_mode: NumericMode::Scale,
-            convert_symbol: None,
+            symbol_properties: None,
             animate: None,
             add_frames: None,
             delete_mask: None,
@@ -1364,7 +1388,7 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     layer_notice(app, ctx);
     revert(app, ctx);
     paste_mask(app, ctx);
-    convert_symbol(app, ctx);
+    symbol_properties(app, ctx);
     animate(app, ctx);
     add_frames(app, ctx);
     if app.dialogs.about {

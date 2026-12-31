@@ -4,7 +4,8 @@
 //! the art is erased. So the art can still be edited, and the work on it stays.
 //!
 //! An instance shows the art with the erased parts taken out and the paint over it as one picture
-//! at the symbol's resolution, scaled and turned as a whole (docs/behavior/symbols.md).
+//! at the symbol's resolution, scaled and turned as a whole (docs/behavior/symbols.md). The work also
+//! stays and shows when the symbol's type is changed; it just can't be painted on on the canvas then.
 
 use firecraft_fwpng::Node;
 use firecraft_raster::transform::{Affine, Resample, transform_image_in};
@@ -12,7 +13,7 @@ use firecraft_raster::{BlendMode, ColorMath, Mask, Rgba, RgbaImage};
 
 use crate::element::{Bitmap, Element, ElementKind, MaskFlags, MaskMode, Placing};
 use crate::route::Route;
-use crate::{Layer, RenderCtx, Symbol, SymbolKind, names};
+use crate::{Layer, RenderCtx, Symbol, names};
 
 /// FireCraft's mark (`FCRi`) on what it writes for a Bitmap symbol.
 pub const MARK: &str = "FCR";
@@ -322,7 +323,7 @@ impl Symbol {
     /// also what only FireCraft reads: marks on those masks and the erased area as it is, hidden.
     pub fn plain_layers(&self, ctx: &RenderCtx, file: bool) -> Vec<Layer> {
         let mut layers = self.layers.clone();
-        if self.kind != SymbolKind::Bitmap {
+        if !self.has_painting() {
             return layers;
         }
         if let Some(gone) = self.retouch.erased_bitmap() {

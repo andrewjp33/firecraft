@@ -1459,3 +1459,5 @@ anti-alias	Classic	クラシック
 	From Painting Layer	ペイントレイヤーから
 	Bitmap symbol	ビットマップシンボル
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	キャンバス上のインスタンスに直接、描画、消去、塗りつぶし、ピクセルの選択ができます。編集はシンボルの解像度で行われます。シンボル自体のオブジェクトはそのまま残り、描いた内容はその上のレイヤーに保存されます。
+	Properties...	プロパティ...
+	The symbol's name and type	シンボルの名前と種類

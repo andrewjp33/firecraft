@@ -1456,3 +1456,5 @@ anti-alias	Classic	Классическое
 	From Painting Layer	Из слоя «Рисунок»
 	Bitmap symbol	Растровый символ
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	На экземплярах можно прямо на холсте рисовать, стирать, заливать и выделять пиксели, в разрешении символа. Собственные объекты символа остаются без изменений, а нарисованное хранится на слое над ними.
+	Properties...	Свойства...
+	The symbol's name and type	Имя и тип символа

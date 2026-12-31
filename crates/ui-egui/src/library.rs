@@ -1,6 +1,6 @@
 //! The Library panel (Assets): the document's symbols. Select one to preview it; double-click
 //! the name to rename; drag it onto the canvas (or use the insert button) to place an instance;
-//! edit, duplicate or delete it with the buttons below.
+//! edit, duplicate or delete it with the buttons below, or change its name and type in Properties.
 
 use egui::{Color32, RichText, Sense, vec2};
 use firecraft_doc::SymbolKind;
@@ -208,6 +208,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let sel = st.selected;
     let mut insert = false;
     let mut duplicate = false;
+    let mut properties = false;
     let mut delete = false;
     let mut nine: Option<bool> = None;
     let mut bitmap: Option<bool> = None;
@@ -229,7 +230,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             nine = Some(on);
         }
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         insert = icons::glyph_button(ui, Glyph::Plus, 16.0, sel.is_some())
             .on_hover_text(tl!("Place an instance in the middle of the canvas"))
             .clicked();
@@ -244,6 +245,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             .clicked();
         delete = icons::glyph_button(ui, Glyph::Trash, 16.0, sel.is_some())
             .on_hover_text(tl!("Delete the symbol and its instances"))
+            .clicked();
+        properties = ui
+            .add_enabled(sel.is_some(), egui::Button::new(tl!("Properties...")).small())
+            .on_hover_text(tl!("The symbol's name and type"))
             .clicked();
     });
     ui.ctx().data_mut(|m| m.insert_temp(state_id, st.clone()));
@@ -262,6 +267,9 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             st.selected = Some(new);
             ui.ctx().data_mut(|m| m.insert_temp(state_id, st));
         }
+        if properties {
+            app.dialogs.symbol_properties = crate::dialogs::SymbolProperties::of(d, id);
+        }
         if delete {
             d.delete_symbol(id);
         }
@@ -269,7 +277,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             d.set_symbol_nine(id, on);
         }
         if let Some(on) = bitmap {
-            d.set_symbol_bitmap(id, on);
+            d.set_symbol_kind(id, if on { SymbolKind::Bitmap } else { SymbolKind::Graphic });
         }
     }
     if let Some(id) = edit {

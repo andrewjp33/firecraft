@@ -91,13 +91,30 @@ pub struct Symbol {
     /// symbol space. Scaled instances keep the corners' size, stretch the edges one way and the
     /// middle both ways.
     pub nine: Option<(f64, f64, f64, f64)>,
-    /// What was painted and erased on a Bitmap symbol.
+    /// What was painted and erased while it was a Bitmap symbol. It stays, and shows, when the type
+    /// is changed.
     pub retouch: Retouch,
     /// Original Fireworks node (`MSTv`), for properties FireCraft does not model yet.
     pub raw: Option<Node>,
 }
 
 impl Symbol {
+    /// Whether it has a Painting layer: a Bitmap symbol, or one painted or erased on while it was. It
+    /// is drawn as one picture then. (Only a Bitmap symbol is painted on on the canvas.)
+    pub fn has_painting(&self) -> bool {
+        self.kind == SymbolKind::Bitmap || !self.retouch.is_empty()
+    }
+
+    /// Make it a symbol of type `kind`, everything in it staying. A Button has four states (Up, Over,
+    /// Down, Over While Down): the ones it lacks start as Up.
+    pub fn set_kind(&mut self, kind: SymbolKind) {
+        self.kind = kind;
+        if kind == SymbolKind::Button && self.frames < 4 {
+            self.frames = 4;
+            self.layers.iter_mut().for_each(|l| l.set_frames(4));
+        }
+    }
+
     /// The symbol's content bounds in frame 1, in symbol space (what an instance's cached
     /// bounds are mapped from). With 9-slice guides, what is painted on a Bitmap symbol doesn't
     /// count, unless there is nothing else: painting past the edge would move the slices.
@@ -326,6 +343,17 @@ impl Layer {
     /// Anything else on one makes Fireworks MX refuse the file.
     pub fn is_web_object(e: &Element) -> bool {
         matches!(e.kind, ElementKind::Other { .. })
+    }
+
+    /// Give it `n` frames: new ones start as the first, ones too many go.
+    pub fn set_frames(&mut self, n: usize) {
+        if let Some(first) = self.frame_visible.first().copied() {
+            self.frame_visible.resize(n, first);
+        }
+        if !self.shared {
+            let first = self.cells.first().cloned().unwrap_or_default();
+            self.cells.resize(n.max(1), first);
+        }
     }
 
     /// Shown in `frame`.
