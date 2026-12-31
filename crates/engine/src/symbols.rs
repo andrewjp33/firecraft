@@ -2085,21 +2085,127 @@ mod tests {
         assert!(d.hit_test(10.0, 10.0).is_none() && d.hit_test(50.0, 10.0).is_some());
     }
 
+    /// A 9-slice symbol of 240 x 160 (guides 40 and 27 from its middle, at 210, 130) that holds what `put`
+    /// adds and selects, `nested` symbols deep, at `scale`.
+    fn nine_with(put: &dyn Fn(&mut DocState), nested: usize, scale: (f64, f64), classic: bool) -> DocState {
+        let mut d = DocState::new(Document::new(420, 260, 72.0, Some(Rgba::WHITE)));
+        let opts = |c| ToolOptions { stroke: None, fill: Some(c), ..Default::default() };
+        for (x, y) in [(90.0, 50.0), (324.0, 50.0), (90.0, 204.0), (324.0, 204.0)] {
+            d.add_shape((x, y, x + 6.0, y + 6.0), false, &opts(Rgba::new(200, 200, 200, 255)));
+        }
+        put(&mut d);
+        for n in 0..nested {
+            d.convert_to_symbol(&format!("In {n}"), SymbolKind::Graphic).expect("a symbol");
+        }
+        d.selection = (0..d.doc.layers[0].cells[0].len()).map(|i| ElementRef::new(0, i)).collect();
+        let id = d.convert_to_symbol("Out", SymbolKind::Graphic).expect("a symbol");
+        let sym = Arc::make_mut(&mut d.doc.symbols).iter_mut().find(|s| s.id == id).expect("it");
+        sym.nine = Some((-40.0, 40.0, -27.0, 27.0));
+        let (r, (a, b)) = (d.selection[0], scale);
+        let e = d.element(r).cloned().expect("the instance");
+        let m = Affine { a, d: b, e: 210.0 * (1.0 - a), f: 130.0 * (1.0 - b), ..Affine::IDENTITY };
+        d.transform_from(&[(r, e)], &m, "Scale");
+        d.doc.mx_perspective = classic;
+        d
+    }
+
+    /// The box of the red pixels, from the middle.
+    fn red_box(d: &DocState) -> (i64, i64, i64, i64) {
+        let img = d.doc.render(0);
+        assert!(d.doc.render_cached(0, &mut firecraft_doc::RenderCache::new()) == img, "as the canvas shows it");
+        let red = |x: &i64, y: &i64| img.get(*x, *y).is_some_and(|p| p.r > 200 && p.g < 100);
+        let at: Vec<(i64, i64)> = (0..420).flat_map(|x| (0..260).map(move |y| (x, y))).filter(|(x, y)| red(x, y)).collect();
+        let ends = |v: Vec<i64>| (v.iter().min().copied().unwrap_or(0), v.iter().max().map_or(0, |m| m + 1));
+        let ((x0, x1), (y0, y1)) = (ends(at.iter().map(|p| p.0).collect()), ends(at.iter().map(|p| p.1).collect()));
+        (x0 - 210, y0 - 130, x1 - 210, y1 - 130)
+    }
+
+    /// A symbol in a 9-slice symbol is stretched as if its objects were in that one, in Classic as measured
+    /// in Fireworks CS6 (2026-12-31).
+    #[test]
+    fn a_symbol_in_a_9_slice_symbol_is_sliced_like_its_objects() {
+        let red = || ToolOptions { stroke: None, fill: Some(Rgba::new(255, 0, 0, 255)), ..Default::default() };
+        let places = [(-20.0, -10.0, 40.0, 20.0), (-110.0, -70.0, 40.0, 20.0), (20.0, -10.0, 40.0, 20.0), (-90.0, -10.0, 180.0, 20.0)];
+        for (x, y, w, h) in places {
+            let (x, y) = (x + 210.0, y + 130.0);
+            let path = |d: &mut DocState| d.add_shape((x, y, x + w, y + h), false, &red());
+            let bitmap = |d: &mut DocState| {
+                let image = firecraft_raster::RgbaImage::new(w as u32, h as u32, Rgba::new(255, 0, 0, 255));
+                let b = firecraft_doc::Bitmap { x: x as i64, y: y as i64, image };
+                d.add_element(Element::new(ElementKind::Bitmap(b)), "Add");
+                d.selection = vec![ElementRef::new(0, 4)];
+            };
+            let turned = |d: &mut DocState| {
+                path(d);
+                let r = d.selection[0];
+                let e = d.element(r).cloned().expect("it");
+                let m = Affine { a: 0.88, b: 0.48, c: -0.48, d: 0.88, ..Affine::IDENTITY };
+                let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+                let m = Affine::translate(cx, cy).then(&m).then(&Affine::translate(-cx, -cy));
+                d.transform_from(&[(r, e)], &m, "Turn");
+            };
+            let things: [&dyn Fn(&mut DocState); 3] = [&path, &bitmap, &turned];
+            for (i, put) in things.into_iter().enumerate() {
+                for scale in [(1.6, 1.25), (0.75, 0.8), (1.0, 1.4), (1.0, 1.0)] {
+                    for classic in [false, true] {
+                        let itself = nine_with(put, 0, scale, classic).doc.render(0);
+                        // (In Classic only one directly in it.)
+                        for deep in 1..=if classic { 1 } else { 2 } {
+                            let nested = nine_with(put, deep, scale, classic).doc.render(0);
+                            assert!(nested == itself, "thing {i} at {x},{y}, {scale:?}, {deep} deep, classic {classic}");
+                        }
+                    }
+                }
+            }
+        }
+        // As Fireworks CS6 has them.
+        let square = |x: f64| move |d: &mut DocState| {
+            let y = if x == -110.0 { 60.0 } else { 120.0 };
+            d.add_shape((210.0 + x, y, 250.0 + x, y + 20.0), false, &red());
+        };
+        let at = |x: f64, deep: usize| red_box(&nine_with(&square(x), deep, (1.6, 1.25), true));
+        assert_eq!((at(-20.0, 1), at(-110.0, 1)), ((-56, -17, 56, 17), (-182, -90, -142, -70)));
+        // Two deep it is scaled as the whole symbol is, in a corner too.
+        assert_eq!((at(-20.0, 2).0, at(-20.0, 2).2), (-32, 32));
+        assert_eq!((at(-110.0, 2).0, at(-110.0, 2).2), (-176, -112));
+    }
+
+    /// Seen through its perspective, one in a 9-slice symbol is stretched as a picture.
+    #[test]
+    fn a_distorted_symbol_in_a_9_slice_symbol_is_stretched() {
+        let put = |d: &mut DocState| {
+            let red = ToolOptions { stroke: None, fill: Some(Rgba::new(255, 0, 0, 255)), ..Default::default() };
+            d.add_shape((190.0, 120.0, 230.0, 140.0), false, &red);
+            d.convert_to_symbol("Far", SymbolKind::Graphic).expect("a symbol");
+            let r = d.selection[0];
+            let e = d.element(r).cloned().expect("it");
+            let m = Affine { g: 0.001, i: 0.79, a: 0.79 + 0.21, e: -44.1, ..Affine::IDENTITY };
+            d.transform_from(&[(r, e)], &m, "Distort");
+        };
+        for classic in [false, true] {
+            let (own, wide) = (red_box(&nine_with(&put, 0, (1.0, 1.0), classic)), red_box(&nine_with(&put, 0, (1.6, 1.0), classic)));
+            let (w, w2) = (own.2 - own.0, wide.2 - wide.0);
+            assert!(w > 10 && w2 as f64 > w as f64 * 1.5, "{classic}: {own:?} {wide:?}");
+        }
+    }
+
     /// While an object is turned in a Symbol Editor as a picture (a slow one, or a large zoom), the
     /// document's instances show it where they do when it is done: scaled, sliced, inside a symbol
     /// inside another, and see-through (all of it, too: no corner is cut off).
     #[test]
     fn a_picture_turned_in_a_symbol_editor_shows_in_its_place() {
-        let cases = [false, true].into_iter().flat_map(|path| {
+        let far = Affine { a: 1.1, d: 1.2, e: 20.0, f: 20.0, g: 0.002, i: 1.2, ..Affine::IDENTITY };
+        let half = Affine { a: 0.5, d: 0.6, e: 90.0, f: 50.0, ..Affine::IDENTITY };
+        let cases = [(false, half), (true, half), (false, far), (true, far)].into_iter().flat_map(|(path, m)| {
             [
-                (path, false, false, SymbolKind::Graphic),
-                (path, false, true, SymbolKind::Graphic),
-                (path, true, false, SymbolKind::Graphic),
-                (path, false, false, SymbolKind::Bitmap),
-                (path, true, false, SymbolKind::Bitmap),
+                (path, m, false, false, SymbolKind::Graphic),
+                (path, m, false, true, SymbolKind::Graphic),
+                (path, m, true, false, SymbolKind::Graphic),
+                (path, m, false, false, SymbolKind::Bitmap),
+                (path, m, true, false, SymbolKind::Bitmap),
             ]
         });
-        for (path, nine, inside, kind) in cases {
+        for (path, place, nine, inside, kind) in cases {
             let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
             let opts = ToolOptions { stroke: None, fill: Some(Rgba::new(200, 30, 20, 255)), ..Default::default() };
             d.add_shape((60.0, 100.0, 240.0, 200.0), false, &opts);
@@ -2113,8 +2219,7 @@ mod tests {
             }
             let r = d.selection[0];
             let e = d.element(r).cloned().expect("the instance");
-            let half = Affine { a: 0.5, d: 0.6, e: 90.0, f: 50.0, ..Affine::IDENTITY };
-            d.transform_from(&[(r, e)], &half, "Scale");
+            d.transform_from(&[(r, e)], &place, "Scale");
             d.edit("Opacity", |d| d.doc.layers[0].cells[0][0].opacity = 60.0);
             let mut s = Session { docs: vec![d], active: 0, ..Session::default() };
             s.edit_symbol(0, id);

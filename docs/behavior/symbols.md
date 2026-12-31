@@ -61,11 +61,20 @@ their guides for CS, while Fireworks MX opens the file normally and scales them 
 FireCraft save unchanged). Guides are enabled in Convert to Symbol or the Library and moved
 by dragging them in the Symbol Editor.
 That is *Perspective symbols: Pixel correct* (the user's choice: as if the symbol were flattened first).
+Since 2026-12-31 that goes for symbols inside the symbol too, however deep, in groups and masks (they kept their size
+and place before), and lines and curves that cross a guide are cut there, so a slanted edge bends at the guide as
+in a picture. (The 9-slice Scaling tool still only moves the points a path has.)
 With **Classic**, how files from Fireworks open, 9-slice instances are drawn as Fireworks CS draws them
 (`crates/doc/src/nine_classic.rs`; measured in CS6 on 2026-12-20 with `9slicesymbol.png` and 49 variants
 of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
 
-* **Paths** are mapped point by point, as above. The symbol's size doesn't count its text (`NGMv`).
+* **Paths** are mapped point by point, as above, and cut where they cross a guide (2026-12-31). The symbol's size
+  doesn't count its text (`NGMv`). (Not matched: a curve with a point of its own exactly on a guide is up to 9 pixels
+  slimmer beside it in CS6.)
+* **Symbols in the symbol** (2026-12-31, `crates/engine/examples/nine_nested_probe.rs`: paths, bitmaps, text, scaled,
+  turned, and 9-slice ones, in 9 places at 4 sizes): one directly in it is sliced as if its objects, placed as it
+  places them, were in the symbol itself. One inside a group or another symbol is scaled as the whole symbol
+  is, in a corner too.
 * If an instance **grew from an edge** (one edge is within a pixel of where it was when the symbol was
   placed, `ATMv`), the middle's stretch on that axis takes in the strip at that edge: the middle runs
   from the edge itself to the other guide. What is in the strip stays as it is. Not when shrinking, nor
@@ -83,7 +92,7 @@ of it at sizes from 50% to 300%: every path, bitmap and digit within 2 pixels):
   outer side), and shrunk it is scaled plainly on both axes. Boxes are on whole pixels: the start rounded,
   the size rounded up. (Not matched: at a fractional position CS6 draws such a bitmap half a pixel further up and to
   the left, softened; paths are the same there.)
-* **Bitmap masks** are sliced only over a lone path. Over anything else (a bitmap, two objects, a group) the
+* **Masks**, bitmaps and paths, are sliced only over a lone path or symbol (one sliced as above). Over anything else (a bitmap, two objects, a group) the
   mask is scaled as the whole symbol is, while what is behind it is sliced. (Not matched: over a lone
   bitmap that isn't in the middle, CS6 leaves the mask unscaled. And a lone text behind a bitmap mask isn't
   drawn at all, 2026-12-31: so CS6 doesn't show a 9-slice symbol's text once any of it is erased in FireCraft, unless
@@ -93,7 +102,12 @@ CS6 takes the symbol's size from the file (`NGMv`). Until 2026-12-30 FireCraft l
 CS6 then moved bitmaps along the edges and in the corners elsewhere, some of them 19,000 pixels away.
 Any view will do. FireCraft fills in what is missing when it saves, and `ATMv` too.
 
-Not measured: several lines of text, text turned or scaled in its symbol, symbols in symbols.
+Not matched: text of more than one character in an instance narrower than its symbol (CS6 shows the characters that
+fit, "H" of "H4"; FireCraft none), and a bitmap along the upper edge of an instance narrower than its corners but
+taller than its symbol (CS6 keeps its height).
+
+Not measured: several lines of text, text turned or scaled in its symbol, and paths across a guide in an instance
+that grew from an edge.
 
 Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
 moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.

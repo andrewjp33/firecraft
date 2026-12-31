@@ -736,6 +736,20 @@ impl Path {
         }
     }
 
+    /// Map it by 9-slice slices, `fx` and `fy`, whose guides are `xs` and `ys`: its lines and curves are cut
+    /// where they cross a guide and each piece stretched as its slice is, so a slanted edge bends there,
+    /// as in a picture of it (and in Fireworks CS6, measured 2026-12-31).
+    pub(crate) fn slice_points(&mut self, (xs, ys): (&[f64], &[f64]), fx: impl Fn(f64) -> f64, fy: impl Fn(f64) -> f64) {
+        self.rect = None;
+        self.pcl = None;
+        for c in &mut self.contours {
+            c.points = crate::nine_classic::sliced_points(c, (xs, ys), (&fx, &fy));
+        }
+        for h in self.fill.iter_mut().flat_map(Fill::handles_mut) {
+            *h = (fx(h.0), fy(h.1));
+        }
+    }
+
     /// The rectangle record in step with the points: as it is when its outline matches them,
     /// else fitted to them by an affine transform (points changed without the record), else
     /// none (the points no longer form that rectangle: a plain path).
@@ -934,6 +948,14 @@ impl Text {
 }
 
 impl Bitmap {
+    /// Map it by the slices.
+    fn stretch(&mut self, mx: &AxisMap, my: &AxisMap) {
+        let (x0, y0, x1, y1) = self.sliced_area((mx, my));
+        let size = ((x1 - x0) as u32, (y1 - y0) as u32);
+        self.image = resample(&self.image, (self.x as f64, self.y as f64), mx, my, (x0, y0), size);
+        (self.x, self.y) = (x0, y0);
+    }
+
     /// The whole pixels it covers mapped by the slices: left, top, right, bottom (exclusive).
     fn sliced_area(&self, (mx, my): (&AxisMap, &AxisMap)) -> (i64, i64, i64, i64) {
         let (x0, y0) = (mx.apply(self.x as f64).round(), my.apply(self.y as f64).round());
@@ -970,11 +992,25 @@ enum Slices {
 }
 
 impl Slices {
-    fn apply(&self, e: &mut Element) {
+    /// Whether they leave everything as it is, or only move it.
+    fn idle(&self) -> bool {
+        let same = |m: &AxisMap| (m.hi2 - m.lo2 - (m.hi - m.lo)).abs() < 1e-6;
         match self {
-            Self::Correct(mx, my) => e.map_nine(mx, my),
-            Self::Classic(c, _) => c.apply(e),
-            Self::Picture(mx, my, nearest) => e.map_slices(mx, my, &|b| {
+            Self::Correct(x, y) | Self::Picture(x, y, _) => same(x) && same(y),
+            Self::Classic(c, _) => c.plain(),
+        }
+    }
+
+    /// Map `e`, an object in the symbol, drawn with `ctx`.
+    fn apply(&self, e: &mut Element, ctx: &RenderCtx) {
+        // (At the symbol's own size the instances in it can stay what they are.)
+        if !self.idle() && !matches!(self, Self::Classic(..)) {
+            e.open_instances(ctx);
+        }
+        match self {
+            Self::Correct(mx, my) => e.map_slices(mx, my, true, &|b| b.stretch(mx, my)),
+            Self::Classic(c, _) => c.apply(e, Some(ctx).filter(|_| !self.idle())),
+            Self::Picture(mx, my, nearest) => e.map_slices(mx, my, true, &|b| {
                 if let Some(drawn) = b.sliced((mx, my), None, *nearest) {
                     *b = drawn;
                 }
@@ -1825,9 +1861,9 @@ impl Element {
             return None;
         };
         let split = self.nine_split(ctx);
-        // (Slices leave the instances in a symbol as they are, so their pictures too.)
-        out.iter_mut().for_each(|e| e.settle_preview(split.is_none()));
+        out.iter_mut().for_each(Element::settle_preview);
         if let Some((slices, rest)) = split {
+            let inner = ctx.deeper(self);
             let plain = rest.is_affine()
                 && (rest.a - 1.0).abs() < 1e-9
                 && rest.b.abs() < 1e-9
@@ -1836,8 +1872,7 @@ impl Element {
             if matches!(slices, Slices::Picture(..)) {
                 let method = ctx.deeper(self).interpolation;
                 out.iter_mut().for_each(|e| {
-                    slices.apply(e);
-                    e.settle_preview(true);
+                    slices.apply(e, &inner);
                     if rest != Affine::IDENTITY {
                         map_instance_child(e, &rest, method, true);
                     }
@@ -1845,8 +1880,7 @@ impl Element {
                 return Some(out);
             }
             out.iter_mut().for_each(|e| {
-                slices.apply(e);
-                e.settle_preview(true);
+                slices.apply(e, &inner);
                 if plain {
                     e.translate(rest.e / rest.i, rest.f / rest.i);
                 } else {
@@ -1875,12 +1909,8 @@ impl Element {
 
     /// Make a transform's preview picture (its own, or of an object in it) the object itself: in an
     /// instance it is placed as any bitmap. (Turning an object in a Symbol Editor, at a zoom where
-    /// that is slow, the symbol's instances drew the picture where it was in the symbol.) Those of
-    /// instances only with `instances`.
-    fn settle_preview(&mut self, instances: bool) {
-        if !instances && matches!(self.kind, ElementKind::Instance { .. }) {
-            return;
-        }
+    /// that is slow, the symbol's instances drew the picture where it was in the symbol.)
+    fn settle_preview(&mut self) {
         if let Some(b) = self.preview.take() {
             self.kind = ElementKind::Bitmap(std::sync::Arc::unwrap_or_clone(b));
             self.effects.clear();
@@ -1888,13 +1918,45 @@ impl Element {
             return;
         }
         match &mut self.kind {
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.settle_preview(instances)),
+            ElementKind::Group(children) => children.iter_mut().for_each(Self::settle_preview),
             ElementKind::Masked { content, mask, .. } => {
-                content.iter_mut().for_each(|c| c.settle_preview(instances));
-                mask.settle_preview(instances);
+                content.iter_mut().for_each(Self::settle_preview);
+                mask.settle_preview();
             }
             _ => {}
         }
+    }
+
+    /// Make the instances in it, however deep, groups of the objects they show, which slices can stretch.
+    fn open_instances(&mut self, ctx: &RenderCtx) {
+        match &mut self.kind {
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.open_instances(ctx)),
+            ElementKind::Masked { content, mask, .. } => {
+                content.iter_mut().for_each(|c| c.open_instances(ctx));
+                mask.open_instances(ctx);
+            }
+            ElementKind::Instance { .. } => {
+                let inner = ctx.deeper(self);
+                self.open_instance(ctx);
+                self.open_instances(&inner);
+            }
+            _ => {}
+        }
+    }
+
+    /// Make an instance a group of the objects it shows. One in perspective becomes its picture.
+    pub(crate) fn open_instance(&mut self, ctx: &RenderCtx) {
+        let ElementKind::Instance { matrix, .. } = &self.kind else { return };
+        self.kind = if matrix.is_affine() {
+            ElementKind::Group(self.instance_elements(ctx).unwrap_or_default())
+        } else {
+            let picture = self.full_region(ctx).and_then(|(x, y, w, h)| {
+                let (image, dx, dy) = self.rasterize(x, y, w, h, ctx)?;
+                Some(ElementKind::Bitmap(Bitmap { x: x + dx, y: y + dy, image }))
+            });
+            picture.unwrap_or(ElementKind::Group(Vec::new()))
+        };
+        self.raw = None;
     }
 
     /// The box of what is drawn: a transform's preview picture, or else the [bounds](Self::bounds).
@@ -2019,30 +2081,30 @@ impl Element {
     /// are resampled; path anchors and control handles are mapped (handles as absolute points,
     /// so curves keep their shape in the fixed corners).
     pub fn map_nine(&mut self, mx: &AxisMap, my: &AxisMap) {
-        self.map_slices(mx, my, &|b| {
-            let (x0, y0, x1, y1) = b.sliced_area((mx, my));
-            let size = ((x1 - x0) as u32, (y1 - y0) as u32);
-            b.image = resample(&b.image, (b.x as f64, b.y as f64), mx, my, (x0, y0), size);
-            (b.x, b.y) = (x0, y0);
-        });
+        self.map_slices(mx, my, false, &|b| b.stretch(mx, my));
     }
 
-    /// [`map_nine`](Self::map_nine) with bitmaps drawn by `map_bitmap`.
-    fn map_slices(&mut self, mx: &AxisMap, my: &AxisMap, map_bitmap: &dyn Fn(&mut Bitmap)) {
+    /// [`map_nine`](Self::map_nine) with bitmaps drawn by `map_bitmap`, and paths `cut` at
+    /// the guides ([`Path::slice_points`]; the 9-slice Scaling tool gives the user's paths no more points).
+    fn map_slices(&mut self, mx: &AxisMap, my: &AxisMap, cut: bool, map_bitmap: &dyn Fn(&mut Bitmap)) {
         match &mut self.kind {
             ElementKind::Bitmap(b) => map_bitmap(b),
+            ElementKind::Path(p) if cut => {
+                let guides = |m: &AxisMap| if m.nine { vec![m.lo + m.m1, m.hi - m.m2] } else { Vec::new() };
+                p.slice_points((&guides(mx), &guides(my)), |x| mx.apply(x), |y| my.apply(y));
+            }
             ElementKind::Path(p) => p.map_points(|x| mx.apply(x), |y| my.apply(y)),
             ElementKind::Text(Text { cached: Some(b), .. }) | ElementKind::Other { cached: Some(b), .. } => {
                 map_bitmap(b)
             }
-            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_slices(mx, my, map_bitmap)),
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.map_slices(mx, my, cut, map_bitmap)),
             ElementKind::Masked {
                 content, mask, cache, ..
             } => {
-                content.iter_mut().for_each(|c| c.map_slices(mx, my, map_bitmap));
-                mask.map_slices(mx, my, map_bitmap);
+                content.iter_mut().for_each(|c| c.map_slices(mx, my, cut, map_bitmap));
+                mask.map_slices(mx, my, cut, map_bitmap);
                 if let Some(c) = cache {
-                    c.map_slices(mx, my, map_bitmap);
+                    c.map_slices(mx, my, cut, map_bitmap);
                 }
             }
             _ => {}
@@ -2216,13 +2278,14 @@ impl Element {
         // symbol is rendered sliced at the instance's stretch, then warped by the rest of the
         // transform.
         let mut children = self.symbol_elements(ctx)?;
+        children.iter_mut().for_each(Element::settle_preview);
         let nine = self.nine_split(ctx);
+        let inner = ctx.deeper(self);
         if let Some((slices, _)) = &nine {
-            children.iter_mut().for_each(|c| slices.apply(c));
+            children.iter_mut().for_each(|c| slices.apply(c, &inner));
         }
         let matrix = nine.as_ref().map_or(*matrix, |(_, rest)| *rest);
         let matrix = &matrix;
-        let inner = ctx.deeper(self);
         // What the contents reach, effects and strokes included.
         let extent = |children: &[Element]| contents_extent(children, &inner);
         let (x0, y0, x1, y1) = extent(&children)?;
