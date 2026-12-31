@@ -1312,6 +1312,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// (A drag was judged by the one picture, drawn quickly, and then drew the objects slowly.)
+    #[test]
+    fn a_transform_is_timed_by_the_sharp_look_it_will_have() {
+        let (mut d, id, _) = letters(1.0);
+        let r = d.selection[0];
+        let mut e = d.element(r).cloned().expect("the instance");
+        assert!(!e.shows_sharp_art(&d.symbol_ctx()), "one picture at its own size");
+        d.turn_a_little(&mut e);
+        assert!(e.shows_sharp_art(&d.symbol_ctx()));
+        d.set_symbol_kind(id, SymbolKind::Graphic);
+        let other = d.element(r).cloned().expect("the instance");
+        let mut turned = other.clone();
+        d.turn_a_little(&mut turned);
+        assert!(turned == other, "another type stays as it is");
+    }
+
     /// (The edge of the symbol's box used to be smeared over all paint beyond it.)
     #[test]
     fn sliced_in_another_type_paint_past_the_edge_is_as_in_a_bitmap_symbol() {

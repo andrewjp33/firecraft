@@ -2037,6 +2037,17 @@ impl DocState {
         objects.iter().map(|(_, e)| firecraft_doc::known_draw_ms(e, &ctx)).sum()
     }
 
+    /// For timing how long `e` takes to draw while it is transformed: turn it just enough that a Bitmap
+    /// symbol's instance is drawn as it is then. At its own size it is one picture, 3 ms, but its text
+    /// and paths are drawn when it is turned or scaled, 42 ms (pathGap_fc.png). Others stay as they are.
+    pub fn turn_a_little(&self, e: &mut Element) {
+        const TURN: f64 = 1e-4;
+        let ElementKind::Instance { symbol, .. } = &e.kind else { return };
+        if self.doc.symbols.iter().any(|s| s.id == *symbol && s.is_one_picture()) {
+            e.transform(&firecraft_raster::transform::Affine { b: TURN, c: -TURN, ..Default::default() });
+        }
+    }
+
     /// Drawing this document's objects on their own, in the current frame.
     fn object_ctx(&self) -> firecraft_doc::RenderCtx<'_> {
         firecraft_doc::RenderCtx {

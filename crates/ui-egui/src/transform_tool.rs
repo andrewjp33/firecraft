@@ -727,6 +727,9 @@ pub(crate) fn picture_preview(
             .map(|(r, e)| {
                 let mut e = e.clone();
                 e.move_exact(dx, dy, d.interpolation);
+                if what == "transform" {
+                    d.turn_a_little(&mut e);
+                }
                 (*r, e)
             })
             .collect();
