@@ -391,8 +391,8 @@ one. Code: `crates/doc/src/retouch.rs`,
   the file, but keep the layer, the bitmaps, the masks, and an effect's parameters. So the hidden Erased Area
   is always written, a transparent pixel if nothing is erased, with an effect that is off and carries a note.
   With it the symbol comes back as it was: tried with both programs, painted, erased, and untouched, as each
-  type. Files from before the note are known by the names in them, in any of FireCraft's languages, and by
-  an empty layer of that name (these always come back as Bitmap symbols). What was changed in Fireworks goes first:
+  type. Without the note (the Erased Area or its effect deleted in Fireworks) the symbol
+  stays as Fireworks saved it: names are too weak a sign to change a symbol's type (the user's decision). What was changed in Fireworks goes first:
   * its type there (Button, Animation) stays;
   * masks that are no longer exactly those of the Erased Area, or new objects beside them, keep all the masks,
     now ordinary ones, and nothing counts as erased: it looks as it did there;

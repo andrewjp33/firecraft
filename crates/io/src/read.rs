@@ -1193,11 +1193,9 @@ mod bitmap_symbol_tests {
         }
     }
 
-    /// Without the names and the note a Painting layer is known by.
+    /// Without the note a Painting layer is known by.
     fn forget(symbol: &mut Node) {
-        for tag in ["IMG", "LAY"] {
-            each(symbol, tag, &|n| n.children.retain(|c| !(c.is("OBN") || c.is("LNM") || c.is("EFL"))));
-        }
+        each(symbol, "IMG", &|n| n.children.retain(|c| !c.is("EFL")));
     }
 
     /// The document as FireCraft reads it back, or with its symbols as after Fireworks MX saved the file
@@ -1271,6 +1269,7 @@ mod bitmap_symbol_tests {
             let theirs = read_back(&doc, Some(&forget));
             let s = &theirs.symbols[0];
             assert_eq!((s.kind, s.layers.len(), s.retouch.is_empty()), (kind, 4, true));
+            assert_eq!(s.layers[2].name, "Painting", "an ordinary layer: its name says nothing");
             assert!(matches!(s.layers[0].elements(0)[0].kind, ElementKind::Masked { .. }));
             assert!(s.layers[0].cells[1..].iter().all(Vec::is_empty), "a Button's other states are empty");
         }
@@ -1303,40 +1302,6 @@ mod bitmap_symbol_tests {
                 // Again, from what was read then.
                 assert_same_symbol(&doc.symbols[0], &read_back(&back, Some(&|_| {})).symbols[0], &what);
             }
-        }
-    }
-
-    #[test]
-    fn it_comes_back_by_its_names_too() {
-        // Files from before the note, in the language they were made in.
-        let german = |n: &mut Node| {
-            for (tag, name) in [("IMG", "OBN"), ("LAY", "LNM")] {
-                each(n, tag, &|n| {
-                    n.children.retain(|c| !c.is("EFL"));
-                    let to = match n.str_of(name) {
-                        Some("Painting") => "Gemaltes",
-                        Some("Erased Area") => "Radierter Bereich",
-                        _ => return,
-                    };
-                    n.children.iter_mut().filter(|c| c.is(name)).for_each(|c| *c = Node::string(name, to));
-                });
-            }
-        };
-        // (With nothing painted or erased the layer was empty.)
-        let empty = |n: &mut Node| {
-            german(n);
-            each(n, "ELM", &|e| e.children.retain(|c| c.str_of("OBN") != Some("Radierter Bereich")));
-        };
-        for (paint, erased) in [(true, true), (true, false), (false, false)] {
-            let mut doc = doc();
-            let s = &mut std::sync::Arc::make_mut(&mut doc.symbols)[0];
-            s.retouch.paint.take_if(|_| !paint);
-            s.retouch.erased.take_if(|_| !erased);
-            let back = if erased { read_back(&doc, Some(&german)) } else { read_back(&doc, Some(&empty)) };
-            let (a, b) = (&doc.symbols[0], &back.symbols[0]);
-            assert_eq!((b.kind, b.layers.len()), (SymbolKind::Bitmap, 3));
-            assert!(b.retouch.paint_bitmap() == a.retouch.paint_bitmap() && b.retouch.erased_bitmap() == a.retouch.erased_bitmap());
-            assert!(back.render(0) == doc.render(0));
         }
     }
 

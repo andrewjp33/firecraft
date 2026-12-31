@@ -14,14 +14,6 @@ use firecraft_raster::BlendMode;
 /// The note's parameter: `bitmap` in a Bitmap symbol, `other` in one of another type.
 const NOTE: &str = "firecraft_symbol";
 
-/// What the two bitmaps are called in files from before the note (until 2026-12-30), in the languages
-/// FireCraft had. Later names needn't be added.
-const PAINTING: [&str; 8] = ["Painting", "Gemaltes", "Pintura", "Peinture", "Pittura", "ペイント", "Рисунок", "Boyama"];
-const ERASED: [&str; 9] = [
-    "Erased Area", "Radierter Bereich", "Área borrada", "Zone effacée", "Area cancellata", "消去した領域", "Área apagada",
-    "Стёртая область", "Silinen Alan",
-];
-
 /// The effect with the note: Fireworks' own Hue/Saturation, off and at zero.
 fn note(kind: SymbolKind) -> EffectEntry {
     EffectEntry::from_pairs(&[
@@ -42,30 +34,11 @@ fn note_on(e: &Element) -> Option<&str> {
     e.effects.iter().find_map(|f| f.get(NOTE))
 }
 
-fn named(e: &Element, names: &[&str]) -> bool {
-    e.name.as_deref().is_some_and(|n| names.contains(&n))
-}
-
 fn bitmap_of(e: &Element) -> Option<&Bitmap> {
     match &e.kind {
         ElementKind::Bitmap(b) => Some(b),
         _ => None,
     }
-}
-
-/// Whether a layer Fireworks saved is a Painting layer: by the note, or by the names.
-fn was_painting(l: &Layer) -> bool {
-    if l.web || !(l.shared || l.cells.len() <= 1) {
-        return false;
-    }
-    let objects = l.elements(0);
-    if objects.iter().any(|e| note_on(e).is_some()) {
-        return true;
-    }
-    // (Empty: nothing had been painted or erased.)
-    let by_name = PAINTING.contains(&l.name.as_str());
-    let known = |e: &Element| (named(e, &ERASED) && !e.visible) || (by_name && named(e, &PAINTING));
-    l.shared && objects.iter().all(|e| bitmap_of(e).is_some()) && (objects.iter().any(known) || (by_name && objects.is_empty()))
 }
 
 /// What is in `e` if it is art behind the mask FireCraft made for the erased area `gone` and nothing
@@ -154,20 +127,22 @@ impl Symbol {
         }
     }
 
-    /// From a file Fireworks saved. Only the top layer is one (above it nothing can lie), and the
+    /// From a file Fireworks saved, by the note alone: a layer's or an object's name says nothing. Only the
+    /// top layer is one (above it nothing can lie), and the
     /// masks go only if all the art is behind them as FireCraft left it; else they stay, as they look
     /// right, and nothing counts as erased.
     fn take_unmarked(&mut self) {
         let Some(at) = self.layers.iter().rposition(|l| !l.web) else { return };
-        let Some(l) = self.layers.get_mut(at).filter(|l| was_painting(l)) else { return };
+        let Some(l) = self.layers.get_mut(at).filter(|l| (l.shared || l.cells.len() <= 1) && l.elements(0).iter().any(|e| note_on(e).is_some())) else { return };
         let shown = l.visible_in(0);
         let mut objects: Vec<Element> = l.cells.iter_mut().flat_map(std::mem::take).collect();
         let mut take = |is: &dyn Fn(&Element) -> bool| {
             let i = objects.iter().position(|e| bitmap_of(e).is_some() && is(e))?;
             Some(objects.remove(i))
         };
-        let erased = take(&|e| note_on(e).is_some()).or_else(|| take(&|e| named(e, &ERASED)));
-        let paint = take(&|e| named(e, &PAINTING)).or_else(|| take(&|_| true));
+        let erased = take(&|e| note_on(e).is_some());
+        // (The lowest bitmap: what is added in Fireworks goes on top.)
+        let paint = take(&|_| true);
         let other_type = erased.as_ref().and_then(note_on) == Some("other");
         if objects.is_empty() {
             self.layers.remove(at);
