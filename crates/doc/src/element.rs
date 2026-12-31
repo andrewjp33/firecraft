@@ -1824,7 +1824,10 @@ impl Element {
         let ElementKind::Instance { symbol, matrix, placing, .. } = &self.kind else {
             return None;
         };
-        if let Some((slices, rest)) = self.nine_split(ctx) {
+        let split = self.nine_split(ctx);
+        // (Slices leave the instances in a symbol as they are, so their pictures too.)
+        out.iter_mut().for_each(|e| e.settle_preview(split.is_none()));
+        if let Some((slices, rest)) = split {
             let plain = rest.is_affine()
                 && (rest.a - 1.0).abs() < 1e-9
                 && rest.b.abs() < 1e-9
@@ -1834,6 +1837,7 @@ impl Element {
                 let method = ctx.deeper(self).interpolation;
                 out.iter_mut().for_each(|e| {
                     slices.apply(e);
+                    e.settle_preview(true);
                     if rest != Affine::IDENTITY {
                         map_instance_child(e, &rest, method, true);
                     }
@@ -1842,6 +1846,7 @@ impl Element {
             }
             out.iter_mut().for_each(|e| {
                 slices.apply(e);
+                e.settle_preview(true);
                 if plain {
                     e.translate(rest.e / rest.i, rest.f / rest.i);
                 } else {
@@ -1868,6 +1873,36 @@ impl Element {
         Some(out)
     }
 
+    /// Make a transform's preview picture (its own, or of an object in it) the object itself: in an
+    /// instance it is placed as any bitmap. (Turning an object in a Symbol Editor, at a zoom where
+    /// that is slow, the symbol's instances drew the picture where it was in the symbol.) Those of
+    /// instances only with `instances`.
+    fn settle_preview(&mut self, instances: bool) {
+        if !instances && matches!(self.kind, ElementKind::Instance { .. }) {
+            return;
+        }
+        if let Some(b) = self.preview.take() {
+            self.kind = ElementKind::Bitmap(std::sync::Arc::unwrap_or_clone(b));
+            self.effects.clear();
+            self.raw = None;
+            return;
+        }
+        match &mut self.kind {
+            ElementKind::Group(children) => children.iter_mut().for_each(|c| c.settle_preview(instances)),
+            ElementKind::Masked { content, mask, .. } => {
+                content.iter_mut().for_each(|c| c.settle_preview(instances));
+                mask.settle_preview(instances);
+            }
+            _ => {}
+        }
+    }
+
+    /// The box of what is drawn: a transform's preview picture, or else the [bounds](Self::bounds).
+    pub(crate) fn shown_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        let picture = self.preview.as_ref();
+        picture.map(|b| (b.x as f64, b.y as f64, b.image.width() as f64, b.image.height() as f64)).or_else(|| self.bounds())
+    }
+
     /// Bounds including symbol instances whose bounds weren't known when the file was read
     /// (instances nested inside symbols): computed from the symbol's contents.
     pub fn deep_bounds(&self, ctx: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
@@ -1875,8 +1910,8 @@ impl Element {
             return None;
         }
         // What's drawn while a transform is previewed (the render cache anchors on this).
-        if let Some(b) = &self.preview {
-            return Some((b.x as f64, b.y as f64, b.image.width() as f64, b.image.height() as f64));
+        if self.preview.is_some() {
+            return self.shown_bounds();
         }
         let union = union_rects;
         match &self.kind {

@@ -139,7 +139,7 @@ impl Symbol {
             .layers
             .iter()
             .filter(|l| !l.web)
-            .flat_map(|l| l.elements(0).iter().filter_map(Element::bounds))
+            .flat_map(|l| l.elements(0).iter().filter_map(Element::shown_bounds))
             .collect();
         if self.nine.is_none() || bs.is_empty() {
             bs.extend(self.retouch.paint.as_ref().filter(|p| p.visible).and_then(Element::bounds));
@@ -159,7 +159,7 @@ impl Symbol {
                 ElementKind::Text(_) => {}
                 ElementKind::Group(children) => children.iter().for_each(|c| add(c, out)),
                 _ => {
-                    if let Some((x, y, w, h)) = e.bounds() {
+                    if let Some((x, y, w, h)) = e.shown_bounds() {
                         let (x0, y0, x1, y1) = out.unwrap_or((x, y, x + w, y + h));
                         *out = Some((x0.min(x), y0.min(y), x1.max(x + w), y1.max(y + h)));
                     }

@@ -2085,6 +2085,76 @@ mod tests {
         assert!(d.hit_test(10.0, 10.0).is_none() && d.hit_test(50.0, 10.0).is_some());
     }
 
+    /// While an object is turned in a Symbol Editor as a picture (a slow one, or a large zoom), the
+    /// document's instances show it where they do when it is done: scaled, sliced, inside a symbol
+    /// inside another, and see-through (all of it, too: no corner is cut off).
+    #[test]
+    fn a_picture_turned_in_a_symbol_editor_shows_in_its_place() {
+        let cases = [false, true].into_iter().flat_map(|path| {
+            [
+                (path, false, false, SymbolKind::Graphic),
+                (path, false, true, SymbolKind::Graphic),
+                (path, true, false, SymbolKind::Graphic),
+                (path, false, false, SymbolKind::Bitmap),
+                (path, true, false, SymbolKind::Bitmap),
+            ]
+        });
+        for (path, nine, inside, kind) in cases {
+            let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            let opts = ToolOptions { stroke: None, fill: Some(Rgba::new(200, 30, 20, 255)), ..Default::default() };
+            d.add_shape((60.0, 100.0, 240.0, 200.0), false, &opts);
+            if !path {
+                d.convert_to_symbol("In", SymbolKind::Graphic).expect("a symbol");
+            }
+            let id = d.convert_to_symbol("Out", kind).expect("a symbol");
+            d.set_symbol_properties(id, "Out", kind, nine);
+            if inside {
+                d.convert_to_symbol("Around", SymbolKind::Graphic).expect("a symbol");
+            }
+            let r = d.selection[0];
+            let e = d.element(r).cloned().expect("the instance");
+            let half = Affine { a: 0.5, d: 0.6, e: 90.0, f: 50.0, ..Affine::IDENTITY };
+            d.transform_from(&[(r, e)], &half, "Scale");
+            d.edit("Opacity", |d| d.doc.layers[0].cells[0][0].opacity = 60.0);
+            let mut s = Session { docs: vec![d], active: 0, ..Session::default() };
+            s.edit_symbol(0, id);
+            let ed = &mut s.docs[1];
+            let at = ElementRef::new(0, 0);
+            let turned = vec![(at, ed.element(at).cloned().expect("the object in it"))];
+            let b = turned[0].1.bounds().expect("its box");
+            let (cx, cy) = (b.0 + b.2 / 2.0, b.1 + b.3 / 2.0);
+            let (sin, cos) = 1.2f64.sin_cos();
+            let m = Affine::translate(cx, cy)
+                .then(&Affine { a: cos, b: sin, c: -sin, d: cos, ..Affine::IDENTITY })
+                .then(&Affine::translate(-cx, -cy));
+            ed.selection = vec![at];
+            ed.begin_live_edit("Rotate");
+            let baked = ed.pictures(&turned);
+            ed.preview_transform(&baked, &m);
+            s.sync_symbols();
+            let during = s.docs[0].doc.render(0);
+            let mut cache = firecraft_doc::RenderCache::new();
+            assert!(s.docs[0].doc.render_cached(0, &mut cache) == during, "as the canvas shows it");
+            s.docs[1].cancel_live_edit();
+            s.docs[1].transform_from(&turned, &m, "Rotate");
+            s.sync_symbols();
+            let after = s.docs[0].doc.render(0);
+            // Inside, 2 pixels from any edge, they are the same.
+            let near = |img: &firecraft_raster::RgbaImage, x: i64, y: i64| {
+                let all = (x - 2..=x + 2).flat_map(|x| (y - 2..=y + 2).map(move |y| (x, y)));
+                let g: Vec<u8> = all.filter_map(|(x, y)| img.get(x, y)).map(|p| p.g).collect();
+                (g.iter().copied().min().unwrap_or(0), g.iter().copied().max().unwrap_or(0))
+            };
+            let mut inside_shape = 0;
+            for (x, y) in (2..298).flat_map(|x| (2..298).map(move |y| (x, y))) {
+                let ((lo, hi), p) = (near(&after, x, y), during.get(x, y).map_or(0, |p| p.g));
+                assert!(p.saturating_add(3) >= lo && p <= hi.saturating_add(3), "{path} {nine} {inside} {kind:?} at {x},{y}: {p} in {lo}..{hi}");
+                inside_shape += u32::from(hi < 200);
+            }
+            assert!(inside_shape > 1500, "{inside_shape}");
+        }
+    }
+
     /// A transform's preview pictures come from what the canvas has drawn; they look as objects
     /// drawn afresh do, alone, in a group and before the canvas drew anything.
     #[test]
