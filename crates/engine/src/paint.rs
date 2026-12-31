@@ -900,14 +900,12 @@ impl DocState {
         let keep_alpha = keep_alpha && way == Way::Replace;
         let Some(mut on) = self.symbol_stroke(target, way) else { return false };
         on.resting = earlier.as_ref().and_then(|e| e.shown.clone());
-        // The Pencil without Anti-Alias fills whole pixels: the symbol's own.
-        if tool != PaintTool::Pencil || paint.pencil_anti_alias {
-            on.take_sheet(match tool {
-                PaintTool::Brush => f64::from(opts.stroke_size),
-                PaintTool::Pencil => 1.0,
-                PaintTool::Eraser => f64::from(paint.eraser_size),
-                PaintTool::RubberStamp => f64::from(paint.stamp_size),
-            });
+        // The Pencil draws in the symbol's own pixels, a line one of them wide (the user's choice).
+        match tool {
+            PaintTool::Pencil => {}
+            PaintTool::Brush => on.take_sheet(f64::from(opts.stroke_size)),
+            PaintTool::Eraser => on.take_sheet(f64::from(paint.eraser_size)),
+            PaintTool::RubberStamp => on.take_sheet(f64::from(paint.stamp_size)),
         }
         let point = on.press(at);
         let (origin, (bw, bh)) = on.board();
@@ -929,13 +927,15 @@ impl DocState {
                 }
             }
         };
-        // The tips are as big as on the canvas.
+        // The other tips are as big as on the canvas.
         let stroke = match tool {
             PaintTool::Eraser | PaintTool::RubberStamp => None,
             PaintTool::Pencil => Some(pencil(color, paint.pencil_anti_alias)),
-            PaintTool::Brush => Some(opts.new_stroke(color)),
-        }
-        .map(|s| Stroke { diameter: on.tip(s.diameter), ..s });
+            PaintTool::Brush => {
+                let s = opts.new_stroke(color);
+                Some(Stroke { diameter: on.tip(s.diameter), ..s })
+            }
+        };
         let tips = on.tips(paint);
         let erase = (tool == PaintTool::Eraser).then(|| Erase {
             dab: eraser_dab(&tips),

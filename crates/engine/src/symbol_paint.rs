@@ -1312,6 +1312,24 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn the_pencil_draws_a_line_one_symbol_pixel_wide_at_any_size() {
+        for m in [scaled(0.25), scaled(0.5), scaled(1.0), scaled(3.0), leaning(), Affine { a: 0.4, d: 1.3, ..Affine::IDENTITY }] {
+            for alias in [false, true] {
+                let (mut d, id) = symbol(m);
+                let mut o = options();
+                o.paint.pencil_anti_alias = alias;
+                // Two points of a row in the symbol, where the canvas has them.
+                let route = d.element(d.selection[0]).and_then(|e| e.route(&d.symbol_ctx())).expect("a route");
+                let ends = [route.apply(-20.5, 3.5), route.apply(20.5, 3.5)];
+                stroke(&mut d, PaintTool::Pencil, &ends, &o);
+                let paint = retouch(&d, id).paint.as_ref().and_then(Element::bounds).expect("paint");
+                assert_eq!((paint.1, paint.3), (3.0, 1.0), "{m:?}, anti-aliased {alias}: one row");
+                assert!((41.0..=43.0).contains(&paint.2), "{m:?}, anti-aliased {alias}: {paint:?}");
+            }
+        }
+    }
+
     /// (A drag was judged by the one picture, drawn quickly, and then drew the objects slowly.)
     #[test]
     fn a_transform_is_timed_by_the_sharp_look_it_will_have() {

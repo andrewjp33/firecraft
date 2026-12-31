@@ -308,12 +308,15 @@ one. Code: `crates/doc/src/retouch.rs`,
   changed that way.)
 * **Sizes are the canvas'** (the user's choice): a 5 px brush on an instance at 50% paints 10 px wide
   in the symbol. Turned instances are painted under the pointer too.
+* **The Pencil's are the symbol's** (2026-12-31, the user's choice too): its line is always one of the symbol's
+  pixels wide, with or without Anti-Alias, however the instance is scaled, sliced, or distorted. So it edits single
+  pixels, and a 1 px Brush, as wide as a canvas pixel, is something else. On an instance at 50% the line shows half
+  a pixel wide, so fainter.
 * **Skewed, unevenly scaled, sliced, and distorted instances** (2026-12-30): a tip is round, and as big as
   set, wherever it is on the canvas, so in the symbol it is an ellipse, in a perspective another one
   at every place. The stroke is drawn on a *sheet*, the canvas at 1.5 to 4 times its size, and each
   of the symbol's pixels takes the average of what lies on it (`crates/doc/src/sheet.rs`). A tip
-  covers at least about one of the symbol's pixels. The Pencil without Anti-Alias fills whole pixels
-  of the symbol instead, as large as they are where it was pressed. The Rubber Stamp copies what is
+  covers at least about one of the symbol's pixels. (The Pencil needs no sheet.) The Rubber Stamp copies what is
   seen, the same way off on the canvas. Both settings of *Perspective symbols* work, and the
   picture during the stroke is the finished one.
   * Nothing is painted beyond a perspective's horizon, nor next to it: the paint reaches as far as
