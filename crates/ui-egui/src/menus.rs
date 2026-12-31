@@ -1114,8 +1114,8 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     file_edit_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
-    // A Marquee Brush stroke keeps its tool and tip until it ends.
-    if app.marquee_brushing() {
+    // A Marquee Brush stroke keeps its tool and tip until it ends or is paused.
+    if app.marquee_stroke().is_some_and(|b| !b.paused()) {
         return;
     }
     // What is being drawn keeps its tip, so the one shown mustn't change under it. Paused, the
@@ -1498,7 +1498,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::G, &[Tool::PaintBucket, Tool::Gradient, Tool::ContentFill]),
     ];
     // P pauses a stroke being drawn (`content_brush::follow_pointer`).
-    let painting = app.session.active_doc().is_some_and(firecraft_engine::DocState::is_painting);
+    let painting = app.session.active_doc().is_some_and(firecraft_engine::DocState::is_painting) || app.marquee_stroke().is_some();
     for (k, tools) in letters {
         if k == Key::P && painting {
             continue;

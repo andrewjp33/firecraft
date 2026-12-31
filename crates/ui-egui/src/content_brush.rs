@@ -110,22 +110,18 @@ pub fn input(
     None
 }
 
-/// What happened to the pointer and P this frame, in order: the stroke follows the pointer
-/// (`extend`), P pauses it, and P again, with the button still down, goes on where the pointer is by
-/// then. (After letting go, the next press goes on.)
-pub fn follow_pointer(
-    d: &mut DocState,
-    resp: &egui::Response,
-    options: &ToolOptions,
-    vp: Viewport,
-    mut extend: impl FnMut(&mut DocState, (f64, f64)),
-) {
-    enum Step {
-        Move(Pos2),
-        Pause,
-    }
-    let keys_free = !resp.ctx.egui_wants_keyboard_input();
-    let (steps, down, mut at) = resp.ctx.input(|i| {
+/// What a stroke is told in a frame.
+pub enum Step {
+    Move(Pos2),
+    /// P.
+    Pause,
+}
+
+/// What happened to the pointer and P this frame while the button was down, in order; whether it is
+/// down now, and where the pointer is.
+pub fn pointer_steps(ctx: &egui::Context) -> (Vec<Step>, bool, Option<Pos2>) {
+    let keys_free = !ctx.egui_wants_keyboard_input();
+    ctx.input(|i| {
         let step = |e: &egui::Event| match e {
             egui::Event::PointerMoved(p) => Some(Step::Move(*p)),
             egui::Event::Key { key: egui::Key::P, pressed: true, repeat: false, modifiers: m, .. }
@@ -143,7 +139,20 @@ pub fn follow_pointer(
         let events = i.events.iter().skip(from).take_while(|e| !button(e, false));
         let steps: Vec<Step> = events.filter_map(step).collect();
         (steps, i.pointer.primary_down(), i.pointer.latest_pos())
-    });
+    })
+}
+
+/// What happened to the pointer and P this frame, in order: the stroke follows the pointer
+/// (`extend`), P pauses it, and P again, with the button still down, goes on where the pointer is by
+/// then. (After letting go, the next press goes on.)
+pub fn follow_pointer(
+    d: &mut DocState,
+    resp: &egui::Response,
+    options: &ToolOptions,
+    vp: Viewport,
+    mut extend: impl FnMut(&mut DocState, (f64, f64)),
+) {
+    let (steps, down, mut at) = pointer_steps(&resp.ctx);
     for step in steps {
         match step {
             Step::Move(pos) => {

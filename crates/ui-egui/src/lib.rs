@@ -1881,9 +1881,9 @@ impl FireCraftApp {
         prof.lap("canvas");
     }
 
-    /// Whether a Marquee Brush stroke is being drawn.
-    pub(crate) fn marquee_brushing(&self) -> bool {
-        self.views.values().any(|v| v.marquee_brush.is_some())
+    /// The Marquee Brush stroke being drawn, or paused.
+    pub(crate) fn marquee_stroke(&self) -> Option<&marquee_brush::Brushing> {
+        self.views.values().find_map(|v| v.marquee_brush.as_ref())
     }
 
     /// Escape that nothing else wanted stops playback, drops a Polygon Lasso or Marquee Brush stroke being drawn, or else
@@ -1904,7 +1904,9 @@ impl FireCraftApp {
             }
             Some(view) if view.lasso.is_some() || view.marquee_brush.is_some() => {
                 view.lasso = None;
-                view.marquee_brush = None;
+                if let Some((b, d)) = view.marquee_brush.take().zip(self.session.active_doc_mut()) {
+                    b.cancel(d);
+                }
                 return;
             }
             _ => {}
@@ -1922,6 +1924,20 @@ impl FireCraftApp {
     /// stroke still being drawn when a key chooses another tool.
     fn finish_paused_strokes(&mut self, ctx: &egui::Context) {
         let (active, tool) = (self.session.active_doc().map(|d| d.id), self.session.tool);
+        let done_key = || {
+            !ctx.egui_wants_keyboard_input()
+                && ctx.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                })
+        };
+        // (The Marquee Brush's is in the document already.)
+        for (id, view) in &mut self.views {
+            if view.marquee_brush.as_ref().is_some_and(marquee_brush::Brushing::paused)
+                && (tool != firecraft_engine::Tool::MarqueeBrush || Some(*id) != active || done_key())
+            {
+                view.marquee_brush = None;
+            }
+        }
         for d in &mut self.session.docs {
             if !d.is_painting() {
                 continue;
@@ -1930,11 +1946,7 @@ impl FireCraftApp {
                 || d.stroke_paused()
                     && (Some(d.id) != active
                         || d.stroke_off_frame()
-                        || !ctx.egui_wants_keyboard_input()
-                            && ctx.input_mut(|i| {
-                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                                    || i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                            }));
+                        || done_key());
             if done {
                 d.finish_stroke();
             }
@@ -1961,7 +1973,9 @@ impl FireCraftApp {
                         });
                     });
                 });
-        } else if self.session.active_doc().is_some_and(firecraft_engine::DocState::stroke_paused) {
+        } else if self.session.active_doc().is_some_and(firecraft_engine::DocState::stroke_paused)
+            || self.marquee_stroke().is_some_and(marquee_brush::Brushing::paused)
+        {
             // Not in the way of the next press.
             egui::Area::new(egui::Id::unique("stroke_paused"))
                 .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -150.0])

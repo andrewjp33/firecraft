@@ -308,7 +308,12 @@ selection. Neither Fireworks MX nor CS6 has such a tool.
 * **Shift** makes the stroke one horizontal, vertical, or diagonal line from the press, as the Brush's.
 * The marching ants show what the selection becomes while the stroke is drawn. It changes when the
   button is let go: one undo step, "Select Pixels". **Escape** drops the stroke; the next one ends the
-  selection. The letter keys and the size keys wait until the stroke ends.
+  selection. The letter keys and the size keys wait until the stroke ends or is paused.
+* **P** pauses the stroke, as with the painting tools ([painting.md](painting.md#pausing-a-stroke)), and the
+  next press goes on with it: one undo step, with another size, shape, or edge from there on. What is
+  selected so far is the selection meanwhile, already in the History, so every command works with it (and
+  thereby ends the stroke). Alt at the press finishes a paused stroke that adds, and begins one that takes
+  away; one that takes away goes on doing so without Alt.
 * **Size** (30), **Round** or **Square** (since 2026-12-31, the user's request), and **Edge** (2%, just
   anti-aliased; 0 is hard) are the tip's, as the Eraser's, with the
   [size and edge keys](painting.md#size-and-edge-keys). A soft edge selects softly, as a feather does.

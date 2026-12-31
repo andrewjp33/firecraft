@@ -2149,7 +2149,8 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                     }
                 }
                 // The Marquee Brush takes away: a minus sign in the middle.
-                let takes = view.marquee_brush.as_ref().map_or(mods.alt, crate::marquee_brush::Brushing::subtracts);
+                // (Alt also ends a paused stroke that adds, to take away.)
+                let takes = view.marquee_brush.as_ref().map_or(mods.alt, |b| b.subtracts() || b.paused() && mods.alt);
                 if tool == Tool::MarqueeBrush && takes && sizing.is_none() && half >= 8 {
                     px.rect(cx - 4, cy - 1, cx + 4, cy + 1, theme::HANDLE_BLUE);
                 }
@@ -2203,7 +2204,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     let brush = view.marquee_brush.take();
     if !view.preview && (d.pixels.is_some() || brush.is_some()) {
         // While the Marquee Brush paints, what the selection becomes.
-        let resized = brush.as_ref().map(crate::marquee_brush::Brushing::shown).or(resized);
+        let resized = brush.as_ref().filter(|b| !b.paused()).map(crate::marquee_brush::Brushing::shown).or(resized);
         let (dx, dy) = match (view.marquee_drag, view.drag_start, drag_now) {
             (true, Some(a), Some(b)) => {
                 let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));

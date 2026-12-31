@@ -160,7 +160,7 @@ nothing, but a paused one goes on with the new tip.
 
 ## Pausing a stroke
 
-P while drawing with the Brush, Pencil, Eraser, Rubber Stamp or Content-Aware Brush pauses the stroke
+P while drawing with the Brush, Pencil, Eraser, Rubber Stamp, Content-Aware Brush or Marquee Brush pauses the stroke
 (FirePixel's extension, asked for here on 2026-12-30; Fireworks has none). The button can then be let go,
 the pointer moves freely, and the view can be zoomed and scrolled. The next press on the canvas goes on with
 the **same** stroke from there, not joined to where it was paused, so a half-transparent stroke gets no
@@ -182,6 +182,7 @@ Code: `DocState::pause_stroke`, `resume_stroke` and `finish_stroke` (`crates/eng
   from before the stroke. Alt+click for another source finishes a paused stroke first.
 * The **Content-Aware Brush** goes on filling while it is paused. What it copies from, Match Colors and Fill
   Transparent Pixels stay as they were when the stroke began.
+* The **Marquee Brush** has its undo step from the first pause on ([selection.md](selection.md#marquee-brush)).
 * FirePixel's subtracting with Alt, and pausing only for as long as P is held, aren't here.
 
 ## Paint Bucket

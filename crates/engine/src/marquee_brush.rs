@@ -5,6 +5,9 @@
 //! as it is until the stroke is finished: [`DocState::marquee_stroke_shown`] gives what the
 //! selection would be meanwhile, for the marching ants. One undo step, "Select Pixels", as the
 //! other marquee tools'.
+//!
+//! A paused stroke is already the selection, with its undo step, so that every command finds what
+//! the ants show. Going on with it changes that step's outcome instead of making another.
 
 use firecraft_raster::Mask;
 use firecraft_raster::mask::Combine;
@@ -30,6 +33,38 @@ pub struct MarqueeStroke {
     subtract: bool,
     /// Counts up as it changes.
     version: u32,
+    /// What was brushed before the last pause, which a Shift line leaves alone.
+    kept: Option<(i64, i64, Mask)>,
+    /// It was paused: what it goes on from.
+    paused: Option<Paused>,
+}
+
+/// What a paused stroke needs to go on as the same one.
+#[derive(Clone, Debug)]
+struct Paused {
+    /// The selection before the stroke.
+    base: Option<PixelSelection>,
+    /// The stroke's undo step is there already.
+    step: bool,
+    /// The history and frame it was paused at: with others, something else was done since.
+    serial: u64,
+    frame: usize,
+    /// Where the selection was then (x, y, width, height).
+    place: Option<(i64, i64, u32, u32)>,
+}
+
+fn place(p: Option<&PixelSelection>) -> Option<(i64, i64, u32, u32)> {
+    p.map(|p| (p.x, p.y, p.mask.width(), p.mask.height()))
+}
+
+/// The tip `opts` asks for, and how far apart its dabs are.
+fn tip(opts: &ToolOptions) -> (Dab, (f64, f64)) {
+    let (size, edge) = (f64::from(opts.marquee_brush_size.max(1)), f64::from(opts.marquee_brush_edge));
+    let apart = (size / 12.0).max(1.0);
+    // Going aslant, a square tip's corners draw a stair of as many pixels as the dabs are apart:
+    // a pixel at a time, or as much more as its soft edge hides.
+    let aslant = if opts.marquee_brush_round { apart } else { (apart * edge.min(100.0) / 200.0).max(1.0) };
+    (Dab::new(size, opts.marquee_brush_round, edge), (apart, aslant))
 }
 
 impl MarqueeStroke {
@@ -44,7 +79,7 @@ impl MarqueeStroke {
             return;
         }
         if straight {
-            // The line so far, or what was drawn before Shift, goes.
+            // The line so far, or what was drawn before Shift (since the last pause), goes.
             self.clear();
             self.last = self.start;
         }
@@ -71,6 +106,9 @@ impl MarqueeStroke {
                 cells.fill(0);
             }
         }
+        let Some((x, y, mask)) = &self.kept else { return };
+        self.area.combine_at(*x, *y, mask, Combine::Add);
+        self.touched = Some((*x, *y, x + i64::from(mask.width()), y + i64::from(mask.height())));
     }
 
     /// From the last point to `to`, with dabs close enough together that its sides are smooth.
@@ -111,21 +149,19 @@ impl DocState {
     /// Start a Marquee Brush stroke at a canvas point; `subtract` (Alt) takes away from the
     /// selection.
     pub fn begin_marquee_stroke(&self, x: f64, y: f64, opts: &ToolOptions, subtract: bool) -> MarqueeStroke {
-        let (size, edge) = (f64::from(opts.marquee_brush_size.max(1)), f64::from(opts.marquee_brush_edge));
-        let apart = (size / 12.0).max(1.0);
-        // Going aslant, a square tip's corners draw a stair of as many pixels as the dabs are apart:
-        // a pixel at a time, or as much more as its soft edge hides.
-        let aslant = if opts.marquee_brush_round { apart } else { (apart * edge.min(100.0) / 200.0).max(1.0) };
+        let (dab, apart) = tip(opts);
         let mut s = MarqueeStroke {
             area: Mask::new(self.doc.width.max(1), self.doc.height.max(1)),
             touched: None,
-            dab: Dab::new(size, opts.marquee_brush_round, edge),
-            apart: (apart, aslant),
+            dab,
+            apart,
             start: (x, y),
             last: (x, y),
             straight: false,
             subtract,
             version: 0,
+            kept: None,
+            paused: None,
         };
         s.brush((x, y));
         s
@@ -133,16 +169,20 @@ impl DocState {
 
     /// The pixel selection as it would be with the stroke `s` finished now.
     pub fn marquee_stroke_shown(&self, s: &MarqueeStroke) -> Option<PixelSelection> {
-        let target = match &self.pixels {
+        let base = match self.goes_on(s) {
+            Some(p) => &p.base,
+            None => &self.pixels,
+        };
+        let target = match base {
             Some(p) => p.target,
             None => self.pixel_target(s.start.0, s.start.1).or_else(|| self.pixel_target(s.last.0, s.last.1)),
         };
         let combine = if s.subtract { Combine::Subtract } else { Combine::Add };
         match s.brushed() {
             // Nothing is left of nothing.
-            _ if s.subtract && self.pixels.is_none() => None,
-            Some((x, y, mask)) => Self::combined(self.pixels.clone(), target, x, y, mask, combine),
-            None => self.pixels.clone(),
+            _ if s.subtract && base.is_none() => None,
+            Some((x, y, mask)) => Self::combined(base.clone(), target, x, y, mask, combine),
+            None => base.clone(),
         }
     }
 
@@ -157,7 +197,61 @@ impl DocState {
             (Some(p), _) | (None, Some(p)) => p.target,
             (None, None) => None,
         };
-        self.select_step("Select Pixels", |d| d.apply_pixels(next, target));
+        if self.goes_on(s).is_some_and(|p| p.step) {
+            // Its step is there from the pause.
+            self.apply_pixels(next, target);
+            self.revision = self.revision.wrapping_add(1);
+        } else {
+            self.select_step("Select Pixels", |d| d.apply_pixels(next, target));
+        }
+    }
+
+    /// What the stroke `s` goes on from, if it was paused and nothing else was done since.
+    fn goes_on<'a>(&self, s: &'a MarqueeStroke) -> Option<&'a Paused> {
+        s.paused.as_ref().filter(|p| {
+            p.serial == self.history.serial() && p.frame == self.doc.current_frame && p.place == place(self.pixels.as_ref())
+        })
+    }
+
+    /// Pause the stroke `s`: the selection takes what there is of it, and
+    /// [`resume_marquee_stroke`](Self::resume_marquee_stroke) goes on with it.
+    pub fn pause_marquee_stroke(&mut self, s: &mut MarqueeStroke) {
+        let (base, step) = match self.goes_on(s) {
+            Some(p) => (p.base.clone(), p.step),
+            None => (self.pixels.clone(), false),
+        };
+        let before = self.history.serial();
+        self.end_marquee_stroke(s);
+        let serial = self.history.serial();
+        s.paused = Some(Paused {
+            base,
+            step: step || serial != before,
+            serial,
+            frame: self.doc.current_frame,
+            place: place(self.pixels.as_ref()),
+        });
+    }
+
+    /// Whether the paused stroke `s` can go on: not once anything else was done, Undo included.
+    pub fn marquee_stroke_goes_on(&self, s: &MarqueeStroke) -> bool {
+        self.goes_on(s).is_some()
+    }
+
+    /// Go on with the paused stroke `s` at a canvas point, not joined to where it was paused, with
+    /// the tip `opts` has now. It stays one stroke and one undo step: where its parts cross, a soft
+    /// edge takes nothing away twice.
+    pub fn resume_marquee_stroke(&self, s: &mut MarqueeStroke, x: f64, y: f64, opts: &ToolOptions) {
+        s.kept = s.brushed();
+        (s.dab, s.apart) = tip(opts);
+        (s.start, s.last, s.straight) = ((x, y), (x, y), false);
+        s.brush((x, y));
+    }
+
+    /// Give the stroke `s` up, with the parts before a pause.
+    pub fn cancel_marquee_stroke(&mut self, s: &MarqueeStroke) {
+        if self.goes_on(s).is_some_and(|p| p.step) {
+            self.undo();
+        }
     }
 }
 
@@ -261,6 +355,99 @@ mod tests {
         assert!(at(&d, 80, 70) > 240 && (1..200).contains(&edge), "{edge}");
         stroke(&mut d, &[(80.0, 70.0), (80.0, 70.0)], &o, false);
         assert_eq!(at(&d, 95, 70), edge);
+    }
+
+    /// Paused twice on the way, with other tips: one step, which has all of it; Shift leaves the
+    /// parts before alone.
+    #[test]
+    fn a_paused_stroke_goes_on_as_the_same_one() {
+        let (mut d, o) = (doc(), opts(10, 0));
+        stroke(&mut d, &[(20.0, 20.0)], &o, false);
+        let steps = d.history.serial();
+        let mut s = d.begin_marquee_stroke(50.0, 50.0, &o, false);
+        s.extend(80.0, 50.0, false);
+        d.pause_marquee_stroke(&mut s);
+        let paused = d.history.serial();
+        assert!(paused != steps && d.marquee_stroke_goes_on(&s));
+        assert_eq!([at(&d, 20, 20), at(&d, 65, 50)], [255, 255], "selected already");
+        d.resume_marquee_stroke(&mut s, 50.0, 100.0, &opts(30, 0));
+        s.extend(90.0, 130.0, false);
+        s.extend(120.0, 104.0, true);
+        assert_eq!(at(&d, 100, 100), 0, "not before the next pause");
+        d.pause_marquee_stroke(&mut s);
+        assert_eq!([(65, 50), (100, 112), (88, 128), (60, 75)].map(|(x, y)| at(&d, x, y)), [255, 255, 0, 0]);
+        d.resume_marquee_stroke(&mut s, 150.0, 20.0, &o);
+        let shown = d.marquee_stroke_shown(&s);
+        d.end_marquee_stroke(&s);
+        assert!(d.pixels == shown && d.history.serial() == paused);
+        assert_eq!([(20, 20), (65, 50), (100, 100), (150, 20)].map(|(x, y)| at(&d, x, y)), [255; 4]);
+        d.undo();
+        assert_eq!([(20, 20), (65, 50), (100, 100), (150, 20)].map(|(x, y)| at(&d, x, y)), [255, 0, 0, 0]);
+        d.redo();
+        assert_eq!(at(&d, 150, 20), 255);
+    }
+
+    /// A soft tip takes away as much where the parts cross as one that goes over it without a pause.
+    #[test]
+    fn parts_that_cross_take_away_once() {
+        let soft = opts(40, 100);
+        let selected = || {
+            let mut d = doc();
+            stroke(&mut d, &[(20.0, 70.0), (180.0, 70.0)], &opts(60, 0), false);
+            d
+        };
+        let (mut once, mut twice) = (selected(), selected());
+        stroke(&mut once, &[(80.0, 70.0)], &soft, true);
+        let mut s = twice.begin_marquee_stroke(80.0, 70.0, &soft, true);
+        for _ in 0..2 {
+            twice.pause_marquee_stroke(&mut s);
+            twice.resume_marquee_stroke(&mut s, 80.0, 70.0, &soft);
+        }
+        twice.end_marquee_stroke(&s);
+        assert!((1..255).contains(&at(&once, 95, 70)));
+        assert_eq!(once.pixels, twice.pixels);
+    }
+
+    #[test]
+    fn what_ends_or_gives_up_a_paused_stroke() {
+        let o = opts(10, 0);
+        let paused = |d: &mut DocState| {
+            let mut s = d.begin_marquee_stroke(50.0, 50.0, &o, false);
+            d.pause_marquee_stroke(&mut s);
+            assert!(d.marquee_stroke_goes_on(&s));
+            s
+        };
+        // Undo gives it up, Redo finishes it.
+        let mut d = doc();
+        let s = paused(&mut d);
+        d.undo();
+        assert!(d.pixels.is_none() && !d.marquee_stroke_goes_on(&s));
+        d.redo();
+        assert_eq!(at(&d, 50, 50), 255);
+        // Another command works on what was selected so far, as a step of its own.
+        let mut d = doc();
+        let s = paused(&mut d);
+        d.select_inverse();
+        assert!(!d.marquee_stroke_goes_on(&s) && at(&d, 50, 50) == 0 && at(&d, 90, 90) == 255);
+        d.undo();
+        assert_eq!([at(&d, 50, 50), at(&d, 90, 90)], [255, 0]);
+        // Given up while its second part is drawn: the first goes too.
+        let mut d = doc();
+        let mut s = paused(&mut d);
+        d.resume_marquee_stroke(&mut s, 90.0, 90.0, &o);
+        d.cancel_marquee_stroke(&s);
+        assert!(d.pixels.is_none());
+        // One that has done nothing so far leaves no step, and its next part makes one.
+        let mut d = doc();
+        let steps = d.history.serial();
+        let mut s = d.begin_marquee_stroke(-50.0, 50.0, &o, false);
+        d.pause_marquee_stroke(&mut s);
+        assert_eq!(d.history.serial(), steps);
+        d.resume_marquee_stroke(&mut s, 90.0, 90.0, &o);
+        d.end_marquee_stroke(&s);
+        assert_eq!(at(&d, 90, 90), 255);
+        d.undo();
+        assert!(d.pixels.is_none());
     }
 
     /// The part past the canvas isn't selected, and the stroke can begin there.
