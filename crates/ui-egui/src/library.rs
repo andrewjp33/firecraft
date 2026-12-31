@@ -4,6 +4,7 @@
 
 use egui::{Color32, RichText, Sense, vec2};
 use firecraft_doc::SymbolKind;
+use instant::Instant;
 
 use crate::icons::{self, Glyph};
 use crate::{FireCraftApp, theme};
@@ -21,8 +22,53 @@ struct LibraryUi {
     renaming: Option<(u32, String)>,
     /// The symbol picked up with the button still down.
     carrying: Option<u32>,
-    /// Preview texture: (document id, symbol id, document revision) it shows.
-    preview: Option<((u64, u32, u64), egui::TextureHandle)>,
+    preview: Option<Preview>,
+}
+
+/// The selected symbol's picture.
+#[derive(Clone)]
+struct Preview {
+    symbol: u32,
+    /// The document revision it was last checked at.
+    revision: u64,
+    /// The newest revision, and since when: a change is drawn once it has settled.
+    seen: (u64, Instant),
+    /// What it shows; `None` for a symbol too big for a picture.
+    shows: Option<(std::sync::Arc<firecraft_doc::Document>, egui::TextureHandle)>,
+}
+
+/// A changed symbol's preview is drawn again once the document has stayed the same this long and no
+/// button is down: drawn at each step, it made turning an object in a Symbol Editor three to five times slower.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Bring the preview of symbol `id` up to date, if it is time to.
+fn refresh_preview(st: &mut LibraryUi, ui: &egui::Ui, d: &firecraft_engine::DocState, id: u32) {
+    let mut old = st.preview.take().filter(|p| p.symbol == id);
+    if let Some(p) = &mut old {
+        if p.seen.0 != d.revision {
+            p.seen = (d.revision, Instant::now());
+        }
+        let settled = p.seen.1.elapsed() >= SETTLE && !ui.input(|i| i.pointer.any_down());
+        if p.revision == d.revision || !settled {
+            if p.revision != d.revision {
+                ui.ctx().request_repaint_after(SETTLE);
+            }
+            st.preview = old;
+            return;
+        }
+    }
+    let shows = d.symbol_picture(id).and_then(|doc| {
+        // (The change was to something else, or only to where the symbol is used.)
+        if let Some(shown) = old.and_then(|p| p.shows).filter(|s| *s.0 == doc) {
+            return Some(shown);
+        }
+        let img = render_preview(&doc)?;
+        let size = [img.width() as usize, img.height() as usize];
+        let color = egui::ColorImage::from_rgba_unmultiplied(size, &img.to_rgba_bytes());
+        let tex = ui.ctx().load_texture("library_preview", color, egui::TextureOptions::LINEAR);
+        Some((std::sync::Arc::new(doc), tex))
+    });
+    st.preview = Some(Preview { symbol: id, revision: d.revision, seen: (d.revision, Instant::now()), shows });
 }
 
 /// The symbol type's icon, drawn (the UI font has no such characters): a diamond for
@@ -154,7 +200,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     };
     let state_id = egui::Id::unique(("library_ui", d.id));
     let mut st: LibraryUi = ui.ctx().data(|m| m.get_temp(state_id)).unwrap_or_default();
-    let (doc_id, revision) = (d.id, d.revision);
+    let doc_id = d.id;
     let symbols: Vec<(u32, String, SymbolKind)> = d
         .doc
         .symbols
@@ -182,21 +228,8 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         egui::StrokeKind::Inside,
     );
     if let Some(id) = st.selected {
-        let key = (doc_id, id, revision);
-        if st.preview.as_ref().is_none_or(|(k, _)| *k != key)
-            && let Some(img) = render_preview(d, id)
-        {
-            let color = egui::ColorImage::from_rgba_unmultiplied(
-                [img.width() as usize, img.height() as usize],
-                &img.to_rgba_bytes(),
-            );
-            st.preview = Some((
-                key,
-                ui.ctx()
-                    .load_texture("library_preview", color, egui::TextureOptions::LINEAR),
-            ));
-        }
-        if let Some((_, tex)) = &st.preview {
+        refresh_preview(&mut st, ui, d, id);
+        if let Some((_, tex)) = st.preview.as_ref().and_then(|p| p.shows.as_ref()) {
             let s = tex.size_vec2();
             let scale = ((rect.width() - 8.0) / s.x)
                 .min((rect.height() - 8.0) / s.y)
@@ -321,11 +354,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The symbol's first frame, at most 200 px across. `None`: nothing to show (a texture without pixels
+/// The first frame of a symbol's document ([`firecraft_engine::DocState::symbol_picture`]), at most 200 px across. `None`: nothing to show (a texture without pixels
 /// ends the program: a symbol too big for a picture did so until 2026-12-31).
-fn render_preview(d: &firecraft_engine::DocState, id: u32) -> Option<firecraft_raster::RgbaImage> {
-    let mut doc = d.symbol_picture(id)?;
-    doc.canvas = Some(firecraft_raster::Rgba::WHITE);
+fn render_preview(doc: &firecraft_doc::Document) -> Option<firecraft_raster::RgbaImage> {
+    let doc = firecraft_doc::Document { canvas: Some(firecraft_raster::Rgba::WHITE), ..doc.clone() };
     let img = doc.render(0);
     if img.width() == 0 || img.height() == 0 {
         return None;
@@ -362,10 +394,51 @@ mod tests {
             let e = d.element(r).cloned().expect("it");
             d.transform_from(&[(r, e)], &Affine { a: scale, d: scale, ..Affine::IDENTITY }, "Scale");
             let id = d.convert_to_symbol("Out", SymbolKind::Graphic).expect("a symbol");
-            let p = render_preview(&d, id).expect("a preview");
+            let p = render_preview(&d.symbol_picture(id).expect("it")).expect("a preview");
             assert!((1..=201).contains(&p.width()) && (1..=201).contains(&p.height()), "{}x{}", p.width(), p.height());
             assert!(p.pixels().iter().any(|p| p.r > 150 && p.g < 100), "the red shows at {scale}");
         }
+    }
+
+    /// The preview waits for a change to settle, and stays as it is when the symbol looks the same.
+    #[test]
+    fn a_preview_is_drawn_once_a_change_has_settled() {
+        use firecraft_doc::{Bitmap, Element, ElementKind, SymbolKind};
+        use firecraft_raster::{Rgba, RgbaImage, transform::Affine};
+        let mut d = firecraft_engine::DocState::new(firecraft_doc::Document::new(100, 100, 72.0, Some(Rgba::WHITE)));
+        let image = RgbaImage::new(30, 20, Rgba::new(200, 0, 0, 255));
+        d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+        d.selection = vec![firecraft_engine::ElementRef::new(0, 0)];
+        let inner = d.convert_to_symbol("In", SymbolKind::Graphic).expect("a symbol");
+        let outer = d.convert_to_symbol("Out", SymbolKind::Graphic).expect("a symbol");
+        let ctx = egui::Context::default();
+        let mut st = LibraryUi::default();
+        let mut look = |d: &firecraft_engine::DocState, id: u32, wait: bool| {
+            if let Some(p) = st.preview.as_mut().filter(|_| wait) {
+                p.seen = (d.revision, Instant::now().checked_sub(SETTLE).expect("later than that"));
+            }
+            ctx.run_ui(egui::RawInput::default(), |ui| refresh_preview(&mut st, ui, d, id)).textures_delta.clear();
+            st.preview.as_ref().and_then(|p| p.shows.as_ref()).map(|s| s.1.id()).expect("a picture")
+        };
+        let first = look(&d, outer, false);
+        // Turn the inner symbol in the outer one.
+        let turn = |d: &mut firecraft_engine::DocState| {
+            let symbols = std::sync::Arc::make_mut(&mut d.doc.symbols);
+            let sym = symbols.iter_mut().find(|s| s.id == outer).expect("it");
+            if let Some(ElementKind::Instance { matrix, .. }) = sym.layers.iter_mut().flat_map(|l| l.cells.iter_mut().flatten()).map(|e| &mut e.kind).next() {
+                *matrix = matrix.then(&Affine { a: 0.0, b: 1.0, c: -1.0, d: 0.0, ..Affine::IDENTITY });
+            }
+            d.revision += 1;
+        };
+        turn(&mut d);
+        assert_eq!(look(&d, outer, false), first, "not at each step");
+        let turned = look(&d, outer, true);
+        assert_ne!(turned, first, "drawn once settled");
+        // Another symbol: at once. What it doesn't contain changes nothing in it.
+        let other = look(&d, inner, false);
+        assert_ne!(other, turned);
+        turn(&mut d);
+        assert_eq!(look(&d, inner, true), other, "looks the same");
     }
 
     /// Which frame (counted from the press) picks the row up, with the pointer at `at` in each, 0.5 s apart.

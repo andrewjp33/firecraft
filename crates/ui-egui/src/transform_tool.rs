@@ -882,15 +882,7 @@ fn paint_overlay(p: &egui::Painter, edit: &TransformEdit, d: &DocState, vp: View
     if edit.instance {
         for r in &edit.refs {
             if let Some((x, y, w, h)) = instance_rect_now(edit, d, *r) {
-                let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-                let mut ring: Vec<Pos2> = q.iter().map(|&c| vp.to_screen(c)).collect();
-                ring.extend(ring.first().copied());
-                p.extend(egui::Shape::dashed_line(
-                    &ring,
-                    Stroke::new(1.0, theme::HANDLE_BLUE),
-                    3.0,
-                    3.0,
-                ));
+                crate::canvas::dotted_box(p, Rect::from_two_pos(vp.to_screen((x, y)), vp.to_screen((x + w, y + h))));
             }
         }
     }

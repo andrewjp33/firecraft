@@ -992,7 +992,8 @@ impl DocState {
         self.mark_changed();
     }
 
-    /// Symbol `id` as it looks, as a document of its own (the Library's preview).
+    /// Symbol `id` as it looks, as a document of its own (the Library's preview), with only the symbols
+    /// it uses: the same document, the same look.
     pub fn symbol_picture(&self, id: u32) -> Option<Document> {
         let (mut doc, offset) = self.symbol_document(id)?;
         let sym = self.doc.symbols.iter().find(|s| s.id == id)?;
@@ -1003,6 +1004,8 @@ impl DocState {
                 e.translate(offset.0, offset.1);
             }
         }
+        let all = &self.doc.symbols;
+        doc.symbols = Arc::new(all.iter().filter(|s| s.id != id && symbol_reaches(all, id, s.id)).cloned().collect());
         Some(doc)
     }
 }

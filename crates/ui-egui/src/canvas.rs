@@ -2222,15 +2222,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             // A symbol instance shows the rectangle around it, dotted, and nothing else (as in
             // Fireworks; its distorted shape appears with the transform tools).
             if let Some((x, y, w, h)) = d.instance_box(*r) {
-                let q = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-                let mut ring: Vec<Pos2> = q.iter().map(|c| vp.to_screen((c.0, c.1)) + drag_offset).collect();
-                ring.extend(ring.first().copied());
-                p.extend(Shape::dashed_line(
-                    &ring,
-                    Stroke::new(1.0, theme::HANDLE_BLUE),
-                    3.0,
-                    3.0,
-                ));
+                dotted_box(&p, Rect::from_two_pos(vp.to_screen((x, y)), vp.to_screen((x + w, y + h))).translate(drag_offset));
                 continue;
             }
             // A path shows itself, highlighted (as in Fireworks); rectangles keep their box.
@@ -2498,6 +2490,39 @@ fn pixel_selection_ants(
         marching_ants(p, &sel.mask, sel.x as f64 + dx, sel.y as f64 + dy, vp, phase);
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(120));
+}
+
+/// The dotted rectangle around a symbol instance. Of one that reaches outside the view only the dashes
+/// in it are made: a perspective's box can be 31000 pixels high, 60000 dashes at 300%.
+pub(crate) fn dotted_box(p: &egui::Painter, r: Rect) {
+    let stroke = Stroke::new(1.0, theme::HANDLE_BLUE);
+    let ring = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    let view = p.clip_rect().expand(8.0);
+    if view.contains_rect(r) {
+        p.extend(Shape::dashed_line(&ring, stroke, 3.0, 3.0));
+        return;
+    }
+    // How far around the box a side begins (the dashes go on around the corners).
+    let mut from = 0.0;
+    for (&a, &b) in ring.iter().zip(ring.iter().skip(1)) {
+        let length = a.distance(b);
+        let seen = Rect::from_two_pos(a, b).intersect(view);
+        if length > 0.0 && !seen.is_negative() {
+            let dir = (b - a) / length;
+            let (s, t) = ((seen.min - a).dot(dir), (seen.max - a).dot(dir));
+            let (s, t) = (s.min(t).max(0.0), s.max(t).min(length));
+            let first = ((from + s) / 6.0).floor() * 6.0 - from;
+            // (Counted, as adding 6 to a huge number doesn't change it. No view is 20000 dashes wide.)
+            for k in 0..((t - first) / 6.0).ceil().clamp(0.0, 20_000.0) as u32 {
+                let dash = first + 6.0 * k as f32;
+                let (d0, d1) = (dash.max(0.0), (dash + 3.0).min(length));
+                if d1 > d0 {
+                    p.line_segment([a + dir * d0, a + dir * d1], stroke);
+                }
+            }
+        }
+        from += length;
+    }
 }
 
 /// Masks with more pixels than this get [`outline_ants`] instead of [`marching_ants`] (which
@@ -2965,5 +2990,58 @@ mod tests {
         assert_eq!(zoomed_pan(pan, 0.125, vec2(800.0, 900.0), view), pan / 8.0);
         // A canvas that fits whole is centered.
         assert_eq!(zoomed_pan(pan, 0.125, vec2(800.0, 600.0), view), Vec2::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod dotted_box_tests {
+    use super::*;
+
+    /// The dashes drawn for `r` that show in the view (0..400, 0..300), and how many were made.
+    fn dashes(draw: impl Fn(&egui::Painter)) -> (Vec<[i32; 4]>, usize) {
+        let ctx = egui::Context::default();
+        let view = Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 300.0));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| draw(&ui.painter().with_clip_rect(view)));
+        out.textures_delta.clear();
+        let made: Vec<[Pos2; 2]> = out
+            .shapes
+            .iter()
+            .filter_map(|s| if let Shape::LineSegment { points, .. } = &s.shape { Some(*points) } else { None })
+            .collect();
+        let n = made.len();
+        let mut shown: Vec<[i32; 4]> = made
+            .iter()
+            .filter(|p| view.contains(p[0]) && view.contains(p[1]))
+            .map(|p| [p[0].x, p[0].y, p[1].x, p[1].y].map(|v| (v * 8.0).round() as i32))
+            .collect();
+        shown.sort_unstable();
+        (shown, n)
+    }
+
+    /// Only the dashes in view are made, where they were with all of them.
+    #[test]
+    fn only_dashes_in_view() {
+        for (r, most) in [
+            (Rect::from_min_max(pos2(20.0, 30.0), pos2(300.0, 200.0)), 200),
+            (Rect::from_min_max(pos2(50.0, 40.0), pos2(9_002.0, 31_004.0)), 200),
+            (Rect::from_min_max(pos2(-9_004.0, -31_000.0), pos2(200.0, 100.0)), 200),
+            (Rect::from_min_max(pos2(-5_000.0, 100.0), pos2(5_000.0, 210.0)), 200),
+            (Rect::from_min_max(pos2(-5_000.0, -100.0), pos2(5_000.0, 5_000.0)), 0),
+        ] {
+            let (shown, n) = dashes(|p| dotted_box(p, r));
+            assert!(n <= most, "{r:?}: {n}");
+            let ring = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+            let (all, _) = dashes(|p| {
+                p.extend(Shape::dashed_line(&ring, Stroke::new(1.0, Color32::BLUE), 3.0, 3.0));
+            });
+            assert_eq!(shown.is_empty(), most == 0);
+            // (Within an eighth of a pixel.)
+            assert!(shown.len().abs_diff(all.len()) <= 1, "{r:?}: {} for {}", shown.len(), all.len());
+            let near = |a: &[i32; 4], b: &[i32; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1);
+            let missing = shown.iter().filter(|a| !all.iter().any(|b| near(a, b))).count();
+            assert!(missing <= 1, "{r:?}: {missing} elsewhere");
+        }
+        // Any size ends.
+        assert!(dashes(|p| dotted_box(p, Rect::from_min_max(pos2(-1e12, 10.0), pos2(1e12, 1e12)))).1 <= 20_000);
     }
 }
