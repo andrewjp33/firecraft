@@ -106,12 +106,21 @@ impl Symbol {
     }
 
     /// Make it a symbol of type `kind`, everything in it staying. A Button has four states (Up, Over,
-    /// Down, Over While Down): the ones it lacks start as Up.
+    /// Down, Over While Down): the ones it lacks start empty, as in Fireworks MX. When it stops being
+    /// one, empty states at the end go, or its instances would vanish in some of the document's frames.
     pub fn set_kind(&mut self, kind: SymbolKind) {
+        let frames = if kind == SymbolKind::Button {
+            self.frames.max(4)
+        } else if self.kind == SymbolKind::Button {
+            let empty = |f: usize| self.layers.iter().all(|l| l.shared || l.cells.get(f).is_some_and(Vec::is_empty));
+            (1..self.frames).rev().find(|f| !empty(*f)).map_or(1, |f| f + 1)
+        } else {
+            self.frames
+        };
         self.kind = kind;
-        if kind == SymbolKind::Button && self.frames < 4 {
-            self.frames = 4;
-            self.layers.iter_mut().for_each(|l| l.set_frames(4));
+        if frames != self.frames {
+            self.frames = frames;
+            self.layers.iter_mut().for_each(|l| l.set_frames(frames));
         }
     }
 
@@ -345,14 +354,13 @@ impl Layer {
         matches!(e.kind, ElementKind::Other { .. })
     }
 
-    /// Give it `n` frames: new ones start as the first, ones too many go.
+    /// Give it `n` frames: new ones start empty, ones too many go.
     pub fn set_frames(&mut self, n: usize) {
-        if let Some(first) = self.frame_visible.first().copied() {
-            self.frame_visible.resize(n, first);
+        if !self.frame_visible.is_empty() {
+            self.frame_visible.resize(n, true);
         }
         if !self.shared {
-            let first = self.cells.first().cloned().unwrap_or_default();
-            self.cells.resize(n.max(1), first);
+            self.cells.resize_with(n.max(1), Vec::new);
         }
     }
 

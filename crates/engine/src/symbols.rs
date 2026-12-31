@@ -228,21 +228,18 @@ impl DocState {
             };
             content.iter_mut().for_each(|e| e.translate(-cx, -cy));
             let mut layer = Layer::new(firecraft_doc::names::local_numbered("Layer {n}", 1));
-            // Buttons have four states (Up, Over, Down, Over While Down); all start as Up.
-            let frames = if kind == SymbolKind::Button { 4 } else { 1 };
-            layer.cells = vec![content; frames];
-            let mut web = Layer::web_layer();
-            web.cells = vec![Vec::new(); frames];
-            let sym = Symbol {
+            layer.cells = vec![content];
+            let mut sym = Symbol {
                 id,
                 name: name.clone(),
-                kind,
-                layers: vec![layer, web],
-                frames,
+                kind: SymbolKind::Graphic,
+                layers: vec![layer, Layer::web_layer()],
+                frames: 1,
                 nine: nine.then(|| thirds(x - cx, y - cy, w, h)),
                 retouch: Default::default(),
                 raw: None,
             };
+            sym.set_kind(kind);
             Arc::make_mut(&mut s.doc.symbols).push(sym);
             let instance = Element::new(ElementKind::Instance {
                 symbol: id,
@@ -861,7 +858,7 @@ fn show_retouch(layers: &mut Vec<Layer>, retouch: &Retouch) {
 }
 
 impl DocState {
-    /// In a Symbol Editor: have the symbol's `n` frames (made a Button in the Library, or that undone).
+    /// In a Symbol Editor: have the symbol's `n` frames (made a Button in the Library, or no longer one).
     /// The document undoes that, so the undo steps here all get them.
     fn take_frames(&mut self, n: usize) {
         if self.doc.frames.len() == n {

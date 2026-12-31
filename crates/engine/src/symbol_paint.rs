@@ -1155,12 +1155,13 @@ pub(crate) mod tests {
                 d.undo();
                 d.selection = vec![r];
             }
-            // A Bitmap symbol again, it goes on where it was (with the Button's frames, and with an
-            // instance that has settings of an animation).
+            // A Bitmap symbol again, it goes on where it was (with an instance that has settings of an
+            // animation too).
             if let Some(ElementKind::Instance { anim, .. }) = d.element_mut(r).map(|e| &mut e.kind) {
                 anim.frames = 4;
             }
             d.set_symbol_kind(id, SymbolKind::Bitmap);
+            assert_eq!((d.doc.symbols[0].frames, d.doc.symbols[0].layers[0].cells.len()), (1, 1), "no empty states");
             assert!(d.doc.render(0) == shown && d.paints_on_symbol(r));
             stroke(&mut d, PaintTool::Brush, &[(95.5, 60.5), (105.5, 85.5)], &options());
             assert!(d.doc.symbols[0].retouch != before.retouch);
@@ -1187,12 +1188,27 @@ pub(crate) mod tests {
         let sym = &d.doc.symbols[0];
         assert_eq!((sym.name.as_str(), sym.kind, sym.frames), ("Logo", SymbolKind::Button, 4));
         assert_eq!(sym.nine, Some((-20.0, 20.0, -15.0, 15.0)));
-        assert!(sym.layers[0].cells.len() == 4 && sym.layers[0].cells[3] == sym.layers[0].cells[0]);
+        // As Fireworks MX makes one: only Up has something.
+        assert_eq!(sym.layers[0].cells.iter().map(Vec::len).collect::<Vec<_>>(), [1, 0, 0, 0]);
         assert!(matches!(&d.element(d.selection[0]).expect("it").kind, ElementKind::Instance { name, .. } if name == "Logo"));
         assert!(d.pixels.is_none());
         d.undo();
         let sym = &d.doc.symbols[0];
         assert_eq!((sym.name.as_str(), sym.kind, sym.frames, sym.nine), ("S", SymbolKind::Bitmap, 1, None));
+    }
+
+    #[test]
+    fn a_button_keeps_the_states_that_have_something() {
+        let mut d = flat();
+        let id = d.convert_to_symbol("B", SymbolKind::Button).expect("a symbol");
+        let cells = |d: &DocState| d.doc.symbols[0].layers[0].cells.iter().map(Vec::len).collect::<Vec<_>>();
+        assert_eq!((d.doc.symbols[0].frames, cells(&d)), (4, vec![1, 0, 0, 0]));
+        let sym = &mut Arc::make_mut(&mut d.doc.symbols)[0];
+        sym.layers[0].cells[1] = sym.layers[0].cells[0].clone();
+        for (kind, states) in [(SymbolKind::Graphic, vec![1, 1]), (SymbolKind::Button, vec![1, 1, 0, 0])] {
+            d.set_symbol_kind(id, kind);
+            assert_eq!((d.doc.symbols[0].frames, cells(&d)), (states.len(), states));
+        }
     }
 
     #[test]
@@ -1205,7 +1221,7 @@ pub(crate) mod tests {
         s.sync_symbols();
         s.sync_symbols();
         assert_eq!((s.docs[0].doc.symbols[0].frames, s.docs[1].doc.frames.len()), (4, 4));
-        assert_eq!(s.docs[1].doc.layers[0].cells, vec![art.clone(); 4]);
+        assert_eq!(s.docs[1].doc.layers[0].cells, [art, Vec::new(), Vec::new(), Vec::new()]);
         // The Painting is worked on there all the same.
         let before = retouch(&s.docs[0], id).clone();
         on_painting(&mut s);

@@ -1255,7 +1255,8 @@ mod bitmap_symbol_tests {
             let theirs = read_back(&doc, true);
             let s = &theirs.symbols[0];
             assert_eq!((s.kind, s.layers.len(), s.retouch.is_empty()), (kind, 4, true));
-            assert!(s.layers[0].cells.iter().all(|c| matches!(c[0].kind, ElementKind::Masked { .. })));
+            assert!(matches!(s.layers[0].elements(0)[0].kind, ElementKind::Masked { .. }));
+            assert!(s.layers[0].cells[1..].iter().all(Vec::is_empty), "a Button's other states are empty");
         }
     }
 

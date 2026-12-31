@@ -11,9 +11,12 @@ Measured with Fireworks MX (`dom.convertToSymbol` on test shapes, then the saved
   instances show Up), Animation (2; instances play along with the document's frames).
 * **Symbol Properties** (Fireworks' dialog): name, type, and 9-slice guides, in Convert to Symbol and
   with **Properties...** in the Library for a symbol there is; one undo step, and an open Symbol Editor
-  follows. Nothing in the symbol is lost by it. Made a Button, a symbol gets the states it lacks as
-  copies of its first frame, as Convert to Symbol does (not compared with Fireworks); made something
-  else, a Button keeps its four frames.
+  follows. Nothing in the symbol is lost by it. A symbol made a Button gets the states it lacks,
+  empty: Fireworks MX's Convert to Symbol puts the objects in Up only (measured 2026-12-30; it also draws the
+  active area's slice on the symbol's Web Layer, which FireCraft doesn't yet), and the user knows its type change to work
+  the same. (Until then FireCraft copied Up to all four; Fireworks has a "copy from Up" button for
+  that.) A Button made something else loses the empty states at its end, or its instances would vanish
+  in some of the document's frames.
 * New symbols get the node Fireworks writes for them (`LUTs`, grid/guides, `ATSb` 1 ...); new
   instances `XFMi` 0, `ANNi` = frame count, `ANXf`/`ANYf` 0, `ASCf` 100.
 * **Symbols of symbols**: an instance's outline (the dotted box, Scale/Skew/Distort handles,
