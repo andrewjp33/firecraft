@@ -1495,9 +1495,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(crate::i18n::trf("Frame {n}", &[("n", &(frame + 1).to_string())]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // The icons clear of the dock's scroll bar, which shows over the panels when they are
-            // taller than the window (always, so that the buttons stay put when it comes and goes).
-            ui.add_space(8.0);
+            // The Delete Selection icon ends where the Options icon in the title bar does
+            // (`theme::group_menu_rect`): away from the very edge, where the dock's scroll bar is.
+            ui.add_space(if theme::pal().modern { 5.5 } else { 3.5 });
             if icons::glyph_button(ui, Glyph::Trash, 16.0, true)
                 .on_hover_text(tl!("Delete Selection"))
                 .clicked()
