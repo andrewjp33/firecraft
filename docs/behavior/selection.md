@@ -295,6 +295,28 @@ Lasso's points when zoomed in (FireCraft takes the pointer's canvas position, so
 what Fireworks MX draws while a Lasso is dragged (FireCraft: the line in the path blue).
 
 
+## Marquee Brush
+
+FireCraft's own (the user's request, 2026-12-31), in the Lasso's slot (L): painting makes the pixel
+selection. Neither Fireworks MX nor CS6 has such a tool.
+
+* **A stroke adds** to the selection, without a key: an area is built up over several strokes, and with
+  Shift, as the other marquee tools add, every one of them would begin as a straight line. A click
+  adds one dab. Pressing inside the selection paints too, it doesn't drag the marquee.
+* **Alt** at the press takes away from it, for the whole stroke; the tip shows a minus sign meanwhile.
+  With nothing selected it does nothing.
+* **Shift** makes the stroke one horizontal, vertical, or diagonal line from the press, as the Brush's.
+* The marching ants show what the selection becomes while the stroke is drawn. It changes when the
+  button is let go: one undo step, "Select Pixels". **Escape** drops the stroke; the next one ends the
+  selection. The letter keys and the size keys wait until the stroke ends.
+* **Size** (30) and **Edge** (2%, just anti-aliased; 0 is hard) are the tip's, as the Eraser's, with the
+  [size and edge keys](painting.md#size-and-edge-keys). A soft edge selects softly, as a feather does.
+  Going over a place again, in the same stroke or another, doesn't select it more strongly.
+
+`crates/engine/src/marquee_brush.rs` and `crates/ui-egui/src/marquee_brush.rs`. The slowest frame of a
+stroke over a selection reaching across the canvas takes about 20 ms at 3000 x 2000 and 55 ms at
+6000 x 4000 (`marquee_brush_timing`), most of it tracing the outline.
+
 ## The canvas context menu; New Bitmap Via Copy/Cut
 
 A right-click on the canvas opens one of three menus in Fireworks MX (2026-11-15):

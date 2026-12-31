@@ -178,6 +178,19 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             p.add(Shape::line(pts, s));
             p.line_segment([at(0.3, 0.6), at(0.25, 0.95)], s);
         }
+        // The Oval Marquee's dashes with a brush.
+        Tool::MarqueeBrush => {
+            let pts: Vec<Pos2> = (0..=24)
+                .map(|i| {
+                    let t = i as f32 / 24.0 * std::f32::consts::TAU;
+                    at(0.42 + 0.36 * t.cos(), 0.62 + 0.28 * t.sin())
+                })
+                .collect();
+            p.extend(Shape::dashed_line(&pts, Stroke::new(1.0, c), 2.0, 2.0));
+            p.line_segment([at(0.95, 0.04), at(0.72, 0.32)], Stroke::new(2.5, c));
+            let tip = vec![at(0.76, 0.42), at(0.62, 0.28), at(0.5, 0.42), at(0.46, 0.6), at(0.64, 0.54)];
+            p.add(Shape::convex_polygon(tip, Color32::from_gray(220), s));
+        }
         // Turned as the Magic Wand's cursor (and Fireworks' icon): the sparkle top left, the
         // stick down to the right.
         Tool::MagicWand => {

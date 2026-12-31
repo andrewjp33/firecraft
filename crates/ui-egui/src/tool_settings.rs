@@ -171,6 +171,8 @@ pub fn serialize_tools(o: &ToolOptions) -> String {
         ("marquee_live", o.marquee_live.to_string()),
         ("lasso_edge", edge_text(o.lasso_edge)),
         ("lasso_live", o.lasso_live.to_string()),
+        ("marquee_brush_size", o.marquee_brush_size.to_string()),
+        ("marquee_brush_edge", o.marquee_brush_edge.to_string()),
         ("path_marquee_edge", edge_text(o.path_marquee_edge)),
         ("expand_by", o.expand_by.to_string()),
         ("contract_by", o.contract_by.to_string()),
@@ -319,6 +321,14 @@ pub fn parse_tools(text: &str, o: &mut ToolOptions) -> Pending {
             "marquee_live" => set(&mut o.marquee_live, v),
             "lasso_edge" => o.lasso_edge = parse_edge(v).unwrap_or(o.lasso_edge),
             "lasso_live" => set(&mut o.lasso_live, v),
+            "marquee_brush_size" => {
+                set(&mut o.marquee_brush_size, v);
+                o.marquee_brush_size = o.marquee_brush_size.clamp(1, 999);
+            }
+            "marquee_brush_edge" => {
+                set(&mut o.marquee_brush_edge, v);
+                o.marquee_brush_edge = o.marquee_brush_edge.min(100);
+            }
             "expand_by" => {
                 set(&mut o.expand_by, v);
                 o.expand_by = o.expand_by.clamp(*MARQUEE_BY.start(), *MARQUEE_BY.end());
@@ -602,6 +612,8 @@ mod tests {
             marquee_live: false,
             lasso_edge: Edge::Feather(12),
             lasso_live: false,
+            marquee_brush_size: 45,
+            marquee_brush_edge: 60,
             path_marquee_edge: Edge::Feather(6),
             expand_by: 7,
             contract_by: 3,

@@ -234,7 +234,7 @@ impl Dab {
 }
 
 /// The end of a Shift-constrained line from `a` towards `b`: horizontal, vertical or diagonal.
-fn constrained(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+pub(crate) fn constrained(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let m = dx.abs().max(dy.abs());
     if m == 0.0 {

@@ -60,7 +60,8 @@ impl Mask {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.data.iter().all(|&v| v == 0)
+        // (In pieces, each looked at without stopping in between, which is much faster.)
+        self.data.chunks(1024).all(|c| c.iter().fold(0, |a, v| a | v) == 0)
     }
 
     /// Bounding box of selected pixels as (x, y, w, h).
@@ -92,6 +93,27 @@ impl Mask {
                 Combine::Intersect => ((*d as u32) * (s as u32) / 255) as u8,
             };
         }
+    }
+
+    /// [`combine`](Self::combine) with `other` placed with its top-left pixel at (`x`, `y`), for the
+    /// modes that leave everything around it as it is: Add and Subtract. Only its own area is
+    /// touched, so a small one is quick on a large mask. `false`: another mode, nothing done.
+    pub fn combine_at(&mut self, x: i64, y: i64, other: &Mask, mode: Combine) -> bool {
+        if !matches!(mode, Combine::Add | Combine::Subtract) {
+            return false;
+        }
+        let (w, h) = (i64::from(self.width), i64::from(self.height));
+        let (l, r) = (x.clamp(0, w), (x + i64::from(other.width)).clamp(0, w));
+        for ty in y.max(0)..(y + i64::from(other.height)).min(h) {
+            let to = (ty * w + l) as usize..(ty * w + r) as usize;
+            let from = (ty - y) * i64::from(other.width) - x;
+            let from = (from + l) as usize..(from + r) as usize;
+            let (Some(to), Some(from)) = (self.data.get_mut(to), other.data.get(from)) else { continue };
+            for (d, &s) in to.iter_mut().zip(from) {
+                *d = if mode == Combine::Add { (*d).max(s) } else { (u32::from(*d) * (255 - u32::from(s)) / 255) as u8 };
+            }
+        }
+        true
     }
 
     /// Grow the selected area by `n` pixels all around, with round corners; what is added is
@@ -379,6 +401,30 @@ impl Mask {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Placed anywhere, also partly or wholly outside, as a mask of the same size with it drawn in.
+    #[test]
+    fn combining_a_part_equals_combining_all() {
+        let mut base = Mask::new(20, 15);
+        base.data_mut().iter_mut().enumerate().for_each(|(i, v)| *v = (i * 37 % 256) as u8);
+        let mut part = Mask::new(7, 5);
+        part.data_mut().iter_mut().enumerate().for_each(|(i, v)| *v = (i * 91 % 256) as u8);
+        for (x, y) in [(3, 4), (0, 0), (-3, -2), (16, 12), (-7, 0), (20, 3), (-40, -40), (40, 40), (5, -5), (5, 15)] {
+            let mut placed = Mask::new(20, 15);
+            for py in 0..5 {
+                for px in 0..7 {
+                    placed.set(x + px, y + py, part.get(px, py));
+                }
+            }
+            for mode in [Combine::Add, Combine::Subtract] {
+                let (mut a, mut b) = (base.clone(), base.clone());
+                a.combine(&placed, mode);
+                assert!(b.combine_at(x, y, &part, mode));
+                assert_eq!(a, b, "{x}, {y} {mode:?}");
+            }
+        }
+        assert!(!base.combine_at(0, 0, &part, Combine::Intersect));
+    }
 
     #[test]
     fn expanding_adds_a_round_rim() {

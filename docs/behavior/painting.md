@@ -138,7 +138,7 @@ the pixels within `half - 0.15` of the centre, matching those circles exactly up
 ## Size and Edge keys
 
 FireCraft's own, after Photoshop's (the user's request, 2026-12-30; `crates/ui-egui/src/tip_keys.rs`):
-with the Brush, Eraser, Rubber Stamp and Content-Aware Brush, `[` makes the tip smaller and `]` larger,
+with the Brush, Eraser, Rubber Stamp, Content-Aware Brush and Marquee Brush, `[` makes the tip smaller and `]` larger,
 and Shift+`[` lowers and Shift+`]` raises its Edge. Held, they repeat; while a stroke is being drawn they do
 nothing, but a paused one goes on with the new tip.
 

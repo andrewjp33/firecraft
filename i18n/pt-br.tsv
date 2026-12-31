@@ -910,6 +910,7 @@ anti-alias	Classic	Clássica
 	PNG image	Imagem PNG
 	Pointer tool	Ferramenta Ponteiro
 	Polygon Lasso tool	Ferramenta Laço poligonal
+	Marquee Brush tool	Ferramenta Pincel de seleção
 	Popularity	Popularidade
 	Precise	Preciso
 	Preferences...	Preferências...
@@ -1013,6 +1014,7 @@ anti-alias	Classic	Clássica
 	Shift+click a value's name in an effect's settings to show it here.	Shift+clique no nome de um valor nas configurações de um efeito para mostrá-lo aqui.
 	Shift+click: show in the Parameters panel	Shift+clique: mostrar no painel Parâmetros
 	Shift: add to selection   Alt: subtract   Shift+Alt: intersect	Shift: adicionar à seleção   Alt: subtrair   Shift+Alt: interseção
+	Drag: add to selection   Alt: subtract   Shift: straight line	Arrastar: adicionar à seleção   Alt: subtrair   Shift: linha reta
 	Shift: square   Alt: from the center	Shift: quadrado   Alt: a partir do centro
 	Show fill and stroke	Mostrar preenchimento e traçado
 	Show Font	Mostrar fonte

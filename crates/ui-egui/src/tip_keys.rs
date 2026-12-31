@@ -1,4 +1,4 @@
-//! `[` and `]`: the painting tools' tip smaller and larger, and with Shift its Edge lower and
+//! `[` and `]`: the brush tools' tip smaller and larger, and with Shift its Edge lower and
 //! higher (the user's request, after Photoshop's keys; Fireworks has none). See
 //! docs/behavior/painting.md, "Size and Edge keys". Dragging with Alt and the right button changes
 //! the size too, more finely.
@@ -64,6 +64,7 @@ fn tip(tool: Tool, o: &mut ToolOptions) -> Option<(&mut u32, u32, &mut u8)> {
         Tool::Eraser => (&mut p.eraser_size, 999, &mut p.eraser_edge),
         Tool::RubberStamp => (&mut p.stamp_size, 999, &mut p.stamp_edge),
         Tool::ContentBrush => (&mut p.aware_size, 999, &mut p.aware_edge),
+        Tool::MarqueeBrush => (&mut o.marquee_brush_size, 999, &mut o.marquee_brush_edge),
         _ => return None,
     })
 }
@@ -251,20 +252,20 @@ mod tests {
     #[test]
     fn each_tool_changes_its_own_tip() {
         use Key::{CloseBracket, CloseCurlyBracket, OpenBracket};
-        let sizes = |o: &ToolOptions| [o.stroke_size, o.paint.eraser_size, o.paint.stamp_size, o.paint.aware_size];
-        let edges = |o: &ToolOptions| [o.stroke_softness, o.paint.eraser_edge, o.paint.stamp_edge, o.paint.aware_edge];
+        let sizes = |o: &ToolOptions| [o.stroke_size, o.paint.eraser_size, o.paint.stamp_size, o.paint.aware_size, o.marquee_brush_size];
+        let edges = |o: &ToolOptions| [o.stroke_softness, o.paint.eraser_edge, o.paint.stamp_edge, o.paint.aware_edge, o.marquee_brush_edge];
         let before = press(Tool::Pencil, &[CloseBracket], Modifiers::NONE);
-        assert_eq!((sizes(&before), edges(&before)), ([60, 13, 16, 30], [0, 2, 50, 10]));
-        let tools = [Tool::Brush, Tool::Eraser, Tool::RubberStamp, Tool::ContentBrush];
+        assert_eq!((sizes(&before), edges(&before)), ([60, 13, 16, 30, 30], [0, 2, 50, 10, 2]));
+        let tools = [Tool::Brush, Tool::Eraser, Tool::RubberStamp, Tool::ContentBrush, Tool::MarqueeBrush];
         for (i, tool) in tools.into_iter().enumerate() {
             // Two presses in one frame both count.
             let o = press(tool, &[CloseBracket, CloseBracket], Modifiers::NONE);
             let mut want = sizes(&before);
-            want[i] = [80, 20, 25, 40][i];
+            want[i] = [80, 20, 25, 40, 40][i];
             assert_eq!((sizes(&o), edges(&o)), (want, edges(&before)), "{tool:?}");
             let o = press(tool, &[CloseCurlyBracket], Modifiers::SHIFT);
             let mut want = edges(&before);
-            want[i] = [1, 3, 60, 15][i];
+            want[i] = [1, 3, 60, 15, 3][i];
             assert_eq!((sizes(&o), edges(&o)), (sizes(&before), want), "{tool:?}");
         }
         assert_eq!(sizes(&press(Tool::Brush, &[OpenBracket], Modifiers::NONE))[0], 50);

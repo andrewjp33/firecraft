@@ -26,6 +26,9 @@ pub enum Tool {
     Lasso,
     /// Fireworks MX's Polygon Lasso (the Lasso's flyout): clicks add corners.
     PolygonLasso,
+    /// FireCraft's Marquee Brush (the Lasso's flyout): painting adds to the pixel selection, with
+    /// Alt it takes away.
+    MarqueeBrush,
     MagicWand,
     Brush,
     Pencil,
@@ -74,6 +77,7 @@ impl Tool {
             Tool::OvalMarquee => "Oval Marquee tool",
             Tool::Lasso => "Lasso tool",
             Tool::PolygonLasso => "Polygon Lasso tool",
+            Tool::MarqueeBrush => "Marquee Brush tool",
             Tool::MagicWand => "Magic Wand tool",
             Tool::Brush => "Brush tool",
             Tool::Pencil => "Pencil tool",
@@ -122,7 +126,7 @@ impl Tool {
             Tool::Scale | Tool::Skew | Tool::Distort | Tool::NineSlice => 'Q',
             Tool::Crop => 'C',
             Tool::Marquee | Tool::OvalMarquee => 'M',
-            Tool::Lasso | Tool::PolygonLasso => 'L',
+            Tool::Lasso | Tool::PolygonLasso | Tool::MarqueeBrush => 'L',
             Tool::MagicWand => 'W',
             Tool::Brush => 'B',
             Tool::Pencil => 'Y',
@@ -170,6 +174,7 @@ impl Tool {
                 | Tool::OvalMarquee
                 | Tool::Lasso
                 | Tool::PolygonLasso
+                | Tool::MarqueeBrush
                 | Tool::MagicWand
                 | Tool::Line
                 | Tool::Rectangle
@@ -326,6 +331,9 @@ pub struct ToolOptions {
     /// Fireworks MX starts with Hard) and Live marquee (Fireworks CS6's `LassoToolLiveRedo`).
     pub lasso_edge: Edge,
     pub lasso_live: bool,
+    /// The Marquee Brush's tip: its size and the softness of its edge (percent).
+    pub marquee_brush_size: u32,
+    pub marquee_brush_edge: u8,
     /// Modify > Convert Path to Marquee's Edge (Fireworks CS6's `ConvertMarqueeMode` and
     /// `ConvertMarqueeAmount`; Anti-alias by default).
     pub path_marquee_edge: Edge,
@@ -415,6 +423,9 @@ impl Default for ToolOptions {
             marquee_live: true,
             lasso_edge: Edge::AntiAlias,
             lasso_live: true,
+            marquee_brush_size: 30,
+            // Just enough to be anti-aliased (0 is hard), as the Eraser's.
+            marquee_brush_edge: 2,
             expand_by: 10,
             contract_by: 10,
             border_by: 10,

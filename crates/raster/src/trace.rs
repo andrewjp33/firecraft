@@ -76,8 +76,9 @@ pub struct Outline {
 impl Outline {
     pub fn new(mask: &Mask) -> Self {
         Self {
-            loops: outline(mask),
-            binary: mask.data().iter().all(|&v| v == 0 || v == 255),
+            loops: outline(mask, true),
+            // (In pieces, each looked at without stopping in between, which is much faster.)
+            binary: mask.data().chunks(1024).all(|c| c.iter().fold(true, |a, &v| a & ((v == 0) | (v == 255)))),
         }
     }
 
@@ -97,11 +98,16 @@ impl Outline {
     }
 }
 
+/// How many pixels of a row [`outline`] looks at in one go.
+const STRETCH: usize = 64;
+
 // ---- 1. Outline ------------------------------------------------------------------------------
 
 /// Closed polylines along the 127.5 level of the mask, sampled at pixel centres (outside the
 /// mask counts as 0). The selected side is always on the same hand, so holes turn the other way.
-fn outline(mask: &Mask) -> Vec<Vec<P>> {
+/// `skip`: pass over the parts without an edge a stretch at a time, which changes nothing but the
+/// time it takes (off only to test that).
+fn outline(mask: &Mask, skip: bool) -> Vec<Vec<P>> {
     let (w, h) = (i64::from(mask.width()), i64::from(mask.height()));
     let val = |x: i64, y: i64| f64::from(mask.get(x, y));
     let inside = |x: i64, y: i64| mask.get(x, y) >= 128;
@@ -120,8 +126,38 @@ fn outline(mask: &Mask) -> Vec<Vec<P>> {
     };
     let mut next: BTreeMap<u64, u64> = BTreeMap::new();
     let mut pos: BTreeMap<u64, P> = BTreeMap::new();
+    // For each stretch of a row, whether any of its pixels are inside, and whether all are; with the
+    // next one's first pixel, which its last corners reach.
+    let stretches = |y: i64, out: &mut Vec<(bool, bool)>| {
+        out.clear();
+        let from = usize::try_from(y).ok().map(|y| y * w as usize);
+        let row = from.and_then(|f| mask.data().get(f..f + w as usize)).unwrap_or(&[]);
+        out.extend((0..w as usize).step_by(STRETCH).map(|x| {
+            let part = row.get(x..(x + STRETCH + 1).min(row.len())).unwrap_or(&[]);
+            let (any, all) = part.iter().fold((0u8, 255u8), |(any, all), &v| (any | v, all & v));
+            (any >= 128, all >= 128 && part.len() == STRETCH + 1)
+        }));
+    };
+    let (mut above, mut below) = (Vec::new(), Vec::new());
+    stretches(-1, &mut above);
     for y in -1..h {
-        for x in -1..w {
+        stretches(y + 1, &mut below);
+        let mut x = -2;
+        loop {
+            x += 1;
+            if skip && x >= 0 && x % STRETCH as i64 == 0 {
+                // Stretches of the two rows that are all inside or all outside have no edge.
+                let plain = |k: usize| match (above.get(k), below.get(k)) {
+                    (Some(a), Some(b)) => !(a.0 || b.0) || (a.1 && b.1),
+                    _ => false,
+                };
+                while x < w && plain(x as usize / STRETCH) {
+                    x += STRETCH as i64;
+                }
+            }
+            if x >= w {
+                break;
+            }
             // Corners clockwise from the top left; edge k runs from corner k to corner k + 1.
             let c = [(x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)];
             let ins = c.map(|(cx, cy)| inside(cx, cy));
@@ -158,6 +194,7 @@ fn outline(mask: &Mask) -> Vec<Vec<P>> {
                 pos.insert(to, pt);
             }
         }
+        std::mem::swap(&mut above, &mut below);
     }
     let mut loops = Vec::new();
     while let Some((&start, _)) = next.first_key_value() {
@@ -736,6 +773,39 @@ mod tests {
 
     fn differ(a: &Mask, b: &Mask) -> usize {
         a.data().iter().zip(b.data()).filter(|(x, y)| (**x >= 128) != (**y >= 128)).count()
+    }
+
+    /// Passing over the plain parts finds the same outline, also where stretches meet.
+    #[test]
+    fn plain_parts_are_skipped_without_a_trace() {
+        let mut seed = 7u32;
+        let mut random = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 8
+        };
+        for w in [1, 2, 63, 64, 65, 66, 128, 129, 200] {
+            for kind in 0..6 {
+                let mut m = Mask::new(w, 40);
+                let (cx, cy, r) = (f64::from(random() % w), f64::from(random() % 40), f64::from(random() % 90) + 3.0);
+                for y in 0..40 {
+                    for x in 0..i64::from(w) {
+                        let d = (x as f64 - cx).hypot(y as f64 - cy);
+                        let v = match kind {
+                            0 => 255,
+                            // Soft and hard discs, a hole, stripes, and a few single pixels.
+                            1 => ((r - d) * 60.0).clamp(0.0, 255.0) as u8,
+                            2 => if d < r { 255 } else { 0 },
+                            3 => if d < r { 0 } else { 255 },
+                            4 => if x % 64 < 32 { 200 } else { 100 },
+                            _ => if random() % 97 == 0 { 255 } else { 0 },
+                        };
+                        m.set(x, y, v);
+                    }
+                }
+                assert!(outline(&m, true) == outline(&m, false), "{w} wide, kind {kind}");
+            }
+        }
+        assert!(outline(&Mask::new(0, 0), true).is_empty());
     }
 
     #[test]

@@ -40,6 +40,7 @@ mod inspector;
 mod lasso_tool;
 mod live_move;
 mod library;
+mod marquee_brush;
 mod marquee_keys;
 mod menus;
 mod nine;
@@ -809,6 +810,8 @@ struct View {
     band: bool,
     /// The Lasso drag or Polygon Lasso in progress.
     lasso: Option<lasso_tool::Drawing>,
+    /// The Marquee Brush stroke in progress.
+    marquee_brush: Option<marquee_brush::Brushing>,
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
@@ -1878,7 +1881,12 @@ impl FireCraftApp {
         prof.lap("canvas");
     }
 
-    /// Escape that nothing else wanted stops playback, drops a Polygon Lasso being drawn, or else
+    /// Whether a Marquee Brush stroke is being drawn.
+    pub(crate) fn marquee_brushing(&self) -> bool {
+        self.views.values().any(|v| v.marquee_brush.is_some())
+    }
+
+    /// Escape that nothing else wanted stops playback, drops a Polygon Lasso or Marquee Brush stroke being drawn, or else
     /// ends bitmap editing (as in Fireworks MX). With the Lasso tools, ending bitmap editing also
     /// chooses the Pointer tool (Fireworks MX did so with a Polygon Lasso being drawn). A
     /// Polygon Lasso being drawn takes an Escape of its own, selection or not (the user's
@@ -1894,8 +1902,9 @@ impl FireCraftApp {
                 view.playing = false;
                 return;
             }
-            Some(view) if view.lasso.is_some() => {
+            Some(view) if view.lasso.is_some() || view.marquee_brush.is_some() => {
                 view.lasso = None;
+                view.marquee_brush = None;
                 return;
             }
             _ => {}

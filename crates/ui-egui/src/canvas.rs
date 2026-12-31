@@ -840,6 +840,7 @@ fn ctrl_tool(tool: Tool) -> Option<Tool> {
         | Tool::OvalMarquee
         | Tool::Lasso
         | Tool::PolygonLasso
+        | Tool::MarqueeBrush
         | Tool::MagicWand
         | Tool::Brush
         | Tool::Pencil
@@ -1378,6 +1379,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
             | Tool::OvalMarquee
             | Tool::Lasso
             | Tool::PolygonLasso
+            | Tool::MarqueeBrush
             | Tool::MagicWand
             | Tool::Rectangle
             | Tool::Ellipse
@@ -1701,6 +1703,14 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if let Some(kind) = paint_tool(tool).filter(|_| sizing.is_none()) {
         paint_input(d, kind, &mut app.session.stamp, resp, &options, mods, vp);
     }
+    crate::marquee_brush::input(
+        &mut view.marquee_brush,
+        d,
+        (tool == Tool::MarqueeBrush && sizing.is_none(), app.session.tool == Tool::MarqueeBrush),
+        resp,
+        &options,
+        vp,
+    );
     // What a Content-Aware Fill or a brush stroke came to.
     let brushing = view.brushing.clone();
     let mut filled =
@@ -2110,6 +2120,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         Tool::Eraser => Some((options.paint.eraser_size as f32, options.paint.eraser_round)),
         Tool::RubberStamp => Some((options.paint.stamp_size as f32, true)),
         Tool::ContentBrush => Some((options.paint.aware_size as f32, true)),
+        Tool::MarqueeBrush => Some((options.marquee_brush_size as f32, true)),
         _ => None,
     };
     // While its size is dragged it stays where that began.
@@ -2121,7 +2132,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         if resp.hovered() {
             crate::cursors::set(&ctx, crate::cursors::Cur::Target, app.prefs.cursor_style);
         }
-    } else if (tool == Tool::ContentBrush || paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil))
+    } else if (matches!(tool, Tool::ContentBrush | Tool::MarqueeBrush) || paint_tool(tool).is_some_and(|k| k != PaintTool::Pencil))
         && (resp.hovered() || resp.dragged())
     {
         match (tip, hover) {
@@ -2136,6 +2147,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
                         px.row(cy + y, cx + from, cx + to, |_, _| theme::HANDLE_BLUE);
                         px.row(cy + y, cx - to, cx - from, |_, _| theme::HANDLE_BLUE);
                     }
+                }
+                // The Marquee Brush takes away: a minus sign in the middle.
+                let takes = view.marquee_brush.as_ref().map_or(mods.alt, crate::marquee_brush::Brushing::subtracts);
+                if tool == Tool::MarqueeBrush && takes && sizing.is_none() && half >= 8 {
+                    px.rect(cx - 4, cy - 1, cx + 4, cy + 1, theme::HANDLE_BLUE);
                 }
                 // Dragging the size, the small cross marks the middle in place of the pointer, which
                 // has gone elsewhere: it tells that apart from painting.
@@ -2184,7 +2200,10 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     // Pixel selection: marching ants along the mask edge, with every tool (Brush and Pencil
     // paint inside it). Anchored to the canvas; while the marquee is dragged it shows where it
     // will land.
-    if !view.preview && d.pixels.is_some() {
+    let brush = view.marquee_brush.take();
+    if !view.preview && (d.pixels.is_some() || brush.is_some()) {
+        // While the Marquee Brush paints, what the selection becomes.
+        let resized = brush.as_ref().map(crate::marquee_brush::Brushing::shown).or(resized);
         let (dx, dy) = match (view.marquee_drag, view.drag_start, drag_now) {
             (true, Some(a), Some(b)) => {
                 let ((ax, ay), (bx, by)) = (vp.to_doc(a), vp.to_doc(b));
@@ -2194,6 +2213,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         };
         pixel_selection_ants(&p, d, resized, view, vp, (dx, dy));
     }
+    view.marquee_brush = brush;
     // What the Content-Aware Brush has gone over.
     if let Some((outline, (x, y))) = brushing.borrow().outline().filter(|_| !view.preview) {
         outline_ants(&p, &outline, x as f64, y as f64, vp, (ctx.input(|i| i.time) * 8.0) as usize);

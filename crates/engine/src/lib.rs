@@ -25,6 +25,7 @@ mod lasso;
 mod live_marquee;
 pub use live_marquee::LiveTool;
 pub use marquee_path::marquee_contours;
+mod marquee_brush;
 mod marquee_path;
 mod fade;
 pub use fade::Fade;
@@ -77,6 +78,7 @@ pub(crate) fn union(boxes: impl Iterator<Item = (f64, f64, f64, f64)>) -> Option
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 pub use symbols::SymbolLink;
+pub use marquee_brush::MarqueeStroke;
 pub use tools::{MarqueeShape, MarqueeStyle, PaintOptions, Tool, ToolOptions};
 
 use firecraft_doc::{
@@ -546,6 +548,9 @@ impl PixelSelection {
     pub fn combine(&mut self, x: i64, y: i64, mask: &Mask, mode: Combine) {
         if mode == Combine::Add {
             self.cover((x, y, x + mask.width() as i64, y + mask.height() as i64));
+        }
+        if self.mask.combine_at(x - self.x, y - self.y, mask, mode) {
+            return;
         }
         let placed = PixelSelection {
             target: self.target,
