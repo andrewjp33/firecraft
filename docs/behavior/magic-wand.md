@@ -74,19 +74,23 @@ that width as closed. Fireworks has nothing like it: there it took Contract Marq
 Marquee.
 
 * The selection is cut off where the opening is **narrowest**, straight across, and reaches into every
-  corner of the shape. A larger number than needed gives the same as long as the shape itself is wider.
+  corner of the shape. A larger number than needed gives the same.
 * The number changed after the click redoes the selection (Live marquee): drag it up until the
   selection no longer runs out.
-* A narrow place **within** the shape is closed as well, if the shape is wider than the gap on both sides
-  of it: a second click with Shift adds the other part.
-* A click in a shape smaller than the gap still stays in it, if it is half as wide again as its opening.
-* The canvas's edges are no walls: a shape open to them reaches them.
+* A shape that only narrows somewhere **stays whole**: within it, a part is cut off only where the way to it is
+  no wider than the gap and at most half as wide as the part. A second click with Shift adds one. (At first
+  any part wider than the gap was; a corner as wide as the number came and went with each pixel of it.
+  Reported by the user, 2026-12-31.)
+* From the outside, a shape is told by being a fifth wider than its opening, and at least 5 pixels wide.
+* What lies beyond the canvas's edges is outside, so an opening close to an edge is cut off at the opening
+  and not up to the edge. A shape that the edges cut off reaches them.
 * Measured between pixel centers, so an opening of an even width is closed by a number one smaller too.
 * The Paint Bucket and Content-Aware Fill don't have it.
 
-`crates/raster/src/gaps.rs`: each pixel's distance to the edge of the similar colors; places farther from it
-than half the gap are rooms, and the rest is given to the rooms by the widest way (a watershed). About
-10 ms more for 500 x 500 pixels (`wand_gaps`, which also draws the results).
+`crates/raster/src/gaps.rs`: each pixel's distance to the edge of the similar colors gives rooms, which are
+joined unless they are that much wider than the way between them, and the rest goes to the rooms by the
+widest way (a watershed). About 20 ms for 500 x 500 pixels
+and 1 s for 3000 x 3000 (`wand_gaps`, which also draws the results).
 
 Unknowns: how alpha in the source participates in the distance (all tests used opaque images), and
 the region's connectivity for diagonal-only paths (assumed 4-connected like the ring).
