@@ -1933,13 +1933,33 @@ impl Element {
         let inner = ctx.deeper(self);
         let sliced = matches!(self.nine_split(ctx), Some((Slices::Classic(..), _)));
         // (Scaled up, the edge of a mask as big as the art would soften the art's.)
-        let room = if sliced || sym.is_one_picture() { 0 } else { 2 };
+        let sharp = !sym.is_one_picture() || self.shows_sharp_art(ctx);
+        let room = if sliced || !sharp { 0 } else { 2 };
         let objects = || crate::cache::kept_symbol_objects(&art, &sym.retouch, room, &inner, || sym.plain_objects(frame, &inner, room));
-        if sliced || !sym.is_one_picture() {
+        if sliced || sharp {
             return Some(objects());
         }
         let picture = crate::cache::kept_symbol_picture(&art, &sym.retouch, &inner);
         Some(picture.map_or_else(objects, |b| b.map(|b| Element::new(ElementKind::Bitmap(b))).into_iter().collect()))
+    }
+
+    /// Whether this instance of a Bitmap symbol is drawn object by object, text and paths sharp at its
+    /// size, though it is painted on as one picture: one that is scaled or turned and has any. (In a
+    /// perspective or sliced it stays the one picture; without text or paths that looks the same.)
+    pub fn shows_sharp_art(&self, ctx: &RenderCtx) -> bool {
+        fn drawn(e: &Element) -> bool {
+            match &e.kind {
+                ElementKind::Bitmap(_) => false,
+                ElementKind::Group(children) => children.iter().any(drawn),
+                ElementKind::Masked { content, mask, .. } => content.iter().any(drawn) || drawn(mask),
+                _ => true,
+            }
+        }
+        let ElementKind::Instance { symbol, matrix: m, .. } = &self.kind else { return false };
+        let own_size = [m.a / m.i - 1.0, m.d / m.i - 1.0, m.b, m.c].iter().all(|v| v.abs() < 1e-9);
+        let Some(sym) = ctx.symbols.iter().find(|s| s.id == *symbol) else { return false };
+        let one = sym.is_one_picture() && sym.nine.is_none() && m.is_affine() && !own_size;
+        one && sym.art(ctx.frame % sym.frames.max(1)).iter().any(drawn)
     }
 
     /// The objects Break Apart makes of an instance, placed as it shows them.

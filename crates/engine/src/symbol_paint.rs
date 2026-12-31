@@ -379,7 +379,9 @@ impl DocState {
 
     /// [`show_symbol_stroke`](Self::show_symbol_stroke) for the stroke `on` instance `target`.
     pub(crate) fn show_on_symbol(&mut self, target: ElementRef, on: &mut SymbolStroke, area: Option<Area>) {
-        if self.doc.mx_perspective && on.route.slices().is_some() && on.resting.is_none() {
+        // (Text and paths rest sharp; the stroke works on the one picture.)
+        let sharp = || self.element(target).is_some_and(|e| e.shows_sharp_art(&self.symbol_ctx()));
+        if on.resting.is_none() && (self.doc.mx_perspective && on.route.slices().is_some() || sharp()) {
             on.resting = self.element(target).map(|e| self.at_rest(e, on.window));
         }
         let part = on.update(area);
@@ -1179,7 +1181,9 @@ pub(crate) mod tests {
                 }
             }
             // (In perspective the outline is averaged from another size.)
-            assert!(far <= if perspective { 48 } else { 0 } && far_soft > 120, "perspective {perspective}: {far}, as one picture {far_soft}");
+            // A Bitmap symbol shows it so too, but in perspective.
+            let (most, soft_ok) = if perspective { (48, far_soft > 120) } else { (0, far_soft == 0) };
+            assert!(far <= most && soft_ok, "perspective {perspective}: {far}, a Bitmap symbol {far_soft}");
             // The paint and the erased area are there, at the same places.
             let (paint, gone) = (sharp.get(220, 200).expect("paint"), sharp.get(400, 200).expect("erased"));
             assert!(paint.r > 200 && paint.g < 60 && gone.a == 0, "{paint:?} {gone:?}");
@@ -1254,6 +1258,35 @@ pub(crate) mod tests {
                 // (The Magic Wand takes the soft edges only partly.)
                 assert!(most <= Some(if how == "Magic Wand" { 40 } else { 0 }), "{how} at {scale}: {most:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_bitmap_symbol_shows_its_text_as_another_type_does() {
+        for scale in [0.35, 1.0, 5.0] {
+            let (mut d, id, (l, t, r, b)) = letters(scale);
+            let target = d.selection[0];
+            let clean = d.doc.render(0);
+            let middle = (t + b) as f64 / 2.0;
+            let mut o = options();
+            o.stroke_size = 8;
+            // During a stroke, the letters away from it stay as they are.
+            assert!(d.begin_paint(PaintTool::Brush, l as f64 + 5.0, middle, &o));
+            d.extend_paint((l + r) as f64 / 2.0, middle, false);
+            d.flush_paint();
+            let during = d.doc.render(0);
+            let apart = |a: &RgbaImage, b: &RgbaImage| {
+                let far = |i: usize| (i as i64 / 900 - middle as i64).abs() > 6 + (3.0 * scale) as i64;
+                a.pixels().iter().zip(b.pixels()).enumerate().filter(|(i, _)| far(*i)).map(|(_, (a, b))| seen_off(a, b)).max()
+            };
+            assert_eq!(apart(&during, &clean), Some(0), "during, at {scale}");
+            d.end_paint();
+            let bitmap = d.doc.render(0);
+            assert_eq!(apart(&bitmap, &clean), Some(0), "after, at {scale}");
+            d.selection = vec![target];
+            d.set_symbol_kind(id, SymbolKind::Graphic);
+            let off = d.doc.render(0).pixels().iter().zip(bitmap.pixels()).map(|(a, b)| seen_off(a, b)).max();
+            assert!(off <= Some(1), "the other type at {scale}: {off:?}");
         }
     }
 

@@ -383,6 +383,9 @@ one. Code: `crates/doc/src/retouch.rs`,
 * **Drawing**: a Bitmap symbol is flattened at its own resolution and scaled as one picture, its place
   rounded to whole pixels as a whole, so painting past its edge doesn't shift it. So paths and text
   in it get soft when the instance is larger than 100%, unlike in a Graphic symbol.
+  *Trial (branch `bitmapSymbol-sharp`):* scaled or turned, one with text or paths in it is drawn object by object
+  as another type is, so they are sharp (`Element::shows_sharp_art`). The tools still work on the one picture; during a
+  stroke the pixels it changes show that, the rest stays sharp. In perspective and sliced it is the one picture.
 * **During a stroke** only the instance painted on shows it; the others follow at the release.
 * **Undo**: strokes are the document's steps. The Symbol Editor's changes to the symbol's own objects
   stay through them, as for other symbols.
