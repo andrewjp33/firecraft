@@ -45,25 +45,25 @@ masks, symbols (animation symbols included), opening common image formats and ex
 Optimize panel: GIF, JPEG, PNG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO) are in place. Frame editing,
 slices and some tools are not yet ([what's next](#not-done-yet)).
 
-**Rendering parity** on 128 Fireworks reference files, scored against Fireworks' own render of each
-file (27 December 2026): 88 match 100%, 23 more are above 99%, and 17 are between 90% and 99%.
-The average is 99.3%. Every file survives the lossless round trip and a FireCraft
+**Rendering parity** on 129 Fireworks reference files, scored against Fireworks' own render of each
+file (31 December 2026): 89 match 100%, 25 more are above 99%, and 15 are between 90% and 99%.
+The average is 99.5%. Every file survives the lossless round trip and a FireCraft
 save that re-opens to the same render. Details: [docs/parity.md](docs/parity.md).
 
 ### Recently added
 
 Highlights of recent work (the full list is in the release notes):
 
+- **Bitmap symbols**: paint, erase, select, and fill right on a symbol's instances. The symbol's own art
+  stays unchanged underneath, and the work is kept at the symbol's resolution.
+- **Selection Brush** (in the Lasso's flyout): paint a selection instead of outlining it.
+- **Magic Wand**: *Close gaps* keeps the selection from running out through openings in an outline, and
+  *Use Entire Document* selects by everything visible, paths included.
+- **Quicker brushes**: `[` and `]` or Alt+right-drag change the size, and P pauses a stroke.
+- **More from Fireworks**: Combine Paths > Join and Split, Border and Smooth Marquee, and Feather exactly as
+  Fireworks draws it.
 - **Content-Aware Fill** (in the Paint Bucket's flyout) and **Content-Aware Brush** (in the Rubber
   Stamp's): click or brush over something, and it smartly fills from matching content.
-- **Rubber Stamp tool**: now implemented and painting like MX.
-- **Pages and sublayers** (like CS6): a Pages panel with thumbnails, a master page,
-  layers shared between pages, and export for each page. Also sublayers in the Layers panel.
-- **More file formats**: AVIF and icons (ICO) can be opened and exported; TIFF and BMP, which
-  FireCraft could already open, can now be optimized and exported too.
-- **Better compatibility**: matching bevels, glows, scaled and turned symbols, transformed text,
-  and CS6's blend modes.
-- **Brazilian Portuguese** language added.
 
 ### Only in FireCraft
 
@@ -76,6 +76,12 @@ Things no version of Fireworks has:
   documents open in Fireworks MX's own modes, so they look as they were saved.
 - **9-slice symbols that keep their slices under any transform**: rotated, skewed, distorted or
   in perspective ([docs/behavior/nine-slice.md](docs/behavior/nine-slice.md)).
+- **Bitmap symbols**: retouch high-resolution art without flattening it. The bitmap tools work on a symbol's
+  instances, scaled, turned, in perspective, or 9-sliced, and the art itself is never changed. Fireworks opens
+  them as ordinary symbols that look almost the same
+  ([docs/behavior/symbols.md](docs/behavior/symbols.md#bitmap-symbols-firecraft-2026-12-30)).
+- **Selection Brush**: paint a selection with a round or square tip; Alt takes away from it
+  ([docs/behavior/selection.md](docs/behavior/selection.md#selection-brush)).
 - **Content-Aware Fill and Brush**: replace a selection, similar colors, or what you brush over with
   what continues its surroundings ([docs/behavior/content-aware-fill.md](docs/behavior/content-aware-fill.md)).
 - **More formats**: open and export **WebP**, **AVIF**, and **JPEG XL**; open and export icons
@@ -85,7 +91,8 @@ Things no version of Fireworks has:
   best-fitting colors.
 - **Adjust Color > Grayscale** by human perceived lightness (luminance), kept in the file so Fireworks MX
   shows its own desaturation ([docs/behavior/effects.md](docs/behavior/effects.md)).
-- **Magic Wand with a smooth edge** at any tolerance (Fireworks MX's own edge is still an option)
+- **Magic Wand with a smooth edge** at any tolerance (Fireworks MX's own edge is still an option), which can
+  close gaps in outlines and select by the entire document
   ([docs/behavior/magic-wand.md](docs/behavior/magic-wand.md)).
 - **Masks you can work inside**: in the Layers panel, open a mask to see its mask and the
   objects it masks; select, rename and reorder them, drag objects into or out of a mask, and
@@ -139,7 +146,7 @@ Things no version of Fireworks has:
   of Fireworks MX's mask commands, from the Layers panel and the Property inspector
   ([docs/behavior/masks.md](docs/behavior/masks.md)); Commands > Creative > Fade Image.
 - **Rendering**:
-  - Blend modes and all 11 MX gradient types.
+  - Blend modes (Fireworks CS6's, and Fireworks MX's own versions) and all 11 MX gradient types.
   - Masks, symbol instances (with perspective), animation symbols and animation frames.
   - Text with Fireworks MX's layout.
   - Live Effects: Gaussian/Motion/Radial Blur, Drop Shadow, Glow, Inner Glow, Bevels and
@@ -191,7 +198,7 @@ Things no version of Fireworks has:
     groups, masks; double-click opens a symbol or edits text).
   - Transform: Scale, Skew, Distort and rotate (live preview), the **9-slice Scaling tool**
     from Fireworks CS5, the **Crop tool**.
-  - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Magic Wand, Brush, Pencil, Eraser,
+  - Bitmap: Marquee, Oval Marquee, Lasso, Polygon Lasso, Selection Brush, Magic Wand, Brush, Pencil, Eraser,
     **Rubber Stamp**, Content-Aware Brush, Paint Bucket, Gradient, Content-Aware Fill, with
     Fireworks' brush tips and sensitivities
     ([docs/behavior/painting.md](docs/behavior/painting.md)).
@@ -204,8 +211,8 @@ Things no version of Fireworks has:
   - Eyedropper, Hand, Zoom; tool keys as in Fireworks (G, E, Y...).
 - **Bitmap editing** ([docs/behavior/selection.md](docs/behavior/selection.md)): bitmap mode
   (double-click, Exit Bitmap Mode), marquees that stay across bitmaps, the Marquee's Normal,
-  Fixed Ratio and Fixed Size styles, Live marquee (Fireworks CS), Delete, Feather, Expand and
-  Contract Marquee, Select Inverse, Convert Marquee to Path and Convert Path to Marquee (Fireworks CS,
+  Fixed Ratio and Fixed Size styles, Live marquee (Fireworks CS), Delete, Feather, Expand,
+  Contract, Border, and Smooth Marquee, Select Inverse, Convert Marquee to Path and Convert Path to Marquee (Fireworks CS,
   [docs/behavior/marquee-path.md](docs/behavior/marquee-path.md)), Edit > Insert > Bitmap via
   Cut/Copy and Empty Bitmap, New Bitmap Image, filling or painting a marquee on empty canvas
   into a new bitmap.
@@ -223,7 +230,8 @@ Things no version of Fireworks has:
 - **Live Effects editor** in the Property inspector, with live preview, OK/Cancel and fine
   sliders ([docs/behavior/effects.md](docs/behavior/effects.md)).
 - **Symbols** ([docs/behavior/symbols.md](docs/behavior/symbols.md)):
-  - Convert to Symbol, Library panel, Break Apart.
+  - Convert to Symbol, Library panel with Symbol Properties (name, type, 9-slice guides), Break Apart.
+  - **Bitmap symbols**, painted on right on the canvas.
   - Symbol Editor, nested editors included, with live updates and a Done button.
   - **Animation symbols**: Modify > Animation, the Animate dialog, Property inspector fields and
     a draggable motion path.
@@ -265,7 +273,6 @@ Things no version of Fireworks has:
 From [docs/roadmap.md](docs/roadmap.md), roughly in order:
 - Combine Paths' Union, Intersect, Punch and Crop; Alter Path, Knife, Polygon/Star.
 - Blur, Sharpen, Dodge, Burn, and Smudge.
-- Border and Smooth Marquee.
 - Export: 2-Up/4-Up previews, GIF loss, animated WebP; 16-bit (PNG 64) export, which needs a
   16-bit pipeline.
 - Editing frames (adding, removing, timing) in the Frames panel.

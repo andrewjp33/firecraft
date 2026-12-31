@@ -84,6 +84,14 @@ circles_hi_mask2.png shows MX's double mask, a bug CS6 fixed and FireCraft leave
 BUG" without counting it (56.4%), and the same file saved by CS6, circles_hi_mask2_cs6.png, counts
 instead (95.4%: the masks match; CS6 leaves out the Glow on the "hi" mask, which MX and FireCraft draw).
 
+As of 2026-12-31 (v0.7.0): 129 Fireworks-saved reference files average 99.5%: 89 match 100%, 25
+more are above 99% and 15 are between 90% and 99%; all 198 files round-trip losslessly and re-open
+to the same render after a FireCraft save. Of v0.6.1's files two score better, both with bitmaps in a
+9-slice symbol, now sliced by the rules measured in CS6 (9slicesymbol_flat.png 90.6 to 99.0%, its CS5
+re-save 90.6 to 99.1%), and none worse; the new file (pathGap_o.png) matches 100%. shapes_fc.png went from
+98.9 to 94.9% by the same rules: it's a FireCraft save, scored against FireCraft's own older render, and
+doesn't count.
+
 As of 2026-12-27 (v0.6.1): 128 Fireworks-saved reference files average 99.3%: 88 match 100%, 23
 more are above 99% and 17 are between 90% and 99%; all 187 files round-trip losslessly and re-open
 to the same render after a FireCraft save. Of v0.6.0's files 19 that still count score better, mostly
