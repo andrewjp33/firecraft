@@ -860,6 +860,14 @@ pub(crate) fn shape_label(el: &firecraft_doc::Element) -> String {
     crate::i18n::trf("{name} Auto Shape", &[("name", crate::i18n::tr_any(name))])
 }
 
+/// A number field for a value of the selected objects: `range` limits what is typed or dragged, not
+/// what they have. (egui otherwise puts a value past it back into the range at once, which changed the
+/// object just by selecting it, again after each Undo: circles_hi_bs3_rot2_fc.png's inner symbol,
+/// 31112 pixels high with its transparent corners.)
+pub(crate) fn limited<N: egui::emath::Numeric>(value: &mut N, range: std::ops::RangeInclusive<N>) -> DragValue<'_> {
+    DragValue::new(value).range(range).clamp_existing_to_range(false)
+}
+
 /// The largest W or H the Property inspector takes.
 const MAX_SIZE: f64 = 30_000.0;
 
@@ -915,13 +923,13 @@ fn object(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             geometry_grid(ui, "pi_geom", |ui, g| match g {
                 Geom::W => {
                     let resp = ui
-                        .add_enabled(resizable, DragValue::new(&mut nw).range(1.0..=MAX_SIZE).update_while_editing(false))
+                        .add_enabled(resizable, limited(&mut nw, 1.0..=MAX_SIZE).update_while_editing(false))
                         .on_hover_text(tl!("Width: scales the selection, keeping its left side"));
                     sized.push((false, nw, resp));
                 }
                 Geom::H => {
                     let resp = ui
-                        .add_enabled(resizable, DragValue::new(&mut nh).range(1.0..=MAX_SIZE).update_while_editing(false))
+                        .add_enabled(resizable, limited(&mut nh, 1.0..=MAX_SIZE).update_while_editing(false))
                         .on_hover_text(tl!("Height: scales the selection, keeping its top"));
                     sized.push((true, nh, resp));
                 }
@@ -1186,7 +1194,7 @@ fn animation_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, a: firecraft_doc:
     ui.vertical(|ui| {
         egui::Grid::new("pi_animation").spacing(vec2(4.0, 2.0)).show(ui, |ui| {
             ui.label(tl!("Frames:"));
-            resps.push(ui.add(DragValue::new(&mut s.frames).range(1..=10_000).speed(0.2)));
+            resps.push(ui.add(limited(&mut s.frames, 1..=10_000).speed(0.2)));
             ui.label(tl!("Opacity:"));
             ui.horizontal(|ui| {
                 resps.push(ui.add(DragValue::new(&mut s.start_opacity).range(0.0..=100.0)));
@@ -1195,10 +1203,10 @@ fn animation_fields(app: &mut FireCraftApp, ui: &mut egui::Ui, a: firecraft_doc:
             });
             ui.end_row();
             ui.label(tl!("Scaling:"));
-            resps.push(ui.add(DragValue::new(&mut s.scale).range(0.0..=10_000.0)));
+            resps.push(ui.add(limited(&mut s.scale, 0.0..=10_000.0)));
             ui.label(tl!("Rotation:"));
             ui.horizontal(|ui| {
-                resps.push(ui.add(DragValue::new(&mut s.rotation).range(0.0..=36_000.0)));
+                resps.push(ui.add(limited(&mut s.rotation, 0.0..=36_000.0)));
                 for (ccw, glyph, tip) in [
                     (false, icons::Glyph::TurnCw, tl!("Clockwise")),
                     (true, icons::Glyph::TurnCcw, tl!("Counter-clockwise")),
@@ -1357,6 +1365,69 @@ fn view_tool(ui: &mut egui::Ui, tool: Tool) {
 mod tests {
     use super::from_shown;
     use firecraft_engine::covered_pixels;
+
+    /// Selecting an object leaves it alone, whatever its sizes: a W, H, text size, or stroke past what
+    /// its field takes was put back into the field's range, again after each Undo.
+    #[test]
+    fn selecting_an_object_past_the_fields_ranges_changes_nothing() {
+        use crate::FireCraftApp;
+        struct NoPlatform;
+        impl crate::Platform for NoPlatform {
+            fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
+                None
+            }
+            fn save_file(&mut self, _: &str, _: &[u8]) -> crate::SaveStatus {
+                crate::SaveStatus::Cancelled
+            }
+        }
+        use firecraft_doc::{Bitmap, Document, Element, ElementKind, SymbolKind};
+        use firecraft_engine::{DocState, ElementRef};
+        use firecraft_raster::{Rgba, RgbaImage, transform::Affine};
+        let red = Rgba::new(200, 0, 0, 255);
+        let mut docs = Vec::new();
+        for scale in [400.0, 0.01] {
+            // A symbol up to 40000 pixels wide.
+            let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            let image = RgbaImage::new(100, 90, red);
+            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+            d.selection = vec![ElementRef::new(0, 0)];
+            d.convert_to_symbol("S", SymbolKind::Graphic).expect("a symbol");
+            let start = d.selected_elements();
+            d.transform_from(&start, &Affine { a: scale, d: scale, ..Affine::IDENTITY }, "Scale");
+            docs.push(d);
+            // Text of size 9600 and 0.24.
+            let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            let mut t = firecraft_engine::text::new_text((0.0, 0.0, 200.0, 40.0), true, &Default::default());
+            firecraft_engine::text::insert(&mut t, 0, "Hi", None);
+            t.runs.iter_mut().for_each(|r| r.size = 24.0 * scale);
+            d.add_element(Element::new(ElementKind::Text(t)), "Add");
+            d.selection = vec![ElementRef::new(0, 0)];
+            docs.push(d);
+            // A stroke 4000 and 0.1 pixels wide.
+            let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            d.add_shape((50.0, 50.0, 90.0, 90.0), false, &firecraft_engine::ToolOptions { stroke: Some(red), ..Default::default() });
+            d.edit_stroke("Size", false, |s| s.diameter = 10.0 * scale);
+            docs.push(d);
+        }
+        let mut changed = Vec::new();
+        for (i, d) in docs.into_iter().enumerate() {
+            let mut app = FireCraftApp::new(Box::new(NoPlatform));
+            let before = (d.doc.layers.clone(), d.revision);
+            app.session.docs.push(d);
+            app.session.active = 0;
+            let ctx = egui::Context::default();
+            for _ in 0..4 {
+                let size = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 300.0));
+                let input = egui::RawInput { screen_rect: Some(size), ..Default::default() };
+                ctx.run_ui(input, |ui| super::show(&mut app, ui)).textures_delta.clear();
+            }
+            let d = &app.session.docs[0];
+            if d.doc.layers != before.0 || d.revision != before.1 {
+                changed.push((i, d.history.next_undo().map(str::to_owned)));
+            }
+        }
+        assert!(changed.is_empty(), "{changed:?}");
+    }
 
     /// Type `typed` into W for a box at `x`, `w` wide: the new real width and what W then shows.
     fn type_w(x: f64, w: f64, typed: f64) -> (f64, f64) {

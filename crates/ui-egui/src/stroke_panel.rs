@@ -147,8 +147,7 @@ pub fn show_in(app: &mut FireCraftApp, ui: &mut egui::Ui, target: Target, place:
             // 99999 became 1000; measured 2026-11-28). Dragging stops at 100 likewise.
             let resp = ui.add_enabled(
                 s.has,
-                egui::DragValue::new(&mut size)
-                    .range(1.0..=1000.0)
+                crate::inspector::limited(&mut size, 1.0..=1000.0)
                     .max_decimals(0)
                     .suffix(" px"),
             );

@@ -1069,8 +1069,7 @@ fn number_with_tip(
     mixed: bool,
 ) -> egui::Response {
     let name = ui.label(label);
-    let field = DragValue::new(value)
-        .range(range)
+    let field = crate::inspector::limited(value, range)
         .max_decimals(0)
         .update_while_editing(false);
     // Blank when the selection has several values (Fireworks MX).
@@ -1205,8 +1204,7 @@ pub fn inspector(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 }
             }
             let mut size = style.size;
-            let mut size_field = DragValue::new(&mut size)
-                .range(1.0..=1000.0)
+            let mut size_field = crate::inspector::limited(&mut size, 1.0..=1000.0)
                 .max_decimals(1)
                 .update_while_editing(false);
             if mix.size {
