@@ -33,6 +33,8 @@ pub struct SymbolLink {
     /// The document's revision whose symbols this editor holds (its copy is refreshed when the
     /// document's symbols change, e.g. by another Symbol Editor).
     pub parent_seen: u64,
+    /// Whether it is a Bitmap symbol there: its Painting layer can't be deleted then.
+    pub bitmap: bool,
 }
 
 /// Least room around a symbol's content in its editor (at least the content's own size is
@@ -878,7 +880,8 @@ impl DocState {
 
     /// In a Symbol Editor: show the symbol's `retouch` (in symbol space) if it isn't what is shown.
     /// `has_painting`: whether the symbol has a Painting layer; one shown already stays. The document
-    /// undoes painting on the canvas, so the undo steps here all get it.
+    /// undoes painting on the canvas, so the undo steps here all get it. (With the layer deleted here,
+    /// the steps that still have it keep it as it was.)
     fn take_retouch(&mut self, retouch: Retouch, has_painting: bool, offset: (f64, f64)) {
         let layer = self.doc.layers.iter().find(|l| Retouch::is_layer(l));
         if layer.is_none() && !has_painting {
@@ -886,6 +889,13 @@ impl DocState {
         }
         let mut new = retouch;
         new.translate(offset.0, offset.1);
+        let deleted = layer.is_none();
+        if self.symbol_link.is_some_and(|l| l.bitmap) {
+            // A Bitmap symbol always has the layer: undo and redo don't bring back one without it.
+            let live = self.live_edit.as_mut().map(|e| &mut e.before);
+            let without = self.history.docs_mut().chain(live).filter(|d| !d.layers.iter().any(Layer::is_painting));
+            without.for_each(|d| show_retouch(&mut d.layers, &new));
+        }
         if layer.is_some() {
             let shown = Retouch::take_from(&mut self.doc.layers.clone(), &new);
             // (The layer's eye may hide what is there.)
@@ -899,6 +909,9 @@ impl DocState {
         show_retouch(&mut self.doc.layers, &new);
         let live = self.live_edit.as_mut().map(|e| &mut e.before);
         for d in self.history.docs_mut().chain(live) {
+            if deleted && d.layers.iter().any(Layer::is_painting) {
+                continue;
+            }
             show_retouch(&mut d.layers, &new);
         }
         self.mark_changed();
@@ -994,6 +1007,7 @@ impl Session {
             .iter()
             .find(|s| s.id == id)
             .and_then(|s| s.nine);
+        let bitmap = parent.doc.symbols.iter().any(|s| s.id == id && s.kind == SymbolKind::Bitmap);
         self.push(editor);
         if let Some(d) = self.docs.last_mut() {
             d.symbol_link = Some(SymbolLink {
@@ -1003,6 +1017,7 @@ impl Session {
                 synced: d.revision,
                 back,
                 parent_seen: parent_rev,
+                bitmap,
             });
             d.symbol_nine = nine;
             // Open on the content (and the symbol's origin), not the whole canvas.
@@ -1115,10 +1130,12 @@ impl Session {
             // (Its guides too: the Library turns them on and off.)
             let own = symbols.iter().find(|s| s.id == link.symbol);
             let guides = own.and_then(|s| s.nine);
+            let bitmap = own.is_some_and(|s| s.kind == SymbolKind::Bitmap);
             // Painted on the canvas (or that undone, or its type changed in the Library).
             let retouch = own.map(|s| (s.retouch.clone(), s.has_painting(), s.frames.max(1)));
             if let Some(editor) = self.docs.get_mut(i) {
                 editor.symbol_nine = guides;
+                editor.symbol_link = Some(SymbolLink { bitmap, ..link });
                 let same = Arc::ptr_eq(&editor.doc.symbols, &symbols);
                 if let Some((r, has_painting, frames)) = retouch {
                     editor.take_frames(frames);
@@ -1133,6 +1150,7 @@ impl Session {
                 editor.symbol_link = Some(SymbolLink {
                     parent_seen: rev,
                     synced: if same { link.synced } else { editor.revision },
+                    bitmap,
                     ..link
                 });
                 if dirty {

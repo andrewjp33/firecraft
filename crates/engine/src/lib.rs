@@ -2460,6 +2460,16 @@ impl DocState {
     }
 
     pub fn delete_layer(&mut self, i: usize) {
+        if self.can_delete_painting_layer(i) {
+            self.edit("Delete Layer", |s| {
+                s.doc.layers.remove(i);
+                // (Not the Web Layer, which is above it.)
+                s.doc.current_layer = i.saturating_sub(1);
+                s.selection.clear();
+                s.pixels = None;
+            });
+            return;
+        }
         if self.doc.layers.get(i).is_none_or(|l| !l.is_ordinary())
             || self.doc.layers.iter().filter(|l| l.is_ordinary()).count() <= 1
         {

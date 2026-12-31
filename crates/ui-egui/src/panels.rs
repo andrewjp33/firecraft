@@ -1503,7 +1503,7 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                 match d.selection.as_slice() {
                     // A selected mask: apply or discard it?
                     [r] if r.is_mask() => app.dialogs.delete_mask = d.mask_owner(*r),
-                    [] if fixed.is_some() && d.pixels.is_none() => notice = fixed,
+                    [] if fixed.is_some() && d.pixels.is_none() && !d.can_delete_painting_layer(d.doc.current_layer) => notice = fixed,
                     _ => d.delete_selection_or_layer(),
                 }
             }

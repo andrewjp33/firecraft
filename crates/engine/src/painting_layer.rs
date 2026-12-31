@@ -1,6 +1,6 @@
 //! The Painting layer of a Bitmap symbol's Symbol Editor: what was painted and erased on the canvas,
 //! as two bitmaps, "Painting" over "Erased Area" ([`firecraft_doc::Retouch`]). Like the Web Layer it
-//! is always there, on top and shared across frames, and only those two objects are on it: the bitmap
+//! is always there (in a symbol of another type it can be deleted), on top and shared across frames, and only those two objects are on it: the bitmap
 //! tools work on them there, anything else goes on an ordinary layer (docs/behavior/symbols.md).
 
 use firecraft_doc::{Element, ElementKind, Layer, Retouch};
@@ -17,6 +17,12 @@ impl DocState {
     /// Whether `r` is on the Painting layer: Painting or Erased Area.
     pub fn on_painting_layer(&self, r: ElementRef) -> bool {
         self.doc.layers.get(r.layer).is_some_and(Layer::is_painting)
+    }
+
+    /// Whether layer `i` is a Painting layer that can be deleted, with all that was painted and erased:
+    /// not in a Bitmap symbol, which always has one.
+    pub fn can_delete_painting_layer(&self, i: usize) -> bool {
+        self.doc.layers.get(i).is_some_and(Layer::is_painting) && !self.symbol_link.is_some_and(|l| l.bitmap)
     }
 
     /// Whether something on the Painting layer is selected: it can't be grouped, masked, made a

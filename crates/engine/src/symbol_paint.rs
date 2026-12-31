@@ -1548,6 +1548,82 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_painting_layer_of_another_type_can_be_deleted() {
+        for button in [false, true] {
+            let (mut s, id) = editor();
+            let whole = s.docs[0].doc.render(0);
+            // (Unpainted, a scaled Graphic symbol is drawn a little differently.)
+            s.docs[0].set_symbol_kind(id, SymbolKind::Graphic);
+            let graphic = s.docs[0].doc.render(0);
+            s.docs[0].undo();
+            stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+            stroke(&mut s.docs[0], PaintTool::Eraser, &[(85.5, 90.5), (110.5, 60.5)], &options());
+            s.sync_symbols();
+            let (work, painted) = (retouch(&s.docs[0], id).clone(), s.docs[0].doc.render(0));
+            let at = on_painting(&mut s);
+            let delete = |s: &mut Session| {
+                let d = &mut s.docs[1];
+                d.selection.clear();
+                d.doc.current_layer = at;
+                if button { d.delete_selection_or_layer() } else { d.delete_current_layer() }
+                s.sync_symbols();
+            };
+            delete(&mut s);
+            assert!(s.docs[1].painting_layer().is_some(), "a Bitmap symbol keeps it");
+            s.docs[0].set_symbol_kind(id, SymbolKind::Graphic);
+            s.sync_symbols();
+            assert!(s.docs[1].can_delete_painting_layer(at) && s.docs[0].doc.render(0) == painted);
+            delete(&mut s);
+            assert!(s.docs[1].painting_layer().is_none() && s.docs[1].doc.layers[s.docs[1].doc.current_layer].is_ordinary());
+            assert!(retouch(&s.docs[0], id).is_empty(), "nothing painted or erased");
+            assert!(s.docs[0].doc.render(0) == graphic, "all the art is back");
+            // It stays away, and undo and redo work, also after other changes in the document.
+            s.docs[0].rename_symbol(id, "Other");
+            s.sync_symbols();
+            assert!(s.docs[1].painting_layer().is_none());
+            s.docs[1].undo();
+            s.sync_symbols();
+            assert!(retouch(&s.docs[0], id).same(&work) && s.docs[0].doc.render(0) == painted);
+            s.docs[0].rename_symbol(id, "Another");
+            s.sync_symbols();
+            s.docs[1].redo();
+            s.sync_symbols();
+            assert!(s.docs[1].painting_layer().is_none() && retouch(&s.docs[0], id).is_empty());
+            // A Bitmap symbol again it has an empty one; the deleted one is still undone.
+            s.docs[0].set_symbol_kind(id, SymbolKind::Bitmap);
+            s.sync_symbols();
+            assert!(s.docs[1].painting_layer() == Some(at) && s.docs[0].doc.render(0) == whole);
+            delete(&mut s);
+            assert_eq!(s.docs[1].painting_layer(), Some(at));
+            s.docs[1].undo();
+            s.sync_symbols();
+            assert!(retouch(&s.docs[0], id).same(&work) && s.docs[0].doc.render(0) == painted);
+            s.docs[1].redo();
+            s.sync_symbols();
+            assert_eq!(s.docs[1].painting_layer(), Some(at), "no Bitmap symbol without it");
+        }
+    }
+
+    #[test]
+    fn a_bitmap_symbol_has_the_layer_after_redo() {
+        // Deleted and undone in a Graphic symbol, then its type changed: redo has nothing to delete.
+        let (mut s, id) = editor();
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());
+        s.docs[0].set_symbol_kind(id, SymbolKind::Graphic);
+        s.sync_symbols();
+        let at = on_painting(&mut s);
+        s.docs[1].delete_layer(at);
+        s.sync_symbols();
+        s.docs[1].undo();
+        s.sync_symbols();
+        s.docs[0].set_symbol_kind(id, SymbolKind::Bitmap);
+        s.sync_symbols();
+        s.docs[1].redo();
+        s.sync_symbols();
+        assert_eq!(s.docs[1].painting_layer(), Some(at));
+    }
+
+    #[test]
     fn new_objects_go_under_the_painting_layer() {
         let (mut s, _) = editor();
         stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 75.5), (110.5, 75.5)], &options());

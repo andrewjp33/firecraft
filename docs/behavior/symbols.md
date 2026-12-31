@@ -416,9 +416,12 @@ Decided with the user (2026-12-30): restricted like the Web Layer, but the bitma
 
 * Its icon in the Layers panel is a small picture, not a folder.
 * The layer stays on top (under the Web Layer), shared across frames, with its name. It can't be
-  duplicated or deleted, and has no sublayers; Flatten Layers and Merge Down leave it out. Where the
+  duplicated or, in a Bitmap symbol, deleted, and has no sublayers; Flatten Layers and Merge Down leave it out. Where the
   Web Layer shows its notice this one shows its own, with its own **Don't show again**
   (`painting_layer_notice`). The eye and the lock work as on any layer.
+* **In a symbol of another type it can be deleted** (2026-12-30), with Delete Layer or the trash button: what was
+  painted goes, and all the art is back. Undo in the Symbol Editor brings it back. Made a Bitmap symbol
+  again, the symbol gets a new, empty one; undo and redo never leave a Bitmap symbol without it.
 * **Only the two bitmaps are on it.** New objects (shapes, paths, text, pasted, or duplicated ones)
   go on the nearest unlocked layer below it, a new one if there is none; nothing can be dragged onto
   it or off it. Copy or Cut, then Paste, takes a bitmap elsewhere.

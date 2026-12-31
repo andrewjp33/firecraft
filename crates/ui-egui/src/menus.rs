@@ -624,6 +624,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let can_share = (fixed || d.can_share_layer(layer)) && !sub;
     let can_sub = d.can_add_sublayer();
     let can_delete = fixed || sub || d.doc.layers.iter().filter(|l| l.is_ordinary()).count() > 1;
+    let delete_painting = d.can_delete_painting_layer(layer);
     let (can_flatten, can_merge) = (d.can_flatten_selection(), d.can_merge_down());
     let can_mask = d.can_add_mask_from_selection() || d.can_add_mask();
     if item(ui, tl!("New Image"), "", true) {
@@ -665,7 +666,7 @@ pub(crate) fn layers_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
     todo(ui, tl!("Single Layer Editing"), "");
     if item(ui, tl!("Delete Layer"), "", can_delete) {
-        if fixed {
+        if fixed && !delete_painting {
             crate::dialogs::offer_layer_notice(app, painting);
         } else {
             with_doc(app, |d| d.delete_current_layer());

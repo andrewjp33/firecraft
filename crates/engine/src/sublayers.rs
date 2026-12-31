@@ -385,6 +385,10 @@ impl DocState {
             return;
         }
         let i = self.doc.current_layer;
+        if self.can_delete_painting_layer(i) {
+            self.delete_layer(i);
+            return;
+        }
         let Some(l) = self.doc.layers.get(i).filter(|l| l.is_ordinary()) else { return };
         let only = self.doc.layers.iter().filter(|l| l.is_ordinary()).count() == 1;
         if !only || self.current_sublayer().is_some() {

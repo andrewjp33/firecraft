@@ -1122,7 +1122,7 @@ anti-alias	Classic	Clássica
 	The selection's bounds. Scaling or moving the selected pixels from here isn't built yet.	Os limites da seleção. Redimensionar ou mover os pixels selecionados a partir daqui ainda não está disponível.
 	The texture makes the fill transparent instead of lighter	A textura torna o preenchimento transparente em vez de mais claro
 	The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.	A Camada da Web contém objetos de ponto ativo e fatia. Ela não pode ser renomeada, descompartilhada, duplicada nem excluída.
-	The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, duplicated, or deleted.	A camada Pintura contém o que foi pintado e apagado na tela. Ela não pode ser renomeada, descompartilhada, duplicada nem excluída.
+	The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, or duplicated. It can only be deleted if the symbol is not a Bitmap symbol.	A camada Pintura contém o que foi pintado e apagado na tela. Ela não pode ser renomeada, descompartilhada nem duplicada. Só pode ser excluída se o símbolo não for um símbolo de bitmap.
 	Theme:	Tema:
 	Thick	Grosso
 	Thin	Fino

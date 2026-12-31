@@ -777,7 +777,7 @@ fn layer_notice(app: &mut FireCraftApp, ctx: &egui::Context) {
     let mut ok = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
     dialog("FireCraft").show(ctx, |ui| {
         ui.label(if painting {
-            tl!("The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, duplicated, or deleted.")
+            tl!("The Painting layer contains what was painted and erased on the canvas. It cannot be renamed, unshared, or duplicated. It can only be deleted if the symbol is not a Bitmap symbol.")
         } else {
             tl!("The Web Layer contains hotspot and slice objects. It cannot be renamed, unshared, duplicated, or deleted.")
         });
