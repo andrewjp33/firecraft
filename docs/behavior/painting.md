@@ -138,7 +138,7 @@ the pixels within `half - 0.15` of the centre, matching those circles exactly up
 ## Size and Edge keys
 
 FireCraft's own, after Photoshop's (the user's request, 2026-12-30; `crates/ui-egui/src/tip_keys.rs`):
-with the Brush, Eraser, Rubber Stamp, Content-Aware Brush and Marquee Brush, `[` makes the tip smaller and `]` larger,
+with the Brush, Eraser, Rubber Stamp, Content-Aware Brush and Selection Brush, `[` makes the tip smaller and `]` larger,
 and Shift+`[` lowers and Shift+`]` raises its Edge. Held, they repeat; while a stroke is being drawn they do
 nothing, but a paused one goes on with the new tip.
 
@@ -160,7 +160,7 @@ nothing, but a paused one goes on with the new tip.
 
 ## Pausing a stroke
 
-P while drawing with the Brush, Pencil, Eraser, Rubber Stamp, Content-Aware Brush or Marquee Brush pauses the stroke
+P while drawing with the Brush, Pencil, Eraser, Rubber Stamp, Content-Aware Brush or Selection Brush pauses the stroke
 (FirePixel's extension, asked for here on 2026-12-30; Fireworks has none). The button can then be let go,
 the pointer moves freely, and the view can be zoomed and scrolled. The next press on the canvas goes on with
 the **same** stroke from there, not joined to where it was paused, so a half-transparent stroke gets no
@@ -182,7 +182,7 @@ Code: `DocState::pause_stroke`, `resume_stroke` and `finish_stroke` (`crates/eng
   from before the stroke. Alt+click for another source finishes a paused stroke first.
 * The **Content-Aware Brush** goes on filling while it is paused. What it copies from, Match Colors and Fill
   Transparent Pixels stay as they were when the stroke began.
-* The **Marquee Brush** has its undo step from the first pause on ([selection.md](selection.md#marquee-brush)).
+* The **Selection Brush** has its undo step from the first pause on ([selection.md](selection.md#selection-brush)).
 * FirePixel's subtracting with Alt, and pausing only for as long as P is held, aren't here.
 
 ## Paint Bucket

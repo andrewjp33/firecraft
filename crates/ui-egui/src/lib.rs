@@ -40,7 +40,7 @@ mod inspector;
 mod lasso_tool;
 mod live_move;
 mod library;
-mod marquee_brush;
+mod selection_brush;
 mod marquee_keys;
 mod menus;
 mod nine;
@@ -810,8 +810,8 @@ struct View {
     band: bool,
     /// The Lasso drag or Polygon Lasso in progress.
     lasso: Option<lasso_tool::Drawing>,
-    /// The Marquee Brush stroke in progress.
-    marquee_brush: Option<marquee_brush::Brushing>,
+    /// The Selection Brush stroke in progress.
+    selection_brush: Option<selection_brush::Brushing>,
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
@@ -1881,12 +1881,12 @@ impl FireCraftApp {
         prof.lap("canvas");
     }
 
-    /// The Marquee Brush stroke being drawn, or paused.
-    pub(crate) fn marquee_stroke(&self) -> Option<&marquee_brush::Brushing> {
-        self.views.values().find_map(|v| v.marquee_brush.as_ref())
+    /// The Selection Brush stroke being drawn, or paused.
+    pub(crate) fn marquee_stroke(&self) -> Option<&selection_brush::Brushing> {
+        self.views.values().find_map(|v| v.selection_brush.as_ref())
     }
 
-    /// Escape that nothing else wanted stops playback, drops a Polygon Lasso or Marquee Brush stroke being drawn, or else
+    /// Escape that nothing else wanted stops playback, drops a Polygon Lasso or Selection Brush stroke being drawn, or else
     /// ends bitmap editing (as in Fireworks MX). With the Lasso tools, ending bitmap editing also
     /// chooses the Pointer tool (Fireworks MX did so with a Polygon Lasso being drawn). A
     /// Polygon Lasso being drawn takes an Escape of its own, selection or not (the user's
@@ -1902,9 +1902,9 @@ impl FireCraftApp {
                 view.playing = false;
                 return;
             }
-            Some(view) if view.lasso.is_some() || view.marquee_brush.is_some() => {
+            Some(view) if view.lasso.is_some() || view.selection_brush.is_some() => {
                 view.lasso = None;
-                if let Some((b, d)) = view.marquee_brush.take().zip(self.session.active_doc_mut()) {
+                if let Some((b, d)) = view.selection_brush.take().zip(self.session.active_doc_mut()) {
                     b.cancel(d);
                 }
                 return;
@@ -1930,12 +1930,12 @@ impl FireCraftApp {
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 })
         };
-        // (The Marquee Brush's is in the document already.)
+        // (The Selection Brush's is in the document already.)
         for (id, view) in &mut self.views {
-            if view.marquee_brush.as_ref().is_some_and(marquee_brush::Brushing::paused)
-                && (tool != firecraft_engine::Tool::MarqueeBrush || Some(*id) != active || done_key())
+            if view.selection_brush.as_ref().is_some_and(selection_brush::Brushing::paused)
+                && (tool != firecraft_engine::Tool::SelectionBrush || Some(*id) != active || done_key())
             {
-                view.marquee_brush = None;
+                view.selection_brush = None;
             }
         }
         for d in &mut self.session.docs {
@@ -1974,7 +1974,7 @@ impl FireCraftApp {
                     });
                 });
         } else if self.session.active_doc().is_some_and(firecraft_engine::DocState::stroke_paused)
-            || self.marquee_stroke().is_some_and(marquee_brush::Brushing::paused)
+            || self.marquee_stroke().is_some_and(selection_brush::Brushing::paused)
         {
             // Not in the way of the next press.
             egui::Area::new(egui::Id::unique("stroke_paused"))

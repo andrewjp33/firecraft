@@ -1,5 +1,5 @@
-//! The Marquee Brush on the canvas (the engine's `marquee_brush` makes the selection; see
-//! docs/behavior/selection.md, "Marquee Brush"): the stroke, and the selection as it would become,
+//! The Selection Brush on the canvas (the engine's `selection_brush` makes the selection; see
+//! docs/behavior/selection.md, "Selection Brush"): the stroke, and the selection as it would become,
 //! which the marching ants show while it's drawn.
 
 use egui::{Event, PointerButton};
@@ -167,7 +167,7 @@ mod tests {
                 events.push(key_p(false));
             }
             let input = egui::RawInput { screen_rect: Some(area), events, ..Default::default() };
-            let o = ToolOptions { marquee_brush_size: 20, ..Default::default() };
+            let o = ToolOptions { selection_brush_size: 20, ..Default::default() };
             let (brushing, d, keep) = (&mut self.brushing, &mut self.d, self.keep);
             let mut out = self.ctx.run_ui(input, |ui| {
                 let resp = ui.interact(area, egui::Id::unique("canvas"), egui::Sense::click_and_drag());

@@ -1,5 +1,5 @@
-//! What one frame of a Marquee Brush stroke takes on large canvases: brushing on, the selection it
-//! makes, and its outline. `cargo run --release -p firecraft-engine --example marquee_brush_timing`
+//! What one frame of a Selection Brush stroke takes on large canvases: brushing on, the selection it
+//! makes, and its outline. `cargo run --release -p firecraft-engine --example selection_brush_timing`
 
 use std::time::Instant;
 
@@ -14,9 +14,9 @@ fn main() {
     for ((w, h, size), (round, edge)) in sizes.into_iter().flat_map(|s| tips.map(|t| (s, t))) {
         let mut d = DocState::new(Document::from_image(RgbaImage::new(w, h, Rgba::new(200, 50, 50, 255)), None));
         let o = ToolOptions {
-            marquee_brush_size: size,
-            marquee_brush_round: round,
-            marquee_brush_edge: edge,
+            selection_brush_size: size,
+            selection_brush_round: round,
+            selection_brush_edge: edge,
             ..Default::default()
         };
         let (fw, fh) = (f64::from(w), f64::from(h));

@@ -179,7 +179,7 @@ pub fn paint_ink(p: &Painter, r: Rect, tool: Tool, c: Color32) {
             p.line_segment([at(0.3, 0.6), at(0.25, 0.95)], s);
         }
         // The Oval Marquee's dashes with a brush.
-        Tool::MarqueeBrush => {
+        Tool::SelectionBrush => {
             let pts: Vec<Pos2> = (0..=24)
                 .map(|i| {
                     let t = i as f32 / 24.0 * std::f32::consts::TAU;

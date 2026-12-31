@@ -59,8 +59,8 @@ Priorities follow Fireworks MX's everyday workflow. Each item is "done" when it 
 - Magic Wand: Close gaps and Use Entire Document (FireCraft's own), so outlines that don't quite meet can be
   selected inside, paths too
   ([behavior/magic-wand.md](behavior/magic-wand.md#close-gaps))
-- Marquee Brush tool (FireCraft's own, in the Lasso's slot): painting adds to the pixel selection, with Alt
-  it takes away ([behavior/selection.md](behavior/selection.md#marquee-brush))
+- Selection Brush tool (FireCraft's own, in the Lasso's slot): painting adds to the pixel selection, with Alt
+  it takes away ([behavior/selection.md](behavior/selection.md#selection-brush))
 - Objects: clipboard (shared with Fireworks), Duplicate/Clone, Group/Ungroup, Arrange, Align,
   Rotate/Flip, Numeric Transform, names, per-object show/hide and lock, Layers panel reordering,
   Superselect/Subselect, live dragging, Modify > Flatten Selection, Merge Down and Flatten Layers

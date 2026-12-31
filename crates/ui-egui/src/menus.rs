@@ -1114,7 +1114,7 @@ pub fn shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     file_edit_shortcuts(app, ctx);
     select_frame_view_shortcuts(app, ctx);
     delete_nudge_shortcuts(app, ctx);
-    // A Marquee Brush stroke keeps its tool and tip until it ends or is paused.
+    // A Selection Brush stroke keeps its tool and tip until it ends or is paused.
     if app.marquee_stroke().is_some_and(|b| !b.paused()) {
         return;
     }
@@ -1399,7 +1399,7 @@ fn delete_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         }
         let marquee_tool = matches!(
             app.session.tool,
-            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MarqueeBrush | Tool::MagicWand
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::SelectionBrush | Tool::MagicWand
         );
         if marquee_tool && app.session.active_doc().is_some_and(|d| d.pixels.is_some()) {
             with_doc(app, |d| d.move_pixel_selection(sx, sy));
@@ -1445,7 +1445,7 @@ fn fine_nudge_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         let tool = app.session.tool;
         let marquee_tool = matches!(
             tool,
-            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MarqueeBrush | Tool::MagicWand
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::SelectionBrush | Tool::MagicWand
         );
         if tool == Tool::Crop || marquee_tool && app.session.active_doc().is_some_and(|d| d.pixels.is_some()) {
             continue;
@@ -1488,7 +1488,7 @@ fn tool_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
         (Key::U, &rectangles),
         (Key::H, &[Tool::Hand]),
         (Key::Z, &[Tool::Zoom]),
-        (Key::L, &[Tool::Lasso, Tool::PolygonLasso, Tool::MarqueeBrush]),
+        (Key::L, &[Tool::Lasso, Tool::PolygonLasso, Tool::SelectionBrush]),
         (Key::P, &[Tool::Pen]),
         (Key::T, &[Tool::Text]),
         (Key::B, &[Tool::Brush]),

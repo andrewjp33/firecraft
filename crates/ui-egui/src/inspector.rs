@@ -158,7 +158,7 @@ fn row(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             // dragged), as Fireworks MX shows it with the transform tools.
             Tool::Scale | Tool::Skew | Tool::Distort if has_selection => object(app, ui),
             t @ (Tool::Scale | Tool::Skew | Tool::Distort) => crate::transform_tool::inspector(app, ui, t),
-            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MarqueeBrush => marquee(app, ui, tool),
+            Tool::Marquee | Tool::OvalMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::SelectionBrush => marquee(app, ui, tool),
             Tool::Rectangle | Tool::Ellipse | Tool::Shape(_) | Tool::Line | Tool::Pen if !has_selection => {
                 shape_tool(app, ui, tool)
             }
@@ -436,8 +436,8 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
                 .on_disabled_hover_text(tl!("The selection's bounds. Scaling or moving the selected pixels from here isn't built yet."));
         });
     });
-    if tool == Tool::MarqueeBrush {
-        marquee_brush_options(app, ui);
+    if tool == Tool::SelectionBrush {
+        selection_brush_options(app, ui);
         return;
     }
     // The Lasso and Polygon Lasso have only the Edge (Fireworks MX), their own and shared.
@@ -507,20 +507,20 @@ fn marquee(app: &mut FireCraftApp, ui: &mut egui::Ui, tool: Tool) {
     }
 }
 
-/// The Marquee Brush's tip, as the other brushes'.
-fn marquee_brush_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
+/// The Selection Brush's tip, as the other brushes'.
+fn selection_brush_options(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     let o = &mut app.session.options;
     ui.vertical(|ui| {
-        egui::Grid::new("marquee_brush_tip").num_columns(2).show(ui, |ui| {
+        egui::Grid::new("selection_brush_tip").num_columns(2).show(ui, |ui| {
             ui.label(tl!("Size:"));
             ui.horizontal(|ui| {
-                tip_size(ui, &mut o.marquee_brush_size);
-                ui.selectable_value(&mut o.marquee_brush_round, true, tl!("Round"));
-                ui.selectable_value(&mut o.marquee_brush_round, false, tl!("Square"));
+                tip_size(ui, &mut o.selection_brush_size);
+                ui.selectable_value(&mut o.selection_brush_round, true, tl!("Round"));
+                ui.selectable_value(&mut o.selection_brush_round, false, tl!("Square"));
             });
             ui.end_row();
             ui.label(tl!("Edge:"));
-            ui.add(DragValue::new(&mut o.marquee_brush_edge).range(0..=100).suffix("%"));
+            ui.add(DragValue::new(&mut o.selection_brush_edge).range(0..=100).suffix("%"));
             ui.end_row();
         });
         ui.weak(tl!("Drag: add to selection   Alt: subtract   Shift: straight line"));

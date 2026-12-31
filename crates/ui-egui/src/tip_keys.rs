@@ -64,7 +64,7 @@ fn tip(tool: Tool, o: &mut ToolOptions) -> Option<(&mut u32, u32, &mut u8)> {
         Tool::Eraser => (&mut p.eraser_size, 999, &mut p.eraser_edge),
         Tool::RubberStamp => (&mut p.stamp_size, 999, &mut p.stamp_edge),
         Tool::ContentBrush => (&mut p.aware_size, 999, &mut p.aware_edge),
-        Tool::MarqueeBrush => (&mut o.marquee_brush_size, 999, &mut o.marquee_brush_edge),
+        Tool::SelectionBrush => (&mut o.selection_brush_size, 999, &mut o.selection_brush_edge),
         _ => return None,
     })
 }
@@ -252,11 +252,11 @@ mod tests {
     #[test]
     fn each_tool_changes_its_own_tip() {
         use Key::{CloseBracket, CloseCurlyBracket, OpenBracket};
-        let sizes = |o: &ToolOptions| [o.stroke_size, o.paint.eraser_size, o.paint.stamp_size, o.paint.aware_size, o.marquee_brush_size];
-        let edges = |o: &ToolOptions| [o.stroke_softness, o.paint.eraser_edge, o.paint.stamp_edge, o.paint.aware_edge, o.marquee_brush_edge];
+        let sizes = |o: &ToolOptions| [o.stroke_size, o.paint.eraser_size, o.paint.stamp_size, o.paint.aware_size, o.selection_brush_size];
+        let edges = |o: &ToolOptions| [o.stroke_softness, o.paint.eraser_edge, o.paint.stamp_edge, o.paint.aware_edge, o.selection_brush_edge];
         let before = press(Tool::Pencil, &[CloseBracket], Modifiers::NONE);
         assert_eq!((sizes(&before), edges(&before)), ([60, 13, 16, 30, 30], [0, 2, 50, 10, 2]));
-        let tools = [Tool::Brush, Tool::Eraser, Tool::RubberStamp, Tool::ContentBrush, Tool::MarqueeBrush];
+        let tools = [Tool::Brush, Tool::Eraser, Tool::RubberStamp, Tool::ContentBrush, Tool::SelectionBrush];
         for (i, tool) in tools.into_iter().enumerate() {
             // Two presses in one frame both count.
             let o = press(tool, &[CloseBracket, CloseBracket], Modifiers::NONE);

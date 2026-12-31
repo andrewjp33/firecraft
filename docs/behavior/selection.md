@@ -295,7 +295,7 @@ Lasso's points when zoomed in (FireCraft takes the pointer's canvas position, so
 what Fireworks MX draws while a Lasso is dragged (FireCraft: the line in the path blue).
 
 
-## Marquee Brush
+## Selection Brush
 
 FireCraft's own (the user's request, 2026-12-31), in the Lasso's slot (L): painting makes the pixel
 selection. Neither Fireworks MX nor CS6 has such a tool.
@@ -319,9 +319,9 @@ selection. Neither Fireworks MX nor CS6 has such a tool.
   [size and edge keys](painting.md#size-and-edge-keys). A soft edge selects softly, as a feather does.
   Going over a place again, in the same stroke or another, doesn't select it more strongly.
 
-`crates/engine/src/marquee_brush.rs` and `crates/ui-egui/src/marquee_brush.rs`. The slowest frame of a
+`crates/engine/src/selection_brush.rs` and `crates/ui-egui/src/selection_brush.rs`. The slowest frame of a
 stroke over a selection reaching across the canvas takes about 20 ms at 3000 x 2000 and 55 ms at
-6000 x 4000 (`marquee_brush_timing`), most of it tracing the outline.
+6000 x 4000 (`selection_brush_timing`), most of it tracing the outline.
 
 ## The canvas context menu; New Bitmap Via Copy/Cut
 

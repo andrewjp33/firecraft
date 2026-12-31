@@ -25,7 +25,6 @@ mod lasso;
 mod live_marquee;
 pub use live_marquee::LiveTool;
 pub use marquee_path::marquee_contours;
-mod marquee_brush;
 mod marquee_path;
 mod fade;
 pub use fade::Fade;
@@ -39,6 +38,7 @@ mod painting_layer;
 mod params;
 pub use params::{Param, ParamRef, new_param_id, reorder_ranks};
 pub mod paths;
+mod selection_brush;
 mod stamp;
 pub use stamp::StampSource;
 mod sublayers;
@@ -78,7 +78,7 @@ pub(crate) fn union(boxes: impl Iterator<Item = (f64, f64, f64, f64)>) -> Option
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 pub use symbols::SymbolLink;
-pub use marquee_brush::MarqueeStroke;
+pub use selection_brush::MarqueeStroke;
 pub use tools::{MarqueeShape, MarqueeStyle, PaintOptions, Tool, ToolOptions};
 
 use firecraft_doc::{

@@ -1,5 +1,5 @@
-//! The Marquee Brush tool (FireCraft's own; Fireworks has none): painting makes the pixel
-//! selection. See docs/behavior/selection.md, "Marquee Brush".
+//! The Selection Brush tool (FireCraft's own; Fireworks has none): painting makes the pixel
+//! selection. See docs/behavior/selection.md, "Selection Brush".
 //!
 //! A stroke adds to the selection, or with Alt at the press takes away from it. The document stays
 //! as it is until the stroke is finished: [`DocState::marquee_stroke_shown`] gives what the
@@ -59,12 +59,12 @@ fn place(p: Option<&PixelSelection>) -> Option<(i64, i64, u32, u32)> {
 
 /// The tip `opts` asks for, and how far apart its dabs are.
 fn tip(opts: &ToolOptions) -> (Dab, (f64, f64)) {
-    let (size, edge) = (f64::from(opts.marquee_brush_size.max(1)), f64::from(opts.marquee_brush_edge));
+    let (size, edge) = (f64::from(opts.selection_brush_size.max(1)), f64::from(opts.selection_brush_edge));
     let apart = (size / 12.0).max(1.0);
     // Going aslant, a square tip's corners draw a stair of as many pixels as the dabs are apart:
     // a pixel at a time, or as much more as its soft edge hides.
-    let aslant = if opts.marquee_brush_round { apart } else { (apart * edge.min(100.0) / 200.0).max(1.0) };
-    (Dab::new(size, opts.marquee_brush_round, edge), (apart, aslant))
+    let aslant = if opts.selection_brush_round { apart } else { (apart * edge.min(100.0) / 200.0).max(1.0) };
+    (Dab::new(size, opts.selection_brush_round, edge), (apart, aslant))
 }
 
 impl MarqueeStroke {
@@ -146,7 +146,7 @@ impl MarqueeStroke {
 }
 
 impl DocState {
-    /// Start a Marquee Brush stroke at a canvas point; `subtract` (Alt) takes away from the
+    /// Start a Selection Brush stroke at a canvas point; `subtract` (Alt) takes away from the
     /// selection.
     pub fn begin_marquee_stroke(&self, x: f64, y: f64, opts: &ToolOptions, subtract: bool) -> MarqueeStroke {
         let (dab, apart) = tip(opts);
@@ -267,7 +267,7 @@ mod tests {
     }
 
     fn opts(size: u32, edge: u8) -> ToolOptions {
-        ToolOptions { marquee_brush_size: size, marquee_brush_edge: edge, ..Default::default() }
+        ToolOptions { selection_brush_size: size, selection_brush_edge: edge, ..Default::default() }
     }
 
     fn at(d: &DocState, x: i64, y: i64) -> u8 {
@@ -463,7 +463,7 @@ mod tests {
     /// tip and quick the stroke.
     #[test]
     fn a_square_tip() {
-        let square = |size, edge| ToolOptions { marquee_brush_round: false, ..opts(size, edge) };
+        let square = |size, edge| ToolOptions { selection_brush_round: false, ..opts(size, edge) };
         let (mut d, o) = (doc(), square(21, 0));
         stroke(&mut d, &[(80.0, 70.0)], &o, false);
         let p = d.pixels.as_ref().expect("a selection");
