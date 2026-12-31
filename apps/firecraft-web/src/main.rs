@@ -1813,7 +1813,7 @@ export async function writeTo(handle, bytes) {
         }));
     }
 
-    /// Keep FireCraft's shortcuts from the browser (`firecraft_ui_egui::browser_keys`).
+    /// Keep the browser from acting on key presses in FireCraft (`firecraft_ui_egui::browser_keys`).
     ///
     /// eframe has no setting for which keys to keep, but it asks for each key press whether to
     /// stop it from reaching the rest of the page, while the browser waits. The presses to keep
