@@ -1921,6 +1921,8 @@ fn frames_history(app: &mut FireCraftApp, ui: &mut egui::Ui) {
                     ui.label(crate::i18n::trf("Page {n} of {count}", &[("n", &n), ("count", &count)]));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // In line with the Layers panel's Options and Delete Selection icons.
+                    ui.add_space(if theme::pal().modern { 1.5 } else { 6.5 });
                     if icons::glyph_button(ui, Glyph::Trash, 16.0, can).on_hover_text(tl!("Delete Page")).clicked() {
                         action = Some(PageAction::Delete(selected.clone()));
                     }
