@@ -19,6 +19,8 @@ pub struct SymbolDrag {
 struct LibraryUi {
     selected: Option<u32>,
     renaming: Option<(u32, String)>,
+    /// The symbol picked up with the button still down.
+    carrying: Option<u32>,
     /// Preview texture: (document id, symbol id, document revision) it shows.
     preview: Option<((u64, u32, u64), egui::TextureHandle)>,
 }
@@ -27,9 +29,12 @@ struct LibraryUi {
 /// Graphic, a play triangle for Animation, a framed square for Button.
 fn kind_icon(ui: &mut egui::Ui, kind: SymbolKind) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
-    let p = ui.painter();
-    let c = r.center();
-    let col = ui.visuals().text_color();
+    paint_kind(ui.painter(), r.center(), kind, ui.visuals().text_color());
+    resp
+}
+
+/// [`kind_icon`] about `c`.
+fn paint_kind(p: &egui::Painter, c: egui::Pos2, kind: SymbolKind, col: Color32) {
     match kind {
         SymbolKind::Graphic => {
             let pts = vec![
@@ -62,12 +67,76 @@ fn kind_icon(ui: &mut egui::Ui, kind: SymbolKind) -> egui::Response {
             }
         }
     }
-    resp
+}
+
+/// How far from the press (in points) a row must be dragged to be picked up. (egui also calls a press
+/// held for a while a drag, and a hand is never quite still: neither is meant to move a symbol.)
+const PICK_UP: f32 = 8.0;
+
+/// Whether symbol `id` is picked up now, by dragging its `row`: once per press, so Esc lets go of it for
+/// good. `carrying` keeps which one it is until the button is up.
+fn picked_up(ui: &egui::Ui, row: &egui::Response, id: u32, carrying: &mut Option<u32>) -> bool {
+    let far = ui.input(|i| {
+        let from = i.pointer.press_origin();
+        from.zip(i.pointer.latest_pos()).is_some_and(|(a, b)| a.distance(b) >= PICK_UP)
+    });
+    let now = carrying.is_none() && far && row.dragged_by(egui::PointerButton::Primary);
+    if now {
+        *carrying = Some(id);
+    }
+    now
+}
+
+/// The symbol being dragged, shown next to the pointer. (It lands with its middle at the pointer.)
+fn paint_carried(ui: &egui::Ui, name: &str, kind: SymbolKind) {
+    let Some(at) = ui.ctx().pointer_latest_pos() else { return };
+    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("library_carried")));
+    let col = ui.visuals().text_color();
+    let text = p.layout_no_wrap(name.to_owned(), egui::TextStyle::Body.resolve(ui.style()), col);
+    let r = egui::Rect::from_min_size(at + vec2(12.0, 8.0), text.size() + vec2(28.0, 6.0));
+    p.rect_filled(r, 3.0, ui.visuals().window_fill());
+    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::border()), egui::StrokeKind::Inside);
+    paint_kind(&p, r.left_center() + vec2(11.0, 0.0), kind, col);
+    p.galley(r.min + vec2(22.0, 3.0), text, col);
 }
 
 /// What a Bitmap symbol is for.
 pub(crate) fn bitmap_symbol_hint() -> &'static str {
     tl!("You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.")
+}
+
+/// A symbol's row: selected at the press, renamed by a double-click, dragged onto the canvas.
+fn symbol_row(ui: &mut egui::Ui, st: &mut LibraryUi, doc_id: u64, id: u32, name: &str, kind: SymbolKind) {
+    let row = ui
+        .horizontal(|ui| {
+            kind_icon(ui, kind).on_hover_text(crate::i18n::tr_any(kind.label()));
+            if st.selected == Some(id) {
+                theme::current_label(ui, name, Sense::hover());
+            } else {
+                ui.add(egui::Label::new(RichText::new(name)).selectable(false));
+            }
+            ui.add_space(ui.available_width());
+        })
+        .response;
+    let click = ui.interact(
+        row.rect,
+        egui::Id::unique(("library_click", doc_id, id)),
+        Sense::click_and_drag(),
+    );
+    if picked_up(ui, &click, id, &mut st.carrying) {
+        egui::DragAndDrop::set_payload(ui.ctx(), SymbolDrag { doc: doc_id, symbol: id });
+    }
+    if st.carrying == Some(id) && egui::DragAndDrop::has_payload_of_type::<SymbolDrag>(ui.ctx()) {
+        paint_carried(ui, name, kind);
+    }
+    let click = click.on_hover_text(tl!("Drag onto the canvas to place an instance; double-click to rename"));
+    // (At the press, however long it is held then.)
+    if click.is_pointer_button_down_on() || click.clicked() {
+        st.selected = Some(id);
+    }
+    if click.double_clicked() {
+        st.renaming = Some((id, name.to_owned()));
+    }
 }
 
 pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
@@ -144,8 +213,10 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.label(crate::i18n::trn(symbols.len() as u64, "{n} item", "{n} items"));
     let mut rename: Option<(u32, String)> = None;
     let mut edit: Option<u32> = None;
+    if !ui.input(|i| i.pointer.primary_down()) {
+        st.carrying = None;
+    }
     for (id, name, kind) in &symbols {
-        let selected = st.selected == Some(*id);
         if st.renaming.as_ref().is_some_and(|(r, _)| r == id) {
             ui.horizontal(|ui| {
                 kind_icon(ui, *kind);
@@ -164,42 +235,7 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
             });
             continue;
         }
-        // Only the icon and name are the drag source: egui centres what's dragged on the
-        // pointer, so a full-width row would show its name far left of it.
-        let row = ui
-            .horizontal(|ui| {
-                ui.dnd_drag_source(
-                    egui::Id::unique(("library_row", doc_id, *id)),
-                    SymbolDrag {
-                        doc: doc_id,
-                        symbol: *id,
-                    },
-                    |ui| {
-                        ui.horizontal(|ui| {
-                            kind_icon(ui, *kind).on_hover_text(crate::i18n::tr_any(kind.label()));
-                            if selected {
-                                theme::current_label(ui, name.as_str(), Sense::hover());
-                            } else {
-                                ui.add(egui::Label::new(RichText::new(name)).selectable(false));
-                            }
-                        });
-                    },
-                );
-                ui.add_space(ui.available_width());
-            })
-            .response;
-        let click = ui.interact(
-            row.rect,
-            egui::Id::unique(("library_click", doc_id, *id)),
-            Sense::click(),
-        );
-        let click = click.on_hover_text(tl!("Drag onto the canvas to place an instance; double-click to rename"));
-        if click.clicked() {
-            st.selected = Some(*id);
-        }
-        if click.double_clicked() {
-            st.renaming = Some((*id, name.clone()));
-        }
+        symbol_row(ui, &mut st, doc_id, *id, name, *kind);
     }
     if symbols.is_empty() {
         ui.weak(tl!("No symbols. Select objects and press F8 (Modify > Symbol > Convert to Symbol)."));
@@ -300,4 +336,45 @@ fn render_preview(d: &firecraft_engine::DocState, id: u32) -> Option<firecraft_r
         ..firecraft_raster::transform::Affine::IDENTITY
     };
     firecraft_raster::transform::transform_image(&img, 0, 0, &m).map(|(i, _, _)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton, Pos2, pos2};
+
+    /// Which frame (counted from the press) picks the row up, with the pointer at `at` in each, 0.5 s apart.
+    fn frames_picking_up(at: &[Pos2]) -> Vec<usize> {
+        let ctx = egui::Context::default();
+        let mut carrying = None;
+        let mut out = Vec::new();
+        let press = |pos| Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() };
+        // (Two frames before the press, for egui to know the row.)
+        for k in 0..at.len() + 2 {
+            let pos = at[k.saturating_sub(2)];
+            let mut events = vec![Event::PointerMoved(pos)];
+            if k == 2 {
+                events.push(press(pos));
+            }
+            let input = egui::RawInput { events, time: Some(k as f64 * 0.5), ..Default::default() };
+            let mut shown = ctx.run_ui(input, |ui| {
+                let rect = egui::Rect::from_min_size(pos2(10.0, 10.0), vec2(200.0, 16.0));
+                let row = ui.interact(rect, egui::Id::unique("row"), Sense::click_and_drag());
+                if picked_up(ui, &row, 5, &mut carrying) {
+                    out.push(k - 2);
+                }
+            });
+            shown.textures_delta.clear();
+        }
+        assert_eq!(carrying, (!out.is_empty()).then_some(5));
+        out
+    }
+
+    #[test]
+    fn a_symbol_is_only_picked_up_by_dragging_it() {
+        let p = |x: f32| pos2(50.0 + x, 18.0);
+        assert!(frames_picking_up(&[p(0.0); 8]).is_empty(), "held still for long");
+        assert!(frames_picking_up(&[p(0.0), p(3.0), p(-4.0), p(6.0), p(2.0)]).is_empty(), "an unsteady hand");
+        assert_eq!(frames_picking_up(&[p(0.0), p(4.0), p(20.0), p(60.0), p(0.0), p(80.0)]), [2], "once");
+    }
 }

@@ -235,6 +235,8 @@ turned themselves.
   inside a Symbol Editor (Convert to Symbol there) join the document's Library.
 * **Save** in the Symbol Editor saves the document the symbol belongs to (MX doesn't save from
   the Symbol Editor; with live updates, saving the document is the useful meaning).
+* **Dragging from the Library**: a press on a symbol's row selects it, however long it is held; the symbol is
+  picked up once the pointer is 8 pixels away and placed only where it is dropped on a canvas. Esc lets go of it.
 * The Pointer picks a symbol instance where its content is (its distorted shape), not
   anywhere inside its dotted bounding rectangle as Fireworks does. Kept deliberately; noted in
   case it matters later (e.g. clicking a heavily distorted instance near its corners).
