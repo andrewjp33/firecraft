@@ -1496,8 +1496,8 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
         ui.label(crate::i18n::trf("Frame {n}", &[("n", &(frame + 1).to_string())]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // The Delete Selection icon ends where the Options icon in the title bar does
-            // (`theme::group_menu_rect`): away from the very edge, where the dock's scroll bar is.
-            ui.add_space(if theme::pal().modern { 5.5 } else { 3.5 });
+            // (`theme::group_menu_rect`): clear of the dock's scroll bar.
+            ui.add_space(if theme::pal().modern { 5.5 } else { 10.5 });
             if icons::glyph_button(ui, Glyph::Trash, 16.0, true)
                 .on_hover_text(tl!("Delete Selection"))
                 .clicked()
