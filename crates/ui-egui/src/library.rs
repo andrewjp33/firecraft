@@ -321,11 +321,15 @@ pub fn panel(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The symbol's first frame, at most 200 px across.
+/// The symbol's first frame, at most 200 px across. `None`: nothing to show (a texture without pixels
+/// ends the program: a symbol too big for a picture did so until 2026-12-31).
 fn render_preview(d: &firecraft_engine::DocState, id: u32) -> Option<firecraft_raster::RgbaImage> {
     let mut doc = d.symbol_picture(id)?;
     doc.canvas = Some(firecraft_raster::Rgba::WHITE);
     let img = doc.render(0);
+    if img.width() == 0 || img.height() == 0 {
+        return None;
+    }
     let scale = (200.0 / img.width().max(img.height()) as f64).min(1.0);
     if scale >= 1.0 {
         return Some(img);
@@ -342,6 +346,27 @@ fn render_preview(d: &firecraft_engine::DocState, id: u32) -> Option<firecraft_r
 mod tests {
     use super::*;
     use egui::{Event, PointerButton, Pos2, pos2};
+
+    /// Every symbol gets a preview the graphics card takes: one warped to an enormous size ended the program.
+    #[test]
+    fn a_preview_has_pixels_and_fits() {
+        use firecraft_doc::{Bitmap, Element, ElementKind, SymbolKind};
+        use firecraft_raster::{Rgba, RgbaImage, transform::Affine};
+        for scale in [1.0, 300.0] {
+            let mut d = firecraft_engine::DocState::new(firecraft_doc::Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            let image = RgbaImage::new(300, 300, Rgba::new(200, 0, 0, 255));
+            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x: 0, y: 0, image })), "Add");
+            d.selection = vec![firecraft_engine::ElementRef::new(0, 0)];
+            d.convert_to_symbol("In", SymbolKind::Graphic).expect("a symbol");
+            let r = d.selection[0];
+            let e = d.element(r).cloned().expect("it");
+            d.transform_from(&[(r, e)], &Affine { a: scale, d: scale, ..Affine::IDENTITY }, "Scale");
+            let id = d.convert_to_symbol("Out", SymbolKind::Graphic).expect("a symbol");
+            let p = render_preview(&d, id).expect("a preview");
+            assert!((1..=201).contains(&p.width()) && (1..=201).contains(&p.height()), "{}x{}", p.width(), p.height());
+            assert!(p.pixels().iter().any(|p| p.r > 150 && p.g < 100), "the red shows at {scale}");
+        }
+    }
 
     /// Which frame (counted from the press) picks the row up, with the pointer at `at` in each, 0.5 s apart.
     fn frames_picking_up(at: &[Pos2]) -> Vec<usize> {

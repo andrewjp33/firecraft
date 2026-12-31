@@ -6,6 +6,7 @@
 // which clippy::indexing_slicing can't see.
 #![allow(clippy::indexing_slicing)]
 
+use crate::tiles::TiledTexture;
 use egui::{Color32, Pos2, Rect, Sense, Stroke, vec2};
 use firecraft_doc::Fill;
 use firecraft_engine::{PATTERN, WEB_DITHER, fill_label, new_pattern};
@@ -370,7 +371,7 @@ pub struct Window {
     target: Target,
     at: Pos2,
     /// The Pattern preview's texture and the pattern it shows.
-    preview: Option<(String, egui::TextureHandle)>,
+    preview: Option<(String, TiledTexture)>,
     /// Whether Fireworks' patterns are listed (else the list says where to set their folder).
     fireworks_patterns: bool,
 }
@@ -396,20 +397,8 @@ fn current(app: &FireCraftApp, target: Target) -> Option<Option<Fill>> {
 /// The Pattern preview's size (FirePixel's pop-up).
 const PREVIEW: egui::Vec2 = vec2(250.0, 123.0);
 
-fn preview_texture(ui: &egui::Ui, p: &firecraft_raster::pattern::PatternFill) -> egui::TextureHandle {
-    let (w, h) = (p.image.width() as usize, p.image.height() as usize);
-    let pixels = (0..h as i64)
-        .flat_map(|y| (0..w as i64).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let c = p.image.get(x, y).unwrap_or(Rgba::TRANSPARENT);
-            Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
-        })
-        .collect();
-    ui.ctx().load_texture(
-        "pattern_preview",
-        egui::ColorImage::new([w, h], pixels),
-        egui::TextureOptions::NEAREST,
-    )
+fn preview_texture(ui: &egui::Ui, p: &firecraft_raster::pattern::PatternFill) -> TiledTexture {
+    TiledTexture::new(ui.ctx(), "pattern_preview", &p.image, egui::TextureOptions::NEAREST)
 }
 
 fn body(
@@ -466,11 +455,10 @@ fn body(
         };
         let painter = ui.painter().with_clip_rect(r);
         let tile = vec2(p.image.width().max(1) as f32, p.image.height().max(1) as f32);
-        let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         for row in 0..(PREVIEW.y / tile.y).ceil() as i32 {
             for col in 0..(PREVIEW.x / tile.x).ceil() as i32 {
                 let at = r.min + vec2(col as f32 * tile.x, row as f32 * tile.y);
-                painter.image(texture.id(), Rect::from_min_size(at, tile), uv, Color32::WHITE);
+                texture.paint(&painter, Rect::from_min_size(at, tile));
             }
         }
         painter.rect_stroke(

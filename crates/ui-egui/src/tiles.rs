@@ -62,6 +62,11 @@ impl TiledTexture {
         }
     }
 
+    /// The picture's size in pixels.
+    pub(crate) fn size(&self) -> egui::Vec2 {
+        egui::vec2(self.width as f32, self.height as f32)
+    }
+
     /// Show `img` instead (any size).
     pub(crate) fn set(&mut self, ctx: &egui::Context, name: &str, img: &RgbaImage, options: TextureOptions) {
         if (img.width() as usize, img.height() as usize) != (self.width, self.height) || self.side != tile_side(ctx) {

@@ -29,7 +29,7 @@ pub struct TextEditor {
     work: DocState,
     tool: TextTool,
     /// The drawn working copy, for (revision, view, width).
-    preview: Option<(PreviewKey, egui::TextureHandle, egui::Pos2)>,
+    preview: Option<(PreviewKey, crate::tiles::TiledTexture, egui::Pos2)>,
 }
 
 /// Whether Text > Editor... has something to edit.
@@ -332,28 +332,15 @@ pub fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             {
                 let shown = engine::display_copy(t, view.font, view.size_color);
                 *preview = engine::rasterize(&shown).map(|b| {
-                    let size = [b.image.width() as usize, b.image.height() as usize];
-                    let pixels: Vec<u8> = b
-                        .image
-                        .pixels()
-                        .iter()
-                        .flat_map(|p| [p.r, p.g, p.b, p.a])
-                        .collect();
-                    let image = egui::ColorImage::from_rgba_unmultiplied(size, &pixels);
-                    let tex =
-                        ui.ctx()
-                            .load_texture("text_editor_preview", image, egui::TextureOptions::NEAREST);
+                    // (In tiles: text can be larger than one texture.)
+                    let options = egui::TextureOptions::NEAREST;
+                    let tex = crate::tiles::TiledTexture::new(ui.ctx(), "text_editor_preview", &b.image, options);
                     (key, tex, egui::pos2(b.x as f32, b.y as f32))
                 });
             }
             if let Some((_, tex, at)) = preview.as_ref() {
                 let min = rect.min + at.to_vec2();
-                painter.image(
-                    tex.id(),
-                    egui::Rect::from_min_size(min, tex.size_vec2()),
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
+                tex.paint(&painter, egui::Rect::from_min_size(min, tex.size()));
             }
             let vp = crate::Viewport {
                 origin: rect.min,

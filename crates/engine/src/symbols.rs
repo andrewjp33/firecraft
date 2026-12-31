@@ -42,8 +42,8 @@ pub struct SymbolLink {
 const EDITOR_MARGIN: f64 = 500.0;
 
 /// The most pixels a Symbol Editor's canvas gets, as long as [`EDITOR_MARGIN`] fits, and how much of a
-/// symbol it takes in each way: a perspective can stretch one to any size (71365 x 93339, 26 GB, for
-/// circles_hi_bs3_rot2_fc.png). The rest lies outside the canvas.
+/// symbol it takes in each way: a perspective can stretch one to any size (71365 x 93339 for
+/// circles_hi_bs3_rot2_fc.png, more than a picture can have). The rest lies outside the canvas.
 const EDITOR_PIXELS: f64 = 64e6;
 const EDITOR_CONTENT: f64 = 8000.0;
 

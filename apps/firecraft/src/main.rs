@@ -393,11 +393,9 @@ fn env_logger_init() {
     if to_file {
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            log::error!(
-                "FireCraft {} crashed: {info}\n{}",
-                env!("CARGO_PKG_VERSION"),
-                std::backtrace::Backtrace::force_capture()
-            );
+            // The message first: finding the functions' names takes memory and stack, and can fail too.
+            log::error!("FireCraft {} crashed: {info}", env!("CARGO_PKG_VERSION"));
+            log::error!("{}", std::backtrace::Backtrace::force_capture());
             default(info);
         }));
     }
