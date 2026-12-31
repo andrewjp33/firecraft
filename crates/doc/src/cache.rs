@@ -351,8 +351,11 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
     let mut pieces = Vec::new();
     if pass_through {
         let inner = ctx.deeper(&local);
-        for c in local.pass_through_children(ctx) {
-            collect_pieces(&c, &inner, &mut pieces);
+        let children = local.pass_through_children(ctx);
+        if !children.iter().all(|c| collect_pieces(c, &inner, &mut pieces)) {
+            // One is too big to keep (a perspective near its horizon): what shows of it is drawn each time.
+            units.pop();
+            return direct(units);
         }
     } else if let Some((rx, ry, rw, rh)) = local.full_region(ctx) {
         // The same whole-object region as an uncached render.
@@ -394,10 +397,11 @@ fn collect_units<'a>(el: &Element, ctx: &RenderCtx<'a>, cache: &mut RenderCache,
 
 /// The pixels a pass-through instance's child draws, as pieces (in the anchor-relative space
 /// the child is in), entering nested pass-through objects as [`Element::render_onto`] does.
-/// Children without a known size are skipped (instances are bounded by their symbol).
-fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) {
+/// `false`: one with something to show has no known size, or is too big. (They were left out until
+/// 2026-12-31: a symbol in a strong perspective inside another vanished at some angles.)
+fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) -> bool {
     if !el.visible || el.opacity <= 0.0 {
-        return;
+        return true;
     }
     if el.is_pass_through() {
         let inner = if matches!(el.kind, ElementKind::Instance { .. }) {
@@ -405,14 +409,13 @@ fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) {
         } else {
             *ctx
         };
-        for c in el.pass_through_children(ctx) {
-            collect_pieces(&c, &inner, out);
-        }
-        return;
+        return el.pass_through_children(ctx).iter().all(|c| collect_pieces(c, &inner, out));
     }
-    if let Some((rx, ry, rw, rh)) = el.full_region(ctx)
-        && let Some((img, x, y)) = el.pixels(rx, ry, rw, rh, ctx)
-    {
+    let Some((rx, ry, rw, rh)) = el.full_region(ctx) else {
+        // (Without bounds there is nothing to see: an empty symbol.)
+        return el.deep_bounds(ctx).is_none();
+    };
+    if let Some((img, x, y)) = el.pixels(rx, ry, rw, rh, ctx) {
         let (img, cut_x, cut_y) = img.trimmed();
         out.push(Piece {
             image: Arc::new(img),
@@ -421,6 +424,7 @@ fn collect_pieces(el: &Element, ctx: &RenderCtx, out: &mut Vec<Piece>) {
             blend: Some((el.opacity_byte(), el.blend)),
         });
     }
+    true
 }
 
 /// A key for what a symbol's contents look like, independent of where its instance puts them.

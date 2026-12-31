@@ -112,6 +112,12 @@ that grew from an edge.
 Where CS placed an instance (`ATMv`, [fireworks-png.md](../fireworks-png.md)) goes along when FireCraft
 moves it: before 2026-12-20 it stayed, and CS6 stretched a moved 9-slice symbol's bitmap differently.
 
+**Strong perspectives** (2026-12-31): a corner near the horizon, a transparent one too, makes an instance's box
+enormous (4569 x 15556 for a shape 220 pixels wide, circles_hi_bs3_rot2_fc.png). FireCraft draws where there are pixels
+(`Element::warped_pixels_box`), and what is still too big to keep as it shows. The Symbol Editor's canvas goes by the
+same, takes in at most 8000 pixels of a symbol each way, and leaves less room around a large one (64 million pixels in
+all, at least 500 on each side).
+
 Opening a symbol: double-clicking an instance with the Pointer (or Select Behind), or with the
 Subselection tool (as in Fireworks MX), which reaches an instance inside groups and masks: a
 selected instance under the pointer first (chosen in the Layers panel, inside a mask too; a

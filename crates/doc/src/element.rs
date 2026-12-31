@@ -1009,7 +1009,7 @@ impl Slices {
         }
         match self {
             Self::Correct(mx, my) => e.map_slices(mx, my, true, &|b| b.stretch(mx, my)),
-            Self::Classic(c, _) => c.apply(e, Some(ctx).filter(|_| !self.idle())),
+            Self::Classic(c, _) => c.apply(e, (!self.idle()).then_some(ctx)),
             Self::Picture(mx, my, nearest) => e.map_slices(mx, my, true, &|b| {
                 if let Some(drawn) = b.sliced((mx, my), None, *nearest) {
                     *b = drawn;
@@ -1950,7 +1950,13 @@ impl Element {
         self.kind = if matrix.is_affine() {
             ElementKind::Group(self.instance_elements(ctx).unwrap_or_default())
         } else {
-            let picture = self.full_region(ctx).and_then(|(x, y, w, h)| {
+            // (Too big for a picture: what is around its middle.)
+            let middle = || {
+                let (x, y, w, h) = self.deep_bounds(ctx)?;
+                let (x0, y0, x1, y1) = perspective_window(x + w / 2.0, y + h / 2.0);
+                Some((x0, y0, (x1 - x0) as u32, (y1 - y0) as u32))
+            };
+            let picture = self.full_region(ctx).or_else(middle).and_then(|(x, y, w, h)| {
                 let (image, dx, dy) = self.rasterize(x, y, w, h, ctx)?;
                 Some(ElementKind::Bitmap(Bitmap { x: x + dx, y: y + dy, image }))
             });
@@ -2584,6 +2590,8 @@ impl Element {
     /// part is rendered).
     pub fn full_region(&self, ctx: &RenderCtx) -> Option<(i64, i64, u32, u32)> {
         const MAX_PIXELS: i64 = 40_000_000;
+        // Above this it is worth finding out where one in perspective has pixels.
+        const LARGE: i64 = 2_000_000;
         if let Some(b) = &self.preview {
             return Some((b.x, b.y, b.image.width(), b.image.height()));
         }
@@ -2616,9 +2624,38 @@ impl Element {
             _ => (bx, by, bw, bh, self.max_stroke().ceil() as i64),
         };
         let m = self.effect_margin() + stroke + 2;
-        let (x, y) = (bx.floor() as i64 - m, by.floor() as i64 - m);
-        let (w, h) = ((bx + bw).ceil() as i64 + m - x, (by + bh).ceil() as i64 + m - y);
-        (w > 0 && h > 0 && w * h <= MAX_PIXELS).then_some((x, y, w as u32, h as u32))
+        let region = |(bx, by, bw, bh): (f64, f64, f64, f64), most: i64| {
+            let (x, y) = (bx.floor() as i64 - m, by.floor() as i64 - m);
+            let (w, h) = ((bx + bw).ceil() as i64 + m - x, (by + bh).ceil() as i64 + m - y);
+            (w > 0 && h > 0 && w.saturating_mul(h) <= most).then_some((x, y, w as u32, h as u32))
+        };
+        let all = (bx, by, bw, bh);
+        region(all, LARGE)
+            .or_else(|| region(self.warped_pixels_box(ctx)?, MAX_PIXELS))
+            .or_else(|| region(all, MAX_PIXELS))
+    }
+
+    /// Where an instance in perspective has pixels: a transparent corner of a bitmap in it that comes near
+    /// the perspective's horizon makes its box enormous (4569 x 15556 for a shape 220 pixels wide,
+    /// circles_hi_bs3_rot2_fc.png). `None`: not in perspective, sliced, or reaching the horizon.
+    pub fn warped_pixels_box(&self, ctx: &RenderCtx) -> Option<(f64, f64, f64, f64)> {
+        let ElementKind::Instance { matrix, .. } = &self.kind else { return None };
+        if matrix.is_affine() || self.nine_split(ctx).is_some() {
+            return None;
+        }
+        let inner = ctx.deeper(self);
+        let children = self.symbol_elements(ctx)?;
+        let (x, y, w, h) = union_rects(&mut children.iter().filter(|c| c.visible).filter_map(|c| match &c.kind {
+            ElementKind::Bitmap(b) if c.effect_margin() == 0 && c.preview.is_none() => {
+                let (x, y, w, h) = b.image.content_rect()?;
+                Some((b.x as f64 + f64::from(x), b.y as f64 + f64::from(y), f64::from(w), f64::from(h)))
+            }
+            _ => c.visual_bounds(&inner),
+        }))?;
+        // All of it on this side of the horizon.
+        let depth = |x: f64, y: f64| (matrix.g * x + matrix.h * y + matrix.i) * matrix.i.signum();
+        let near = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)].iter().all(|p| depth(p.0, p.1) > 1e-9);
+        near.then(|| matrix.map_rect(x, y, w, h))
     }
 
     /// The region of a perspective instance whose contents have strokes or effects, which reach

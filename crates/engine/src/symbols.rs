@@ -41,6 +41,12 @@ pub struct SymbolLink {
 /// added on each side, so there's space to work in all around it).
 const EDITOR_MARGIN: f64 = 500.0;
 
+/// The most pixels a Symbol Editor's canvas gets, as long as [`EDITOR_MARGIN`] fits, and how much of a
+/// symbol it takes in each way: a perspective can stretch one to any size (71365 x 93339, 26 GB, for
+/// circles_hi_bs3_rot2_fc.png). The rest lies outside the canvas.
+const EDITOR_PIXELS: f64 = 64e6;
+const EDITOR_CONTENT: f64 = 8000.0;
+
 /// 9-slice guides at a rectangle's thirds: (left, right, top, bottom).
 pub fn thirds(x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
     (
@@ -694,12 +700,35 @@ impl DocState {
         });
     }
 
+    /// The part of `sym` its editor's canvas is made for: its content, or of one too big what has pixels,
+    /// about the symbol's origin.
+    fn editor_box(&self, sym: &Symbol) -> Option<Bounds> {
+        let all = sym.content_bounds()?;
+        if all.2 <= EDITOR_CONTENT && all.3 <= EDITOR_CONTENT {
+            return Some(all);
+        }
+        let ctx = self.object_ctx();
+        let shown = |e: &Element| e.warped_pixels_box(&ctx).or_else(|| e.bounds());
+        let art = sym.layers.iter().filter(|l| !l.web).flat_map(|l| l.elements(0)).filter_map(shown);
+        let paint = sym.retouch.paint.as_ref().and_then(Element::bounds);
+        let (x, y, w, h) = crate::union(art.chain(paint)).unwrap_or(all);
+        let fit = |at: f64, size: f64| {
+            let from = at.max((-EDITOR_CONTENT / 2.0).min(at + size - EDITOR_CONTENT));
+            (from, size.min(EDITOR_CONTENT))
+        };
+        let ((x, w), (y, h)) = (fit(x, w), fit(y, h));
+        Some((x, y, w, h))
+    }
+
     /// The symbol's content as an editable document for the Symbol Editor, and the offset from
     /// symbol space to its canvas.
     pub fn symbol_document(&self, id: u32) -> Option<(Document, (f64, f64))> {
         let sym = self.doc.symbols.iter().find(|s| s.id == id)?;
-        let (bx, by, bw, bh) = sym.content_bounds().unwrap_or((-50.0, -50.0, 100.0, 100.0));
-        let margin = EDITOR_MARGIN.max(bw.max(bh));
+        let (bx, by, bw, bh) = self.editor_box(sym).unwrap_or((-50.0, -50.0, 100.0, 100.0));
+        let mut margin = EDITOR_MARGIN.max(bw.max(bh));
+        while margin > EDITOR_MARGIN && (bw + 2.0 * margin) * (bh + 2.0 * margin) > EDITOR_PIXELS {
+            margin = EDITOR_MARGIN.max(margin * 0.9);
+        }
         let offset = ((margin - bx).round(), (margin - by).round());
         let (w, h) = (
             (bw + 2.0 * margin).ceil() as u32,
@@ -1046,7 +1075,7 @@ impl Session {
             .symbols
             .iter()
             .find(|s| s.id == id)
-            .and_then(Symbol::content_bounds);
+            .and_then(|s| parent.editor_box(s));
         let nine = parent
             .doc
             .symbols
@@ -1069,6 +1098,13 @@ impl Session {
             d.symbol_nine = nine;
             // Open on the content (and the symbol's origin), not the whole canvas.
             d.view_focus = Some(match content {
+                // (Of a symbol in a strong perspective the origin can be far outside the canvas.)
+                Some((x, y, w, h))
+                    if !(0.0..=f64::from(d.doc.width)).contains(&offset.0)
+                        || !(0.0..=f64::from(d.doc.height)).contains(&offset.1) =>
+                {
+                    (x + offset.0, y + offset.1, w, h)
+                }
                 Some((x, y, w, h)) => {
                     let (x0, y0) = (x.min(0.0), y.min(0.0));
                     let (x1, y1) = ((x + w).max(0.0), (y + h).max(0.0));
@@ -2187,6 +2223,63 @@ mod tests {
             let (w, w2) = (own.2 - own.0, wide.2 - wide.0);
             assert!(w > 10 && w2 as f64 > w as f64 * 1.5, "{classic}: {own:?} {wide:?}");
         }
+    }
+
+    /// A symbol in a strong perspective inside another stays on the canvas however big its box gets: it
+    /// vanished where that passed 40 million pixels (circles_hi_bs3_rot2_fc.png). Nor does its Symbol
+    /// Editor get a canvas that big.
+    #[test]
+    fn a_symbol_warped_to_its_horizon_shows_inside_another() {
+        // Colored in the middle (`margin` around it transparent), a corner close to the horizon.
+        let warped = |margin: i64, classic: bool, turn: f64| {
+            let mut d = DocState::new(Document::new(300, 300, 72.0, Some(Rgba::WHITE)));
+            let mut image = firecraft_raster::RgbaImage::new(600, 600, Rgba::TRANSPARENT);
+            for (x, y) in (margin..600 - margin).flat_map(|x| (margin..600 - margin).map(move |y| (x, y))) {
+                image.set(x, y, Rgba::new(200, (x / 3) as u8, (y / 3) as u8, 255));
+            }
+            let b = firecraft_doc::Bitmap { x: -150, y: -150, image };
+            d.add_element(Element::new(ElementKind::Bitmap(b)), "Add");
+            d.selection = vec![ElementRef::new(0, 0)];
+            d.convert_to_symbol("In", SymbolKind::Bitmap).expect("a symbol");
+            let r = d.selection[0];
+            let e = d.element(r).cloned().expect("it");
+            let about = |m: Affine| Affine::translate(150.0, 150.0).then(&m).then(&Affine::translate(-150.0, -150.0));
+            let (sin, cos) = turn.sin_cos();
+            let m = Affine { a: 0.4, d: 0.3, g: -0.0009, h: -0.0009, i: 0.5415, ..Affine::IDENTITY };
+            let m = about(m.then(&Affine { a: cos, b: sin, c: -sin, d: cos, ..Affine::IDENTITY }));
+            d.transform_from(&[(r, e)], &m, "Distort");
+            let id = d.convert_to_symbol("Out", SymbolKind::Bitmap).expect("a symbol");
+            d.doc.mx_perspective = classic;
+            (d, id)
+        };
+        let mut large = 0;
+        for margin in [150, 0] {
+            for classic in [false, true] {
+                for turn in [0.0, 0.4, 0.8, 1.6] {
+                    let (d, id) = warped(margin, classic, turn);
+                    let plain = d.doc.render(0);
+                    let mut cache = firecraft_doc::RenderCache::new();
+                    assert!(d.doc.render_cached(0, &mut cache) == plain, "{margin} {classic} {turn}");
+                    let colored = plain.pixels().iter().filter(|p| p.g < 230).count();
+                    assert!(colored > 2000, "{margin} {classic} {turn}: {colored}");
+                    let (_, _, w, h) = d.element(d.selection[0]).and_then(Element::bounds).expect("its box");
+                    large += usize::from(w * h > 40e6);
+                    // In its editor, what shows is on the canvas.
+                    let mut s = Session { docs: vec![d], active: 0, ..Session::default() };
+                    s.edit_symbol(0, id);
+                    let editor = &s.docs[1];
+                    let (w, h) = (f64::from(editor.doc.width), f64::from(editor.doc.height));
+                    assert!(w * h < 90e6, "{w}x{h}");
+                    let (fx, fy, fw, fh) = editor.view_focus.expect("a view");
+                    assert!(fx >= 0.0 && fy >= 0.0 && fx + fw <= w && fy + fh <= h, "{margin} {turn}: the view is on it");
+                    if w * h < 8e6 {
+                        let shown = editor.doc.render(0).pixels().iter().filter(|p| p.a > 0).count();
+                        assert!(shown > 2000, "{margin} {classic} {turn}: {shown} in the editor");
+                    }
+                }
+            }
+        }
+        assert!(large >= 4, "{large} with a box past the limit");
     }
 
     /// While an object is turned in a Symbol Editor as a picture (a slow one, or a large zoom), the

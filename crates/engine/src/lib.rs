@@ -2053,7 +2053,7 @@ impl DocState {
     }
 
     /// Drawing this document's objects on their own, in the current frame.
-    fn object_ctx(&self) -> firecraft_doc::RenderCtx<'_> {
+    pub(crate) fn object_ctx(&self) -> firecraft_doc::RenderCtx<'_> {
         firecraft_doc::RenderCtx {
             mx_perspective: self.doc.mx_perspective,
             symbols: &self.doc.symbols,

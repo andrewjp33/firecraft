@@ -760,7 +760,8 @@ pub(crate) fn picture_preview(
         eprintln!("{what} preview: {kind} ({ms:.1} ms to render {} objects)", originals.len());
     }
     // The pictures: the objects as they look now.
-    (!quick).then(|| d.pictures(originals))
+    // (One too big for a picture: none, or it would stand still.)
+    (!quick).then(|| d.pictures(originals)).filter(|p| p.len() == originals.len())
 }
 
 /// The box a lone symbol is drawn in, where that isn't its own (hidden fractions in its matrix).
