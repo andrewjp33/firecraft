@@ -1211,14 +1211,14 @@ fn object_shortcuts(app: &mut FireCraftApp, ctx: &egui::Context) {
     {
         app.session.tool = Tool::Scale;
     }
-    for (_, _, how, key) in ARRANGE_KEYS {
-        let m = if matches!(how, Arrange::BringToFront | Arrange::SendToBack) {
-            shift
-        } else {
-            cmd
-        };
-        if pressed(m, key) {
-            with_doc(app, |d| d.arrange(how));
+    // To Front and to Back first, whatever the menu's order: Ctrl+Up/Down also match with Shift
+    // held.
+    for m in [shift, cmd] {
+        for (_, _, how, key) in ARRANGE_KEYS {
+            let all_the_way = matches!(how, Arrange::BringToFront | Arrange::SendToBack);
+            if all_the_way == m.shift && pressed(m, key) {
+                with_doc(app, |d| d.arrange(how));
+            }
         }
     }
     for (how, key) in [
@@ -2167,6 +2167,50 @@ mod tests {
         assert_eq!(fine_step(10.0, 0.25), 10.0);
     }
     use firecraft_raster::{Rgba, RgbaImage};
+
+    /// The stacking order (0: the back) of five objects after pressing `key` with `modifiers`,
+    /// with object 2 selected.
+    fn order_after(modifiers: egui::Modifiers, key: egui::Key) -> Vec<i32> {
+        use firecraft_doc::{Bitmap, Document, Element, ElementKind};
+        use firecraft_engine::{DocState, ElementRef};
+        struct NoPlatform;
+        impl crate::Platform for NoPlatform {
+            fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
+                None
+            }
+            fn save_file(&mut self, _: &str, _: &[u8]) -> crate::SaveStatus {
+                crate::SaveStatus::Cancelled
+            }
+        }
+        let mut d = DocState::new(Document::new(100, 100, 72.0, Some(Rgba::WHITE)));
+        for x in 0..5 {
+            let image = RgbaImage::new(5, 5, Rgba::new(200, 0, 0, 255));
+            d.add_element(Element::new(ElementKind::Bitmap(Bitmap { x, y: 0, image })), "Add");
+        }
+        d.selection = vec![ElementRef::new(0, 2)];
+        let mut app = crate::FireCraftApp::new(Box::new(NoPlatform));
+        app.session.docs.push(d);
+        app.session.active = 0;
+        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let input = egui::RawInput { events: vec![event], ..Default::default() };
+        let ctx = egui::Context::default();
+        ctx.run_ui(input, |ui| super::shortcuts(&mut app, ui.ctx())).textures_delta.clear();
+        let elements = &app.session.docs[0].doc.layers[0].elements(0);
+        let x = |e: &Element| if let ElementKind::Bitmap(b) = &e.kind { b.x as i32 } else { -1 };
+        elements.iter().map(x).collect()
+    }
+
+    /// Ctrl+Up/Down also match with Shift held, so they mustn't take Ctrl+Shift+Up/Down.
+    #[test]
+    fn arrange_keys_with_shift_go_all_the_way() {
+        use egui::{Key, Modifiers};
+        let cmd = Modifiers::CTRL | Modifiers::COMMAND;
+        let shift = cmd | Modifiers::SHIFT;
+        assert_eq!(order_after(shift, Key::ArrowDown), [2, 0, 1, 3, 4], "Send to Back");
+        assert_eq!(order_after(cmd, Key::ArrowDown), [0, 2, 1, 3, 4], "Send Backward");
+        assert_eq!(order_after(cmd, Key::ArrowUp), [0, 1, 3, 2, 4], "Bring Forward");
+        assert_eq!(order_after(shift, Key::ArrowUp), [0, 1, 3, 4, 2], "Bring to Front");
+    }
 
     /// What a browser's premultiplied decode and re-encode does to a pixel.
     fn premultiplied(p: Rgba) -> Rgba {
