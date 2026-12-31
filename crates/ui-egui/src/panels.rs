@@ -1108,14 +1108,9 @@ fn row_end(ui: &mut egui::Ui) {
 /// Room at the right end of the rows of a list that scrolls (`count` rows, `height` high): its scroll
 /// bar shows over them.
 fn bar_room(ui: &egui::Ui, count: usize, height: f32) -> f32 {
-    let scrolls = count as f32 * (height + ui.spacing().item_spacing.y) > LIST_HEIGHT;
-    if scrolls { bar_width(ui) } else { 0.0 }
-}
-
-/// How far a scroll bar reaches in from the right edge when the pointer is on it.
-fn bar_width(ui: &egui::Ui) -> f32 {
-    let scroll = ui.spacing().scroll;
-    scroll.bar_width + scroll.bar_outer_margin
+    let spacing = ui.spacing();
+    let scrolls = count as f32 * (height + spacing.item_spacing.y) > LIST_HEIGHT;
+    if scrolls { spacing.scroll.bar_width + spacing.scroll.bar_outer_margin } else { 0.0 }
 }
 
 /// A row's name, the text only (the row takes the clicks), cut off with an ellipsis where it must.
@@ -1500,10 +1495,9 @@ fn layers(app: &mut FireCraftApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(crate::i18n::trf("Frame {n}", &[("n", &(frame + 1).to_string())]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // Clear of the dock's scroll bar, which shows over the panels when they are taller
-            // than the window (always, so that the buttons stay put when it comes and goes), and
-            // a little more, so that a near miss doesn't scroll.
-            ui.add_space(bar_width(ui) + 4.0);
+            // The icons clear of the dock's scroll bar, which shows over the panels when they are
+            // taller than the window (always, so that the buttons stay put when it comes and goes).
+            ui.add_space(8.0);
             if icons::glyph_button(ui, Glyph::Trash, 16.0, true)
                 .on_hover_text(tl!("Delete Selection"))
                 .clicked()
