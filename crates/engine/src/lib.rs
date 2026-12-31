@@ -606,6 +606,9 @@ pub struct DocState {
     /// Symbol Editor: the symbol's 9-slice guides (left, right, top, bottom; symbol space),
     /// edited here and written back with the content.
     pub symbol_nine: Option<(f64, f64, f64, f64)>,
+    /// Symbol Editor: the document's symbols as last taken from it. What differs in `doc.symbols` was
+    /// painted here ([`Session::sync_symbols`]).
+    symbols_seen: std::sync::Arc<Vec<firecraft_doc::Symbol>>,
     /// `dirty` when the live edit in progress began (restored if it's cancelled).
     /// The live edit in progress: its undo step is recorded when it is committed.
     live_edit: Option<LiveEdit>,
@@ -673,6 +676,7 @@ impl DocState {
             view_focus: None,
             view_rect: None,
             symbol_nine: None,
+            symbols_seen: Default::default(),
             live_edit: None,
             live_paint: None,
             content_stroke: None,

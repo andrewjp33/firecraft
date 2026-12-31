@@ -419,7 +419,14 @@ one. Code: `crates/doc/src/retouch.rs`,
   * with another layer above the Painting layer nothing is taken back: it would change what covers what.
   * MX also drops the 9-slice guides, as for every symbol.
 * **Limits**: pixels copied by the Rubber Stamp (and a blend mode's colors) don't follow later changes of the
-  art, and moved art leaves the touch-ups behind. Not painted on: instances inside a Symbol Editor.
+  art, and moved art leaves the touch-ups behind.
+* **Inside another symbol's Symbol Editor** (2026-12-31): a Bitmap symbol's instance there is painted on as in the
+  document, with every tool above. One level at a time (the user's choice): a stroke in the document never goes through
+  a symbol to one inside it; open the outer symbol for that. The work is the inner symbol's, so all its instances
+  show it, wherever they are, once the stroke is done. It is undone in the window it was drawn in; the
+  undo steps of the document and of other Symbol Editors take it on, as they do a symbol's edited art
+  (`Session::sync_symbols`, `DocState::take_symbols`). An undo in a Symbol Editor no longer shows other symbols as they were at that
+  step: they are always the document's.
 * **Speed** (`crates/engine/examples/bitmap_symbol_doc.rs`, debug build): an update of a stroke takes
   about 1 ms at 1200 x 800, 3 ms at 2400 x 1600, and 20 ms at 4000 x 3000, the press and the release
   up to 0.5 s at that size. A distorted 900 x 600 symbol on 1200 x 800: 2 to 7 ms with a 20 px tip,

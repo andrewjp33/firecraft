@@ -298,16 +298,20 @@ impl DocState {
     }
 
     /// Whether the bitmap tools can paint on `r`: an instance of a Bitmap symbol, however it's
-    /// transformed or sliced. (Only animation symbols play, whatever settings the instance has.) Not in
-    /// a Symbol Editor, whose document's symbols are only copies.
+    /// transformed or sliced. (Only animation symbols play, whatever settings the instance has.) In a
+    /// Symbol Editor too: [`Session::sync_symbols`](crate::Session::sync_symbols) passes the work on.
     pub(crate) fn paints_on_symbol(&self, r: ElementRef) -> bool {
         let Some(ElementKind::Instance { symbol, matrix, .. }) = self.element(r).map(|e| &e.kind) else {
             return false;
         };
         let sym = self.doc.symbols.iter().find(|s| s.id == *symbol);
-        self.symbol_link.is_none()
-            && sym.is_some_and(|s| s.kind == SymbolKind::Bitmap)
-            && matrix.invert().is_some()
+        sym.is_some_and(|s| s.kind == SymbolKind::Bitmap) && matrix.invert().is_some()
+    }
+
+    /// Whether a stroke on a Bitmap symbol is being drawn, or paused.
+    pub(crate) fn strokes_on_symbol(&self) -> bool {
+        let live = self.live_paint.as_ref().is_some_and(|l| l.symbol.is_some());
+        live || self.content_stroke.as_ref().is_some_and(|s| s.symbol.is_some())
     }
 
     /// The Bitmap symbol's instance a stroke pressed at (`x`, `y`) paints on: the selected one, else
@@ -383,6 +387,11 @@ impl DocState {
         let sharp = || self.element(target).is_some_and(|e| e.shows_sharp_art(&self.symbol_ctx()));
         if on.resting.is_none() && (self.doc.mx_perspective && on.route.slices().is_some() || sharp()) {
             on.resting = self.element(target).map(|e| self.at_rest(e, on.window));
+        }
+        // (The picture shown so far shares its pixels: let go of it, or all of a big canvas would be
+        // copied to change a few.)
+        if let Some(e) = self.element_mut(target) {
+            e.preview = None;
         }
         let part = on.update(area);
         let (x, y) = (on.window.0, on.window.1);
@@ -1605,6 +1614,141 @@ pub(crate) mod tests {
         s.edit_symbol(0, id);
         assert_eq!((s.docs.len(), s.active), (2, 1));
         (s, id)
+    }
+
+    /// A document showing a Bitmap symbol twice, by itself and in a Graphic symbol whose Symbol Editor is
+    /// open (the active one): with the Bitmap symbol, the Graphic one, and a point on the art in the editor.
+    fn nested(m: Affine) -> (Session, u32, u32, (f64, f64)) {
+        let (mut d, inner) = symbol(m);
+        let e = d.element(d.selection[0]).cloned().expect("the instance");
+        let outer = d.convert_to_symbol("Outer", SymbolKind::Graphic).expect("a symbol");
+        d.edit("Add", |d| d.doc.layers[0].cells[0].insert(0, e));
+        d.deselect();
+        let mut s = Session { docs: vec![d], active: 0, ..Session::default() };
+        s.edit_symbol(0, outer);
+        let ed = &mut s.docs[1];
+        let at = ElementRef::new(0, 0);
+        assert_eq!(ed.instance_symbol(at), Some(inner));
+        let (x, y, w, h) = ed.element(at).and_then(Element::bounds).expect("its box");
+        ed.selection = vec![at];
+        (s, inner, outer, (x + w / 2.0, y + h / 2.0))
+    }
+
+    #[test]
+    fn a_symbol_can_be_painted_on_inside_another_ones_editor() {
+        for m in [scaled(1.0), scaled(0.5), leaning()] {
+            for tool in [PaintTool::Brush, PaintTool::Pencil, PaintTool::Eraser] {
+                let (mut s, inner, outer, (x, y)) = nested(m);
+                let (clean, steps) = (s.docs[0].doc.render(0), s.docs[0].history.labels().count());
+                let art = s.docs[1].doc.render(0);
+                let line = [(x - 12.0, y), (x + 12.0, y)];
+                // Until it is done, only the instance painted on shows the stroke.
+                assert!(s.docs[1].begin_paint(tool, line[0].0, line[0].1, &options()));
+                s.docs[1].extend_paint(line[1].0, line[1].1, false);
+                s.docs[1].flush_paint();
+                s.sync_symbols();
+                assert!(s.docs[1].doc.render(0) != art && s.docs[0].doc.render(0) == clean, "{tool:?}");
+                s.docs[1].end_paint();
+                let shown = s.docs[1].doc.render(0);
+                s.sync_symbols();
+                assert!(s.docs[1].doc.render(0) == shown, "{tool:?}: the same after");
+                let work = retouch(&s.docs[0], inner).clone();
+                assert!(!work.is_empty() && work.same(retouch(&s.docs[1], inner)), "{tool:?}");
+                assert!(retouch(&s.docs[0], outer).is_empty(), "nothing on the symbol around it");
+                let painted = s.docs[0].doc.render(0);
+                assert!(painted != clean, "{tool:?}: the document shows it");
+                // It is undone where it was drawn, one step.
+                assert_eq!(s.docs[0].history.labels().count(), steps);
+                s.docs[1].undo();
+                s.sync_symbols();
+                assert!(retouch(&s.docs[0], inner).is_empty(), "{tool:?}");
+                assert!(s.docs[0].doc.render(0) == clean && s.docs[1].doc.render(0) == art, "{tool:?}: undone");
+                s.docs[1].redo();
+                s.sync_symbols();
+                assert!(s.docs[0].doc.render(0) == painted && s.docs[1].doc.render(0) == shown, "{tool:?}: redone");
+                // Nor does the document's own undo take it away.
+                s.docs[0].undo();
+                s.sync_symbols();
+                assert!(retouch(&s.docs[0], inner).same(&work), "{tool:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn work_on_a_symbol_in_several_windows_stays() {
+        let (mut s, inner, _, (x, y)) = nested(scaled(1.0));
+        s.edit_symbol(1, inner);
+        assert_eq!(s.docs.len(), 3);
+        let count = |s: &Session| {
+            let b = retouch(&s.docs[0], inner).paint.as_ref().and_then(Element::bounds);
+            b.map_or(0.0, |b| b.3)
+        };
+        // In the outer symbol's editor, seen in the symbol's own.
+        stroke(&mut s.docs[1], PaintTool::Brush, &[(x - 10.0, y - 15.0), (x + 10.0, y - 15.0)], &options());
+        s.sync_symbols();
+        let one = count(&s);
+        assert!(one > 0.0 && painting(&s.docs[2]).elements(0).len() == 2);
+        // Then in the document: an undo in the editor doesn't take that away.
+        s.docs[0].selection = vec![ElementRef::new(0, 0)];
+        stroke(&mut s.docs[0], PaintTool::Brush, &[(90.5, 90.5), (110.5, 90.5)], &options());
+        s.sync_symbols();
+        let both = count(&s);
+        assert!(both > one + 5.0, "{one} {both}");
+        s.docs[1].undo();
+        s.sync_symbols();
+        s.sync_symbols();
+        assert_eq!(count(&s), both);
+        // The art changed in the symbol's own editor stays through an undo in the other.
+        s.docs[2].edit("Move", |d| d.doc.layers[0].cells[0][0].translate(6.0, 0.0));
+        s.sync_symbols();
+        let moved = s.docs[0].doc.symbols.iter().find(|q| q.id == inner).cloned().expect("the symbol");
+        s.docs[1].edit("Move", |d| d.doc.layers[0].cells[0][0].translate(1.0, 0.0));
+        s.sync_symbols();
+        s.docs[1].undo();
+        s.sync_symbols();
+        for d in &s.docs {
+            let q = d.doc.symbols.iter().find(|q| q.id == inner).expect("the symbol");
+            assert!(q.layers == moved.layers && q.retouch.same(&moved.retouch));
+        }
+    }
+
+    #[test]
+    fn a_stroke_in_a_symbol_editor_that_is_paused_or_given_up() {
+        let (mut s, inner, _, (x, y)) = nested(scaled(1.0));
+        assert!(s.docs[1].begin_paint(PaintTool::Brush, x, y, &options()));
+        s.docs[1].extend_paint(x + 9.0, y, false);
+        s.docs[1].flush_paint();
+        s.sync_symbols();
+        s.docs[1].cancel_paint();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], inner).is_empty() && retouch(&s.docs[1], inner).is_empty());
+        // Done finishes one.
+        assert!(s.docs[1].begin_paint(PaintTool::Brush, x, y, &options()));
+        s.docs[1].extend_paint(x + 9.0, y, false);
+        s.docs[1].flush_paint();
+        let editor = s.docs[1].id;
+        s.finish_symbol_edit(editor);
+        assert_eq!(s.docs.len(), 1);
+        assert!(!retouch(&s.docs[0], inner).is_empty());
+        // Of another type it isn't painted on there either.
+        let (mut s, inner, _, _) = nested(scaled(1.0));
+        assert!(s.docs[1].paints_on_symbol(ElementRef::new(0, 0)));
+        s.docs[0].set_symbol_kind(inner, SymbolKind::Graphic);
+        s.sync_symbols();
+        assert!(!s.docs[1].paints_on_symbol(ElementRef::new(0, 0)));
+    }
+
+    #[test]
+    fn pixels_of_a_symbol_can_be_cut_and_filled_inside_another_ones_editor() {
+        let (mut s, inner, _, (x, y)) = nested(scaled(1.0));
+        let clean = s.docs[0].doc.render(0);
+        s.docs[1].marquee((x - 10.0, y - 8.0, x + 10.0, y + 8.0), false, &options(), firecraft_raster::mask::Combine::Replace);
+        s.docs[1].delete();
+        s.sync_symbols();
+        assert!(retouch(&s.docs[0], inner).erased.is_some() && s.docs[0].doc.render(0) != clean);
+        s.docs[1].undo();
+        s.sync_symbols();
+        assert!(s.docs[0].doc.render(0) == clean);
     }
 
     fn painting(d: &DocState) -> &firecraft_doc::Layer {

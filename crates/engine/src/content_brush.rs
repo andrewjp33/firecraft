@@ -50,7 +50,7 @@ pub struct ContentStroke {
     /// The canvas point it is at, and on a Bitmap symbol the way from there into it: the picture is
     /// then the symbol's, and so are the points.
     pointer: (f64, f64),
-    symbol: Option<Box<SymbolStroke>>,
+    pub(crate) symbol: Option<Box<SymbolStroke>>,
     /// Paused (P): it goes on with the next press.
     pub(crate) paused: bool,
     /// The job out on another thread.

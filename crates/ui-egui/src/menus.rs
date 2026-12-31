@@ -993,6 +993,12 @@ pub fn save(app: &mut FireCraftApp, save_as: bool) {
         return;
     }
     with_doc(app, |d| _ = d.finish_stroke());
+    // (Paused ones in its Symbol Editors too.)
+    if let Some(id) = app.session.active_doc().map(|d| d.id) {
+        let editors = app.session.docs.iter_mut().filter(|d| d.symbol_link.is_some_and(|l| l.parent == id));
+        editors.for_each(|d| _ = d.finish_stroke());
+        app.session.sync_symbols();
+    }
     // In the Symbol Editor, Save saves the document the symbol belongs to (Fireworks doesn't
     // save from its Symbol Editor; FireCraft updates the document live, so saving it is the
     // useful meaning here).

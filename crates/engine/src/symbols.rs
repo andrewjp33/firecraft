@@ -830,6 +830,13 @@ impl DocState {
     }
 }
 
+/// What was painted and erased on those of the symbols `new` where it isn't as in `old`.
+fn changed_retouches(old: &[Symbol], new: &[Symbol]) -> Vec<(u32, Retouch)> {
+    let was = |id: u32| old.iter().find(|s| s.id == id);
+    let changed = new.iter().filter(|s| was(s.id).is_some_and(|w| !w.retouch.same(&s.retouch)));
+    changed.map(|s| (s.id, s.retouch.clone())).collect()
+}
+
 fn numbered_frame(n: usize) -> Frame {
     Frame { name: firecraft_doc::names::local_numbered("Frame {n}", n), ..Frame::default() }
 }
@@ -860,6 +867,45 @@ fn show_retouch(layers: &mut Vec<Layer>, retouch: &Retouch) {
 }
 
 impl DocState {
+    /// In a Symbol Editor: what was painted here (or that undone) on the instances of other symbols of
+    /// the document.
+    fn painted_here(&self) -> Vec<(u32, Retouch)> {
+        if Arc::ptr_eq(&self.doc.symbols, &self.symbols_seen) {
+            return Vec::new();
+        }
+        changed_retouches(&self.symbols_seen, &self.doc.symbols)
+    }
+
+    /// Give symbols the given work, in the undo and redo steps too: another window undoes it.
+    fn take_painted(&mut self, painted: &[(u32, Retouch)]) {
+        if painted.is_empty() {
+            return;
+        }
+        let live = self.live_edit.as_mut().map(|e| &mut e.before);
+        for d in [&mut self.doc].into_iter().chain(self.history.docs_mut()).chain(live) {
+            for (id, retouch) in painted {
+                let Some(s) = Arc::make_mut(&mut d.symbols).iter_mut().find(|s| s.id == *id) else { continue };
+                s.retouch = retouch.clone();
+                refresh_instances(d, *id);
+            }
+        }
+        self.mark_changed();
+    }
+
+    /// In a Symbol Editor: take the document's symbols, and what was painted on them in other windows
+    /// into the undo steps here.
+    fn take_symbols(&mut self, symbols: &Arc<Vec<Symbol>>) {
+        self.take_painted(&changed_retouches(&self.doc.symbols, symbols));
+        self.doc.symbols = symbols.clone();
+        self.symbols_seen = symbols.clone();
+        // (No longer a Bitmap symbol: its instance isn't worked on like a bitmap any more.)
+        let on = self.pixels.as_ref().and_then(|p| p.target);
+        if on.is_some_and(|r| self.instance_symbol(r).is_some() && !self.paints_on_symbol(r)) {
+            self.pixels = None;
+        }
+        self.mark_changed();
+    }
+
     /// In a Symbol Editor: have the symbol's `n` frames (made a Button in the Library, or no longer one).
     /// The document undoes that, so the undo steps here all get them.
     fn take_frames(&mut self, n: usize) {
@@ -1019,6 +1065,7 @@ impl Session {
                 parent_seen: parent_rev,
                 bitmap,
             });
+            d.symbols_seen = d.doc.symbols.clone();
             d.symbol_nine = nine;
             // Open on the content (and the symbol's origin), not the whole canvas.
             d.view_focus = Some(match content {
@@ -1034,6 +1081,10 @@ impl Session {
 
     /// The Symbol Editor's Done: write it back, close it and return to its document.
     pub fn finish_symbol_edit(&mut self, editor: u64) {
+        // (A paused stroke counts.)
+        if let Some(d) = self.docs.iter_mut().find(|d| d.id == editor) {
+            d.finish_stroke();
+        }
         self.sync_symbols();
         let Some(i) = self.docs.iter().position(|d| d.id == editor) else {
             return;
@@ -1073,15 +1124,23 @@ impl Session {
                 continue;
             }
             let Some(editor) = self.docs.get_mut(i) else { continue };
+            // A stroke on a symbol's instance goes to the document when it is done, as to other instances.
+            if editor.strokes_on_symbol() {
+                continue;
+            }
             if editor.revision == link.synced {
                 // Saved with its document, not on its own (a drag that has ended marks it changed
                 // after its last change was written back).
                 editor.dirty = false;
             } else {
                 let (content, revision, guides) = (editor.doc.clone(), editor.revision, editor.symbol_nine);
+                let painted: Vec<_> = editor.painted_here().into_iter().filter(|(id, _)| *id != link.symbol).collect();
+                // (An undo here also brings back the symbols of then: the document's are taken again.)
+                let old_symbols = !Arc::ptr_eq(&editor.doc.symbols, &editor.symbols_seen);
                 let mut parent_rev = link.parent_seen;
                 if let Some(parent) = self.docs.get_mut(p) {
                     let changed_before = parent.revision != link.parent_seen;
+                    parent.take_painted(&painted);
                     parent.set_symbol_content_with(link.symbol, &content, link.offset, Some(guides));
                     // Symbols made inside the editor (Convert to Symbol there) join the document.
                     let new: Vec<Symbol> = content
@@ -1096,7 +1155,7 @@ impl Session {
                     }
                     // Its own write doesn't make the editor's copy stale.
                     if !changed_before {
-                        parent_rev = parent.revision;
+                        parent_rev = parent.revision.wrapping_sub(u64::from(old_symbols));
                     }
                 }
                 if let Some(editor) = self.docs.get_mut(i) {
@@ -1119,7 +1178,8 @@ impl Session {
             let Some(parent) = self.docs.iter().find(|d| d.id == link.parent) else {
                 continue;
             };
-            if parent.revision == link.parent_seen {
+            let stroke = self.docs.get(i).is_some_and(DocState::strokes_on_symbol);
+            if parent.revision == link.parent_seen || stroke {
                 continue;
             }
             let (symbols, tiles, rev) = (
@@ -1142,9 +1202,8 @@ impl Session {
                     editor.take_retouch(r, has_painting, link.offset);
                 }
                 if !same {
-                    editor.doc.symbols = symbols;
+                    editor.take_symbols(&symbols);
                     editor.doc.raw_tiles = tiles;
-                    editor.mark_changed();
                 }
                 let dirty = editor.dirty && !same;
                 editor.symbol_link = Some(SymbolLink {
