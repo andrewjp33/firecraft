@@ -574,9 +574,14 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                     && let Some(o) = app.views.get(&id).and_then(|v| v.optimized.as_ref())
                     && let Some(d) = app.session.docs.get(index)
                 {
+                    let current = o.key == optimize_key(d);
                     match &o.result {
-                        Ok((bytes, _)) => {
+                        Ok((bytes, _)) if current => {
                             ui.label(format!("{}  {}", crate::i18n::tr_any(d.doc.export.format.label()), file_size(*bytes)));
+                        }
+                        // (Being made: its size isn't known yet.)
+                        Ok(_) => {
+                            ui.label(crate::i18n::tr_any(d.doc.export.format.label()));
                         }
                         Err(e) => {
                             ui.colored_label(theme::pal().error, e);
@@ -614,6 +619,7 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
     } else {
         egui::Frame::new()
     };
+    let making = app.previewing.part(id, ui.ctx().input(|i| i.time));
     egui::Panel::bottom(egui::Id::unique(("doc_status", id)))
         .frame(status_frame)
         .show(ui, |ui| {
@@ -706,6 +712,15 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                                 ui.selectable_value(&mut d.zoom, z, format!("{:.0}%", z * 100.0));
                             }
                         });
+                    // The Preview being made in the background.
+                    if let Some(part) = making {
+                        ui.separator();
+                        ui.label(tl!("Preview"));
+                        // (The percentage beside the bar: inside, it's cut off where the filled part ends.)
+                        let width = (ui.available_width() - 40.0).clamp(30.0, 160.0);
+                        ui.add(egui::ProgressBar::new(part).desired_width(width));
+                        ui.label(format!("{:.0}%", part * 100.0));
+                    }
                 }
             });
         });
@@ -1101,6 +1116,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         .and_then(|m| m.fitted.as_ref().map(|(_, c)| (m.doc, c.clone())));
     // Expand, Contract, Border, or Smooth Marquee's: what the marquee would become.
     let marquee_by = app.dialogs.marquee_by.as_ref().and_then(|m| m.shown.clone().map(|s| (m.doc, m.how, s)));
+    let background = crate::previewing::possible(app);
     let Some(d) = app.session.docs.get_mut(index) else {
         return;
     };
@@ -1232,7 +1248,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     }
     // Preview: the document as it exports (the Optimize panel's settings).
     if view.preview {
-        refresh_optimized(view, d, &ctx);
+        refresh_optimized(view, d, background, &ctx);
     }
     // A color table swatch held down: the Preview with that color's pixels in the highlight
     // color, each keeping its opacity (Fireworks MX), in place of the export's picture.
@@ -1258,7 +1274,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         }
     }
     let highlighted = held.and(view.optimized.as_ref()).and_then(|o| o.highlight.as_ref()).map(|h| &h.2);
-    let shown = if view.preview { view.optimized.as_ref().and_then(|o| o.texture.as_ref()) } else { None };
+    let shown = view.optimized.as_ref().filter(|o| view.preview && o.fits(d)).and_then(|o| o.texture.as_ref());
     if let Some(tex) = highlighted.or(shown).or(view.texture.as_ref().map(|t| &t.1)) {
         tex.paint(&p, canvas_rect);
     }
@@ -2707,7 +2723,9 @@ fn marching_ants(
 /// settings change.
 #[derive(Clone)]
 pub(crate) struct Optimized {
-    key: (u64, usize, String),
+    key: OptimizeKey,
+    /// The document's size then.
+    size: (u32, u32),
     texture: Option<crate::tiles::TiledTexture>,
     /// File size in bytes and palette colours, or why it couldn't be exported.
     pub result: Result<(usize, usize), String>,
@@ -2728,7 +2746,9 @@ pub(crate) struct Optimized {
 
 /// What the preview depends on. An animated GIF's export holds every frame, so not the current
 /// frame.
-fn optimize_key(d: &firecraft_engine::DocState) -> (u64, usize, String) {
+pub(crate) type OptimizeKey = (u64, usize, String);
+
+pub(crate) fn optimize_key(d: &firecraft_engine::DocState) -> OptimizeKey {
     let mut s = d.doc.export.clone();
     s.raw = None;
     let frame = if s.format == firecraft_doc::ExportFormat::AnimatedGif {
@@ -2739,12 +2759,63 @@ fn optimize_key(d: &firecraft_engine::DocState) -> (u64, usize, String) {
     (d.revision, frame, format!("{s:?}"))
 }
 
-/// Export the document again if anything it depends on changed since the last preview.
-pub(crate) fn refresh_optimized(view: &mut crate::View, d: &firecraft_engine::DocState, ctx: &egui::Context) {
+impl Optimized {
+    /// The export of `d`, which shows `frame`.
+    pub fn new(
+        d: &firecraft_engine::DocState,
+        key: OptimizeKey,
+        frame: usize,
+        made: Result<firecraft_io::export::Exported, firecraft_io::Error>,
+        ctx: &egui::Context,
+    ) -> Self {
+        let mut o = Self {
+            key,
+            size: (d.doc.width, d.doc.height),
+            texture: None,
+            result: Err(String::new()),
+            palette: Vec::new(),
+            transparent: None,
+            usage: Vec::new(),
+            picture: None,
+            animation: None,
+            frame,
+            highlight: None,
+        };
+        match made {
+            Ok(e) => {
+                o.texture = Some(crate::tiles::TiledTexture::new(
+                    ctx,
+                    &format!("optimized-{}", d.id),
+                    &e.preview,
+                    egui::TextureOptions::NEAREST,
+                ));
+                o.result = Ok((e.bytes.len(), e.palette.len()));
+                o.palette = e.palette;
+                o.transparent = e.transparent;
+                o.usage = e.usage;
+                o.picture = Some(e.preview);
+                o.animation = e.animation;
+            }
+            Err(e) => o.result = Err(e.to_string()),
+        }
+        o
+    }
+
+    /// Whether it can stand for the document until a new one is made: it has its size and shows
+    /// its frame.
+    fn fits(&self, d: &firecraft_engine::DocState) -> bool {
+        self.size == (d.doc.width, d.doc.height) && self.frame == d.doc.current_frame
+    }
+}
+
+/// Export the document again if anything it depends on changed since the last preview. `background`: not
+/// if that's slow, but ask for it to be made there (`previewing.rs`).
+pub(crate) fn refresh_optimized(view: &mut crate::View, d: &firecraft_engine::DocState, background: bool, ctx: &egui::Context) {
     let key = optimize_key(d);
     let frame = d.doc.current_frame;
-    if let Some(o) = view.optimized.as_mut().filter(|o| o.key == key) {
-        // The same export: another frame of an animation is shown from the kept frames.
+    if let Some(o) = view.optimized.as_mut() {
+        // The same export (or the last one, while the next is made): another frame of an animation is
+        // shown from the kept frames.
         if o.frame != frame
             && let (Some(a), Some(tex)) = (o.animation.as_ref(), o.texture.as_mut())
         {
@@ -2760,44 +2831,25 @@ pub(crate) fn refresh_optimized(view: &mut crate::View, d: &firecraft_engine::Do
             }
             o.frame = frame;
         }
-        return;
-    }
-    // AVIF takes long to encode (seconds in the browser): not for every step of a slider's drag,
-    // only once the mouse button is up.
-    let slow = d.doc.export.format == firecraft_doc::ExportFormat::Avif;
-    if slow && view.optimized.is_some() && ctx.input(|i| i.pointer.any_down()) {
-        return;
-    }
-    let mut o = Optimized {
-        key,
-        texture: None,
-        result: Err(String::new()),
-        palette: Vec::new(),
-        transparent: None,
-        usage: Vec::new(),
-        picture: None,
-        animation: None,
-        frame,
-        highlight: None,
-    };
-    match firecraft_io::export::export(&d.doc, &d.doc.export) {
-        Ok(e) => {
-            o.texture = Some(crate::tiles::TiledTexture::new(
-                ctx,
-                &format!("optimized-{}", d.id),
-                &e.preview,
-                egui::TextureOptions::NEAREST,
-            ));
-            o.result = Ok((e.bytes.len(), e.palette.len()));
-            o.palette = e.palette;
-            o.transparent = e.transparent;
-            o.usage = e.usage;
-            o.picture = Some(e.preview);
-            o.animation = e.animation;
+        if o.key == key {
+            view.wants_preview = false;
+            return;
         }
-        Err(e) => o.result = Err(e.to_string()),
     }
-    view.optimized = Some(o);
+    if firecraft_io::export::slow(&d.doc, &d.doc.export) {
+        if background {
+            view.wants_preview = true;
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            return;
+        }
+        // Not for every step of a slider's drag, only once the mouse button is up.
+        if view.optimized.is_some() && ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+    }
+    view.wants_preview = false;
+    let made = firecraft_io::export::export(&d.doc, &d.doc.export);
+    view.optimized = Some(Optimized::new(d, key, frame, made, ctx));
 }
 
 /// Whether the kept export still shows the document as it is (else the Optimize panel's color

@@ -864,6 +864,19 @@ fn composite_gif(w: u32, h: u32, frames: &[GifFrame]) -> Vec<RgbaImage> {
 // --- JPEG XL -----------------------------------------------------------------------------------
 
 fn jxl_layout(bytes: &[u8]) -> Result<Layout> {
+    let mut frames = jxl_frames(bytes)?;
+    match frames.len() {
+        0 => Err(Error::Decode("JPEG XL: no image".into())),
+        1 => {
+            let (img, _) = frames.remove(0);
+            Ok(single(img, true, (72.0, false)))
+        }
+        _ => Ok(animation("JPEG XL", frames, (72.0, false))),
+    }
+}
+
+/// A JPEG XL file's pictures, with their delays in hundredths of a second.
+pub(crate) fn jxl_frames(bytes: &[u8]) -> Result<Vec<(RgbaImage, u32)>> {
     let err = |e: Box<dyn std::error::Error + Send + Sync>| Error::Decode(format!("JPEG XL: {e}"));
     let mut image = jxl_oxide::JxlImage::builder().read(Cursor::new(bytes)).map_err(err)?;
     check_size(image.width().into(), image.height().into())?;
@@ -904,14 +917,7 @@ fn jxl_layout(bytes: &[u8]) -> Result<Layout> {
         let delay = tick.map_or(0, |t| (f64::from(render.duration()) * t * 100.0).round() as u32);
         frames.push((img, delay));
     }
-    match frames.len() {
-        0 => Err(Error::Decode("JPEG XL: no image".into())),
-        1 => {
-            let (img, _) = frames.remove(0);
-            Ok(single(img, true, (72.0, false)))
-        }
-        _ => Ok(animation("JPEG XL", frames, (72.0, false))),
-    }
+    Ok(frames)
 }
 
 #[cfg(test)]

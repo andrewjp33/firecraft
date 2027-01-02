@@ -4,11 +4,14 @@
 pub(crate) mod bmp;
 pub(crate) mod expv;
 mod ico;
+mod job;
 pub mod palette_file;
 mod progress;
 mod tiff;
+mod wire;
 
 use std::borrow::Cow;
+use std::io::Cursor;
 
 use firecraft_doc::export::PNG_LEVEL_6_5;
 use firecraft_doc::{Document, ExportFormat, ExportSettings, PaletteKind, Transparency};
@@ -17,6 +20,8 @@ use firecraft_raster::{Rgba, RgbaImage};
 
 use crate::{Error, Result};
 
+use job::Teller;
+pub use job::{Drawing, Job, encoding_time, slow};
 pub use progress::{AvifProgress, ExportStep, PNG_LOG_TARGET, PngProgress};
 
 /// An encoded export.
@@ -150,7 +155,7 @@ pub fn export_file(doc: &Document, s: &ExportSettings) -> Result<Vec<u8>> {
 }
 
 /// A file to export.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ExportFile {
     pub name: String,
     pub content: Content,
@@ -158,26 +163,25 @@ pub struct ExportFile {
 
 /// What's in an [`ExportFile`], or is still to be made of it: what takes so long that the browser version
 /// does it in the background.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum Content {
     /// The file.
     Done(Vec<u8>),
     /// A PNG file for the optimizer, at this level.
     Png { bytes: Vec<u8>, level: u8 },
-    /// A picture to encode as AVIF.
-    Avif { picture: RgbaImage, quality: u8, alpha_quality: u8 },
+    /// A [`slow`] export, from the start.
+    Export(Box<Drawing>),
 }
 
 impl ExportFile {
     pub fn new(name: String, doc: &Document, s: &ExportSettings) -> Result<Self> {
-        let content = if s.format == ExportFormat::Avif {
-            Content::Avif { picture: drawn(doc)?, quality: s.quality, alpha_quality: s.alpha_quality }
+        let drawing = Drawing::new(doc, s, false)?;
+        let level = if s.format.png() { png_level(s.png_optimize) } else { 0 };
+        let content = if slow(doc, s) && level == 0 {
+            Content::Export(Box::new(drawing))
         } else {
-            let bytes = export(doc, s)?.bytes;
-            match png_level(s.png_optimize) {
-                level if level > 0 && s.format.png() => Content::Png { bytes, level },
-                _ => Content::Done(bytes),
-            }
+            let bytes = made(drawing)?;
+            if level > 0 { Content::Png { bytes, level } } else { Content::Done(bytes) }
         };
         Ok(Self { name, content })
     }
@@ -191,13 +195,18 @@ impl ExportFile {
     }
 }
 
+/// The file, made now.
+fn made(drawing: Drawing) -> Result<Vec<u8>> {
+    Ok(drawing.finish(&|_| true)?.encode(&|_| true)?.bytes)
+}
+
 impl Content {
     /// The file, made now.
     pub fn finish(self) -> Result<Vec<u8>> {
         match self {
             Self::Done(bytes) => Ok(bytes),
             Self::Png { bytes, level } => Ok(optimize_png(bytes, level)),
-            Self::Avif { picture, quality, alpha_quality } => encode_avif(&picture, quality, alpha_quality),
+            Self::Export(drawing) => made(*drawing),
         }
     }
 
@@ -256,78 +265,9 @@ fn current_frame(doc: &Document) -> usize {
     doc.current_frame.min(doc.frames.len().saturating_sub(1))
 }
 
-/// The document's current frame as a picture.
-fn drawn(doc: &Document) -> Result<RgbaImage> {
-    let img = doc.render(current_frame(doc));
-    if img.width() == 0 || img.height() == 0 {
-        return Err(Error::Unsupported("the document is empty".into()));
-    }
-    Ok(img)
-}
-
 /// Export the document's current frame (every exported frame for an animated GIF).
 pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
-    let frame = current_frame(doc);
-    let img = drawn(doc)?;
-    let m = matte(doc, s);
-    let res = (doc.resolution, doc.resolution_cm);
-    match s.format {
-        ExportFormat::Gif => gif(&[(img, 0)], s, m, 0),
-        ExportFormat::AnimatedGif => {
-            let exported: Vec<(usize, u32)> = doc
-                .frames
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| f.export)
-                .map(|(i, f)| (i, f.delay))
-                .collect();
-            let pictures = render_frames(doc, exported.iter().map(|&(i, _)| i), frame, &img);
-            let frames: Vec<(RgbaImage, u32)> =
-                pictures.into_iter().zip(&exported).map(|(p, &(_, delay))| (p, delay)).collect();
-            if frames.is_empty() {
-                return Err(Error::Unsupported("no frame is set to export".into()));
-            }
-            // The preview shows the current frame as the animation shows it (or, when it isn't
-            // exported, the exported frame before it).
-            let show = exported.iter().filter(|&&(i, _)| i <= frame).count().saturating_sub(1);
-            let mut e = gif(&frames, s, m, show)?;
-            if let Some(a) = e.animation.as_mut().and_then(std::sync::Arc::get_mut) {
-                a.exported = exported.iter().map(|&(i, _)| i).collect();
-            }
-            Ok(e)
-        }
-        ExportFormat::Png8 => png8(&img, s, m, res),
-        ExportFormat::Png24 => {
-            let flat = flatten(&img, m);
-            let bytes = png_rgb(&flat, res, false)?;
-            Ok(Exported {
-                animation: None,
-                bytes,
-                preview: flat,
-                palette: Vec::new(),
-                transparent: None,
-                usage: Vec::new(),
-            })
-        }
-        ExportFormat::Png32 => Ok(Exported {
-            animation: None,
-            bytes: png_rgb(&img, res, true)?,
-            preview: img,
-            palette: Vec::new(),
-            transparent: None,
-            usage: Vec::new(),
-        }),
-        ExportFormat::Jpeg => jpeg(&img, s, m, res),
-        ExportFormat::WebP => webp(&img, s),
-        ExportFormat::Avif => avif(&img, s),
-        ExportFormat::JpegXl => jxl(&img, s),
-        ExportFormat::Tiff8 => tiff::tiff8(&img, s, m, res),
-        ExportFormat::Tiff24 => tiff::tiff24(&img, m, res),
-        ExportFormat::Tiff32 => tiff::tiff32(img, res),
-        ExportFormat::Bmp8 => bmp::bmp8(&img, s, m, res),
-        ExportFormat::Bmp24 => bmp::bmp24(&img, m, res),
-        ExportFormat::Ico => ico::ico(&img, s),
-    }
+    Drawing::new(doc, s, true)?.finish(&|_| true)?.encode(&|_| true)
 }
 
 /// An export without a palette.
@@ -361,55 +301,7 @@ fn opaque_index(img: &RgbaImage, s: &ExportSettings, matte: Matte) -> Indexed {
     for e in &mut s.table {
         e.transparent = false;
     }
-    index(&[img], &s, matte, false, false, None)
-}
-
-/// The document's frames `which` as pictures (`current`, already drawn, is reused), drawn on
-/// several threads where the platform has them: an animation of effects-heavy frames
-/// (tubes.png, 103 frames: 3.5 s on one thread) is mostly drawing.
-fn render_frames(doc: &Document, which: impl Iterator<Item = usize>, current: usize, img: &RgbaImage) -> Vec<RgbaImage> {
-    let which: Vec<usize> = which.collect();
-    let draw = |i: usize| if i == current { img.clone() } else { doc.render(i) };
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
-        if threads > 1 && which.len() > 1 {
-            // Interleaved, so each thread gets early and late frames alike.
-            let mut out: Vec<Option<RgbaImage>> = vec![None; which.len()];
-            std::thread::scope(|scope| {
-                let jobs: Vec<_> = (0..threads)
-                    .map(|t| {
-                        let which = &which;
-                        let draw = &draw;
-                        scope.spawn(move || {
-                            which
-                                .iter()
-                                .enumerate()
-                                .skip(t)
-                                .step_by(threads)
-                                .map(|(k, &i)| (k, draw(i)))
-                                .collect::<Vec<_>>()
-                        })
-                    })
-                    .collect();
-                for job in jobs {
-                    if let Ok(done) = job.join() {
-                        for (k, picture) in done {
-                            if let Some(slot) = out.get_mut(k) {
-                                *slot = Some(picture);
-                            }
-                        }
-                    }
-                }
-            });
-            return out
-                .into_iter()
-                .zip(&which)
-                .map(|(p, &i)| p.unwrap_or_else(|| draw(i)))
-                .collect();
-        }
-    }
-    which.into_iter().map(draw).collect()
+    index(&[img], &s, matte, false, false, None, &Teller::silent())
 }
 
 /// The image made fully opaque with `matte`.
@@ -624,8 +516,9 @@ fn index(
     png8: bool,
     reserve: bool,
     only: Option<&[bool]>,
+    tell: &Teller<'_>,
 ) -> Indexed {
-    let mut ix = index_colors(images, s, matte, png8, reserve, only);
+    let mut ix = index_colors(images, s, matte, png8, reserve, only, tell);
     apply_table(&mut ix, s);
     if s.remove_unused {
         drop_unused(&mut ix, s);
@@ -730,6 +623,7 @@ fn index_colors(
     png8: bool,
     reserve: bool,
     only: Option<&[bool]>,
+    tell: &Teller<'_>,
 ) -> Indexed {
     let mut mode = clear_mode(s, png8);
     let alpha_palette = matches!(mode, Clear::Palette { .. });
@@ -760,7 +654,7 @@ fn index_colors(
     if mode == Clear::FixedAlpha {
         for exact in [true, false] {
             let px = prep(Clear::Palette { exact }, matte);
-            if let Some(ix) = fixed_with_alpha(&px, images, s, limit_colors) {
+            if let Some(ix) = fixed_with_alpha(&px, images, s, limit_colors, tell) {
                 return ix;
             }
         }
@@ -798,7 +692,7 @@ fn index_colors(
         if palette.is_empty() {
             palette.push([0, 0, 0, 0]);
         }
-        let frames = map_frames(&prepared, images, &palette, s.dither, true, &|_| false, 0);
+        let frames = map_frames(&prepared, images, &palette, s.dither, true, (&|_| false, 0), tell);
         return Indexed {
             palette,
             frames,
@@ -828,7 +722,7 @@ fn index_colors(
         });
         let t = at.min(255) as u8;
         let skip = |p: Entry| only.is_some() && p[3] == 0;
-        let frames = map_frames(&prepared, images, &palette, s.dither, false, &skip, t);
+        let frames = map_frames(&prepared, images, &palette, s.dither, false, (&skip, t), tell);
         return Indexed {
             palette,
             frames,
@@ -848,8 +742,8 @@ fn index_colors(
         colors,
         s.dither,
         false,
-        &|p: Entry| cut && p[3] == 0,
-        transparent.unwrap_or(0),
+        (&|p: Entry| cut && p[3] == 0, transparent.unwrap_or(0)),
+        tell,
     );
     Indexed {
         palette,
@@ -860,7 +754,13 @@ fn index_colors(
 
 /// A fixed palette (Web 216, Windows, Grayscale...) with alpha: each pixel takes its nearest
 /// palette color and keeps its alpha, as long as the (color, alpha) pairs fit `limit` entries.
-fn fixed_with_alpha(px: &[Vec<Entry>], images: &[&RgbaImage], s: &ExportSettings, limit: usize) -> Option<Indexed> {
+fn fixed_with_alpha(
+    px: &[Vec<Entry>],
+    images: &[&RgbaImage],
+    s: &ExportSettings,
+    limit: usize,
+    tell: &Teller<'_>,
+) -> Option<Indexed> {
     let opaque: Vec<Entry> = px
         .iter()
         .flatten()
@@ -891,7 +791,7 @@ fn fixed_with_alpha(px: &[Vec<Entry>], images: &[&RgbaImage], s: &ExportSettings
     palette.sort_unstable();
     // Dithering works on the image's own colors, against these entries.
     let source = if s.dither > 0 { px } else { &snapped };
-    let frames = map_frames(source, images, &palette, s.dither, true, &|_| false, 0);
+    let frames = map_frames(source, images, &palette, s.dither, true, (&|_| false, 0), tell);
     Some(Indexed {
         palette,
         frames,
@@ -899,50 +799,35 @@ fn fixed_with_alpha(px: &[Vec<Entry>], images: &[&RgbaImage], s: &ExportSettings
     })
 }
 
+/// `skip`: the pixels that take the given entry instead of their nearest.
 fn map_frames(
     prepared: &[Vec<Entry>],
     images: &[&RgbaImage],
     palette: &[Entry],
     dither: u8,
     alpha: bool,
-    skip: &(dyn Fn(Entry) -> bool + Sync),
-    skip_index: u8,
+    skip: (&(dyn Fn(Entry) -> bool + Sync), u8),
+    tell: &Teller<'_>,
 ) -> Vec<Vec<u8>> {
-    let one = |k: usize| {
-        let (Some(px), Some(img)) = (prepared.get(k), images.get(k)) else {
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    // An animation's frames map independently.
+    let mapped = job::in_threads(prepared.len(), &|k| {
+        let (Some(px), Some(img), false) = (prepared.get(k), images.get(k), tell.stopped()) else {
             return Vec::new();
         };
-        quantize::map(px, img.width() as usize, palette, dither, alpha, skip, skip_index)
-    };
-    // An animation's frames map independently: on several threads where the platform has them.
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
-        if threads > 1 && prepared.len() > 1 {
-            let mut out: Vec<Vec<u8>> = vec![Vec::new(); prepared.len()];
-            std::thread::scope(|scope| {
-                let jobs: Vec<_> = (0..threads)
-                    .map(|t| {
-                        let one = &one;
-                        let n = prepared.len();
-                        scope.spawn(move || (t..n).step_by(threads).map(|k| (k, one(k))).collect::<Vec<_>>())
-                    })
-                    .collect();
-                for job in jobs {
-                    if let Ok(done) = job.join() {
-                        for (k, idx) in done {
-                            if let Some(slot) = out.get_mut(k) {
-                                *slot = idx;
-                            }
-                        }
-                    }
-                }
-            });
-            return out;
-        }
-    }
-    (0..prepared.len()).map(one).collect()
+        let indices = quantize::map(px, img.width() as usize, palette, dither, alpha, skip.0, skip.1);
+        let done = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        tell.reached(GIF_MAPPING, done, prepared.len());
+        indices
+    });
+    mapped.into_iter().map(Option::unwrap_or_default).collect()
 }
+
+/// The parts of an animated GIF's encoding with one color table that map its frames to the table and that
+/// write them. The palette is made before. (Measured with five animations, 2027-01-02: 20-51% and 59-94%
+/// of the time had gone by then.)
+const GIF_MAPPING: (f32, f32) = (0.4, 0.75);
+const GIF_WRITING: (f32, f32) = (0.75, 1.0);
 
 /// A pixel as grey: Fireworks MX's grayscale palette maps colors by Rec. 709 luma, truncated
 /// (97.3% of an RGB cube exactly as Fireworks MX exports it, the rest within one level).
@@ -965,7 +850,7 @@ fn render_indexed(idx: &[u8], palette: &[Entry], w: u32, h: u32) -> RgbaImage {
 // --- GIF ---------------------------------------------------------------------------------------
 
 /// `show`: the frame the preview shows.
-fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usize) -> Result<Exported> {
+fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usize, tell: &Teller<'_>) -> Result<Exported> {
     let err = |e: gif::EncodingError| Error::Png(format!("GIF: {e}"));
     let Some(first) = frames.first() else {
         return Err(Error::Unsupported("no frame to export".into()));
@@ -978,11 +863,12 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
     let images: Vec<&RgbaImage> = frames.iter().map(|f| &f.0).collect();
     let animated = frames.len() > 1;
     if animated && s.frame_palettes_apply() {
-        return gif_frame_palettes(frames, s, matte, show, (gw, gh));
+        return gif_frame_palettes(frames, s, matte, show, (gw, gh), tell);
     }
     // Auto Difference marks unchanged pixels with the transparent entry: keep one for it.
     let reserve = animated && s.auto_difference;
-    let ix = index(&images, s, matte, false, reserve, None);
+    let ix = index(&images, s, matte, false, reserve, None, tell);
+    tell.check()?;
     let mut rgb: Vec<u8> = ix.palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
     // GIF color tables hold a power of two of entries.
     let size = ix.palette.len().next_power_of_two().max(2);
@@ -1065,6 +951,8 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
             } else {
                 canvas.clone_from(data);
             }
+            tell.reached(GIF_WRITING, j + 1, ix.frames.len());
+            tell.check()?;
         }
     }
     let usage = usage(&ix.frames, ix.palette.len());
@@ -1105,6 +993,7 @@ fn gif_frame_palettes(
     matte: Matte,
     show: usize,
     (gw, gh): (u16, u16),
+    tell: &Teller<'_>,
 ) -> Result<Exported> {
     let err = |e: gif::EncodingError| Error::Png(format!("GIF: {e}"));
     let (w, h) = (u32::from(gw), u32::from(gh));
@@ -1184,7 +1073,7 @@ fn gif_frame_palettes(
                 }
             }
             let reserve = colored.iter().any(|c| !c);
-            let ix = index(&[&crop], s, matte, false, reserve, Some(&colored));
+            let ix = index(&[&crop], s, matte, false, reserve, Some(&colored), &Teller::silent());
             let t = ix.transparent;
             let mut buf = ix.frames.into_iter().next().unwrap_or_default();
             for (k, v) in buf.iter_mut().enumerate() {
@@ -1244,6 +1133,8 @@ fn gif_frame_palettes(
                 screen.iter_mut().for_each(|c| *c = None);
                 drawn.iter_mut().for_each(|c| *c = Rgba::TRANSPARENT);
             }
+            tell.reached((0.0, 1.0), j + 1, frames.len());
+            tell.check()?;
         }
     }
     let preview = pictures
@@ -1335,7 +1226,7 @@ fn png_rgb(img: &RgbaImage, res: crate::Resolution, alpha: bool) -> Result<Vec<u
 
 fn png8(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolution) -> Result<Exported> {
     let err = |e: png::EncodingError| Error::Png(e.to_string());
-    let ix = index(&[img], s, matte, true, false, None);
+    let ix = index(&[img], s, matte, true, false, None, &Teller::silent());
     let (w, h) = (img.width(), img.height());
     let n = ix.palette.len();
     // The smallest bit depth that holds the palette.
@@ -1391,7 +1282,8 @@ fn png8(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolutio
 
 // --- JPEG --------------------------------------------------------------------------------------
 
-fn jpeg(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolution) -> Result<Exported> {
+/// `preview` (here and below): decode the file back to show it.
+fn jpeg(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolution, preview: bool) -> Result<Exported> {
     let mut flat = flatten(img, matte);
     if s.jpeg_smoothing > 0 {
         // Smoothing blurs before compressing (an approximation of Fireworks MX's levels 1-8).
@@ -1421,7 +1313,7 @@ fn jpeg(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolutio
     });
     enc.encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb)
         .map_err(|e| Error::Png(format!("JPEG: {e}")))?;
-    let preview = decode_still(&out, image::ImageFormat::Jpeg).unwrap_or(flat);
+    let preview = if preview { decode_still(image::codecs::jpeg::JpegDecoder::new(Cursor::new(&out))) } else { None }.unwrap_or(flat);
     Ok(Exported {
         animation: None,
         bytes: out,
@@ -1432,14 +1324,15 @@ fn jpeg(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolutio
     })
 }
 
-fn decode_still(bytes: &[u8], format: image::ImageFormat) -> Option<RgbaImage> {
-    let img = image::load_from_memory_with_format(bytes, format).ok()?.into_rgba8();
+/// (Each format's own decoder, or the browser version's worker would contain them all.)
+fn decode_still(decoder: image::ImageResult<impl image::ImageDecoder>) -> Option<RgbaImage> {
+    let img = image::DynamicImage::from_decoder(decoder.ok()?).ok()?.into_rgba8();
     RgbaImage::from_rgba_bytes(img.width(), img.height(), img.as_raw())
 }
 
 // --- WebP --------------------------------------------------------------------------------------
 
-fn webp(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
+fn webp(img: &RgbaImage, s: &ExportSettings, preview: bool) -> Result<Exported> {
     #[cfg(target_arch = "wasm32")]
     firecraft_wasm_libc::link();
     let rgba = img.to_rgba_bytes();
@@ -1454,7 +1347,7 @@ fn webp(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
         .encode_advanced(&config)
         .map_err(|e| Error::Png(format!("WebP: {e:?}")))?;
     let bytes = mem.to_vec();
-    let preview = decode_still(&bytes, image::ImageFormat::WebP).unwrap_or_else(|| img.clone());
+    let preview = if preview { decode_still(image::codecs::webp::WebPDecoder::new(Cursor::new(&bytes))) } else { None }.unwrap_or_else(|| img.clone());
     Ok(Exported {
         animation: None,
         bytes,
@@ -1467,7 +1360,7 @@ fn webp(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
 
 // --- JPEG XL -----------------------------------------------------------------------------------
 
-fn jxl(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
+fn jxl(img: &RgbaImage, s: &ExportSettings, preview: bool) -> Result<Exported> {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let opaque = img.pixels().iter().all(|p| p.a == 255);
     let mut config = jixel::EncodeConfig::default().with_lossless(s.lossless);
@@ -1483,9 +1376,8 @@ fn jxl(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
     } else {
         jixel::encode_image_with_alpha(&img.to_rgba_bytes(), w, h, &config).map_err(err)?
     };
-    let preview = crate::formats::open_flat(&bytes, None)
-        .map(|d| d.render(0))
-        .unwrap_or_else(|_| img.clone());
+    let preview = if preview { crate::formats::jxl_frames(&bytes).ok().and_then(|mut f| f.pop()) } else { None };
+    let preview = preview.map_or_else(|| img.clone(), |f| f.0);
     Ok(Exported {
         animation: None,
         bytes,
@@ -1498,9 +1390,9 @@ fn jxl(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
 
 // --- AVIF --------------------------------------------------------------------------------------
 
-fn avif(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
+fn avif(img: &RgbaImage, s: &ExportSettings, preview: bool) -> Result<Exported> {
     let bytes = encode_avif(img, s.quality, s.alpha_quality)?;
-    let preview = crate::avif::read(&bytes)?.pop().map_or_else(|| img.clone(), |f| f.0);
+    let preview = if preview { crate::avif::read(&bytes)?.pop() } else { None }.map_or_else(|| img.clone(), |f| f.0);
     Ok(Exported {
         animation: None,
         bytes,

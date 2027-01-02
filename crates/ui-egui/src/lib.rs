@@ -32,6 +32,8 @@ mod fade_dialog;
 mod motion_path;
 pub mod effects_ui;
 mod exporting;
+mod previewing;
+mod background;
 mod fill_ui;
 mod font_picker;
 mod fpui;
@@ -167,10 +169,10 @@ enum SaveTarget {
     Palette,
 }
 
-/// Where File > Export does what takes long: the PNG optimizer and AVIF.
+/// Where slow exports are made, for File > Export and the Preview tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlowExports {
-    /// At once (the desktop).
+    /// File > Export at once, the Preview tab's in a thread (the desktop).
     Direct,
     /// In the background, through [`Platform::start_work`] (the browser).
     Background,
@@ -178,13 +180,29 @@ pub enum SlowExports {
     WithoutOptimizer,
 }
 
+/// Who wants work done in the background. Each can have one piece of it at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WorkFor {
+    Export,
+    Preview,
+}
+
+/// Work for the background ([`Platform::start_work`]).
+pub enum Task<'a> {
+    /// The PNG optimizer.
+    Optimize { png: &'a [u8], level: u8 },
+    Encode(&'a firecraft_io::export::Job),
+}
+
 /// What the work in the background has to say ([`Platform::work_news`]).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum WorkNews {
     /// A new stretch of the work began, `elapsed` seconds after the whole.
     Step { step: firecraft_io::export::ExportStep, elapsed: f64 },
-    /// The finished file.
-    Done(Vec<u8>),
+    /// [`Task::Optimize`]'s file.
+    Optimized(Vec<u8>),
+    /// What [`Task::Encode`] made.
+    Encoded(Box<firecraft_io::export::Exported>),
     /// Why it couldn't run, or stopped.
     Failed(String),
 }
@@ -215,14 +233,14 @@ pub trait Platform {
     fn slow_exports(&self) -> SlowExports {
         SlowExports::Direct
     }
-    /// [`SlowExports::Background`]: begin to finish a file, one at a time.
-    fn start_work(&mut self, _content: &firecraft_io::export::Content) {}
+    /// [`SlowExports::Background`]: begin a piece of work.
+    fn start_work(&mut self, _what: WorkFor, _task: Task<'_>) {}
     /// What came from that since the last call.
-    fn work_news(&mut self) -> Vec<WorkNews> {
+    fn work_news(&mut self, _what: WorkFor) -> Vec<WorkNews> {
         Vec::new()
     }
     /// Stop it if it's running, and free its memory.
-    fn stop_work(&mut self) {}
+    fn stop_work(&mut self, _what: WorkFor) {}
     /// Write to a known path (Save on an already-saved document). Default: ask.
     fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {
         self.save_file(path, bytes)
@@ -855,6 +873,8 @@ struct View {
     preview: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
+    /// It's out of date, and slow to make: one is to be made in the background.
+    wants_preview: bool,
     /// Windows mode: the document window's rectangle when shown normally (FireCraft keeps it;
     /// egui draws the window exactly there), and its state.
     win_rect: Option<egui::Rect>,
@@ -881,6 +901,7 @@ pub struct FireCraftApp {
     pending_save: Option<SaveTarget>,
     /// An export being worked on in the background or waiting for its Save button (the browser).
     exporting: Option<exporting::Exporting>,
+    previewing: previewing::Previewing,
     /// The paste waiting for the host to read the system clipboard (the browser), if any.
     pending_paste: Option<menus::PasteKind>,
     /// File > Revert waiting for the host to read the file again (the browser): the document and
@@ -989,6 +1010,7 @@ impl FireCraftApp {
             status: None,
             pending_save: None,
             exporting: None,
+            previewing: previewing::Previewing::default(),
             pending_paste: None,
             pending_revert: None,
             awaiting_texture: None,
@@ -1657,6 +1679,7 @@ impl FireCraftApp {
         menus::shortcuts(self, &ctx);
         self.finish_paused_strokes(&ctx);
         prof.lap("shortcuts");
+        previewing::update(self, &ctx);
         self.show_panels(ui, &mut prof);
         dialogs::show(self, &ctx);
         exporting::show(self, &ctx);

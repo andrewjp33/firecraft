@@ -6,6 +6,8 @@
 
 #[cfg(target_arch = "wasm32")]
 mod bench;
+#[cfg(target_arch = "wasm32")]
+mod js_bytes;
 
 #[cfg(target_arch = "wasm32")]
 mod web {
@@ -13,15 +15,17 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use firecraft_io::export::{Content, ExportStep};
+    use firecraft_io::export::{ExportStep, Exported};
     use firecraft_text::font::borrow::Cjk;
     use firecraft_ui_egui::{
         ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, KeptFonts,
-        Platform, SaveStatus, SlowExports, WorkNews,
+        Platform, SaveStatus, SlowExports, Task, WorkFor, WorkNews,
     };
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
+
+    use crate::js_bytes::JsBytes;
 
     // Each function calls its picker before its first `await`, so the browser still sees the
     // click or key press that asked for it.
@@ -713,8 +717,9 @@ export function hasExportWorker() {
   return typeof window.firecraftExportWorker === "function" && typeof Worker === "function";
 }
 
-// One message starts it: { glue, wasm, work, args }: the function to call and what it's given. `glue` and `wasm`: addresses, or for the
-// one-file build a Blob and bytes (opened from disk, a worker can't load an address its page made).
+// One message starts it: { glue, wasm, work, args }: the function to call and what it's given. `glue`
+// and `wasm`: addresses, or for the one-file build a Blob and bytes (opened from disk, a worker can't load
+// an address its page made).
 const EXPORT_WORKER = `
   let ready = null;
   onmessage = async (e) => {
@@ -734,14 +739,16 @@ const EXPORT_WORKER = `
     }
   };
 `;
-let exportWorker = null;
+// A worker for each that wants one ("export", "preview"), while it has work or its program may be of
+// use again.
+const exportWorkers = {};
 
 // `args`: bytes first (handed over, not copied).
-export function startExportWork(work, args, onStep, onDone, onError) {
-  if (!exportWorker) {
+export function startExportWork(what, work, args, onStep, onDone, onError) {
+  if (!exportWorkers[what]) {
     const address = URL.createObjectURL(new Blob([EXPORT_WORKER], { type: "text/javascript" }));
     try {
-      exportWorker = new Worker(address);
+      exportWorkers[what] = new Worker(address);
     } catch (e) {
       onError(String(e.message || e));
       return;
@@ -750,9 +757,9 @@ export function startExportWork(work, args, onStep, onDone, onError) {
       setTimeout(() => URL.revokeObjectURL(address), 60000);
     }
   }
-  const worker = exportWorker;
+  const worker = exportWorkers[what];
   // A message may still be on its way from a worker that was stopped.
-  const current = (f) => (e) => { if (worker === exportWorker) f(e); };
+  const current = (f) => (e) => { if (worker === exportWorkers[what]) f(e); };
   worker.onmessage = current(({ data }) => {
     if (data.done) onDone(data.done);
     else if (data.error !== undefined) onError(data.error);
@@ -767,9 +774,9 @@ export function startExportWork(work, args, onStep, onDone, onError) {
     current((e) => onError(String((e && e.message) || e))));
 }
 
-export function stopExportWork() {
-  if (exportWorker) exportWorker.terminate();
-  exportWorker = null;
+export function stopExportWork(what) {
+  if (exportWorkers[what]) exportWorkers[what].terminate();
+  exportWorkers[what] = null;
 }
 
 // File > Open Recent: the recent files' handles, kept in IndexedDB (which can store file handles)
@@ -849,6 +856,7 @@ export async function writeTo(handle, bytes) {
         fn has_export_worker() -> bool;
         #[wasm_bindgen(js_name = startExportWork)]
         fn start_export_work(
+            what: &str,
             work: &str,
             args: &js_sys::Array,
             on_step: &Closure<dyn Fn(f32, f32, f64)>,
@@ -856,7 +864,7 @@ export async function writeTo(handle, bytes) {
             on_error: &Closure<dyn Fn(String)>,
         );
         #[wasm_bindgen(js_name = stopExportWork)]
-        fn stop_export_work();
+        fn stop_export_work(what: &str);
         #[wasm_bindgen(js_name = pickAndWrite)]
         fn pick_and_write(suggested: &str, bytes: &Uint8Array) -> Promise;
         #[wasm_bindgen(js_name = pickFolder)]
@@ -1000,29 +1008,43 @@ export async function writeTo(handle, bytes) {
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
         pasted: RefCell<Vec<HostPaste>>,
-        work_news: RefCell<Vec<WorkNews>>,
+        work_news: RefCell<Vec<(WorkFor, WorkNews)>>,
     }
 
-    /// What the worker for slow exports calls.
+    fn worker_name(what: WorkFor) -> &'static str {
+        match what {
+            WorkFor::Export => "export",
+            WorkFor::Preview => "preview",
+        }
+    }
+
+    /// What a worker for slow exports calls.
     struct WorkerCalls {
         step: Closure<dyn Fn(f32, f32, f64)>,
-        done: Closure<dyn Fn(Uint8Array)>,
+        optimized: Closure<dyn Fn(Uint8Array)>,
+        encoded: Closure<dyn Fn(Uint8Array)>,
         error: Closure<dyn Fn(String)>,
     }
 
     impl WorkerCalls {
-        fn new(shared: &Rc<Shared>) -> Self {
+        fn new(shared: &Rc<Shared>, what: WorkFor) -> Self {
             let tell = |shared: &Rc<Shared>| {
                 let shared = shared.clone();
                 move |news| {
-                    shared.work_news.borrow_mut().push(news);
+                    shared.work_news.borrow_mut().push((what, news));
                     shared.ctx.request_repaint();
                 }
             };
-            let (step, done, error) = (tell(shared), tell(shared), tell(shared));
+            let (step, optimized, encoded, error) = (tell(shared), tell(shared), tell(shared), tell(shared));
             Self {
                 step: Closure::new(move |from, to, elapsed| step(WorkNews::Step { step: ExportStep { from, to }, elapsed })),
-                done: Closure::new(move |bytes: Uint8Array| done(WorkNews::Done(bytes.to_vec()))),
+                optimized: Closure::new(move |bytes: Uint8Array| optimized(WorkNews::Optimized(bytes.to_vec()))),
+                encoded: Closure::new(move |bytes: Uint8Array| {
+                    encoded(match Exported::read(&mut JsBytes::new(bytes)) {
+                        Ok(e) => WorkNews::Encoded(Box::new(e)),
+                        Err(e) => WorkNews::Failed(e.to_string()),
+                    });
+                }),
                 error: Closure::new(move |e| error(WorkNews::Failed(e))),
             }
         }
@@ -1302,7 +1324,8 @@ export async function writeTo(handle, bytes) {
 
     struct Browser {
         shared: Rc<Shared>,
-        worker: WorkerCalls,
+        export_worker: WorkerCalls,
+        preview_worker: WorkerCalls,
     }
 
     impl Browser {
@@ -1335,7 +1358,9 @@ export async function writeTo(handle, bytes) {
                 pasted: RefCell::default(),
                 work_news: RefCell::default(),
             });
-            let browser = Self { worker: WorkerCalls::new(&shared), shared };
+            let worker = |what| WorkerCalls::new(&shared, what);
+            let (export_worker, preview_worker) = (worker(WorkFor::Export), worker(WorkFor::Preview));
+            let browser = Self { export_worker, preview_worker, shared };
             // Ctrl+V with a picture on the clipboard. The listener lasts as long as the page.
             {
                 let shared = browser.shared.clone();
@@ -1745,32 +1770,41 @@ export async function writeTo(handle, bytes) {
             if has_export_worker() { SlowExports::Background } else { SlowExports::WithoutOptimizer }
         }
 
-        fn start_work(&mut self, content: &Content) {
-            self.shared.work_news.borrow_mut().clear();
-            let (work, bytes, numbers) = match content {
-                Content::Png { bytes, level } => ("optimizePng", Uint8Array::from(bytes.as_slice()), vec![u32::from(*level)]),
-                Content::Avif { picture, quality, alpha_quality } => {
-                    let rgba: Vec<u8> = picture.pixels().iter().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
-                    let numbers = vec![picture.width(), picture.height(), u32::from(*quality), u32::from(*alpha_quality)];
-                    ("encodeAvif", Uint8Array::from(rgba.as_slice()), numbers)
-                }
-                // (Nothing is left to do for it.)
-                Content::Done(_) => return,
+        fn start_work(&mut self, what: WorkFor, task: Task<'_>) {
+            self.shared.work_news.borrow_mut().retain(|(w, _)| *w != what);
+            let calls = match what {
+                WorkFor::Export => &self.export_worker,
+                WorkFor::Preview => &self.preview_worker,
             };
-            let args = js_sys::Array::of1(&bytes);
-            for n in numbers {
-                args.push(&n.into());
-            }
-            start_export_work(work, &args, &self.worker.step, &self.worker.done, &self.worker.error);
+            let (work, args, done) = match task {
+                Task::Optimize { png, level } => {
+                    let args = js_sys::Array::of2(&Uint8Array::from(png), &level.into());
+                    ("optimizePng", args, &calls.optimized)
+                }
+                Task::Encode(job) => {
+                    let bytes = job.written_len().and_then(|len| JsBytes::filled(len, |w| job.write(w)));
+                    match bytes {
+                        Ok(bytes) => ("encode", js_sys::Array::of1(&bytes), &calls.encoded),
+                        Err(e) => {
+                            self.shared.work_news.borrow_mut().push((what, WorkNews::Failed(e.to_string())));
+                            return;
+                        }
+                    }
+                }
+            };
+            start_export_work(worker_name(what), work, &args, &calls.step, done, &calls.error);
         }
 
-        fn work_news(&mut self) -> Vec<WorkNews> {
-            self.shared.work_news.take()
+        fn work_news(&mut self, what: WorkFor) -> Vec<WorkNews> {
+            let mut all = self.shared.work_news.borrow_mut();
+            let (news, others) = all.drain(..).partition(|(w, _)| *w == what);
+            *all = others;
+            news.into_iter().map(|(_, n)| n).collect()
         }
 
-        fn stop_work(&mut self) {
-            stop_export_work();
-            self.shared.work_news.borrow_mut().clear();
+        fn stop_work(&mut self, what: WorkFor) {
+            stop_export_work(worker_name(what));
+            self.shared.work_news.borrow_mut().retain(|(w, _)| *w != what);
         }
 
         fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {

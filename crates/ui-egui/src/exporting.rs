@@ -1,16 +1,18 @@
 //! An export the browser version is working on, or that waits to be saved.
 //!
 //! A browser opens its save window only right after a click or a key press (Chrome: within 5
-//! seconds), and the PNG optimizer and AVIF can take longer than that. So there they run in the background,
-//! with a progress bar and Cancel, and the finished file waits for its own Save button, a new click.
+//! seconds), and the PNG optimizer, AVIF, animated GIFs, and other formats with large pictures can take longer
+//! than that. So there they are made in the background (`background.rs`), with a progress bar and Cancel,
+//! and the finished file waits for its own Save button, a new click.
 //! Other exports that took too long get the button too. The dialog blocks nothing: what is exported
 //! is the document as it was when the export began.
 //!
 //! The desktop version does it all at once and then asks for the file name.
 
-use firecraft_io::export::{Content, ExportFile, ExportStep};
+use firecraft_io::export::{Content, ExportFile};
 
-use crate::{FireCraftApp, Platform, SaveTarget, SlowExports, WorkNews};
+use crate::background::{Made, Making};
+use crate::{FireCraftApp, Platform, SaveTarget, SlowExports, WorkFor};
 
 pub(crate) struct Exporting {
     files: Vec<ExportFile>,
@@ -30,41 +32,14 @@ pub(crate) struct Exporting {
 struct Work {
     /// The file's position in the list.
     file: usize,
-    step: ExportStep,
-    /// How long the step is expected to take, and when it began (egui's time), in seconds.
-    expected: f64,
-    since: f64,
-}
-
-/// What a whole file is expected to take before anything is known of it, in seconds.
-const FIRST_GUESS: f64 = 4.0;
-
-impl Work {
-    fn new(file: usize, now: f64) -> Self {
-        Self { file, step: ExportStep { from: 0.0, to: 0.0 }, expected: 1.0, since: now }
-    }
-
-    /// A step that began `elapsed` seconds into the file: what was done by then says how long it takes.
-    fn begin(&mut self, step: ExportStep, elapsed: f64, now: f64) {
-        let whole = if step.from > 0.02 { elapsed / f64::from(step.from) } else { FIRST_GUESS };
-        let expected = (whole * f64::from(step.to - step.from)).max(0.05);
-        *self = Self { step, expected, since: now, ..*self };
-    }
-
-    /// How much of the file is done: known at the start of each step, estimated during one (most of the
-    /// time goes into one long compression), slower and slower towards its end.
-    fn part(&self, now: f64) -> f32 {
-        let x = ((now - self.since) / self.expected).max(0.0);
-        let x = if x < 0.8 { x } else { 1.0 - 0.2 * (-(x - 0.8) / 0.2).exp() };
-        self.step.from + (self.step.to - self.step.from) * x as f32
-    }
+    making: Making,
 }
 
 impl Exporting {
     fn new(files: Vec<ExportFile>, group: Option<String>) -> Self {
         let before = files.iter().map(|f| match &f.content {
             Content::Done(bytes) | Content::Png { bytes, .. } => Some(bytes.len()),
-            Content::Avif { .. } => None,
+            Content::Export(_) => None,
         });
         let count = files.iter().filter(|f| unfinished(f)).count();
         let png = files.iter().any(|f| matches!(f.content, Content::Png { .. }));
@@ -72,35 +47,39 @@ impl Exporting {
     }
 
     /// Have the next file finished, if one is left.
-    fn work_on_next(&mut self, platform: &mut dyn Platform, now: f64) {
-        let next = self.files.iter().position(unfinished);
-        self.work = next.map(|i| Work::new(i, now));
-        match next.and_then(|i| self.files.get(i)) {
-            Some(f) => platform.start_work(&f.content),
-            None => platform.stop_work(),
+    fn work_on_next(&mut self, platform: &mut dyn Platform) {
+        let next = self.files.iter().enumerate().find_map(|(file, f)| {
+            let making = match &f.content {
+                Content::Done(_) => return None,
+                Content::Png { bytes, level } => Making::optimize(platform, WorkFor::Export, bytes, *level),
+                Content::Export(drawing) => Making::export(WorkFor::Export, (**drawing).clone()),
+            };
+            Some(Work { file, making })
+        });
+        if next.is_none() {
+            platform.stop_work(WorkFor::Export);
         }
+        self.work = next;
     }
 
     /// Err: an export that can't be finished.
-    fn take(&mut self, news: WorkNews, platform: &mut dyn Platform, now: f64) -> Result<(), firecraft_io::Error> {
-        let Some(work) = &mut self.work else { return Ok(()) };
-        match news {
-            WorkNews::Step { step, elapsed } => work.begin(step, elapsed, now),
-            WorkNews::Done(bytes) => {
-                if let Some(f) = self.files.get_mut(work.file) {
-                    f.content = Content::Done(bytes);
-                }
-                self.done += 1;
-                self.work_on_next(platform, now);
-            }
-            WorkNews::Failed(e) => {
-                platform.stop_work();
-                self.work = None;
-                // (AVIF files are then encoded here: the app waits for it, but they get exported.)
+    fn take(&mut self, made: Made, platform: &mut dyn Platform) -> Result<(), firecraft_io::Error> {
+        let Some(work) = self.work.take() else { return Ok(()) };
+        let bytes = match made {
+            Made::Optimized(bytes) => bytes,
+            Made::Encoded(e) => e.bytes,
+            Made::Failed(e) => {
+                platform.stop_work(WorkFor::Export);
+                // (Other files are then made here: the app waits for it, but they get exported.)
                 self.failed = self.files.iter().any(|f| matches!(f.content, Content::Png { .. })).then_some(e);
-                finish(&mut self.files, Content::finish_plain)?;
+                return finish(&mut self.files, Content::finish_plain);
             }
+        };
+        if let Some(f) = self.files.get_mut(work.file) {
+            f.content = Content::Done(bytes);
         }
+        self.done += 1;
+        self.work_on_next(platform);
         Ok(())
     }
 
@@ -157,7 +136,7 @@ pub(crate) fn start(app: &mut FireCraftApp, mut files: Vec<ExportFile>, group: O
     }
     let mut e = Exporting::new(files, group);
     if e.count > 0 {
-        e.work_on_next(&mut *app.platform, 0.0);
+        e.work_on_next(&mut *app.platform);
         app.exporting = Some(e);
     } else if app.platform.can_ask_where_to_save() {
         let status = e.save(&mut *app.platform);
@@ -180,7 +159,7 @@ fn save(app: &mut FireCraftApp) {
 }
 
 fn cancel(app: &mut FireCraftApp) {
-    app.platform.stop_work();
+    app.platform.stop_work(WorkFor::Export);
     app.exporting = None;
 }
 
@@ -188,11 +167,11 @@ fn cancel(app: &mut FireCraftApp) {
 pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(e) = &mut app.exporting else { return };
     let now = ctx.input(|i| i.time);
-    for news in app.platform.work_news() {
-        if let Err(error) = e.take(news, &mut *app.platform, now) {
-            app.exporting = None;
-            return failed(app, &error);
-        }
+    if let Some(made) = e.work.as_mut().and_then(|w| w.making.poll(&mut *app.platform, ctx))
+        && let Err(error) = e.take(made, &mut *app.platform)
+    {
+        app.exporting = None;
+        return failed(app, &error);
     }
     let (mut save_clicked, mut cancel_clicked) = (false, false);
     let can_save = app.pending_save.is_none();
@@ -217,9 +196,8 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     (false, false) => crate::i18n::trf("Exporting {name}...", &args),
                     (false, true) => crate::i18n::trf("Exporting {name} ({number} of {count})...", &args),
                 });
-                let part = (e.done as f32 + work.part(now)) / e.count.max(1) as f32;
+                let part = (e.done as f32 + work.making.part(now)) / e.count.max(1) as f32;
                 ui.add(egui::ProgressBar::new(part).desired_width(WIDTH).show_percentage());
-                ctx.request_repaint_after(std::time::Duration::from_millis(100));
             } else {
                 ui.label(crate::i18n::trf("{name} is ready to save.", &[("name", &e.name())]));
                 if let Some(error) = &e.failed {
@@ -255,7 +233,9 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SaveStatus;
+    use crate::{SaveStatus, Task, WorkNews};
+    use firecraft_doc::{Document, ExportFormat, ExportSettings};
+    use firecraft_io::export::{Drawing, ExportStep};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -265,7 +245,7 @@ mod tests {
         background: bool,
         click_expired: bool,
         news: Vec<WorkNews>,
-        /// The PNG levels (0: AVIF).
+        /// The PNG levels (0: another export).
         started: Vec<u8>,
         running: bool,
         /// The next save is cancelled.
@@ -290,15 +270,15 @@ mod tests {
         fn slow_exports(&self) -> SlowExports {
             if self.0.borrow().background { SlowExports::Background } else { SlowExports::WithoutOptimizer }
         }
-        fn start_work(&mut self, content: &Content) {
+        fn start_work(&mut self, _: WorkFor, task: Task<'_>) {
             let mut h = self.0.borrow_mut();
-            h.started.push(if let Content::Png { level, .. } = content { *level } else { 0 });
+            h.started.push(if let Task::Optimize { level, .. } = task { level } else { 0 });
             h.running = true;
         }
-        fn work_news(&mut self) -> Vec<WorkNews> {
+        fn work_news(&mut self, _: WorkFor) -> Vec<WorkNews> {
             std::mem::take(&mut self.0.borrow_mut().news)
         }
-        fn stop_work(&mut self) {
+        fn stop_work(&mut self, _: WorkFor) {
             self.0.borrow_mut().running = false;
         }
         fn can_ask_where_to_save(&self) -> bool {
@@ -318,8 +298,16 @@ mod tests {
     }
 
     fn avif() -> ExportFile {
-        let picture = firecraft_raster::RgbaImage::new(20, 10, firecraft_raster::Rgba::new(200, 0, 0, 255));
-        ExportFile { name: "a.avif".to_owned(), content: Content::Avif { picture, quality: 80, alpha_quality: 80 } }
+        let doc = Document::new(20, 10, 72.0, Some(firecraft_raster::Rgba::new(200, 0, 0, 255)));
+        let s = ExportSettings { format: ExportFormat::Avif, ..ExportSettings::default() };
+        let content = Content::Export(Box::new(Drawing::new(&doc, &s, false).unwrap()));
+        ExportFile { name: "a.avif".to_owned(), content }
+    }
+
+    fn encoded(bytes: Vec<u8>) -> WorkNews {
+        let doc = Document::new(1, 1, 72.0, None);
+        let e = firecraft_io::export::export(&doc, &doc.export).unwrap();
+        WorkNews::Encoded(Box::new(firecraft_io::export::Exported { bytes, ..e }))
     }
 
     fn frame(app: &mut FireCraftApp, host: &Rc<RefCell<Host>>, news: Vec<WorkNews>) {
@@ -337,7 +325,7 @@ mod tests {
         frame(&mut app, &host, vec![WorkNews::Step { step, elapsed: 1.0 }]);
         save(&mut app);
         assert_eq!((host.borrow().started.as_slice(), host.borrow().saved.len()), (&[2][..], 0), "still working");
-        frame(&mut app, &host, vec![WorkNews::Done(vec![9])]);
+        frame(&mut app, &host, vec![WorkNews::Optimized(vec![9])]);
         assert!(host.borrow().saved.is_empty() && !host.borrow().running, "no save window without a click");
         // Cancel in the browser's window doesn't lose the work.
         host.borrow_mut().cancels = true;
@@ -352,9 +340,9 @@ mod tests {
     fn pages_are_optimized_one_after_another() {
         let (mut app, host) = app(Host { background: true, ..Host::default() });
         start(&mut app, vec![file("1.png", 3), file("2.gif", 0), file("3.png", 5)], Some("doc".to_owned()));
-        frame(&mut app, &host, vec![WorkNews::Done(vec![7])]);
+        frame(&mut app, &host, vec![WorkNews::Optimized(vec![7])]);
         assert_eq!(host.borrow().started, [3, 5]);
-        frame(&mut app, &host, vec![WorkNews::Done(vec![8])]);
+        frame(&mut app, &host, vec![WorkNews::Optimized(vec![8])]);
         save(&mut app);
         let files = [("1.png", vec![7]), ("2.gif", vec![1, 2, 3]), ("3.png", vec![8])].map(|(n, b)| (n.to_owned(), b));
         assert_eq!(host.borrow().saved, [("doc.zip".to_owned(), firecraft_io::export::zip(&files))]);
@@ -373,12 +361,15 @@ mod tests {
     fn avif_is_encoded_in_the_background_or_else_here() {
         let (mut app, host) = app(Host { background: true, ..Host::default() });
         start(&mut app, vec![avif()], None);
+        // (Drawn first.)
+        frame(&mut app, &host, Vec::new());
         assert_eq!(host.borrow().started, [0]);
-        frame(&mut app, &host, vec![WorkNews::Done(vec![5])]);
+        frame(&mut app, &host, vec![encoded(vec![5])]);
         save(&mut app);
         assert_eq!(host.borrow().saved, [("a.avif".to_owned(), vec![5])]);
         // The worker fails, or there's none (older browsers): a real file all the same.
         start(&mut app, vec![avif()], None);
+        frame(&mut app, &host, Vec::new());
         frame(&mut app, &host, vec![WorkNews::Failed("not found".to_owned())]);
         assert!(app.exporting.as_ref().is_some_and(|e| e.failed.is_none()));
         save(&mut app);
@@ -413,17 +404,5 @@ mod tests {
         frame(&mut app, &host, Vec::new());
         save(&mut app);
         assert_eq!((host.borrow().saved.len(), app.exporting.is_none()), (2, true));
-    }
-
-    #[test]
-    fn the_bar_only_goes_forward_and_waits_for_the_step_to_end() {
-        let mut w = Work::new(0, 10.0);
-        w.begin(ExportStep { from: 0.25, to: 1.0 }, 2.0, 12.0);
-        // A quarter took 2 seconds, so the rest should take 6.
-        assert!((w.part(12.0) - 0.25).abs() < 1e-6);
-        assert!((w.part(15.0) - 0.625).abs() < 1e-6);
-        let parts: Vec<f32> = (0..200).map(|i| w.part(12.0 + f64::from(i) * 0.5)).collect();
-        assert!(parts.is_sorted() && parts.iter().all(|p| *p <= 1.0));
-        assert!(w.part(18.0) < 0.99);
     }
 }

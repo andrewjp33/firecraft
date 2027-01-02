@@ -908,9 +908,10 @@ pub(crate) fn shows(p: Rgba, c: Rgba) -> bool {
 
 /// Rebuild Color Table: export again for the document as it is now.
 fn rebuild_table(app: &mut FireCraftApp, ctx: &egui::Context, id: u64) {
+    let background = crate::previewing::possible(app);
     let Some(d) = app.session.docs.iter().find(|d| d.id == id) else { return };
     let view = app.views.entry(id).or_default();
-    crate::canvas::refresh_optimized(view, d, ctx);
+    crate::canvas::refresh_optimized(view, d, background, ctx);
 }
 
 /// Load Palette: ask for the file (it may arrive later).

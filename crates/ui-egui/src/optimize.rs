@@ -45,8 +45,14 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     // Preview tab shows the export.
     ui.add_space(4.0);
     let view = app.views.get(&id);
+    let doc = app.session.docs.iter().find(|d| d.id == id);
+    let current = view.zip(doc).is_some_and(|(v, d)| crate::canvas::optimized_current(v, d));
     match view.filter(|v| v.preview).and_then(|v| v.optimized.as_ref()) {
         Some(o) => match &o.result {
+            // (Being made: its size isn't known yet.)
+            Ok(_) if !current => {
+                ui.label(crate::i18n::tr_any(s.format.label()));
+            }
             Ok((bytes, colors)) => {
                 let mut line = format!("{}  {}", crate::i18n::tr_any(s.format.label()), crate::canvas::file_size(*bytes));
                 if s.format.indexed() {

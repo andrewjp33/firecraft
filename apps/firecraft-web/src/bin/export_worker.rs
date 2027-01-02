@@ -1,22 +1,29 @@
-//! What takes long about an export (the PNG optimizer, encoding AVIF) as a program of its own, which
-//! the browser version runs in a Web Worker: the page stays usable, and Cancel just ends the worker.
-//! `startExportWork` in main.rs runs it. Only the modern build has it: the one for older browsers
-//! exports PNG files without optimizing them, and encodes AVIF in the page.
+//! What takes long about an export (encoding, the PNG optimizer) as a program of its own, which the
+//! browser version runs in a Web Worker, for File > Export and for the Preview tab: the page stays usable,
+//! and Cancel just ends the worker. `startExportWork` in main.rs runs it. Only the modern build has
+//! it: the one for older browsers exports PNG files without optimizing them, and encodes in the page.
+
+#[cfg(target_arch = "wasm32")]
+#[path = "../js_bytes.rs"]
+mod js_bytes;
 
 #[cfg(target_arch = "wasm32")]
 mod worker {
     use std::cell::RefCell;
 
-    use firecraft_io::export::{AvifProgress, ExportStep, PNG_LOG_TARGET, PngProgress};
-    use firecraft_raster::RgbaImage;
-    use js_sys::Function;
+    use firecraft_io::export::{AvifProgress, ExportStep, Job, PNG_LOG_TARGET, PngProgress};
+    use js_sys::{Function, Uint8Array};
     use tracing::span;
     use tracing::subscriber::Interest;
     use wasm_bindgen::prelude::*;
 
+    use crate::js_bytes::JsBytes;
+
     enum Progress {
         Png(PngProgress),
         Avif(AvifProgress),
+        /// The encoder says it itself, or nobody knows.
+        Other,
     }
 
     thread_local! {
@@ -97,15 +104,21 @@ mod worker {
         out
     }
 
-    /// The picture (RGBA) as an AVIF file. `tell`: as for [`optimize_png`].
-    #[wasm_bindgen(js_name = encodeAvif)]
-    pub fn encode_avif(rgba: &[u8], width: u32, height: u32, quality: u8, alpha_quality: u8, tell: Function) -> Result<Vec<u8>, JsError> {
+    /// Encode a [`Job`]; the answer is an `Exported`, both as they write themselves. `tell`: as for
+    /// [`optimize_png`].
+    #[wasm_bindgen]
+    pub fn encode(job: Uint8Array, tell: Function) -> Result<Uint8Array, JsError> {
         let _ = tracing::subscriber::set_global_default(Spans);
-        let picture = RgbaImage::from_rgba_bytes(width, height, rgba).ok_or_else(|| JsError::new("the picture is incomplete"))?;
-        PROGRESS.set(Some((Progress::Avif(AvifProgress::new(&picture)), tell)));
-        let out = firecraft_io::export::encode_avif(&picture, quality, alpha_quality);
+        let job = Job::read(&mut JsBytes::new(job))?;
+        PROGRESS.set(Some((job.avif_progress().map_or(Progress::Other, Progress::Avif), tell)));
+        let made = job.encode(&|step| {
+            heard(|_| Some(step));
+            true
+        });
         PROGRESS.set(None);
-        out.map_err(JsError::from)
+        drop(job);
+        let made = made?;
+        Ok(JsBytes::filled(made.written_len()?, |w| made.write(w))?)
     }
 }
 
