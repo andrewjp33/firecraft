@@ -21,7 +21,10 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::window::{Window, WindowId, WindowLevel};
+use winit::monitor::MonitorHandle;
+use winit::window::{Window, WindowAttributes, WindowId, WindowLevel};
+
+use crate::saved_window::{SavedWindow, Screen};
 
 /// The splash's size at 100% display scaling.
 const W: u32 = 460;
@@ -136,8 +139,8 @@ fn size_at(scale: f64) -> PhysicalSize<u32> {
     PhysicalSize::new((f64::from(W) * k).round() as u32, (f64::from(H) * k).round() as u32)
 }
 
-/// Where the splash's top left corner goes, in points, to center it on a Mac's main screen (given
-/// in pixels at that screen's `scale`).
+/// Where the splash's top left corner goes, in points, to center it on a Mac's screen (given in
+/// pixels at that screen's `scale`).
 ///
 /// winit turns a new window's pixels into points with the scaling of the screen in use, which can
 /// be another one: with a 1x monitor in use beside a 2x main screen, a splash placed in pixels came
@@ -145,6 +148,63 @@ fn size_at(scale: f64) -> PhysicalSize<u32> {
 fn centered_points(position: PhysicalPosition<i32>, size: PhysicalSize<u32>, scale: f64) -> LogicalPosition<f64> {
     let (p, s) = (position.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
     LogicalPosition::new(p.x + (s.width - f64::from(W)) / 2.0, p.y + (s.height - f64::from(H)) / 2.0)
+}
+
+/// Where the splash's top left corner goes, in pixels, to center a splash of `splash` pixels.
+fn centered_pixels(
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    splash: PhysicalSize<u32>,
+) -> PhysicalPosition<i32> {
+    PhysicalPosition::new(
+        position.x + (size.width as i32 - splash.width as i32) / 2,
+        position.y + (size.height as i32 - splash.height as i32) / 2,
+    )
+}
+
+/// The monitor the main window will open on. None to leave the splash's place to the system,
+/// which then places the main window too, by the same rules.
+fn main_window_monitor(el: &ActiveEventLoop) -> Option<MonitorHandle> {
+    // Wayland names no primary monitor, and places every window itself.
+    let primary = el.primary_monitor()?;
+    let monitors: Vec<MonitorHandle> = el.available_monitors().collect();
+    let screens: Vec<Screen> = monitors
+        .iter()
+        .map(|m| {
+            let (p, s) = (m.position(), m.size());
+            Screen {
+                rect: egui::Rect::from_min_size(
+                    egui::pos2(p.x as f32, p.y as f32),
+                    egui::vec2(s.width as f32, s.height as f32),
+                ),
+                scale: m.scale_factor() as f32,
+            }
+        })
+        .collect();
+    let saved = SavedWindow::load();
+    let monitor = saved
+        .as_ref()
+        .and_then(|w| w.screen(&screens, cfg!(target_os = "macos")))
+        .and_then(|i| monitors.get(i).cloned());
+    // Windows: eframe uses the primary monitor if the saved one is gone. At the first run Windows
+    // can open the main window on the monitor FireCraft was started from, but it doesn't tell the
+    // splash's process which one that is.
+    let to_primary = cfg!(windows) || (saved.is_some() && !cfg!(target_os = "macos"));
+    monitor.or_else(|| to_primary.then_some(primary))
+}
+
+/// Without a position of its own, an X11 window marked as a splash screen is centered by the
+/// window manager, on the monitor where it opens new windows.
+#[cfg(target_os = "linux")]
+fn system_placed(attrs: WindowAttributes) -> WindowAttributes {
+    use winit::platform::x11::{WindowAttributesExtX11 as _, WindowType};
+    attrs.with_x11_window_type(vec![WindowType::Splash])
+}
+
+/// On a Mac winit centers a window without a position, the main window included.
+#[cfg(not(target_os = "linux"))]
+fn system_placed(attrs: WindowAttributes) -> WindowAttributes {
+    attrs
 }
 
 type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
@@ -163,7 +223,7 @@ impl ApplicationHandler for Splash {
         if self.window.is_some() {
             return;
         }
-        let monitor = el.primary_monitor();
+        let monitor = main_window_monitor(el);
         let mut attrs = Window::default_attributes()
             .with_title("FireCraft is starting")
             .with_decorations(false)
@@ -172,18 +232,29 @@ impl ApplicationHandler for Splash {
             // In points: a Mac needs them (see `centered_points`), and Wayland names no primary
             // monitor and scales the window itself.
             .with_inner_size(LogicalSize::new(W, H));
+        // Size and position in pixels, except on a Mac.
+        let mut pixels = None;
         if let Some(m) = monitor.as_ref().filter(|_| cfg!(target_os = "macos")) {
             attrs = attrs.with_position(centered_points(m.position(), m.size(), m.scale_factor()));
         } else if let Some(m) = monitor {
-            let (s, p, size) = (m.size(), m.position(), size_at(m.scale_factor()));
-            attrs = attrs.with_inner_size(size).with_position(PhysicalPosition::new(
-                p.x + (s.width as i32 - size.width as i32) / 2,
-                p.y + (s.height as i32 - size.height as i32) / 2,
-            ));
+            let size = size_at(m.scale_factor());
+            let position = centered_pixels(m.position(), m.size(), size);
+            attrs = attrs.with_inner_size(size).with_position(position);
+            pixels = Some((size, position));
+        } else {
+            attrs = system_placed(attrs);
         }
         let Ok(window) = el.create_window(attrs) else {
             return el.exit();
         };
+        // winit creates the window where Windows likes and then moves it. Arriving on a monitor
+        // with other display scaling resizes it, though its size was already right for that one.
+        if let Some((size, position)) = pixels.filter(|_| cfg!(windows))
+            && window.inner_size() != size
+        {
+            let _ = window.request_inner_size(size);
+            window.set_outer_position(position);
+        }
         let window = Rc::new(window);
         let Ok(context) = softbuffer::Context::new(window.clone()) else {
             return el.exit();
@@ -389,7 +460,7 @@ fn render(w: u32, h: u32) -> Canvas {
 
 #[cfg(test)]
 mod tests {
-    use super::{H, W, centered_points, render, size_at};
+    use super::{H, W, centered_pixels, centered_points, render, size_at};
     use winit::dpi::{LogicalPosition, PhysicalPosition, PhysicalSize};
 
     /// The same place in points whatever the main screen's scaling, on a 16-inch MacBook Pro's own
@@ -402,6 +473,13 @@ mod tests {
         assert_eq!(unscaled, own);
         let right = centered_points(PhysicalPosition::new(1792, 0), PhysicalSize::new(1920, 1080), 1.0);
         assert_eq!(right, LogicalPosition::new(2522.0, 400.0));
+    }
+
+    #[test]
+    fn centered_in_pixels() {
+        let (position, size) = (PhysicalPosition::new(-2560, 100), PhysicalSize::new(2560, 1440));
+        assert_eq!(centered_pixels(position, size, size_at(1.0)), PhysicalPosition::new(-1510, 680));
+        assert_eq!(centered_pixels(position, size, size_at(2.0)), PhysicalPosition::new(-1740, 540));
     }
 
     #[test]

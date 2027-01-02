@@ -8,6 +8,7 @@
 mod linux_dark;
 mod placement;
 mod report;
+mod saved_window;
 mod splash;
 mod system_fonts;
 
@@ -229,7 +230,7 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
 
 fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> eframe::Result {
     eframe::run_native(
-        "FireCraft",
+        saved_window::APP_ID,
         native_options(renderer),
         Box::new(move |cc| {
             if let Some(window) = cc.winit_window() {

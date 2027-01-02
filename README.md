@@ -398,8 +398,8 @@ key (see the scripts; the release workflow does the same from repository secrets
 but `make check-macos` (part of `make check`) checks on Linux that the code compiles for macOS.
 When started from the Finder, log messages go to `~/Library/Logs/FireCraft.log`.
 
-Startup: a small software-drawn splash shows (at least 2 s) while the GPU renderer starts
-(`FIRECRAFT_NO_SPLASH=1` disables it). Renderer: wgpu on Vulkan/DX12/Metal; if the only such
+Startup: a small software-drawn splash shows (at least 2 s) while the GPU renderer starts, on the
+monitor the main window opens on (`FIRECRAFT_NO_SPLASH=1` disables it). Renderer: wgpu on Vulkan/DX12/Metal; if the only such
 device is a software rasterizer (e.g. VirtualBox) FireCraft uses OpenGL (glow), which can still use
 the GPU. Force one with `FIRECRAFT_RENDERER=glow` or `FIRECRAFT_RENDERER=wgpu`.
 `FIRECRAFT_REPORT=1` describes the computer in the log once the window shows (system, graphics, language,

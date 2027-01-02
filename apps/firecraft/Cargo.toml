@@ -19,6 +19,9 @@ firecraft-text = { workspace = true }
 rfd = { workspace = true }
 pollster = "0.4"
 log = { workspace = true }
+# Reading where eframe saved the main window, for the splash.
+ron = { workspace = true }
+serde = { workspace = true }
 # Software-rendered startup splash (no GPU needed).
 winit = "0.30"
 softbuffer = "0.4"
