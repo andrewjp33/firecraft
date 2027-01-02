@@ -4,7 +4,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let [input, out] = a.as_slice() else { return Err("usage: export_pages <in.png> <out.zip>".into()) };
     let doc = firecraft_io::open(&std::fs::read(input)?, None)?;
     let files = firecraft_io::export::export_pages(&doc, None)?;
-    let files: Vec<(String, Vec<u8>)> = files.into_iter().map(|f| f.optimized()).map(|f| (f.name, f.bytes)).collect();
+    let files = files.into_iter().map(|f| Ok((f.name, f.content.finish()?))).collect::<Result<Vec<_>, firecraft_io::Error>>()?;
     std::fs::write(out, firecraft_io::export::zip(&files))?;
     for (name, bytes) in &files {
         println!("{name}: {} bytes", bytes.len());

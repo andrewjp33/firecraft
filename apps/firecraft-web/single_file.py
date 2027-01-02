@@ -12,7 +12,7 @@
   than choosing the legacy build, which this file doesn't have).
 * wasm-bindgen's JavaScript and its inline_js snippets, bundled by esbuild into one inline
   module script, with a loader in place of Trunk's.
-* The PNG optimizer's JavaScript and .wasm (for its Web Worker), in script elements like the next.
+* The JavaScript and .wasm of the Web Worker for slow exports, in script elements like the next.
 * The .wasm, gzipped and then base64, in a script element of a type browsers don't run. The
   loader decodes it and unpacks it with DecompressionStream (Chrome 80, Firefox 113, Safari
   16.4). Gzip takes the debug build from ~150 MB of base64 to ~40 MB.
@@ -34,7 +34,7 @@ from post_build import ESBUILD, only_wasm, trunk_loader, worker_files
 SUPPORT = re.compile(r'<script src="\./(support-[^"]+\.js)"[^>]*></script>')
 PRELOADS = re.compile(r'<link rel="(?:modulepreload|preload)" href="\./[^"]*"[^>]*>')
 DATA_ID = "firecraft_wasm"
-WORKER_GLUE_ID, WORKER_WASM_ID = "firecraft_png_worker_js", "firecraft_png_worker_wasm"
+WORKER_GLUE_ID, WORKER_WASM_ID = "firecraft_export_worker_js", "firecraft_export_worker_wasm"
 
 
 def fail(message: str) -> None:
@@ -78,9 +78,9 @@ function unpack(id, type) {{
   return new Response(unpacked, {{ headers: {{ "Content-Type": type }} }});
 }}
 
-// The PNG optimizer's files, unpacked when it's first used.
+// The export worker's files, unpacked when it's first used.
 let worker = null;
-window.firecraftPngWorker = () => worker ??= Promise.all([
+window.firecraftExportWorker = () => worker ??= Promise.all([
   unpack("{WORKER_GLUE_ID}", "text/javascript").blob(),
   unpack("{WORKER_WASM_ID}", "application/wasm").arrayBuffer(),
 ]).then(([glue, wasm]) => ({{ glue, wasm }}));

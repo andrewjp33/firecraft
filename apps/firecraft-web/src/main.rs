@@ -13,11 +13,11 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use firecraft_io::export::PngStep;
+    use firecraft_io::export::{Content, ExportStep};
     use firecraft_text::font::borrow::Cjk;
     use firecraft_ui_egui::{
         ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, KeptFonts,
-        OptimizerNews, Platform, PngOptimizer, SaveStatus,
+        Platform, SaveStatus, SlowExports, WorkNews,
     };
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
@@ -707,19 +707,19 @@ export function canAskToSave() {
   return !canPickSave() || !activation || activation.isActive;
 }
 
-// The PNG optimizer (src/bin/png_worker.rs), in a worker. The page's loader sets
-// firecraftPngWorker, which finds its files; the build for older browsers has none.
-export function hasPngOptimizer() {
-  return typeof window.firecraftPngWorker === "function" && typeof Worker === "function";
+// The slow part of exports (src/bin/export_worker.rs), in a worker. The page's loader sets
+// firecraftExportWorker, which finds its files; the build for older browsers has none.
+export function hasExportWorker() {
+  return typeof window.firecraftExportWorker === "function" && typeof Worker === "function";
 }
 
-// One message starts it: { glue, wasm, png, level }. `glue` and `wasm`: addresses, or for the
+// One message starts it: { glue, wasm, work, args }: the function to call and what it's given. `glue` and `wasm`: addresses, or for the
 // one-file build a Blob and bytes (opened from disk, a worker can't load an address its page made).
-const PNG_WORKER = `
+const EXPORT_WORKER = `
   let ready = null;
   onmessage = async (e) => {
     try {
-      const { glue, wasm, png, level } = e.data;
+      const { glue, wasm, work, args } = e.data;
       if (!ready) {
         importScripts(typeof glue === "string" ? glue : URL.createObjectURL(glue));
         ready = wasm_bindgen({ module_or_path: wasm });
@@ -727,20 +727,21 @@ const PNG_WORKER = `
       await ready;
       const start = performance.now();
       const tell = (from, to) => postMessage({ from, to, elapsed: (performance.now() - start) / 1000 });
-      const done = wasm_bindgen.optimizePng(png, level, tell);
+      const done = wasm_bindgen[work](...args, tell);
       postMessage({ done }, [done.buffer]);
     } catch (error) {
       postMessage({ error: String((error && error.message) || error) });
     }
   };
 `;
-let pngWorker = null;
+let exportWorker = null;
 
-export function startPngOptimizer(png, level, onStep, onDone, onError) {
-  if (!pngWorker) {
-    const address = URL.createObjectURL(new Blob([PNG_WORKER], { type: "text/javascript" }));
+// `args`: bytes first (handed over, not copied).
+export function startExportWork(work, args, onStep, onDone, onError) {
+  if (!exportWorker) {
+    const address = URL.createObjectURL(new Blob([EXPORT_WORKER], { type: "text/javascript" }));
     try {
-      pngWorker = new Worker(address);
+      exportWorker = new Worker(address);
     } catch (e) {
       onError(String(e.message || e));
       return;
@@ -749,9 +750,9 @@ export function startPngOptimizer(png, level, onStep, onDone, onError) {
       setTimeout(() => URL.revokeObjectURL(address), 60000);
     }
   }
-  const worker = pngWorker;
+  const worker = exportWorker;
   // A message may still be on its way from a worker that was stopped.
-  const current = (f) => (e) => { if (worker === pngWorker) f(e); };
+  const current = (f) => (e) => { if (worker === exportWorker) f(e); };
   worker.onmessage = current(({ data }) => {
     if (data.done) onDone(data.done);
     else if (data.error !== undefined) onError(data.error);
@@ -761,14 +762,14 @@ export function startPngOptimizer(png, level, onStep, onDone, onError) {
     e.preventDefault();
     onError(e.message || "the worker stopped");
   });
-  window.firecraftPngWorker().then(
-    current(({ glue, wasm }) => worker.postMessage({ glue, wasm, png, level }, [png.buffer])),
+  window.firecraftExportWorker().then(
+    current(({ glue, wasm }) => worker.postMessage({ glue, wasm, work, args }, [args[0].buffer])),
     current((e) => onError(String((e && e.message) || e))));
 }
 
-export function stopPngOptimizer() {
-  if (pngWorker) pngWorker.terminate();
-  pngWorker = null;
+export function stopExportWork() {
+  if (exportWorker) exportWorker.terminate();
+  exportWorker = null;
 }
 
 // File > Open Recent: the recent files' handles, kept in IndexedDB (which can store file handles)
@@ -844,18 +845,18 @@ export async function writeTo(handle, bytes) {
         fn can_pick_save() -> bool;
         #[wasm_bindgen(js_name = canAskToSave)]
         fn can_ask_to_save() -> bool;
-        #[wasm_bindgen(js_name = hasPngOptimizer)]
-        fn has_png_optimizer() -> bool;
-        #[wasm_bindgen(js_name = startPngOptimizer)]
-        fn start_png_optimizer(
-            png: &Uint8Array,
-            level: u8,
+        #[wasm_bindgen(js_name = hasExportWorker)]
+        fn has_export_worker() -> bool;
+        #[wasm_bindgen(js_name = startExportWork)]
+        fn start_export_work(
+            work: &str,
+            args: &js_sys::Array,
             on_step: &Closure<dyn Fn(f32, f32, f64)>,
             on_done: &Closure<dyn Fn(Uint8Array)>,
             on_error: &Closure<dyn Fn(String)>,
         );
-        #[wasm_bindgen(js_name = stopPngOptimizer)]
-        fn stop_png_optimizer();
+        #[wasm_bindgen(js_name = stopExportWork)]
+        fn stop_export_work();
         #[wasm_bindgen(js_name = pickAndWrite)]
         fn pick_and_write(suggested: &str, bytes: &Uint8Array) -> Promise;
         #[wasm_bindgen(js_name = pickFolder)]
@@ -999,30 +1000,30 @@ export async function writeTo(handle, bytes) {
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
         pasted: RefCell<Vec<HostPaste>>,
-        optimizer_news: RefCell<Vec<OptimizerNews>>,
+        work_news: RefCell<Vec<WorkNews>>,
     }
 
-    /// What the PNG optimizer's worker calls.
-    struct OptimizerCalls {
+    /// What the worker for slow exports calls.
+    struct WorkerCalls {
         step: Closure<dyn Fn(f32, f32, f64)>,
         done: Closure<dyn Fn(Uint8Array)>,
         error: Closure<dyn Fn(String)>,
     }
 
-    impl OptimizerCalls {
+    impl WorkerCalls {
         fn new(shared: &Rc<Shared>) -> Self {
             let tell = |shared: &Rc<Shared>| {
                 let shared = shared.clone();
                 move |news| {
-                    shared.optimizer_news.borrow_mut().push(news);
+                    shared.work_news.borrow_mut().push(news);
                     shared.ctx.request_repaint();
                 }
             };
             let (step, done, error) = (tell(shared), tell(shared), tell(shared));
             Self {
-                step: Closure::new(move |from, to, elapsed| step(OptimizerNews::Step { step: PngStep { from, to }, elapsed })),
-                done: Closure::new(move |bytes: Uint8Array| done(OptimizerNews::Done(bytes.to_vec()))),
-                error: Closure::new(move |e| error(OptimizerNews::Failed(e))),
+                step: Closure::new(move |from, to, elapsed| step(WorkNews::Step { step: ExportStep { from, to }, elapsed })),
+                done: Closure::new(move |bytes: Uint8Array| done(WorkNews::Done(bytes.to_vec()))),
+                error: Closure::new(move |e| error(WorkNews::Failed(e))),
             }
         }
     }
@@ -1301,7 +1302,7 @@ export async function writeTo(handle, bytes) {
 
     struct Browser {
         shared: Rc<Shared>,
-        optimizer: OptimizerCalls,
+        worker: WorkerCalls,
     }
 
     impl Browser {
@@ -1332,9 +1333,9 @@ export async function writeTo(handle, bytes) {
                 kept_fonts: RefCell::default(),
                 accepts_pictures: Cell::new(false),
                 pasted: RefCell::default(),
-                optimizer_news: RefCell::default(),
+                work_news: RefCell::default(),
             });
-            let browser = Self { optimizer: OptimizerCalls::new(&shared), shared };
+            let browser = Self { worker: WorkerCalls::new(&shared), shared };
             // Ctrl+V with a picture on the clipboard. The listener lasts as long as the page.
             {
                 let shared = browser.shared.clone();
@@ -1740,23 +1741,36 @@ export async function writeTo(handle, bytes) {
             can_ask_to_save()
         }
 
-        fn png_optimizer(&self) -> PngOptimizer {
-            if has_png_optimizer() { PngOptimizer::Background } else { PngOptimizer::Missing }
+        fn slow_exports(&self) -> SlowExports {
+            if has_export_worker() { SlowExports::Background } else { SlowExports::WithoutOptimizer }
         }
 
-        fn start_optimizing(&mut self, png: &[u8], level: u8) {
-            self.shared.optimizer_news.borrow_mut().clear();
-            let calls = &self.optimizer;
-            start_png_optimizer(&Uint8Array::from(png), level, &calls.step, &calls.done, &calls.error);
+        fn start_work(&mut self, content: &Content) {
+            self.shared.work_news.borrow_mut().clear();
+            let (work, bytes, numbers) = match content {
+                Content::Png { bytes, level } => ("optimizePng", Uint8Array::from(bytes.as_slice()), vec![u32::from(*level)]),
+                Content::Avif { picture, quality, alpha_quality } => {
+                    let rgba: Vec<u8> = picture.pixels().iter().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
+                    let numbers = vec![picture.width(), picture.height(), u32::from(*quality), u32::from(*alpha_quality)];
+                    ("encodeAvif", Uint8Array::from(rgba.as_slice()), numbers)
+                }
+                // (Nothing is left to do for it.)
+                Content::Done(_) => return,
+            };
+            let args = js_sys::Array::of1(&bytes);
+            for n in numbers {
+                args.push(&n.into());
+            }
+            start_export_work(work, &args, &self.worker.step, &self.worker.done, &self.worker.error);
         }
 
-        fn optimizer_news(&mut self) -> Vec<OptimizerNews> {
-            self.shared.optimizer_news.take()
+        fn work_news(&mut self) -> Vec<WorkNews> {
+            self.shared.work_news.take()
         }
 
-        fn stop_optimizing(&mut self) {
-            stop_png_optimizer();
-            self.shared.optimizer_news.borrow_mut().clear();
+        fn stop_work(&mut self) {
+            stop_export_work();
+            self.shared.work_news.borrow_mut().clear();
         }
 
         fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {

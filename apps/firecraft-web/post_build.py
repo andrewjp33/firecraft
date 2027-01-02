@@ -11,8 +11,8 @@
 * index.html, the modern build and the page itself, into dist/web. This hook checks the .wasm
   uses no WebAssembly feature beyond MODERN_FEATURES (support.js tests the browser for exactly
   those), copies the legacy build into legacy/, and replaces Trunk's loader with one that
-  loads the build support.js chose, and tells the app where the PNG optimizer's files are (a program
-  for a Web Worker, src/bin/png_worker.rs; the modern build only). (Trunk's loader also uses `await` at the top level of a
+  loads the build support.js chose, and tells the app where the files of its worker for slow exports are (a
+  program for a Web Worker, src/bin/export_worker.rs; the modern build only). (Trunk's loader also uses `await` at the top level of a
   module, which Safari has only from 15.) It drops the preload links, so older browsers don't
   download the modern .wasm too; the loader starts that download itself.
 
@@ -175,12 +175,12 @@ def trunk_loader(html: str) -> Loader:
     return Loader(loader.start(), loader.end(), loader.group(1), init.group(1) or init.group(2), rest)
 
 
-# The PNG optimizer's program (src/bin/png_worker.rs), which the modern build has beside the app.
-WORKER = "png_worker"
+# The program for slow exports, the PNG optimizer and AVIF (src/bin/export_worker.rs), which the modern build has beside the app.
+WORKER = "export_worker"
 
 
 def worker_files(folder: Path) -> tuple[Path, Path]:
-    """The PNG optimizer's JavaScript and .wasm."""
+    """The worker's JavaScript and .wasm."""
     glue, wasm = folder / f"{WORKER}.js", folder / f"{WORKER}_bg.wasm"
     for file in (glue, wasm):
         if not file.is_file():
@@ -251,9 +251,9 @@ def modern(staging: Path, source: Path) -> None:
     new_loader = f"""<script type="module">
 // The build support.js chose (modern, or legacy/ for older browsers).
 const legacy = window.firecraftWasmBuild === "legacy";
-// The PNG optimizer's files, loaded when it's first used. Full addresses: its worker has none of its own.
+// The export worker's files, loaded when it's first used. Full addresses: its worker has none of its own.
 const address = (file) => new URL(file, document.baseURI).href;
-if (!legacy) window.firecraftPngWorker = () => Promise.resolve({{
+if (!legacy) window.firecraftExportWorker = () => Promise.resolve({{
   glue: address("./{name_by_contents(worker_glue)}"), wasm: address("./{name_by_contents(worker_wasm)}") }});
 const dir = legacy ? "./legacy/" : "./";
 const wasmFile = fetch(dir + (legacy ? "{legacy_wasm}" : "{wasm}"));

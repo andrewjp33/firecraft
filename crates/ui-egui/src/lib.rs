@@ -167,23 +167,23 @@ enum SaveTarget {
     Palette,
 }
 
-/// How File > Export runs the PNG optimizer.
+/// Where File > Export does what takes long: the PNG optimizer and AVIF.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PngOptimizer {
+pub enum SlowExports {
     /// At once (the desktop).
     Direct,
-    /// In the background, through [`Platform::start_optimizing`] (the browser).
+    /// In the background, through [`Platform::start_work`] (the browser).
     Background,
-    /// Not at all (the build for older browsers): PNG files are exported without it.
-    Missing,
+    /// At once, and PNG files without the optimizer (the build for older browsers).
+    WithoutOptimizer,
 }
 
-/// What the optimizer in the background has to say ([`Platform::optimizer_news`]).
+/// What the work in the background has to say ([`Platform::work_news`]).
 #[derive(Clone, Debug, PartialEq)]
-pub enum OptimizerNews {
+pub enum WorkNews {
     /// A new stretch of the work began, `elapsed` seconds after the whole.
-    Step { step: firecraft_io::export::PngStep, elapsed: f64 },
-    /// The optimized file.
+    Step { step: firecraft_io::export::ExportStep, elapsed: f64 },
+    /// The finished file.
     Done(Vec<u8>),
     /// Why it couldn't run, or stopped.
     Failed(String),
@@ -211,18 +211,18 @@ pub trait Platform {
     fn can_ask_where_to_save(&self) -> bool {
         true
     }
-    /// How PNG files are optimized on export.
-    fn png_optimizer(&self) -> PngOptimizer {
-        PngOptimizer::Direct
+    /// Where slow exports are worked on.
+    fn slow_exports(&self) -> SlowExports {
+        SlowExports::Direct
     }
-    /// [`PngOptimizer::Background`]: begin optimizing a PNG file at this level, one at a time.
-    fn start_optimizing(&mut self, _png: &[u8], _level: u8) {}
-    /// What came from it since the last call.
-    fn optimizer_news(&mut self) -> Vec<OptimizerNews> {
+    /// [`SlowExports::Background`]: begin to finish a file, one at a time.
+    fn start_work(&mut self, _content: &firecraft_io::export::Content) {}
+    /// What came from that since the last call.
+    fn work_news(&mut self) -> Vec<WorkNews> {
         Vec::new()
     }
     /// Stop it if it's running, and free its memory.
-    fn stop_optimizing(&mut self) {}
+    fn stop_work(&mut self) {}
     /// Write to a known path (Save on an already-saved document). Default: ask.
     fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {
         self.save_file(path, bytes)
@@ -879,7 +879,7 @@ pub struct FireCraftApp {
     status: Option<(String, bool)>,
     /// The save still in progress in the host, if any.
     pending_save: Option<SaveTarget>,
-    /// An export being optimized in the background or waiting for its Save button (the browser).
+    /// An export being worked on in the background or waiting for its Save button (the browser).
     exporting: Option<exporting::Exporting>,
     /// The paste waiting for the host to read the system clipboard (the browser), if any.
     pending_paste: Option<menus::PasteKind>,

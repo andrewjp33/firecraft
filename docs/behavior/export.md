@@ -84,22 +84,29 @@ document set to 7 exports at 6.5 there and keeps its 7. The desktop version uses
 to it, but doesn't list it. The Preview shows the plain encoding (fast); the export is smaller.
 
 **Exports in the browser** (`crates/ui-egui/src/exporting.rs`). A browser opens its save window only
-within a few seconds of a click or key press (Chrome: 5), and optimizing a large picture takes longer, so
-the window never came (the user, 2027-01-01). So the optimizer runs in the background there, with a
-progress bar and Cancel, and the finished file waits for a Save button, a click of its own. The document
-can be edited meanwhile; the file is the document as it was when the export began. Canceling the
-browser's window keeps the file, and a new export takes its place. If the optimizer fails, the plain
-file can be saved. An export of any other format that took too long gets the button as well; one that
-didn't asks at once. Drawing the picture and its first encoding still happen in the page.
+within a few seconds of a click or key press (Chrome: 5). The PNG optimizer takes longer on a large
+picture, so the window never came (the user, 2027-01-01). So it runs in the background there, and AVIF's
+encoder too (the user, 2027-01-02), with a progress bar and Cancel, and the finished file waits for a Save
+button, a click of its own. The document can be edited meanwhile; the file is the document as it was
+when the export began. Canceling the browser's window keeps the file, and a new export takes its place.
+An export of any other format that took too long gets the button as well; one that didn't asks at once.
+Drawing the picture and encoding the other formats still happen in the page, and so does AVIF's Preview.
 
-* The optimizer is a second, small program (`apps/firecraft-web/src/bin/png_worker.rs`) in a Web
-  Worker, loaded when it's first used. It needs no threads, so no special server settings.
-* `oxipng` doesn't report its progress, but it logs each compression it tries; `PngProgress` reads those
-  messages (`crates/io/tests/png_progress.rs` fails if an update words them differently). Most of the
-  time goes into one last compression (level 2: about 70%, 6.5: 93%, measured on two pictures), during
-  which the bar moves by an estimate from the time the rest took.
-* The build for older browsers leaves the optimizer out (the user, 2027-01-01): the setting is grayed
-  there, and PNG files are exported without it.
+* The slow part is a second, smaller program (`apps/firecraft-web/src/bin/export_worker.rs`) in a Web
+  Worker, loaded when it's first used. It needs no threads, so no special server settings. If it fails,
+  the plain PNG can be saved, and an AVIF is encoded in the page.
+* Neither library reports its progress, so `export/progress.rs` works it out, and
+  `crates/io/tests/export_progress.rs` fails if an update breaks that:
+  * `oxipng` logs each compression it tries. Most of the time goes into one last compression (level 2:
+    about 70%, 6.5: 93%, measured on two pictures), during which the bar moves by an estimate from the
+    time the rest took.
+  * `rav1e`, AVIF's encoder, marks its functions as `tracing` spans when the `profiling` crate's feature
+    for it is on, so its work on each block of 64 x 64 pixels can be counted. Measured on 11 pictures:
+    about 54% of the time decides how to encode the blocks, 42% chooses filters, 4% applies them, and
+    transparency, a second picture, takes about 23% of the whole. (Timing a small sample of the picture
+    first was tried instead; its predictions were 1.3 to 4.7 times the real time.)
+* The build for older browsers leaves the worker out (the user, 2027-01-01, for the optimizer): Optimize
+  PNG is grayed there, PNG files are exported without it, and AVIF is encoded in the page.
 
 Sizes on the PNG 8 references (pixel-identical in every case; the reference files themselves had
 been through OptiPNG, so they're not Fireworks MX's sizes): Fireworks MX re-exporting them (Adaptive,

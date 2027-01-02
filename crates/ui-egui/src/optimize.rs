@@ -8,7 +8,7 @@ use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
 use firecraft_io::export::{PNG_LEVELS, png_level};
 use firecraft_raster::Rgba;
 
-use crate::{FireCraftApp, PngOptimizer};
+use crate::{FireCraftApp, SlowExports};
 
 mod table;
 
@@ -23,8 +23,8 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     let id = d.id;
     let before = d.doc.export.clone();
     let mut s = before.clone();
-    let optimizer = app.platform.png_optimizer();
-    let load = settings(ui, &mut s, (d.doc.width, d.doc.height), optimizer);
+    let slow = app.platform.slow_exports();
+    let load = settings(ui, &mut s, (d.doc.width, d.doc.height), slow);
     // Another palette keeps the table's entries with something set (Fireworks MX keeps its
     // table, and applies it to the new palette where the colors meet).
     if s.palette != PaletteKind::Custom && before.palette == PaletteKind::Custom {
@@ -53,7 +53,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
                     line += &format!("  {}", crate::i18n::trn(*colors as u64, "{n} color", "{n} colors"));
                 }
                 ui.label(line);
-                if s.format.png() && s.png_optimize > 0 && optimizer != PngOptimizer::Missing {
+                if s.format.png() && s.png_optimize > 0 && slow != SlowExports::WithoutOptimizer {
                     ui.weak(tl!("Export optimizes the PNG further (smaller than shown)."));
                 }
             }
@@ -69,7 +69,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
 
 /// The settings above the color table, for a document of this `size`; true when Custom... asks for a
 /// palette file.
-fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32), optimizer: PngOptimizer) -> bool {
+fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32), slow: SlowExports) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
         ui.label(tl!("Settings:"));
@@ -123,7 +123,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32), optimizer: Pn
         ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Avif => modern(ui, s),
     }
     if s.format.png() {
-        png_optimizer(ui, s, optimizer);
+        png_optimizer(ui, s, slow);
     }
     load
 }
@@ -311,7 +311,7 @@ fn number_combo(
 }
 
 /// The lossless PNG optimizer's level (applied by File > Export, after the Preview).
-fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings, optimizer: PngOptimizer) {
+fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings, slow: SlowExports) {
     let label = |l: u8| match l {
         0 => tl!("Off").to_owned(),
         1 => tl!("1 (fastest)").to_owned(),
@@ -333,7 +333,7 @@ fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings, optimizer: PngOptimizer) {
              images slightly smaller still. The pixels never change.")
         });
         // (The document keeps its level.)
-        let missing = optimizer == PngOptimizer::Missing;
+        let missing = slow == SlowExports::WithoutOptimizer;
         let level = if missing { 0 } else { png_level(s.png_optimize) };
         ui.add_enabled_ui(!missing, |ui| {
             crate::theme::combo("opt_png_level")

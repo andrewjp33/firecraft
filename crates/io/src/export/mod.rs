@@ -5,7 +5,7 @@ pub(crate) mod bmp;
 pub(crate) mod expv;
 mod ico;
 pub mod palette_file;
-mod png_progress;
+mod progress;
 mod tiff;
 
 use std::borrow::Cow;
@@ -17,7 +17,7 @@ use firecraft_raster::{Rgba, RgbaImage};
 
 use crate::{Error, Result};
 
-pub use png_progress::{PNG_LOG_TARGET, PngProgress, PngStep};
+pub use progress::{AvifProgress, ExportStep, PNG_LOG_TARGET, PngProgress};
 
 /// An encoded export.
 #[derive(Clone, Debug)]
@@ -146,29 +146,73 @@ pub fn matte(doc: &Document, s: &ExportSettings) -> Matte {
 /// The file File > Export writes: [`export`]'s bytes, then for PNG formats the lossless PNG
 /// optimizer at the settings' level. (The Preview shows [`export`] alone, which is fast.)
 pub fn export_file(doc: &Document, s: &ExportSettings) -> Result<Vec<u8>> {
-    Ok(ExportFile::new(String::new(), doc, s)?.optimized().bytes)
+    ExportFile::new(String::new(), doc, s)?.content.finish()
 }
 
-/// A file to export, before the PNG optimizer (which takes long enough for the browser version to run
-/// it in the background).
+/// A file to export.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportFile {
     pub name: String,
-    pub bytes: Vec<u8>,
-    /// The optimizer's level for it; 0 when there's nothing to optimize.
-    pub png_level: u8,
+    pub content: Content,
+}
+
+/// What's in an [`ExportFile`], or is still to be made of it: what takes so long that the browser version
+/// does it in the background.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Content {
+    /// The file.
+    Done(Vec<u8>),
+    /// A PNG file for the optimizer, at this level.
+    Png { bytes: Vec<u8>, level: u8 },
+    /// A picture to encode as AVIF.
+    Avif { picture: RgbaImage, quality: u8, alpha_quality: u8 },
 }
 
 impl ExportFile {
     pub fn new(name: String, doc: &Document, s: &ExportSettings) -> Result<Self> {
-        let png_level = if s.format.png() { png_level(s.png_optimize) } else { 0 };
-        Ok(Self { name, bytes: export(doc, s)?.bytes, png_level })
+        let content = if s.format == ExportFormat::Avif {
+            Content::Avif { picture: drawn(doc)?, quality: s.quality, alpha_quality: s.alpha_quality }
+        } else {
+            let bytes = export(doc, s)?.bytes;
+            match png_level(s.png_optimize) {
+                level if level > 0 && s.format.png() => Content::Png { bytes, level },
+                _ => Content::Done(bytes),
+            }
+        };
+        Ok(Self { name, content })
     }
 
-    /// The file as it's written.
-    pub fn optimized(self) -> Self {
-        Self { bytes: optimize_png(self.bytes, self.png_level), png_level: 0, ..self }
+    /// The file, if it's done.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        match &self.content {
+            Content::Done(bytes) => Some(bytes),
+            _ => None,
+        }
     }
+}
+
+impl Content {
+    /// The file, made now.
+    pub fn finish(self) -> Result<Vec<u8>> {
+        match self {
+            Self::Done(bytes) => Ok(bytes),
+            Self::Png { bytes, level } => Ok(optimize_png(bytes, level)),
+            Self::Avif { picture, quality, alpha_quality } => encode_avif(&picture, quality, alpha_quality),
+        }
+    }
+
+    /// The file without the PNG optimizer.
+    pub fn finish_plain(self) -> Result<Vec<u8>> {
+        match self {
+            Self::Png { bytes, .. } => Ok(bytes),
+            other => other.finish(),
+        }
+    }
+}
+
+/// An AVIF file, with the qualities from 0 to 100.
+pub fn encode_avif(picture: &RgbaImage, quality: u8, alpha_quality: u8) -> Result<Vec<u8>> {
+    crate::avif::write(picture, quality, alpha_quality)
 }
 
 /// The PNG optimizer levels to choose from. The browser version has [`PNG_LEVEL_6_5`] instead of 7:
@@ -208,13 +252,23 @@ pub fn optimize_png(bytes: Vec<u8>, level: u8) -> Vec<u8> {
     }
 }
 
-/// Export the document's current frame (every exported frame for an animated GIF).
-pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
-    let frame = doc.current_frame.min(doc.frames.len().saturating_sub(1));
-    let img = doc.render(frame);
+fn current_frame(doc: &Document) -> usize {
+    doc.current_frame.min(doc.frames.len().saturating_sub(1))
+}
+
+/// The document's current frame as a picture.
+fn drawn(doc: &Document) -> Result<RgbaImage> {
+    let img = doc.render(current_frame(doc));
     if img.width() == 0 || img.height() == 0 {
         return Err(Error::Unsupported("the document is empty".into()));
     }
+    Ok(img)
+}
+
+/// Export the document's current frame (every exported frame for an animated GIF).
+pub fn export(doc: &Document, s: &ExportSettings) -> Result<Exported> {
+    let frame = current_frame(doc);
+    let img = drawn(doc)?;
     let m = matte(doc, s);
     let res = (doc.resolution, doc.resolution_cm);
     match s.format {
@@ -1445,7 +1499,7 @@ fn jxl(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
 // --- AVIF --------------------------------------------------------------------------------------
 
 fn avif(img: &RgbaImage, s: &ExportSettings) -> Result<Exported> {
-    let bytes = crate::avif::write(img, s.quality, s.alpha_quality)?;
+    let bytes = encode_avif(img, s.quality, s.alpha_quality)?;
     let preview = crate::avif::read(&bytes)?.pop().map_or_else(|| img.clone(), |f| f.0);
     Ok(Exported {
         animation: None,
@@ -1519,7 +1573,7 @@ fn page_file_name(name: &str) -> String {
 }
 
 /// The pages at the positions `only` lists, or every page but the master page, as files named after
-/// them, each with its own export settings. Still to be [`ExportFile::optimized`].
+/// them, each with its own export settings.
 pub fn export_pages(doc: &Document, only: Option<&[usize]>) -> Result<Vec<ExportFile>> {
     let pages = doc.pages.as_deref().map(|p| p.list.as_slice()).unwrap_or_default();
     let mut out: Vec<ExportFile> = Vec::new();
@@ -1594,7 +1648,7 @@ mod tests {
         d.width = 33;
         d.export.format = ExportFormat::Png32;
         let files = export_pages(&d, None).expect("exports");
-        let files: Vec<(String, Vec<u8>)> = files.into_iter().map(|f| (f.name, f.bytes)).collect();
+        let files: Vec<(String, Vec<u8>)> = files.into_iter().map(|f| (f.name, f.content.finish().expect("a file"))).collect();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.rsplit_once('.').expect("an extension").0).collect();
         assert_eq!(names, ["Page 1", "a_b", "A_b 2", "Last"]);
         assert_eq!(crate::decode_png(&files[3].1).expect("a picture").width(), 33);

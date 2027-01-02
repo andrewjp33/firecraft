@@ -1461,10 +1461,12 @@ dependencies = [
  "moxcms",
  "oxipng",
  "png",
+ "profiling",
  "ravif",
  "sqzer-rav1d",
  "thiserror 2.0.21",
  "tiff",
+ "tracing",
  "webp",
  "weezl",
 ]
@@ -1535,6 +1537,8 @@ dependencies = [
  "flate2",
  "js-sys",
  "log",
+ "profiling",
+ "tracing",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -3632,6 +3636,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 dependencies = [
  "profiling-procmacros",
+ "tracing",
 ]
 
 [[package]]

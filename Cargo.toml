@@ -35,6 +35,9 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] 
 png = "0.18"
 weezl = "0.1"
 log = "0.4"
+# Shows the AVIF encoder's functions at work, for its progress (firecraft_io::export::AvifProgress).
+profiling = { version = "1", features = ["profile-with-tracing"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 eframe = { version = "0.37", default-features = false }
 egui = { version = "0.37", default-features = false }
 egui_system_font_provider = "0.37"

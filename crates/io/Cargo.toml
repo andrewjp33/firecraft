@@ -51,5 +51,8 @@ firecraft-wasm-libc = { workspace = true }
 
 # The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
 [dev-dependencies]
+# For the test of the export progress: what the encoders log, and rav1e's functions as spans.
 log = { workspace = true }
+profiling = { workspace = true }
+tracing = { workspace = true }
 firecraft-engine = { workspace = true }

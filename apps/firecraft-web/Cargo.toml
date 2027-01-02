@@ -23,6 +23,10 @@ log = { workspace = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 firecraft-text = { workspace = true }
 flate2 = { workspace = true }
+# For src/bin/export_worker.rs: with this feature of `profiling`, the AVIF encoder's functions show as
+# spans (its progress).
+profiling = { workspace = true }
+tracing = { workspace = true }
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "Element", "Location", "UrlSearchParams", "console", "Performance", "BeforeUnloadEvent", "KeyboardEvent"] }
 js-sys = "0.3"
