@@ -5,6 +5,9 @@
 //! `avif/watched.rs`. `tests/export_progress.rs`
 //! checks that the messages and spans are still the ones known here.
 
+use std::collections::HashMap;
+use std::thread::ThreadId;
+
 use firecraft_doc::export::PNG_LEVEL_6_5;
 use firecraft_raster::RgbaImage;
 
@@ -30,15 +33,38 @@ pub struct PngProgress {
     zopfli: Option<Zopfli>,
 }
 
-/// Compressing with Zopfli, which says how much of the data it has done.
+/// Compressing with Zopfli, which says how much of the data it has done. Each filter's data is compressed by one
+/// thread from beginning to end.
 struct Zopfli {
     /// Where it began, of the whole.
     from: f32,
-    /// Bytes in all: the data once for each filter.
-    all: f64,
-    done: f64,
-    /// Filters compressed at the same time.
-    together: f64,
+    /// Bytes for each filter.
+    data: f64,
+    filters: f64,
+    threads: f64,
+    /// Bytes done by each thread, one filter after another.
+    done: HashMap<ThreadId, f64>,
+}
+
+impl Zopfli {
+    /// What's left, in bytes one thread has to do while the others do the rest. Some filters take far longer
+    /// than others, and at the end the computer waits for the slowest: counting all bytes alike, the bar
+    /// stood at 99% for a quarter of the time (2880 x 1704 pixels on 12 threads, 2027-01-02).
+    fn left(&self) -> f64 {
+        let begun: f64 = self.done.values().map(|d| (d / self.data).ceil()).sum();
+        let all = self.data * self.filters - self.done.values().sum::<f64>();
+        let under_way = self.done.values().map(|d| d % self.data).filter(|d| *d > 0.0).map(|d| self.data - d);
+        let longest = under_way.fold(if begun < self.filters { self.data } else { 0.0 }, f64::max);
+        (all / self.threads).max(longest).max(0.0)
+    }
+
+    /// The step under way: until the next piece is done.
+    fn step(&self) -> ExportStep {
+        let whole = (self.data * self.filters / self.threads).max(self.data);
+        let part = |left: f64| self.from + (1.0 - self.from) * (1.0 - left / whole).clamp(0.0, 1.0) as f32;
+        let left = self.left();
+        ExportStep { from: part(left), to: part(left - PngProgress::PIECE) }
+    }
 }
 
 /// Whether log messages of this target are for [`PngProgress::heard`].
@@ -92,16 +118,19 @@ impl PngProgress {
         self.step
     }
 
-    /// Take in a log message; the new step if it says something about the progress.
+    /// Take in a log message, on the thread it comes from; the new step if it says something about the progress.
     pub fn heard(&mut self, message: &str) -> Option<ExportStep> {
+        self.heard_from(std::thread::current().id(), message)
+    }
+
+    fn heard_from(&mut self, thread: ThreadId, message: &str) -> Option<ExportStep> {
         let count = |rest: &str| rest.split(' ').next().and_then(|n| n.parse::<u16>().ok());
         let from = self.step.from;
         if let Some(zopfli) = &mut self.zopfli {
             // "compressed block size: 812 (0k) (unc: 65000)"
             let bytes = message.rsplit_once("(unc: ")?.1.trim_end_matches(')').parse::<f64>().ok()?;
-            zopfli.done += bytes;
-            let part = |bytes: f64| (zopfli.from + (1.0 - zopfli.from) * (bytes / zopfli.all) as f32).min(1.0);
-            self.step = ExportStep { from: part(zopfli.done), to: part(zopfli.done + Self::PIECE * zopfli.together) };
+            *zopfli.done.entry(thread).or_default() += bytes;
+            self.step = zopfli.step();
             return Some(self.step);
         }
         if let Some(format) = message.strip_prefix("Transformed image to ") {
@@ -128,10 +157,10 @@ impl PngProgress {
         };
         self.stage(end, n.max(1));
         if let Some(data) = self.data.filter(|_| message.contains("zopfli")) {
-            let together = f64::from(n.max(1)).min(self.threads as f64);
-            let all = data * f64::from(n.max(1));
-            self.step.to = from + (1.0 - from) * (Self::PIECE * together / all).min(1.0) as f32;
-            self.zopfli = Some(Zopfli { from, all, done: 0.0, together });
+            let (filters, threads) = (f64::from(n.max(1)), self.threads.max(1) as f64);
+            let zopfli = Zopfli { from, data, filters, threads, done: HashMap::new() };
+            self.step = zopfli.step();
+            self.zopfli = Some(zopfli);
         }
         Some(self.step)
     }
@@ -267,5 +296,52 @@ mod tests {
         assert!(steps.len() > 60 && steps.len() <= 100, "{}", steps.len());
         assert!(steps.is_sorted_by(|a, b| a.from < b.from) && steps.iter().all(|s| s.from <= 1.0 && s.to <= 1.0));
         assert!(steps.last().is_some_and(|s| s.from > 0.98), "{:?}", steps.last());
+    }
+
+    /// A PNG's first bytes: 1000 x 1000 pixels in 8-bit RGB.
+    fn header() -> Vec<u8> {
+        [&[0; 16][..], &1000u32.to_be_bytes(), &1000u32.to_be_bytes(), &[8, 2, 0, 0, 0]].concat()
+    }
+
+    /// Ten filters, three of which take twice as long: the bar follows those, and isn't full before they are.
+    #[test]
+    fn zopfli_is_followed_to_its_slowest_filter() {
+        let ids: Vec<ThreadId> = (0..10).map(|_| std::thread::spawn(|| std::thread::current().id()).join().unwrap()).collect();
+        for threads in [1, 4, 12] {
+            let mut p = PngProgress::new(7, threads, &header());
+            p.heard_from(ids[0], "Trying 10 filters with zopfli, zi = 15").unwrap();
+            let at_once = threads.min(10);
+            // Filters under way: which, and how many of 30 pieces are done.
+            let mut running: Vec<(usize, u32)> = (0..at_once).map(|f| (f, 0)).collect();
+            let (mut next, mut seen) = (at_once, Vec::new());
+            for tick in 0.. {
+                for (thread, (filter, pieces)) in running.iter_mut().enumerate() {
+                    if *pieces == 30 || (*filter < 3 && tick % 2 == 1) {
+                        continue;
+                    }
+                    *pieces += 1;
+                    let step = p.heard_from(ids[thread], "compressed block size: 9 (0k) (unc: 100033)").unwrap();
+                    // (The pieces don't come to 30 exactly: 30 x 100033 of 3001000 bytes.)
+                    if *pieces == 30 {
+                        p.heard_from(ids[thread], "compressed block size: 9 (0k) (unc: 10)").unwrap();
+                        if next < 10 {
+                            (*filter, *pieces, next) = (next, 0, next + 1);
+                        }
+                    }
+                    seen.push((tick, step));
+                }
+                if running.iter().all(|(_, pieces)| *pieces == 30) {
+                    break;
+                }
+            }
+            let end = f64::from(seen.last().unwrap().0);
+            assert!(seen.windows(2).all(|s| s[0].1.from <= s[1].1.from && s[1].1.from <= s[1].1.to), "{threads}");
+            assert!(p.step().from > 0.999, "{threads}: {:?}", p.step());
+            for (tick, step) in &seen {
+                let time = (f64::from(*tick) / end) as f32;
+                assert!((step.from - time).abs() < 0.25, "{threads}: {step:?} at {time}");
+                assert!(time > 0.9 || step.from < 0.95, "{threads}: {step:?} at {time}");
+            }
+        }
     }
 }

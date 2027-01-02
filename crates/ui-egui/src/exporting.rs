@@ -43,6 +43,8 @@ struct Picker {
     began: Option<f64>,
     /// When the finished files were first shown, and the screen updates since.
     shown: Option<(f64, u32)>,
+    /// The user was told that the files are ready, being in another program.
+    called: bool,
     /// The files couldn't be written there. They wait for the Save button, to be saved elsewhere.
     unsaved: bool,
 }
@@ -231,10 +233,21 @@ fn cancel(app: &mut FireCraftApp) {
     app.platform.stop_work(WorkFor::Export);
 }
 
-/// The dialog, and what the work in the background has to say. Call once per frame.
-pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
+/// Whether the user is in another program. (Not if there is a click or a key press here: a system without a
+/// window manager may not say who has the focus.)
+#[cfg(not(target_arch = "wasm32"))]
+fn elsewhere(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        let used = |e: &egui::Event| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { .. });
+        i.viewport().focused == Some(false) && !i.events.iter().any(used)
+    })
+}
+
+/// Take in what the work in the background has to say, and go on with the next file. Call once per frame, and
+/// while the window is minimized or hidden.
+#[cfg_attr(target_arch = "wasm32", expect(clippy::needless_return))]
+pub(crate) fn update(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(e) = &mut app.exporting else { return };
-    let now = ctx.input(|i| i.time);
     if e.work.is_none() && e.files.iter().any(unfinished) {
         e.work_on_next(&mut *app.platform, ctx);
     }
@@ -244,6 +257,18 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
         app.exporting = None;
         return failed(app, &error);
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if e.work.is_none() && app.platform.slow_exports() == SlowExports::Threads && !e.picker.called && elsewhere(ctx) {
+        // The taskbar button flashes.
+        e.picker.called = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+    }
+}
+
+/// The dialog. Call once per frame, after [`update`].
+pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
+    let Some(e) = &mut app.exporting else { return };
+    let now = ctx.input(|i| i.time);
     #[cfg(not(target_arch = "wasm32"))]
     let picks = app.platform.slow_exports() == SlowExports::Threads && !e.picker.unsaved;
     #[cfg(target_arch = "wasm32")]
@@ -258,8 +283,9 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             let (since, updates) = e.picker.shown.get_or_insert((now, 0));
             *updates += 1;
             ctx.request_repaint();
-            // Not in the middle of a brush stroke, or under another question.
-            let busy = ctx.input(|i| i.pointer.any_down()) || app.closing.is_some();
+            // Not in the middle of a brush stroke, under another question, or behind another program's windows
+            // (Windows lets no program bring up a window over the one in use).
+            let busy = ctx.input(|i| i.pointer.any_down()) || app.closing.is_some() || elsewhere(ctx);
             if *updates > 3 && now - *since >= FADING_IN && !busy {
                 return pick_and_save(app);
             }
@@ -339,6 +365,12 @@ mod tests {
     use firecraft_io::export::{Drawing, ExportStep};
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    /// As in a screen update.
+    fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
+        update(app, ctx);
+        super::show(app, ctx);
+    }
 
     /// A browser: what it was asked, and its answers.
     #[derive(Default)]
@@ -529,6 +561,61 @@ mod tests {
             f.asked.push((name.to_owned(), bytes.len()));
             f.answers.pop().unwrap_or_else(|| SaveStatus::Saved(name.to_owned()))
         }
+    }
+
+    /// Of a window: in use or not, and minimized or not.
+    fn window(focused: bool, minimized: bool, time: f64) -> egui::RawInput {
+        let info = egui::ViewportInfo { focused: Some(focused), minimized: Some(minimized), ..Default::default() };
+        let viewports = std::iter::once((egui::ViewportId::ROOT, info)).collect();
+        egui::RawInput { time: Some(time), focused, viewports, ..Default::default() }
+    }
+
+    fn calls(commands: &[egui::ViewportCommand]) -> usize {
+        commands.iter().filter(|c| matches!(c, egui::ViewportCommand::RequestUserAttention(_))).count()
+    }
+
+    /// The file is ready while the user is in another program: the taskbar button flashes once, and the file
+    /// picker waits for them to come back.
+    #[test]
+    fn the_file_picker_waits_for_the_user() {
+        let (mut app, files) = desktop(Vec::new());
+        start(&mut app, vec![png(2).0], None);
+        let ctx = egui::Context::default();
+        let (mut called, mut since_ready) = (0, 0);
+        for k in 0..2000 {
+            let mut out = ctx.run_ui(window(false, false, f64::from(k) * 0.05), |ui| show(&mut app, ui.ctx()));
+            out.textures_delta.clear();
+            called += calls(&out.viewport_output[&egui::ViewportId::ROOT].commands);
+            since_ready += usize::from(app.exporting.as_ref().is_some_and(|e| e.work.is_none()));
+            if since_ready > 20 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(since_ready > 20 && called == 1, "{since_ready} {called}");
+        assert!(files.borrow().asked.is_empty());
+        let mut out = ctx.run_ui(window(true, false, 200.0), |ui| show(&mut app, ui.ctx()));
+        out.textures_delta.clear();
+        assert!(files.borrow().asked.len() == 1 && app.exporting.is_none());
+    }
+
+    /// With the window minimized only `FireCraftApp::logic` runs: all pages get done.
+    #[test]
+    fn an_export_goes_on_while_minimized() {
+        let (mut app, files) = desktop(Vec::new());
+        start(&mut app, vec![png(2).0, avif(), png(3).0], Some("doc".to_owned()));
+        let ctx = egui::Context::default();
+        let mut called = 0;
+        for _ in 0..2000 {
+            let out = ctx.run_logic(&window(false, true, 1.0), |ctx| app.logic(ctx));
+            called += out.viewport_commands.get(&egui::ViewportId::ROOT).map_or(0, |c| calls(c));
+            if called > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.exporting.as_ref().is_some_and(|e| e.done == 3 && e.work.is_none()) && called == 1);
+        assert!(files.borrow().asked.is_empty());
     }
 
     /// Screen updates every 50 ms until the file picker was open so many times. Whether the progress bar and the

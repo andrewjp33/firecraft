@@ -99,7 +99,8 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   Once the file is done, the system's file picker opens by itself. The dialog stays behind it with the
   final size ("Optimized from 3.35M to 3.10M."), which is in the picker's title too, as the picker may cover the dialog. So one can
   decide with the picker open; Cancel there gives the export up and closes the dialog. Only a file that couldn't be written is kept,
-  with a Save button, to be saved elsewhere. Exports done within 0.3 s show no progress bar. The picker doesn't open in the
+  with a Save button, to be saved elsewhere. Exports done within 0.3 s show no progress bar. While the user is in another program it waits for them to come back, and the taskbar button flashes: Windows
+  lets no program bring a window up over the one in use, so it opened behind, unseen. The picker doesn't open in the
   middle of a mouse drag or under the question about unsaved changes.
 * **The Preview tab**, in the browser and on the desktop (`previewing.rs`; the user, 2027-01-02): the progress is
   beside the tabs, after the format's name, where the file size comes once it's done (the user's idea; first
@@ -134,7 +135,9 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   * `oxipng` logs each compression it tries. Most of the time goes into one last compression (level 2:
     about 70%, 6.5: 93%, measured on two pictures), during which the bar moves by an estimate from the
     time the rest took. Levels 6.5 and 7 compress with Zopfli, which logs each block it has finished with
-    its size, so there the bar follows the data, all ten filters' at level 7. On the desktop the filters are tried at the same time,
+    its size, so there the bar follows the data. At level 7 it's all ten filters' data, and some filters take far longer than
+    others: the bar goes by the slowest one (`Zopfli::left`), for which all wait at the end. Counting the bytes of
+    all alike, it stood at 99% for the last quarter of 214 s (2880 x 1704 pixels, 12 threads, 2027-01-02). On the desktop the filters are tried at the same time,
     which changes the shares (measured on 4 and 14 threads).
     On the desktop the optimizer is a process of its own, the program started again (`png_process.rs`), which reads
     the messages and passes the progress on. Its compressors can't be interrupted, but a process can be ended, so Cancel stops

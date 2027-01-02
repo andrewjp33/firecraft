@@ -166,8 +166,27 @@ struct App {
     inner: FireCraftApp,
     splash: SplashHandle,
     frames: u32,
+    /// Windows: the window had the focus in the last frame.
+    #[cfg(windows)]
+    focused: bool,
     /// What draws the window, for the environment report; taken once that is written.
     report: Option<String>,
+}
+
+#[cfg(windows)]
+impl App {
+    /// Color the title bar again when the window gets the focus, the first time included. egui does it only when
+    /// the theme changes, but winit sets the system's light or dark mode whenever any setting of Windows
+    /// changes (`WM_SETTINGCHANGE`), without a word.
+    fn renew_title_bar(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.focused);
+        if focused && !self.focused {
+            let dark = firecraft_ui_egui::theme::pal().dark;
+            let theme = if dark { egui::SystemTheme::Dark } else { egui::SystemTheme::Light };
+            ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(theme));
+        }
+        self.focused = focused;
+    }
 }
 
 impl eframe::App for App {
@@ -193,6 +212,8 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.inner.ui(ui);
+        #[cfg(windows)]
+        self.renew_title_bar(ui.ctx());
         // Close the splash once a frame has actually reached the screen (the second frame).
         if self.frames < 2 {
             self.frames += 1;
@@ -259,6 +280,13 @@ fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> efra
             if let Some(storage) = cc.storage {
                 app.restore_settings(|key| storage.get_string(key));
             }
+            // Windows: the title bar gets the theme's colors while the window is still hidden. egui does it only
+            // after showing it, and once the bar stayed white, with its text (the user, 2027-01-02).
+            #[cfg(windows)]
+            if let Some(window) = cc.winit_window() {
+                let dark = app.starts_dark(window.theme().map(|t| t == winit::window::Theme::Dark));
+                window.set_theme(Some(if dark { winit::window::Theme::Dark } else { winit::window::Theme::Light }));
+            }
             if let Some(v) = launch.ui_scale {
                 app.set_ui_scale_override(v);
             }
@@ -274,6 +302,8 @@ fn run(renderer: eframe::Renderer, launch: Launch, splash: SplashHandle) -> efra
                 inner: app,
                 splash,
                 frames: 0,
+                #[cfg(windows)]
+                focused: false,
                 report: report::wanted().then(|| report::graphics(cc)),
             }))
         }),

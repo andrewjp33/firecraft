@@ -1546,6 +1546,16 @@ impl FireCraftApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             ctx.request_repaint();
         }
+        // An export of several pages goes on with the next one.
+        if ctx.input(|i| i.viewport().visible() == Some(false)) {
+            exporting::update(self, ctx);
+        }
+    }
+
+    /// Whether the window opens with a dark theme. `system_dark`: whether the system is in dark mode, if known.
+    /// Call after [`Self::restore_settings`].
+    pub fn starts_dark(&self, system_dark: Option<bool>) -> bool {
+        self.prefs.theme.resolve(self.prefs.theme_follow_system, system_dark).is_dark()
     }
 
     /// Draw one frame. Call from `eframe::App::ui`.
@@ -1698,6 +1708,7 @@ impl FireCraftApp {
         previewing::update(self, &ctx);
         self.show_panels(ui, &mut prof);
         dialogs::show(self, &ctx);
+        exporting::update(self, &ctx);
         exporting::show(self, &ctx);
         prof.lap("dialogs");
         text_menu::dialogs(self, &ctx);

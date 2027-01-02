@@ -153,7 +153,9 @@ impl Making {
     pub fn poll(&mut self, platform: &mut dyn Platform, ctx: &egui::Context) -> Option<Made> {
         let now = ctx.input(|i| i.time);
         let made = self.go_on(platform, ctx, now);
-        if let (Some(Made::Encoded(_)), Some(lesson)) = (&made, &self.lesson) {
+        // (While the window is hidden, egui's time stands still.)
+        let hidden = ctx.input(|i| i.viewport().visible() == Some(false));
+        if let (Some(Made::Encoded(_)), Some(lesson), false) = (&made, &self.lesson, hidden) {
             lesson.learn(now);
         }
         made
