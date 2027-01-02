@@ -27,25 +27,34 @@ pub(crate) struct Making {
     first: ExportStep,
     /// When there was input last (egui's time).
     input: f64,
+    /// The PNG file's size before the optimizer, if it's for one.
+    before: Option<usize>,
+    /// Why the PNG optimizer didn't do its work: the file is as it was before.
+    #[cfg(not(target_arch = "wasm32"))]
+    not_optimized: Option<String>,
 }
 
 /// Of an encoding: how long it was expected to take on any computer, and since when it runs (egui's time).
 struct Lesson {
-    kind: (ExportFormat, bool),
+    kind: Kind,
     expected: f64,
     since: Option<f64>,
 }
+
+/// The format, whether it's lossless, and the PNG optimizer's level (0: none).
+type Kind = (ExportFormat, bool, u8);
 
 thread_local! {
     /// How much longer than expected (or shorter) the last encoding of each kind took on this computer, with
     /// pictures like the user's: most encoders don't say how far they are, and the bar follows the
     /// time alone. An AVIF's or animation's own steps soon correct it anyway.
-    static LEARNED: RefCell<HashMap<(ExportFormat, bool), f64>> = RefCell::default();
+    static LEARNED: RefCell<HashMap<Kind, f64>> = RefCell::default();
 }
 
 impl Lesson {
     fn new(drawing: &Drawing) -> Self {
-        Self { kind: drawing.kind(), expected: drawing.encoding_time().max(1e-3), since: None }
+        let (format, lossless) = drawing.kind();
+        Self { kind: (format, lossless, 0), expected: drawing.encoding_time().max(1e-3), since: None }
     }
 
     /// The time to expect, with what was learned.
@@ -91,7 +100,19 @@ impl Making {
     pub fn optimize(platform: &mut dyn Platform, what: WorkFor, png: &[u8], level: u8) -> Self {
         platform.start_work(what, Task::Optimize { png, level });
         let nothing = ExportStep { from: 0.0, to: 0.0 };
-        Self { what, stage: Stage::Platform, bar: Bar::default(), drawing: 0.0, guess: 4.0, lesson: None, first: nothing, input: 0.0 }
+        Self {
+            what,
+            stage: Stage::Platform,
+            bar: Bar::default(),
+            drawing: 0.0,
+            guess: 4.0,
+            lesson: None,
+            first: nothing,
+            input: 0.0,
+            before: Some(png.len()),
+            #[cfg(not(target_arch = "wasm32"))]
+            not_optimized: None,
+        }
     }
 
     /// Draw here, and have the platform encode.
@@ -100,15 +121,32 @@ impl Making {
         platform.start_work(what, Task::Encode(&drawing.plan()));
         let (lesson, first) = (Lesson::new(&drawing), drawing.first_step());
         let (guess, stage) = (lesson.guess(), Stage::Drawing(Box::new(drawing), 0.0));
-        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, lesson: Some(lesson), first, input: 0.0 }
+        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, lesson: Some(lesson), first, input: 0.0, before: None, #[cfg(not(target_arch = "wasm32"))] not_optimized: None }
     }
 
-    /// Do all of it in a thread.
+    /// Do all of it in a thread, and then the PNG optimizer at this level (0: none), by
+    /// [`Platform::png_optimizer`].
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn in_thread(what: WorkFor, drawing: Drawing, ctx: &egui::Context) -> Self {
-        let (lesson, first) = (Lesson::new(&drawing), drawing.first_step());
-        let (guess, stage) = (lesson.guess(), Stage::Thread(thread::Thread::new(drawing, ctx.clone())));
-        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, lesson: Some(lesson), first, input: 0.0 }
+    pub fn in_thread(what: WorkFor, drawing: Drawing, (level, program): Optimizer, ctx: &egui::Context) -> Self {
+        let (mut lesson, mut first) = (Lesson::new(&drawing), drawing.first_step());
+        let optimizing = drawing.optimizing_time(level);
+        // (The part of the time that encoding takes.)
+        let encoding = (lesson.expected / (lesson.expected + optimizing)) as f32;
+        first.to *= encoding;
+        (lesson.expected, lesson.kind.2) = (lesson.expected + optimizing, level);
+        let (guess, stage) = (lesson.guess(), Stage::Thread(thread::Thread::new(drawing, (level, program), encoding, ctx.clone())));
+        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, lesson: Some(lesson), first, input: 0.0, before: None, not_optimized: None }
+    }
+
+    /// See the field.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn not_optimized(&mut self) -> Option<String> {
+        self.not_optimized.take()
+    }
+
+    /// The PNG file's size before the optimizer, once it's known.
+    pub fn before(&self) -> Option<usize> {
+        self.before
     }
 
     /// Go on with it, and take in the news. Call once per frame.
@@ -155,6 +193,8 @@ impl Making {
                     match news {
                         thread::News::Drew(drawn, spent) => self.drew(drawn, spent, now),
                         thread::News::Step(step, elapsed) => self.step(step, elapsed, now),
+                        thread::News::Encoded(size) => self.before = Some(size),
+                        thread::News::NotOptimized(e) => self.not_optimized = Some(e),
                         thread::News::Done(made) => return Some(made),
                     }
                 }
@@ -206,7 +246,10 @@ impl Making {
         let whole = if step.from > 0.02 { elapsed / f64::from(step.from) } else { self.guess };
         let expected = (whole * f64::from(step.to - step.from)).max(0.05);
         let of_all = |part: f32| self.drawing + (1.0 - self.drawing) * part;
-        self.bar = Bar { step: ExportStep { from: of_all(step.from), to: of_all(step.to) }, expected, since: now };
+        let to = of_all(step.to);
+        // (Never back: where several compressions run at the same time, the first to end says little.)
+        let from = of_all(step.from).max(self.bar.part(now)).min(to);
+        self.bar = Bar { step: ExportStep { from, to }, expected, since: now };
     }
 
     /// Give it up. What comes back is a thread that takes a moment to end.
@@ -260,6 +303,10 @@ impl Bar {
     }
 }
 
+/// The PNG optimizer's level (0: none), and the program to start for it (`None`: it runs in the thread).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type Optimizer = (u8, Option<std::process::Command>);
+
 #[cfg(not(target_arch = "wasm32"))]
 mod thread {
     use std::sync::Arc;
@@ -268,12 +315,18 @@ mod thread {
     use std::thread::JoinHandle;
     use std::time::Instant;
 
-    use super::{Drawing, ExportStep, Made};
+    use firecraft_io::export::{optimize_png, optimize_png_in_process};
+
+    use super::{Drawing, ExportStep, Made, Optimizer};
 
     pub(super) enum News {
         /// Frames drawn, of all, and the seconds it took.
         Drew((usize, usize), f64),
         Step(ExportStep, f64),
+        /// The PNG file is there, so large; now the optimizer.
+        Encoded(usize),
+        /// It stopped: why.
+        NotOptimized(String),
         Done(Made),
     }
 
@@ -284,7 +337,8 @@ mod thread {
     }
 
     impl Thread {
-        pub fn new(drawing: Drawing, ctx: egui::Context) -> Self {
+        /// `encoding`: the part of the time expected to go by before the optimizer.
+        pub fn new(drawing: Drawing, (level, program): Optimizer, encoding: f32, ctx: egui::Context) -> Self {
             let (send, news) = channel();
             let stop = Arc::new(AtomicBool::new(false));
             let stopped = stop.clone();
@@ -300,7 +354,24 @@ mod thread {
                 let drew = |n| tell(News::Drew((n, all), start.elapsed().as_secs_f64()));
                 let made = drawing.finish(&drew).and_then(|job| {
                     let start = Instant::now();
-                    job.encode(&|step| tell(News::Step(step, start.elapsed().as_secs_f64())))
+                    // (A part of the encoding or optimizing is that part of a stretch of the whole.)
+                    let step = |step: ExportStep, (from, to): (f32, f32)| {
+                        let of_all = |part: f32| from + (to - from) * part;
+                        let step = ExportStep { from: of_all(step.from), to: of_all(step.to) };
+                        tell(News::Step(step, start.elapsed().as_secs_f64()))
+                    };
+                    let mut e = job.encode(&|s| step(s, (0.0, encoding)))?;
+                    if level > 0 && tell(News::Encoded(e.bytes.len())) {
+                        let tell_step = |s| _ = step(s, (encoding, 1.0));
+                        match program.map(|p| optimize_png_in_process(p, &e.bytes, level, &stopped, &tell_step)) {
+                            None => e.bytes = optimize_png(std::mem::take(&mut e.bytes), level),
+                            Some(Ok(Some(bytes))) => e.bytes = bytes,
+                            // (Given up: nobody waits for it.)
+                            Some(Ok(None)) => {}
+                            Some(Err(error)) => _ = tell(News::NotOptimized(error.to_string())),
+                        }
+                    }
+                    Ok(e)
                 });
                 tell(News::Done(match made {
                     Ok(e) => Made::Encoded(Box::new(e)),

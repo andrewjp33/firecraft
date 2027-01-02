@@ -43,6 +43,8 @@ webp = "0.3"
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
 # The AVIF encoder's threads, and its functions as spans, for its progress (src/avif/watched.rs).
 rayon = "1"
+# The PNG optimizer's messages, for its progress (src/export/png_process.rs).
+log = { workspace = true }
 profiling = { workspace = true }
 tracing = { workspace = true }
 jxl-oxide = { version = "0.12", features = ["moxcms"] }

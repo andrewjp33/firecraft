@@ -14,7 +14,8 @@ mod system_fonts;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use firecraft_ui_egui::{FireCraftApp, FolderKind, Platform, SaveStatus, tl};
+use firecraft_ui_egui::{FireCraftApp, FolderKind, Platform, SaveStatus, file_size, tl};
+use firecraft_ui_egui::{PNG_OPTIMIZER_ARGUMENT, png_optimizer_main};
 
 /// The splash process, closed once the main window has drawn.
 type SplashHandle = Arc<Mutex<Option<std::process::Child>>>;
@@ -26,6 +27,12 @@ fn close_splash(s: &SplashHandle) {
 }
 
 struct Desktop;
+
+/// The title of the window asking where to save an export, with its size: the window may cover FireCraft's own,
+/// which says it too.
+fn export_title(size: usize) -> String {
+    format!("{} ({})", tl!("Export"), file_size(size))
+}
 
 impl Platform for Desktop {
     fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
@@ -70,11 +77,11 @@ impl Platform for Desktop {
             "act" => tl!("Color table"),
             _ => tl!("PNG image"),
         };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(suggested)
-            .add_filter(label, &[ext.as_str()])
-            .save_file()
-        else {
+        let mut dialog = rfd::FileDialog::new().set_file_name(suggested).add_filter(label, &[ext.as_str()]);
+        if ext != "act" {
+            dialog = dialog.set_title(export_title(bytes.len()));
+        }
+        let Some(path) = dialog.save_file() else {
             return SaveStatus::Cancelled;
         };
         match std::fs::write(&path, bytes) {
@@ -84,7 +91,8 @@ impl Platform for Desktop {
     }
 
     fn export_files(&mut self, _name: &str, files: &[(String, Vec<u8>)]) -> SaveStatus {
-        let Some(dir) = rfd::FileDialog::new().pick_folder() else {
+        let size = files.iter().map(|(_, bytes)| bytes.len()).sum();
+        let Some(dir) = rfd::FileDialog::new().set_title(export_title(size)).pick_folder() else {
             return SaveStatus::Cancelled;
         };
         let there = files.iter().filter(|(name, _)| dir.join(name).exists()).count();
@@ -105,6 +113,12 @@ impl Platform for Desktop {
             }
         }
         SaveStatus::Saved(dir.display().to_string())
+    }
+
+    fn png_optimizer(&self) -> Option<std::process::Command> {
+        // (On Linux also when the program's file was replaced meanwhile.)
+        let program = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { std::env::current_exe().ok()? };
+        Some(std::process::Command::new(program))
     }
 
     fn open_image(&mut self) -> Option<(String, Vec<u8>)> {
@@ -317,6 +331,12 @@ fn main() -> eframe::Result {
     if std::env::args().nth(1).as_deref() == Some("--splash") {
         splash::run();
         return Ok(());
+    }
+    if std::env::args().nth(1).as_deref() == Some(PNG_OPTIMIZER_ARGUMENT) {
+        let level = std::env::args().nth(2).and_then(|l| l.parse().ok()).unwrap_or(0);
+        // (FireCraft hears of an error as the end of the answers.)
+        let done = png_optimizer_main(level).is_ok();
+        std::process::exit(i32::from(!done));
     }
     env_logger_init();
     let splash: SplashHandle = Arc::new(Mutex::new(splash::spawn()));

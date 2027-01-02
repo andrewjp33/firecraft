@@ -11,7 +11,7 @@ mod js_bytes;
 mod worker {
     use std::cell::RefCell;
 
-    use firecraft_io::export::{AvifProgress, Encoding, ExportStep, Job, PNG_LOG_TARGET, PngProgress, read_picture};
+    use firecraft_io::export::{AvifProgress, Encoding, ExportStep, Job, png_log_target, PngProgress, read_picture};
     use js_sys::{Function, Uint8Array};
     use tracing::span;
     use tracing::subscriber::Interest;
@@ -53,7 +53,7 @@ mod worker {
 
     impl log::Log for Messages {
         fn enabled(&self, m: &log::Metadata<'_>) -> bool {
-            m.target().starts_with(PNG_LOG_TARGET)
+            png_log_target(m.target())
         }
 
         fn log(&self, r: &log::Record<'_>) {
@@ -97,7 +97,7 @@ mod worker {
         // (Set already for a second file.)
         let _ = log::set_logger(&Messages);
         log::set_max_level(log::LevelFilter::Trace);
-        let progress = PngProgress::new(level);
+        let progress = PngProgress::new(level, 1, &png);
         report(&tell, progress.step());
         PROGRESS.set(Some((Progress::Png(progress), tell)));
         let out = firecraft_io::export::optimize_png(png, level);

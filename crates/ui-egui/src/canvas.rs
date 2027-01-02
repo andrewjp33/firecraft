@@ -2889,7 +2889,7 @@ pub(crate) fn optimized_current(view: &crate::View, d: &firecraft_engine::DocSta
 }
 
 /// "4.6K" / "820 bytes": a file size as Fireworks shows it.
-pub(crate) fn file_size(bytes: usize) -> String {
+pub fn file_size(bytes: usize) -> String {
     if bytes < 1024 {
         crate::i18n::trn(bytes as u64, "{n} byte", "{n} bytes")
     } else if bytes < 1024 * 1024 {

@@ -94,7 +94,13 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   never came (the user, 2027-01-01). So slow exports and the optimizer show a dialog with a progress bar and
   Cancel, and the finished file waits for a Save button, a click of its own. The document can be edited
   meanwhile; the file is the document as it was when the export began. Canceling the browser's
-  window keeps the file, and a new export takes its place. The desktop version exports at once.
+  window keeps the file, and a new export takes its place.
+* **File > Export on the desktop** (the user's design, 2027-01-02) has the same dialog, with a thread behind it.
+  Once the file is done, the system's file picker opens by itself. The dialog stays behind it with the
+  final size ("Optimized from 3.35M to 3.10M."), which is in the picker's title too, as the picker may cover the dialog. So one can
+  decide with the picker open; Cancel there gives the export up and closes the dialog. Only a file that couldn't be written is kept,
+  with a Save button, to be saved elsewhere. Exports done within 0.3 s show no progress bar. The picker doesn't open in the
+  middle of a mouse drag or under the question about unsaved changes.
 * **The Preview tab**, in the browser and on the desktop (`previewing.rs`; the user, 2027-01-02): the progress is
   beside the tabs, after the format's name, where the file size comes once it's done (the user's idea; first
   it was in the status bar). Until then, the document still shows, Original stays filled,
@@ -127,7 +133,13 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
     happens at the same time); with one table for all, the palette comes first and is only estimated.
   * `oxipng` logs each compression it tries. Most of the time goes into one last compression (level 2:
     about 70%, 6.5: 93%, measured on two pictures), during which the bar moves by an estimate from the
-    time the rest took.
+    time the rest took. Levels 6.5 and 7 compress with Zopfli, which logs each block it has finished with
+    its size, so there the bar follows the data, all ten filters' at level 7. On the desktop the filters are tried at the same time,
+    which changes the shares (measured on 4 and 14 threads).
+    On the desktop the optimizer is a process of its own, the program started again (`png_process.rs`), which reads
+    the messages and passes the progress on. Its compressors can't be interrupted, but a process can be ended, so Cancel stops
+    it at once at any level, and it ends by itself if FireCraft does (the user, 2027-01-02; in a thread it
+    went on unseen, up to 9 s at level 7 on small pictures).
   * `rav1e`, AVIF's encoder, marks its functions as `tracing` spans when the `profiling` crate's feature
     for it is on, so its work on each block of 64 x 64 pixels can be counted. Measured on 11 pictures:
     about 54% of the time decides how to encode the blocks, 42% chooses filters, 4% applies them, and

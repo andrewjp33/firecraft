@@ -76,6 +76,10 @@ use std::collections::HashMap;
 
 use egui::{Pos2, Vec2};
 use firecraft_engine::Session;
+pub use canvas::file_size;
+/// For the desktop, whose program is the PNG optimizer too ([`Platform::png_optimizer`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub use firecraft_io::export::{PNG_OPTIMIZER_ARGUMENT, png_optimizer_main};
 /// File extensions File > Open reads (for the host's file dialog).
 pub use firecraft_io::formats::OPEN_EXTENSIONS;
 pub(crate) use viewport::Viewport;
@@ -172,8 +176,8 @@ enum SaveTarget {
 /// Where slow exports are made, for File > Export and the Preview tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlowExports {
-    /// File > Export at once, the Preview tab's in a thread (the desktop).
-    Direct,
+    /// In a thread (the desktop).
+    Threads,
     /// In the background, through [`Platform::start_work`] (the browser).
     Background,
     /// At once, and PNG files without the optimizer (the build for older browsers).
@@ -234,7 +238,13 @@ pub trait Platform {
     }
     /// Where slow exports are worked on.
     fn slow_exports(&self) -> SlowExports {
-        SlowExports::Direct
+        SlowExports::Threads
+    }
+    /// [`SlowExports::Threads`]: this program, to start once more as the PNG optimizer, which can then be stopped at
+    /// any moment ([`firecraft_io::export::optimize_png_in_process`]). `None`: it runs in the thread.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn png_optimizer(&self) -> Option<std::process::Command> {
+        None
     }
     /// [`SlowExports::Background`]: begin a piece of work.
     fn start_work(&mut self, _what: WorkFor, _task: Task<'_>) {}

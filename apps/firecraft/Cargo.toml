@@ -27,6 +27,12 @@ winit = "0.30"
 softbuffer = "0.4"
 ab_glyph = "0.2"
 
+# For the test of the program as the PNG optimizer.
+[dev-dependencies]
+firecraft-doc = { workspace = true }
+firecraft-io = { workspace = true }
+firecraft-raster = { workspace = true }
+
 # Windows version information and manifest, embedded in firecraft.exe (build.rs).
 [build-dependencies]
 embed-resource = "3"

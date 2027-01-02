@@ -7,6 +7,8 @@ mod gif_frames;
 mod ico;
 mod job;
 pub mod palette_file;
+#[cfg(not(target_arch = "wasm32"))]
+mod png_process;
 mod progress;
 mod tiff;
 mod wire;
@@ -24,7 +26,9 @@ use crate::{Error, Result};
 use job::Teller;
 pub use job::{Drawing, Encoding, Job, encoding_time, slow};
 pub use wire::{picture_len, read_picture, write_picture};
-pub use progress::{AvifProgress, ExportStep, PNG_LOG_TARGET, PngProgress};
+pub use progress::{AvifProgress, ExportStep, PngProgress, png_log_target};
+#[cfg(not(target_arch = "wasm32"))]
+pub use png_process::{PNG_OPTIMIZER_ARGUMENT, optimize_png_in_process, png_optimizer_main};
 
 /// An encoded export.
 #[derive(Clone, Debug)]
@@ -163,24 +167,26 @@ pub struct ExportFile {
     pub content: Content,
 }
 
-/// What's in an [`ExportFile`], or is still to be made of it: what takes so long that the browser version
-/// does it in the background.
+/// What's in an [`ExportFile`], or is still to be made of it: what takes so long that it's done in the
+/// background.
 #[derive(Clone, Debug)]
 pub enum Content {
     /// The file.
     Done(Vec<u8>),
     /// A PNG file for the optimizer, at this level.
     Png { bytes: Vec<u8>, level: u8 },
-    /// A [`slow`] export, from the start.
-    Export(Box<Drawing>),
+    /// An export from the start, then the PNG optimizer at this level (0: none). In the browser version the
+    /// level is always 0: the page makes the PNG, and the worker optimizes it ([`Self::Png`]).
+    Export(Box<Drawing>, u8),
 }
 
 impl ExportFile {
     pub fn new(name: String, doc: &Document, s: &ExportSettings) -> Result<Self> {
         let drawing = Drawing::new(doc, s, false)?;
         let level = if s.format.png() { png_level(s.png_optimize) } else { 0 };
-        let content = if slow(doc, s) && level == 0 {
-            Content::Export(Box::new(drawing))
+        let later = if cfg!(target_arch = "wasm32") { slow(doc, s) && level == 0 } else { slow(doc, s) || level > 0 };
+        let content = if later {
+            Content::Export(Box::new(drawing), level)
         } else {
             let bytes = made(drawing)?;
             if level > 0 { Content::Png { bytes, level } } else { Content::Done(bytes) }
@@ -208,15 +214,15 @@ impl Content {
         match self {
             Self::Done(bytes) => Ok(bytes),
             Self::Png { bytes, level } => Ok(optimize_png(bytes, level)),
-            Self::Export(drawing) => made(*drawing),
+            Self::Export(drawing, level) => Ok(optimize_png(made(*drawing)?, level)),
         }
     }
 
     /// The file without the PNG optimizer.
     pub fn finish_plain(self) -> Result<Vec<u8>> {
         match self {
-            Self::Png { bytes, .. } => Ok(bytes),
-            other => other.finish(),
+            Self::Png { bytes, .. } | Self::Done(bytes) => Ok(bytes),
+            Self::Export(drawing, _) => made(*drawing),
         }
     }
 }

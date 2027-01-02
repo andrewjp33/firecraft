@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use firecraft_io::export::{ExportStep, PNG_LOG_TARGET, PngProgress, encode_avif, optimize_png};
+use firecraft_io::export::{ExportStep, PngProgress, encode_avif, optimize_png, png_log_target};
 use firecraft_raster::{Rgba, RgbaImage};
 
 static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -15,7 +15,7 @@ struct Listener;
 
 impl log::Log for Listener {
     fn enabled(&self, m: &log::Metadata<'_>) -> bool {
-        m.target().starts_with(PNG_LOG_TARGET)
+        png_log_target(m.target())
     }
 
     fn log(&self, r: &log::Record<'_>) {
@@ -47,11 +47,12 @@ fn every_png_level_reports_its_progress() {
     // opaque ones, which it first tries as a palette.
     let soft = picture(|x, y| [(x * 2) as u8, (y * 3) as u8, (x * y % 251) as u8, (x + y) as u8]);
     let few = picture(|x, y| [(x % 7 * 30) as u8, (y % 3 * 80) as u8, 9, 255]);
+    let threads = std::thread::available_parallelism().unwrap().get();
     for (png, level) in [&soft, &few].into_iter().flat_map(|p| (1..=8).map(move |l| (p, l))) {
         HEARD.lock().unwrap().clear();
         optimize_png(png.clone(), level);
         let heard = HEARD.lock().unwrap().clone();
-        let mut progress = PngProgress::new(level);
+        let mut progress = PngProgress::new(level, threads, png);
         let mut last = progress.step();
         let mut steps = 0;
         for message in &heard {

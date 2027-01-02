@@ -48,7 +48,7 @@ pub(crate) fn cancel(app: &mut FireCraftApp, doc: u64) {
 /// Whether previews can be made in the background.
 pub(crate) fn possible(app: &FireCraftApp) -> bool {
     match app.platform.slow_exports() {
-        SlowExports::Direct => cfg!(not(target_arch = "wasm32")),
+        SlowExports::Threads => cfg!(not(target_arch = "wasm32")),
         SlowExports::Background => true,
         SlowExports::WithoutOptimizer => false,
     }
@@ -117,8 +117,8 @@ fn begin(app: &mut FireCraftApp, ctx: &egui::Context) {
     match drawing {
         Ok(drawing) => {
             #[cfg(not(target_arch = "wasm32"))]
-            let making = if app.platform.slow_exports() == SlowExports::Direct {
-                Making::in_thread(WorkFor::Preview, drawing, ctx)
+            let making = if app.platform.slow_exports() == SlowExports::Threads {
+                Making::in_thread(WorkFor::Preview, drawing, (0, None), ctx)
             } else {
                 Making::export(&mut *app.platform, WorkFor::Preview, drawing)
             };
@@ -162,7 +162,7 @@ mod tests {
             SaveStatus::Cancelled
         }
         fn slow_exports(&self) -> SlowExports {
-            if self.0.is_some() { SlowExports::Background } else { SlowExports::Direct }
+            if self.0.is_some() { SlowExports::Background } else { SlowExports::Threads }
         }
         fn start_work(&mut self, what: WorkFor, task: Task<'_>) {
             assert_eq!(what, WorkFor::Preview);

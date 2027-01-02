@@ -1,13 +1,15 @@
-//! An export the browser version is working on, or that waits to be saved.
+//! File > Export under way, or waiting to be saved.
+//!
+//! The PNG optimizer, AVIF, animated GIFs, and other formats with large pictures can take a while, so they are
+//! made in the background (`background.rs`), with a progress bar and Cancel. The dialog blocks nothing: what is
+//! exported is the document as it was when the export began.
+//!
+//! On the desktop the system's file picker then opens by itself, with the dialog behind it saying how large
+//! the file is; Cancel there gives the export up (the user's design, 2027-01-02).
 //!
 //! A browser opens its save window only right after a click or a key press (Chrome: within 5
-//! seconds), and the PNG optimizer, AVIF, animated GIFs, and other formats with large pictures can take longer
-//! than that. So there they are made in the background (`background.rs`), with a progress bar and Cancel,
-//! and the finished file waits for its own Save button, a new click.
-//! Other exports that took too long get the button too. The dialog blocks nothing: what is exported
-//! is the document as it was when the export began.
-//!
-//! The desktop version does it all at once and then asks for the file name.
+//! seconds). So there the finished file waits for its own Save button, a new click. Other exports that took too
+//! long get the button too.
 
 use firecraft_io::export::{Content, ExportFile};
 
@@ -18,8 +20,10 @@ pub(crate) struct Exporting {
     files: Vec<ExportFile>,
     /// File > Export Pages: the name for all the files together.
     group: Option<String>,
-    /// The size of the files together before the PNG optimizer, if that's what they are for.
-    before: Option<usize>,
+    /// The size of the files together before the PNG optimizer, of those known so far, and whether it was
+    /// used at all.
+    before: usize,
+    optimized: bool,
     /// How many files there is work on, and how many of them are done.
     count: usize,
     done: usize,
@@ -27,7 +31,29 @@ pub(crate) struct Exporting {
     work: Option<Work>,
     /// Why the PNG optimizer didn't do its work. The files are saved without it.
     failed: Option<String>,
+    #[cfg(not(target_arch = "wasm32"))]
+    picker: Picker,
 }
+
+/// The desktop: when to open the file picker.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Picker {
+    /// When the export began.
+    began: Option<f64>,
+    /// When the finished files were first shown, and the screen updates since.
+    shown: Option<(f64, u32)>,
+    /// The files couldn't be written there. They wait for the Save button, to be saved elsewhere.
+    unsaved: bool,
+}
+
+/// How long an export runs before its dialog comes up, in seconds: quick ones go by without.
+#[cfg(not(target_arch = "wasm32"))]
+const UNNOTICED: f64 = 0.3;
+/// How long the dialog says the size before the file picker opens, which stops the app's drawing: time for it
+/// to fade in, in seconds.
+#[cfg(not(target_arch = "wasm32"))]
+const FADING_IN: f64 = 0.2;
 
 struct Work {
     /// The file's position in the list.
@@ -38,48 +64,75 @@ struct Work {
 impl Exporting {
     fn new(files: Vec<ExportFile>, group: Option<String>) -> Self {
         let before = files.iter().map(|f| match &f.content {
-            Content::Done(bytes) | Content::Png { bytes, .. } => Some(bytes.len()),
-            Content::Export(_) => None,
+            Content::Done(bytes) | Content::Png { bytes, .. } => bytes.len(),
+            Content::Export(..) => 0,
         });
         let count = files.iter().filter(|f| unfinished(f)).count();
-        let png = files.iter().any(|f| matches!(f.content, Content::Png { .. }));
-        Self { before: before.sum::<Option<usize>>().filter(|_| png), files, group, count, done: 0, work: None, failed: None }
+        let optimized = files.iter().any(|f| matches!(f.content, Content::Png { .. } | Content::Export(_, 1..)));
+        let before = before.sum();
+        Self {
+            files,
+            group,
+            before,
+            optimized,
+            count,
+            done: 0,
+            work: None,
+            failed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            picker: Picker::default(),
+        }
     }
 
     /// Have the next file finished, if one is left.
-    fn work_on_next(&mut self, platform: &mut dyn Platform) {
+    fn work_on_next(&mut self, platform: &mut dyn Platform, ctx: &egui::Context) {
         let next = self.files.iter().enumerate().find_map(|(file, f)| {
             let making = match &f.content {
                 Content::Done(_) => return None,
                 Content::Png { bytes, level } => Making::optimize(platform, WorkFor::Export, bytes, *level),
-                Content::Export(drawing) => Making::export(platform, WorkFor::Export, (**drawing).clone()),
+                #[cfg(not(target_arch = "wasm32"))]
+                Content::Export(drawing, level) if platform.slow_exports() == SlowExports::Threads => {
+                    Making::in_thread(WorkFor::Export, (**drawing).clone(), (*level, platform.png_optimizer()), ctx)
+                }
+                Content::Export(drawing, _) => Making::export(platform, WorkFor::Export, (**drawing).clone()),
             };
             Some(Work { file, making })
         });
         if next.is_none() {
             platform.stop_work(WorkFor::Export);
         }
+        ctx.request_repaint();
         self.work = next;
     }
 
     /// Err: an export that can't be finished.
-    fn take(&mut self, made: Made, platform: &mut dyn Platform) -> Result<(), firecraft_io::Error> {
-        let Some(work) = self.work.take() else { return Ok(()) };
+    fn take(&mut self, made: Made, platform: &mut dyn Platform, ctx: &egui::Context) -> Result<(), String> {
+        #[cfg_attr(target_arch = "wasm32", expect(unused_mut))]
+        let Some(mut work) = self.work.take() else { return Ok(()) };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(e) = work.making.not_optimized() {
+            self.failed = Some(e);
+        }
         let bytes = match made {
             Made::Optimized(bytes) => bytes,
             Made::Encoded(e) => e.bytes,
+            // (Trying it again here would fail too.)
+            Made::Failed(e) if platform.slow_exports() == SlowExports::Threads => return Err(e),
             Made::Failed(e) => {
                 platform.stop_work(WorkFor::Export);
                 // (Other files are then made here: the app waits for it, but they get exported.)
                 self.failed = self.files.iter().any(|f| matches!(f.content, Content::Png { .. })).then_some(e);
-                return finish(&mut self.files, Content::finish_plain);
+                return finish(&mut self.files, Content::finish_plain).map_err(|e| e.to_string());
             }
         };
         if let Some(f) = self.files.get_mut(work.file) {
+            if matches!(f.content, Content::Export(..)) {
+                self.before += work.making.before().unwrap_or(bytes.len());
+            }
             f.content = Content::Done(bytes);
         }
         self.done += 1;
-        self.work_on_next(platform);
+        self.work_on_next(platform, ctx);
         Ok(())
     }
 
@@ -125,18 +178,15 @@ fn finish(files: &mut [ExportFile], how: fn(Content) -> Result<Vec<u8>, firecraf
 pub(crate) fn start(app: &mut FireCraftApp, mut files: Vec<ExportFile>, group: Option<String>) {
     cancel(app);
     let finished = match app.platform.slow_exports() {
-        SlowExports::Background => Ok(()),
-        // (The browser version leaves the optimizer out of the app: its worker has it.)
-        #[cfg(not(target_arch = "wasm32"))]
-        SlowExports::Direct => finish(&mut files, Content::finish),
-        _ => finish(&mut files, Content::finish_plain),
+        SlowExports::Background | SlowExports::Threads => Ok(()),
+        SlowExports::WithoutOptimizer => finish(&mut files, Content::finish_plain),
     };
     if let Err(e) = finished {
-        return failed(app, &e);
+        return failed(app, &e.to_string());
     }
-    let mut e = Exporting::new(files, group);
-    if e.count > 0 {
-        e.work_on_next(&mut *app.platform);
+    let e = Exporting::new(files, group);
+    if e.count > 0 || app.platform.slow_exports() == SlowExports::Threads {
+        // (`show` begins with it, in this screen update.)
         app.exporting = Some(e);
     } else if app.platform.can_ask_where_to_save() {
         let status = e.save(&mut *app.platform);
@@ -146,12 +196,28 @@ pub(crate) fn start(app: &mut FireCraftApp, mut files: Vec<ExportFile>, group: O
     }
 }
 
-fn failed(app: &mut FireCraftApp, e: &firecraft_io::Error) {
-    app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())]));
+fn failed(app: &mut FireCraftApp, e: &str) {
+    app.error(crate::i18n::trf("Export failed: {error}", &[("error", e)]));
+}
+
+/// The desktop: ask where to save it, and write it. Cancel gives it up.
+#[cfg(not(target_arch = "wasm32"))]
+fn pick_and_save(app: &mut FireCraftApp) {
+    let Some(mut e) = app.exporting.take() else { return };
+    let status = e.save(&mut *app.platform);
+    if matches!(status, crate::SaveStatus::Failed(_)) {
+        e.picker.unsaved = true;
+        app.exporting = Some(e);
+    }
+    app.save_status(SaveTarget::Export, status);
 }
 
 /// The Save button. The export stays until it's saved: after Cancel in the browser's window too.
 fn save(app: &mut FireCraftApp) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.platform.slow_exports() == SlowExports::Threads {
+        return pick_and_save(app);
+    }
     if let Some(e) = app.exporting.as_ref().filter(|e| e.work.is_none() && app.pending_save.is_none()) {
         let status = e.save(&mut *app.platform);
         app.save_status(SaveTarget::Export, status);
@@ -159,19 +225,45 @@ fn save(app: &mut FireCraftApp) {
 }
 
 fn cancel(app: &mut FireCraftApp) {
+    if let Some(work) = app.exporting.take().and_then(|e| e.work) {
+        work.making.stop(&mut *app.platform);
+    }
     app.platform.stop_work(WorkFor::Export);
-    app.exporting = None;
 }
 
 /// The dialog, and what the work in the background has to say. Call once per frame.
 pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
     let Some(e) = &mut app.exporting else { return };
     let now = ctx.input(|i| i.time);
+    if e.work.is_none() && e.files.iter().any(unfinished) {
+        e.work_on_next(&mut *app.platform, ctx);
+    }
     if let Some(made) = e.work.as_mut().and_then(|w| w.making.poll(&mut *app.platform, ctx))
-        && let Err(error) = e.take(made, &mut *app.platform)
+        && let Err(error) = e.take(made, &mut *app.platform, ctx)
     {
         app.exporting = None;
         return failed(app, &error);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let picks = app.platform.slow_exports() == SlowExports::Threads && !e.picker.unsaved;
+    #[cfg(target_arch = "wasm32")]
+    let picks = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    if picks {
+        let began = *e.picker.began.get_or_insert(now);
+        if e.work.is_some() && now - began < UNNOTICED {
+            return;
+        }
+        if e.work.is_none() {
+            let (since, updates) = e.picker.shown.get_or_insert((now, 0));
+            *updates += 1;
+            ctx.request_repaint();
+            // Not in the middle of a brush stroke, or under another question.
+            let busy = ctx.input(|i| i.pointer.any_down()) || app.closing.is_some();
+            if *updates > 3 && now - *since >= FADING_IN && !busy {
+                return pick_and_save(app);
+            }
+        }
     }
     let (mut save_clicked, mut cancel_clicked) = (false, false);
     let can_save = app.pending_save.is_none();
@@ -187,7 +279,7 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
             if let Some(work) = &e.work {
                 let file = e.files.get(work.file);
                 let name = file.map_or("", |f| f.name.as_str());
-                let png = file.is_some_and(|f| matches!(f.content, Content::Png { .. }));
+                let png = file.is_some_and(|f| matches!(f.content, Content::Png { .. } | Content::Export(_, 1..)));
                 let (number, count) = ((e.done + 1).to_string(), e.count.to_string());
                 let args = [("name", name), ("number", number.as_str()), ("count", count.as_str())];
                 ui.label(match (png, e.count > 1) {
@@ -210,7 +302,7 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     ui.colored_label(crate::theme::pal().error, text);
                 } else {
                     let after = crate::canvas::file_size(e.size());
-                    ui.weak(match e.before.map(crate::canvas::file_size) {
+                    ui.weak(match e.optimized.then(|| crate::canvas::file_size(e.before)) {
                         Some(before) => {
                             let args = [("before", before.as_str()), ("after", after.as_str())];
                             crate::i18n::trf("Optimized from {before} to {after}.", &args)
@@ -218,6 +310,10 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                         None => after,
                     });
                 }
+            }
+            // (With the file picker open nothing here can be clicked.)
+            if picks && e.work.is_none() {
+                return;
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -310,7 +406,7 @@ mod tests {
     fn avif() -> ExportFile {
         let doc = Document::new(20, 10, 72.0, Some(firecraft_raster::Rgba::new(200, 0, 0, 255)));
         let s = ExportSettings { format: ExportFormat::Avif, ..ExportSettings::default() };
-        let content = Content::Export(Box::new(Drawing::new(&doc, &s, false).unwrap()));
+        let content = Content::Export(Box::new(Drawing::new(&doc, &s, false).unwrap()), 0);
         ExportFile { name: "a.avif".to_owned(), content }
     }
 
@@ -413,5 +509,103 @@ mod tests {
         frame(&mut app, &host, Vec::new());
         save(&mut app);
         assert_eq!((host.borrow().saved.len(), app.exporting.is_none()), (2, true));
+    }
+
+    /// A desktop: what its file picker answers, and what was written.
+    #[derive(Default)]
+    struct Files {
+        answers: Vec<SaveStatus>,
+        asked: Vec<(String, usize)>,
+    }
+
+    struct Desktop(Rc<RefCell<Files>>);
+
+    impl Platform for Desktop {
+        fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
+            None
+        }
+        fn save_file(&mut self, name: &str, bytes: &[u8]) -> SaveStatus {
+            let mut f = self.0.borrow_mut();
+            f.asked.push((name.to_owned(), bytes.len()));
+            f.answers.pop().unwrap_or_else(|| SaveStatus::Saved(name.to_owned()))
+        }
+    }
+
+    /// Screen updates every 50 ms until the file picker was open so many times. Whether the progress bar and the
+    /// size were shown.
+    fn until_asked(app: &mut FireCraftApp, files: &Rc<RefCell<Files>>, times: usize) -> (bool, bool) {
+        let ctx = egui::Context::default();
+        let mut shown = (false, false);
+        for k in 0..2000 {
+            let input = egui::RawInput { time: Some(f64::from(k) * 0.05), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| show(app, ui.ctx()));
+            out.textures_delta.clear();
+            if files.borrow().asked.len() == times {
+                return shown;
+            }
+            let e = app.exporting.as_ref().expect("under way");
+            (shown.0, shown.1) = (shown.0 || e.work.is_some(), shown.1 || e.picker.shown.is_some());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("no file picker");
+    }
+
+    fn desktop(answers: Vec<SaveStatus>) -> (FireCraftApp, Rc<RefCell<Files>>) {
+        let files = Rc::new(RefCell::new(Files { answers, ..Files::default() }));
+        (FireCraftApp::new(Box::new(Desktop(files.clone()))), files)
+    }
+
+    fn png(level: u8) -> (ExportFile, usize, usize) {
+        let mut doc = Document::new(300, 200, 72.0, Some(firecraft_raster::Rgba::new(200, 0, 0, 255)));
+        (doc.export.format, doc.export.png_optimize) = (ExportFormat::Png32, 0);
+        let plain = firecraft_io::export::export_file(&doc, &doc.export).unwrap().len();
+        doc.export.png_optimize = level;
+        let optimized = firecraft_io::export::export_file(&doc, &doc.export).unwrap().len();
+        (ExportFile::new("a.png".to_owned(), &doc, &doc.export).unwrap(), plain, optimized)
+    }
+
+    /// The size is shown before the file picker opens by itself, and Cancel there ends the export.
+    #[test]
+    fn the_desktop_asks_by_itself_once_the_file_is_done() {
+        let (mut app, files) = desktop(vec![SaveStatus::Cancelled]);
+        let (file, plain, optimized) = png(2);
+        assert!(optimized < plain);
+        start(&mut app, vec![file.clone()], None);
+        assert!(until_asked(&mut app, &files, 1).1);
+        assert!(app.exporting.is_none(), "given up");
+        start(&mut app, vec![file], None);
+        until_asked(&mut app, &files, 2);
+        assert!(app.exporting.is_none(), "saved");
+        assert_eq!(files.borrow().asked, vec![("a.png".to_owned(), optimized); 2]);
+        // What takes no time as well.
+        start(&mut app, vec![self::file("b.gif", 0)], None);
+        assert_eq!(until_asked(&mut app, &files, 3), (false, true));
+    }
+
+    #[test]
+    fn the_desktop_keeps_a_file_it_couldnt_write() {
+        let (mut app, files) = desktop(vec![SaveStatus::Failed("the disk is full".to_owned())]);
+        start(&mut app, vec![avif(), png(3).0], Some("doc".to_owned()));
+        until_asked(&mut app, &files, 1);
+        assert!(app.exporting.as_ref().is_some_and(|e| e.picker.unsaved && e.done == 2 && e.before > e.size()));
+        // (Not asked again by itself.)
+        for _ in 0..10 {
+            let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| show(&mut app, ui.ctx()));
+            out.textures_delta.clear();
+        }
+        assert_eq!(files.borrow().asked.len(), 1);
+        save(&mut app);
+        assert!(app.exporting.is_none() && files.borrow().asked.iter().all(|(n, _)| n == "doc.zip"));
+    }
+
+    #[test]
+    fn the_desktops_export_can_be_cancelled() {
+        let (mut app, files) = desktop(Vec::new());
+        start(&mut app, vec![png(7).0], None);
+        let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| show(&mut app, ui.ctx()));
+        out.textures_delta.clear();
+        assert!(app.exporting.as_ref().is_some_and(|e| e.work.is_some()));
+        cancel(&mut app);
+        assert!(app.exporting.is_none() && files.borrow().asked.is_empty());
     }
 }

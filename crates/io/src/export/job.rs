@@ -144,6 +144,30 @@ impl Drawing {
         encoding_time(&self.doc, &self.doc.export)
     }
 
+    /// How long the PNG optimizer takes for it at this level, roughly, in seconds: measured on pictures of 0.06 to
+    /// 9 megapixels with 1, 4, and 14 threads (2027-01-02).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn optimizing_time(&self, level: u8) -> f64 {
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let (one, four, many) = match super::png_level(level) {
+            0 => return 0.0,
+            1 => (0.09, 0.06, 0.06),
+            2 => (0.4, 0.35, 0.34),
+            3 => (0.75, 0.56, 0.56),
+            4 => (1.3, 0.8, 0.75),
+            5 => (1.65, 1.05, 1.0),
+            6 => (4.5, 1.75, 1.15),
+            7 => (130.0, 40.0, 18.0),
+            _ => (15.0, 15.0, 15.0),
+        };
+        let each = match threads {
+            1 => one,
+            2..6 => four,
+            _ => many,
+        };
+        each * f64::from(self.doc.width) * f64::from(self.doc.height) / 1e6
+    }
+
     /// What the time depends on, apart from the size: the format, and whether it's lossless.
     pub fn kind(&self) -> (ExportFormat, bool) {
         (self.doc.export.format, self.doc.export.lossless)
