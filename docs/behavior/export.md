@@ -138,7 +138,9 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
     the file for the preview takes the last 4-9%. (The decoder's checks for debug builds took twice as
     long as the encoding, with the bar at 100%; they're off in `Cargo.toml`.)
   * The other encoders say nothing: the bar follows the expected time, slower and slower towards the end.
-    It never says 100%. They can't be stopped either, so the next preview waits for them at 0%.
+    That comes from measurements (the first ones for JPEG XL, on small pictures, let it end at 20-30% on large ones,
+    which are encoded on several threads; the user, 2027-01-02), and after each one from how long the
+    last of that format took on this computer, until FireCraft is closed. It never says 100%. They can't be stopped either, so the next preview waits for them at 0%.
 
   `crates/io/tests/export_progress.rs` fails if an update of `oxipng` or `rav1e` breaks this.
 * The build for older browsers leaves the worker out (the user, 2027-01-01, for the optimizer): Optimize

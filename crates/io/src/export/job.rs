@@ -34,11 +34,24 @@ fn frames(doc: &Document, s: &ExportSettings) -> usize {
 /// How long encoding `doc`'s export takes, roughly, in seconds.
 pub fn encoding_time(doc: &Document, s: &ExportSettings) -> f64 {
     let time = on_one_thread(doc, s);
+    #[cfg(not(target_arch = "wasm32"))]
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    // Seconds to begin with and per megapixel, with the preview, measured on pictures of 0.07 to 17 megapixels
+    // with 1, 4, and 14 threads (2027-01-02). (More than four gain the JPEG XL encoder next to nothing.)
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some((start, each)) = match s.format {
+        ExportFormat::JpegXl if s.lossless => Some((0.02, if threads > 1 { 0.08 } else { 0.25 })),
+        ExportFormat::JpegXl => Some((0.03, if threads > 1 { 0.19 } else { 0.45 })),
+        ExportFormat::Png8 => Some((0.05, 0.05)),
+        ExportFormat::Png24 | ExportFormat::Png32 | ExportFormat::Ico => Some((0.05, 0.16)),
+        _ => None,
+    } {
+        return start + each * f64::from(doc.width) * f64::from(doc.height) / 1e6;
+    }
     // (Coded on up to eight threads, which took a fifth of the time.)
     #[cfg(not(target_arch = "wasm32"))]
     if streams(s, frames(doc, s)) {
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8);
-        return if threads > 1 { time * 1.6 / threads as f64 } else { time };
+        return if threads > 1 { time * 1.6 / threads.min(8) as f64 } else { time };
     }
     time
 }
@@ -129,6 +142,11 @@ impl Drawing {
     /// [`encoding_time`] of what will have been drawn.
     pub fn encoding_time(&self) -> f64 {
         encoding_time(&self.doc, &self.doc.export)
+    }
+
+    /// What the time depends on, apart from the size: the format, and whether it's lossless.
+    pub fn kind(&self) -> (ExportFormat, bool) {
+        (self.doc.export.format, self.doc.export.lossless)
     }
 
     /// How much of the encoding goes by before anything is heard of it.
