@@ -420,10 +420,11 @@ Other items keep their numbers.
     with the same bytes (`00 00 02 00`), and classic cursors invert the screen where the mask is set
     and the color isn't black. Small cursors need item 30's hand-tuned sizes too. Animated cursors
     (`.ani`) are another container, not part of this.
-32. **Long exports in the browser: in the background, with Cancel** (the user, 2026-12-26), on several
-    threads where the browser and the server allow it. Today an export freezes the page. Then the PNG
-    optimizer's level 7 can come to the browser version, which has 6.5 until then
-    ([behavior/export.md](behavior/export.md)), and AVIF's Preview needn't wait for the mouse button.
+32. **Long exports in the browser: in the background, with Cancel** (the user, 2026-12-26). The PNG
+    optimizer does this since 2027-01-01 ([behavior/export.md](behavior/export.md)). Left: the other slow
+    formats (AVIF, whose Preview then needn't wait for the mouse button), which still freeze the page,
+    and several workers at once. With those the optimizer's level 7 can come to the browser version,
+    which has 6.5 until then: each worker can try some of the filters.
 
 ## When needed
 

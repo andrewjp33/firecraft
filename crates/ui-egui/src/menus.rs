@@ -1038,11 +1038,8 @@ pub fn export(app: &mut FireCraftApp) {
     let Some(d) = app.session.active_doc() else { return };
     // With the Optimize panel's settings, named after the document with the format's extension.
     let name = firecraft_io::export::file_name(&d.doc.title(), d.doc.export.format);
-    match firecraft_io::export::export_file(&d.doc, &d.doc.export) {
-        Ok(bytes) => {
-            let status = app.platform.export_file(&name, &bytes);
-            app.save_status(SaveTarget::Export, status);
-        }
+    match firecraft_io::export::ExportFile::new(name, &d.doc, &d.doc.export) {
+        Ok(file) => crate::exporting::start(app, vec![file], None),
         Err(e) => app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),
     }
 }
@@ -1057,8 +1054,8 @@ pub(crate) fn export_pages(app: &mut FireCraftApp, only: Option<&[usize]>) {
     let title = d.doc.title();
     match firecraft_io::export::export_pages(&d.doc, only) {
         Ok(files) => {
-            let status = app.platform.export_files(title.rsplit_once('.').map_or(title.as_str(), |(s, _)| s), &files);
-            app.save_status(SaveTarget::Export, status);
+            let stem = title.rsplit_once('.').map_or(title.as_str(), |(s, _)| s);
+            crate::exporting::start(app, files, Some(stem.to_owned()));
         }
         Err(e) => app.error(crate::i18n::trf("Export failed: {error}", &[("error", &e.to_string())])),
     }

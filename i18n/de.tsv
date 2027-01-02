@@ -1466,3 +1466,10 @@ anti-alias	Classic	Klassisch
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Auf den Instanzen können Sie direkt auf der Arbeitsfläche malen, radieren, füllen und Pixel auswählen, in der Auflösung des Symbols. Die eigenen Objekte des Symbols bleiben, wie sie sind; was Sie malen, liegt auf einer Ebene darüber.
 	Properties...	Eigenschaften...
 	The symbol's name and type	Name und Typ des Symbols
+	Export	Exportieren
+	Optimizing {name}...	{name} wird optimiert...
+	Optimizing {name} ({number} of {count})...	{name} wird optimiert ({number} von {count})...
+	{name} is ready to save.	{name} kann gespeichert werden.
+	Optimized from {before} to {after}.	Von {before} auf {after} optimiert.
+	The PNG optimizer stopped, so this isn't fully optimized: {error}	Der PNG-Optimierer wurde abgebrochen, daher ist das Ergebnis nicht vollständig optimiert: {error}
+	FireCraft's version for older browsers doesn't have the PNG optimizer.	Die FireCraft-Version für ältere Browser hat keinen PNG-Optimierer.

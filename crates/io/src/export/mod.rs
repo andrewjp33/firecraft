@@ -5,6 +5,7 @@ pub(crate) mod bmp;
 pub(crate) mod expv;
 mod ico;
 pub mod palette_file;
+mod png_progress;
 mod tiff;
 
 use std::borrow::Cow;
@@ -15,6 +16,8 @@ use firecraft_raster::quantize::{self, Entry};
 use firecraft_raster::{Rgba, RgbaImage};
 
 use crate::{Error, Result};
+
+pub use png_progress::{PNG_LOG_TARGET, PngProgress, PngStep};
 
 /// An encoded export.
 #[derive(Clone, Debug)]
@@ -143,16 +146,33 @@ pub fn matte(doc: &Document, s: &ExportSettings) -> Matte {
 /// The file File > Export writes: [`export`]'s bytes, then for PNG formats the lossless PNG
 /// optimizer at the settings' level. (The Preview shows [`export`] alone, which is fast.)
 pub fn export_file(doc: &Document, s: &ExportSettings) -> Result<Vec<u8>> {
-    let e = export(doc, s)?;
-    Ok(if s.format.png() {
-        optimize_png(e.bytes, s.png_optimize)
-    } else {
-        e.bytes
-    })
+    Ok(ExportFile::new(String::new(), doc, s)?.optimized().bytes)
+}
+
+/// A file to export, before the PNG optimizer (which takes long enough for the browser version to run
+/// it in the background).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExportFile {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    /// The optimizer's level for it; 0 when there's nothing to optimize.
+    pub png_level: u8,
+}
+
+impl ExportFile {
+    pub fn new(name: String, doc: &Document, s: &ExportSettings) -> Result<Self> {
+        let png_level = if s.format.png() { png_level(s.png_optimize) } else { 0 };
+        Ok(Self { name, bytes: export(doc, s)?.bytes, png_level })
+    }
+
+    /// The file as it's written.
+    pub fn optimized(self) -> Self {
+        Self { bytes: optimize_png(self.bytes, self.png_level), png_level: 0, ..self }
+    }
 }
 
 /// The PNG optimizer levels to choose from. The browser version has [`PNG_LEVEL_6_5`] instead of 7:
-/// it has one thread and can't cancel, and 7 would freeze the page for minutes.
+/// it has one thread, and 7 would take minutes.
 pub const PNG_LEVELS: [u8; 8] =
     if cfg!(target_arch = "wasm32") { [0, 1, 2, 3, 4, 5, 6, PNG_LEVEL_6_5] } else { [0, 1, 2, 3, 4, 5, 6, 7] };
 
@@ -1499,19 +1519,18 @@ fn page_file_name(name: &str) -> String {
 }
 
 /// The pages at the positions `only` lists, or every page but the master page, as files named after
-/// them, each with its own export settings.
-pub fn export_pages(doc: &Document, only: Option<&[usize]>) -> Result<Vec<(String, Vec<u8>)>> {
+/// them, each with its own export settings. Still to be [`ExportFile::optimized`].
+pub fn export_pages(doc: &Document, only: Option<&[usize]>) -> Result<Vec<ExportFile>> {
     let pages = doc.pages.as_deref().map(|p| p.list.as_slice()).unwrap_or_default();
-    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut out: Vec<ExportFile> = Vec::new();
     for (i, page) in pages.iter().enumerate().filter(|(i, p)| only.map_or(!p.master, |o| o.contains(i))) {
         let Some(view) = crate::page_view(doc, i) else { continue };
         let (stem, ext) = (page_file_name(&page.name), view.export.format.extension());
         // (Two names may differ only in case, which some systems don't tell apart.)
-        let free = |n: &String| out.iter().all(|(o, _)| o.to_lowercase() != n.to_lowercase());
+        let free = |n: &String| out.iter().all(|o| o.name.to_lowercase() != n.to_lowercase());
         let names = std::iter::once(format!("{stem}.{ext}")).chain((2..).map(|k| format!("{stem} {k}.{ext}")));
         let Some(name) = names.into_iter().find(free) else { continue };
-        let bytes = export_file(&view, &view.export)?;
-        out.push((name, bytes));
+        out.push(ExportFile::new(name, &view, &view.export)?);
     }
     Ok(out)
 }
@@ -1575,6 +1594,7 @@ mod tests {
         d.width = 33;
         d.export.format = ExportFormat::Png32;
         let files = export_pages(&d, None).expect("exports");
+        let files: Vec<(String, Vec<u8>)> = files.into_iter().map(|f| (f.name, f.bytes)).collect();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.rsplit_once('.').expect("an extension").0).collect();
         assert_eq!(names, ["Page 1", "a_b", "A_b 2", "Last"]);
         assert_eq!(crate::decode_png(&files[3].1).expect("a picture").width(), 33);

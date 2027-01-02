@@ -1466,3 +1466,10 @@ anti-alias	Classic	クラシック
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	キャンバス上のインスタンスに直接、描画、消去、塗りつぶし、ピクセルの選択ができます。編集はシンボルの解像度で行われます。シンボル自体のオブジェクトはそのまま残り、描いた内容はその上のレイヤーに保存されます。
 	Properties...	プロパティ...
 	The symbol's name and type	シンボルの名前と種類
+	Export	書き出し
+	Optimizing {name}...	{name}を最適化しています...
+	Optimizing {name} ({number} of {count})...	{name}を最適化しています（{number}/{count}）...
+	{name} is ready to save.	{name}を保存できます。
+	Optimized from {before} to {after}.	{before}から{after}に最適化しました。
+	The PNG optimizer stopped, so this isn't fully optimized: {error}	PNGの最適化が中断されたため、完全には最適化されていません: {error}
+	FireCraft's version for older browsers doesn't have the PNG optimizer.	古いブラウザー向けのFireCraftでは、PNGの最適化は利用できません。

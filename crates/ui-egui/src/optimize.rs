@@ -8,7 +8,7 @@ use firecraft_doc::{ExportFormat, ExportSettings, PaletteKind, Transparency};
 use firecraft_io::export::{PNG_LEVELS, png_level};
 use firecraft_raster::Rgba;
 
-use crate::FireCraftApp;
+use crate::{FireCraftApp, PngOptimizer};
 
 mod table;
 
@@ -23,7 +23,8 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
     let id = d.id;
     let before = d.doc.export.clone();
     let mut s = before.clone();
-    let load = settings(ui, &mut s, (d.doc.width, d.doc.height));
+    let optimizer = app.platform.png_optimizer();
+    let load = settings(ui, &mut s, (d.doc.width, d.doc.height), optimizer);
     // Another palette keeps the table's entries with something set (Fireworks MX keeps its
     // table, and applies it to the new palette where the colors meet).
     if s.palette != PaletteKind::Custom && before.palette == PaletteKind::Custom {
@@ -52,7 +53,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
                     line += &format!("  {}", crate::i18n::trn(*colors as u64, "{n} color", "{n} colors"));
                 }
                 ui.label(line);
-                if s.format.png() && s.png_optimize > 0 {
+                if s.format.png() && s.png_optimize > 0 && optimizer != PngOptimizer::Missing {
                     ui.weak(tl!("Export optimizes the PNG further (smaller than shown)."));
                 }
             }
@@ -68,7 +69,7 @@ pub(crate) fn panel(app: &mut FireCraftApp, ui: &mut Ui) {
 
 /// The settings above the color table, for a document of this `size`; true when Custom... asks for a
 /// palette file.
-fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
+fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32), optimizer: PngOptimizer) -> bool {
     let mut load = false;
     ui.horizontal(|ui| {
         ui.label(tl!("Settings:"));
@@ -122,7 +123,7 @@ fn settings(ui: &mut Ui, s: &mut ExportSettings, size: (u32, u32)) -> bool {
         ExportFormat::WebP | ExportFormat::JpegXl | ExportFormat::Avif => modern(ui, s),
     }
     if s.format.png() {
-        png_optimizer(ui, s);
+        png_optimizer(ui, s, optimizer);
     }
     load
 }
@@ -310,7 +311,7 @@ fn number_combo(
 }
 
 /// The lossless PNG optimizer's level (applied by File > Export, after the Preview).
-fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
+fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings, optimizer: PngOptimizer) {
     let label = |l: u8| match l {
         0 => tl!("Off").to_owned(),
         1 => tl!("1 (fastest)").to_owned(),
@@ -331,16 +332,23 @@ fn png_optimizer(ui: &mut Ui, s: &mut ExportSettings) {
              can take a long time on large images; level 7, in the desktop version, makes some \
              images slightly smaller still. The pixels never change.")
         });
-        crate::theme::combo("opt_png_level")
-            .selected_text(label(png_level(s.png_optimize)))
-            .width(120.0)
-            .show_ui(ui, |ui| {
-                for l in PNG_LEVELS {
-                    if ui.selectable_label(png_level(s.png_optimize) == l, label(l)).clicked() {
-                        s.png_optimize = l;
+        // (The document keeps its level.)
+        let missing = optimizer == PngOptimizer::Missing;
+        let level = if missing { 0 } else { png_level(s.png_optimize) };
+        ui.add_enabled_ui(!missing, |ui| {
+            crate::theme::combo("opt_png_level")
+                .selected_text(label(level))
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for l in PNG_LEVELS {
+                        if ui.selectable_label(level == l, label(l)).clicked() {
+                            s.png_optimize = l;
+                        }
                     }
-                }
-            });
+                })
+                .response
+                .on_disabled_hover_text(tl!("FireCraft's version for older browsers doesn't have the PNG optimizer."));
+        });
     });
 }
 

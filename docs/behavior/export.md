@@ -78,10 +78,28 @@ OptiPNG-style optimizer linking libdeflate, in C, compiled for the browser build
 levels 1-6 are its presets 0-5, 7 its strongest with Zopfli. 7 is for the smallest file at any cost in time, so Zopfli runs for every filter:
 running it only for the one a quick compression finds best is up to 8 times faster, but made 5 of 41
 pictures larger (up to 0.32%, 2026-12-26). That is level 6.5 (`FCOi` 8), which the browser version has
-instead of 7: it has one thread and can't cancel, and 7 took it 17 s for 400 x 225. It takes about 0.6 s
+instead of 7: it has one thread, and 7 took it 17 s for 400 x 225. It takes about 0.6 s
 for 1280 x 720 at level 3, 2 s at 6, and 8 s at 6.5, and its files are the same as the desktop's. A
 document set to 7 exports at 6.5 there and keeps its 7. The desktop version uses 6.5 for a document set
 to it, but doesn't list it. The Preview shows the plain encoding (fast); the export is smaller.
+
+**Exports in the browser** (`crates/ui-egui/src/exporting.rs`). A browser opens its save window only
+within a few seconds of a click or key press (Chrome: 5), and optimizing a large picture takes longer, so
+the window never came (the user, 2027-01-01). So the optimizer runs in the background there, with a
+progress bar and Cancel, and the finished file waits for a Save button, a click of its own. The document
+can be edited meanwhile; the file is the document as it was when the export began. Canceling the
+browser's window keeps the file, and a new export takes its place. If the optimizer fails, the plain
+file can be saved. An export of any other format that took too long gets the button as well; one that
+didn't asks at once. Drawing the picture and its first encoding still happen in the page.
+
+* The optimizer is a second, small program (`apps/firecraft-web/src/bin/png_worker.rs`) in a Web
+  Worker, loaded when it's first used. It needs no threads, so no special server settings.
+* `oxipng` doesn't report its progress, but it logs each compression it tries; `PngProgress` reads those
+  messages (`crates/io/tests/png_progress.rs` fails if an update words them differently). Most of the
+  time goes into one last compression (level 2: about 70%, 6.5: 93%, measured on two pictures), during
+  which the bar moves by an estimate from the time the rest took.
+* The build for older browsers leaves the optimizer out (the user, 2027-01-01): the setting is grayed
+  there, and PNG files are exported without it.
 
 Sizes on the PNG 8 references (pixel-identical in every case; the reference files themselves had
 been through OptiPNG, so they're not Fireworks MX's sizes): Fireworks MX re-exporting them (Adaptive,

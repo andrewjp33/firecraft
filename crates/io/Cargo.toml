@@ -51,4 +51,5 @@ firecraft-wasm-libc = { workspace = true }
 
 # The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
 [dev-dependencies]
+log = { workspace = true }
 firecraft-engine = { workspace = true }

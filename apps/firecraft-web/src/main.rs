@@ -13,10 +13,11 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
+    use firecraft_io::export::PngStep;
     use firecraft_text::font::borrow::Cjk;
     use firecraft_ui_egui::{
-        ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, KeptFonts, Platform,
-        SaveStatus,
+        ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, KeptFonts,
+        OptimizerNews, Platform, PngOptimizer, SaveStatus,
     };
     use js_sys::{Promise, Reflect, Uint8Array};
     use wasm_bindgen::prelude::*;
@@ -699,6 +700,77 @@ export async function pickAndWrite(suggestedName, bytes) {
   return handle;
 }
 
+// Whether the browser would still open a save window for the last click or key press. (Browsers with
+// that window say so; the others download instead, which needs no click.)
+export function canAskToSave() {
+  const activation = navigator.userActivation;
+  return !canPickSave() || !activation || activation.isActive;
+}
+
+// The PNG optimizer (src/bin/png_worker.rs), in a worker. The page's loader sets
+// firecraftPngWorker, which finds its files; the build for older browsers has none.
+export function hasPngOptimizer() {
+  return typeof window.firecraftPngWorker === "function" && typeof Worker === "function";
+}
+
+// One message starts it: { glue, wasm, png, level }. `glue` and `wasm`: addresses, or for the
+// one-file build a Blob and bytes (opened from disk, a worker can't load an address its page made).
+const PNG_WORKER = `
+  let ready = null;
+  onmessage = async (e) => {
+    try {
+      const { glue, wasm, png, level } = e.data;
+      if (!ready) {
+        importScripts(typeof glue === "string" ? glue : URL.createObjectURL(glue));
+        ready = wasm_bindgen({ module_or_path: wasm });
+      }
+      await ready;
+      const start = performance.now();
+      const tell = (from, to) => postMessage({ from, to, elapsed: (performance.now() - start) / 1000 });
+      const done = wasm_bindgen.optimizePng(png, level, tell);
+      postMessage({ done }, [done.buffer]);
+    } catch (error) {
+      postMessage({ error: String((error && error.message) || error) });
+    }
+  };
+`;
+let pngWorker = null;
+
+export function startPngOptimizer(png, level, onStep, onDone, onError) {
+  if (!pngWorker) {
+    const address = URL.createObjectURL(new Blob([PNG_WORKER], { type: "text/javascript" }));
+    try {
+      pngWorker = new Worker(address);
+    } catch (e) {
+      onError(String(e.message || e));
+      return;
+    } finally {
+      // (Not at once: the worker may not have read it yet.)
+      setTimeout(() => URL.revokeObjectURL(address), 60000);
+    }
+  }
+  const worker = pngWorker;
+  // A message may still be on its way from a worker that was stopped.
+  const current = (f) => (e) => { if (worker === pngWorker) f(e); };
+  worker.onmessage = current(({ data }) => {
+    if (data.done) onDone(data.done);
+    else if (data.error !== undefined) onError(data.error);
+    else onStep(data.from, data.to, data.elapsed);
+  });
+  worker.onerror = current((e) => {
+    e.preventDefault();
+    onError(e.message || "the worker stopped");
+  });
+  window.firecraftPngWorker().then(
+    current(({ glue, wasm }) => worker.postMessage({ glue, wasm, png, level }, [png.buffer])),
+    current((e) => onError(String((e && e.message) || e))));
+}
+
+export function stopPngOptimizer() {
+  if (pngWorker) pngWorker.terminate();
+  pngWorker = null;
+}
+
 // File > Open Recent: the recent files' handles, kept in IndexedDB (which can store file handles)
 // so they can be opened again on a later visit.
 function recentDb() {
@@ -770,6 +842,20 @@ export async function writeTo(handle, bytes) {
         fn set_page_language(code: &str);
         #[wasm_bindgen(js_name = canPickSave)]
         fn can_pick_save() -> bool;
+        #[wasm_bindgen(js_name = canAskToSave)]
+        fn can_ask_to_save() -> bool;
+        #[wasm_bindgen(js_name = hasPngOptimizer)]
+        fn has_png_optimizer() -> bool;
+        #[wasm_bindgen(js_name = startPngOptimizer)]
+        fn start_png_optimizer(
+            png: &Uint8Array,
+            level: u8,
+            on_step: &Closure<dyn Fn(f32, f32, f64)>,
+            on_done: &Closure<dyn Fn(Uint8Array)>,
+            on_error: &Closure<dyn Fn(String)>,
+        );
+        #[wasm_bindgen(js_name = stopPngOptimizer)]
+        fn stop_png_optimizer();
         #[wasm_bindgen(js_name = pickAndWrite)]
         fn pick_and_write(suggested: &str, bytes: &Uint8Array) -> Promise;
         #[wasm_bindgen(js_name = pickFolder)]
@@ -913,6 +999,32 @@ export async function writeTo(handle, bytes) {
         /// Whether a pasted picture should come in now (`Platform::set_accepts_pictures`).
         accepts_pictures: Cell<bool>,
         pasted: RefCell<Vec<HostPaste>>,
+        optimizer_news: RefCell<Vec<OptimizerNews>>,
+    }
+
+    /// What the PNG optimizer's worker calls.
+    struct OptimizerCalls {
+        step: Closure<dyn Fn(f32, f32, f64)>,
+        done: Closure<dyn Fn(Uint8Array)>,
+        error: Closure<dyn Fn(String)>,
+    }
+
+    impl OptimizerCalls {
+        fn new(shared: &Rc<Shared>) -> Self {
+            let tell = |shared: &Rc<Shared>| {
+                let shared = shared.clone();
+                move |news| {
+                    shared.optimizer_news.borrow_mut().push(news);
+                    shared.ctx.request_repaint();
+                }
+            };
+            let (step, done, error) = (tell(shared), tell(shared), tell(shared));
+            Self {
+                step: Closure::new(move |from, to, elapsed| step(OptimizerNews::Step { step: PngStep { from, to }, elapsed })),
+                done: Closure::new(move |bytes: Uint8Array| done(OptimizerNews::Done(bytes.to_vec()))),
+                error: Closure::new(move |e| error(OptimizerNews::Failed(e))),
+            }
+        }
     }
 
     impl Shared {
@@ -1189,39 +1301,40 @@ export async function writeTo(handle, bytes) {
 
     struct Browser {
         shared: Rc<Shared>,
+        optimizer: OptimizerCalls,
     }
 
     impl Browser {
         fn new(ctx: egui::Context) -> Self {
-            let browser = Self {
-                shared: Rc::new(Shared {
-                    ctx,
-                    opened: RefCell::default(),
-                    image: RefCell::default(),
-                    palette: RefCell::default(),
-                    saved: RefCell::default(),
-                    handles: RefCell::default(),
-                    next_handle: Cell::new(js_sys::Date::now() as u64),
-                    folders: RefCell::default(),
-                    folder_revision: Cell::new(0),
-                    picked_folder: RefCell::default(),
-                    local_families: RefCell::default(),
-                    local_names: RefCell::default(),
-                    local_requested: RefCell::default(),
-                    folder_fonts: RefCell::default(),
-                    folder_requested: RefCell::default(),
-                    site_fonts: RefCell::default(),
-                    fonts_status: RefCell::default(),
-                    fonts_loading: Cell::new(0),
-                    fonts_importing: Cell::new(0),
-                    fonts_keeping: Cell::new(false),
-                    import_cancelled: Cell::new(false),
-                    fonts_progress: Cell::new((0, 0)),
-                    kept_fonts: RefCell::default(),
-                    accepts_pictures: Cell::new(false),
-                    pasted: RefCell::default(),
-                }),
-            };
+            let shared = Rc::new(Shared {
+                ctx,
+                opened: RefCell::default(),
+                image: RefCell::default(),
+                palette: RefCell::default(),
+                saved: RefCell::default(),
+                handles: RefCell::default(),
+                next_handle: Cell::new(js_sys::Date::now() as u64),
+                folders: RefCell::default(),
+                folder_revision: Cell::new(0),
+                picked_folder: RefCell::default(),
+                local_families: RefCell::default(),
+                local_names: RefCell::default(),
+                local_requested: RefCell::default(),
+                folder_fonts: RefCell::default(),
+                folder_requested: RefCell::default(),
+                site_fonts: RefCell::default(),
+                fonts_status: RefCell::default(),
+                fonts_loading: Cell::new(0),
+                fonts_importing: Cell::new(0),
+                fonts_keeping: Cell::new(false),
+                import_cancelled: Cell::new(false),
+                fonts_progress: Cell::new((0, 0)),
+                kept_fonts: RefCell::default(),
+                accepts_pictures: Cell::new(false),
+                pasted: RefCell::default(),
+                optimizer_news: RefCell::default(),
+            });
+            let browser = Self { optimizer: OptimizerCalls::new(&shared), shared };
             // Ctrl+V with a picture on the clipboard. The listener lasts as long as the page.
             {
                 let shared = browser.shared.clone();
@@ -1621,6 +1734,29 @@ export async function writeTo(handle, bytes) {
             } else {
                 save_by_download(name, bytes)
             }
+        }
+
+        fn can_ask_where_to_save(&self) -> bool {
+            can_ask_to_save()
+        }
+
+        fn png_optimizer(&self) -> PngOptimizer {
+            if has_png_optimizer() { PngOptimizer::Background } else { PngOptimizer::Missing }
+        }
+
+        fn start_optimizing(&mut self, png: &[u8], level: u8) {
+            self.shared.optimizer_news.borrow_mut().clear();
+            let calls = &self.optimizer;
+            start_png_optimizer(&Uint8Array::from(png), level, &calls.step, &calls.done, &calls.error);
+        }
+
+        fn optimizer_news(&mut self) -> Vec<OptimizerNews> {
+            self.shared.optimizer_news.take()
+        }
+
+        fn stop_optimizing(&mut self) {
+            stop_png_optimizer();
+            self.shared.optimizer_news.borrow_mut().clear();
         }
 
         fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {

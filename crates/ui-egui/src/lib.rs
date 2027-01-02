@@ -31,6 +31,7 @@ mod dialogs;
 mod fade_dialog;
 mod motion_path;
 pub mod effects_ui;
+mod exporting;
 mod fill_ui;
 mod font_picker;
 mod fpui;
@@ -166,6 +167,28 @@ enum SaveTarget {
     Palette,
 }
 
+/// How File > Export runs the PNG optimizer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PngOptimizer {
+    /// At once (the desktop).
+    Direct,
+    /// In the background, through [`Platform::start_optimizing`] (the browser).
+    Background,
+    /// Not at all (the build for older browsers): PNG files are exported without it.
+    Missing,
+}
+
+/// What the optimizer in the background has to say ([`Platform::optimizer_news`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum OptimizerNews {
+    /// A new stretch of the work began, `elapsed` seconds after the whole.
+    Step { step: firecraft_io::export::PngStep, elapsed: f64 },
+    /// The optimized file.
+    Done(Vec<u8>),
+    /// Why it couldn't run, or stopped.
+    Failed(String),
+}
+
 /// Host services the shell needs (file dialogs differ between desktop and browser).
 pub trait Platform {
     /// Ask the user for a file to open: (display name, bytes). `None` when cancelled, or when the
@@ -183,6 +206,23 @@ pub trait Platform {
     fn export_files(&mut self, name: &str, files: &[(String, Vec<u8>)]) -> SaveStatus {
         self.export_file(&format!("{name}.zip"), &firecraft_io::export::zip(files))
     }
+    /// Whether the user can be asked where to save a file now. A browser allows that only for a few
+    /// seconds after a click or a key press.
+    fn can_ask_where_to_save(&self) -> bool {
+        true
+    }
+    /// How PNG files are optimized on export.
+    fn png_optimizer(&self) -> PngOptimizer {
+        PngOptimizer::Direct
+    }
+    /// [`PngOptimizer::Background`]: begin optimizing a PNG file at this level, one at a time.
+    fn start_optimizing(&mut self, _png: &[u8], _level: u8) {}
+    /// What came from it since the last call.
+    fn optimizer_news(&mut self) -> Vec<OptimizerNews> {
+        Vec::new()
+    }
+    /// Stop it if it's running, and free its memory.
+    fn stop_optimizing(&mut self) {}
     /// Write to a known path (Save on an already-saved document). Default: ask.
     fn write_file(&mut self, path: &str, bytes: &[u8]) -> SaveStatus {
         self.save_file(path, bytes)
@@ -839,6 +879,8 @@ pub struct FireCraftApp {
     status: Option<(String, bool)>,
     /// The save still in progress in the host, if any.
     pending_save: Option<SaveTarget>,
+    /// An export being optimized in the background or waiting for its Save button (the browser).
+    exporting: Option<exporting::Exporting>,
     /// The paste waiting for the host to read the system clipboard (the browser), if any.
     pending_paste: Option<menus::PasteKind>,
     /// File > Revert waiting for the host to read the file again (the browser): the document and
@@ -946,6 +988,7 @@ impl FireCraftApp {
             dialogs: dialogs::Dialogs::default(),
             status: None,
             pending_save: None,
+            exporting: None,
             pending_paste: None,
             pending_revert: None,
             awaiting_texture: None,
@@ -1434,6 +1477,7 @@ impl FireCraftApp {
                 }
             }
             (SaveStatus::Saved(path), SaveTarget::Export) => {
+                self.exporting = None;
                 self.info(crate::i18n::trf("Exported {file}", &[("file", &self.platform.display_path(&path))]));
             }
         }
@@ -1615,6 +1659,7 @@ impl FireCraftApp {
         prof.lap("shortcuts");
         self.show_panels(ui, &mut prof);
         dialogs::show(self, &ctx);
+        exporting::show(self, &ctx);
         prof.lap("dialogs");
         text_menu::dialogs(self, &ctx);
         gradient_ui::popup(self, &ctx);

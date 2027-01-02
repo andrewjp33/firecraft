@@ -12,6 +12,7 @@
   than choosing the legacy build, which this file doesn't have).
 * wasm-bindgen's JavaScript and its inline_js snippets, bundled by esbuild into one inline
   module script, with a loader in place of Trunk's.
+* The PNG optimizer's JavaScript and .wasm (for its Web Worker), in script elements like the next.
 * The .wasm, gzipped and then base64, in a script element of a type browsers don't run. The
   loader decodes it and unpacks it with DecompressionStream (Chrome 80, Firefox 113, Safari
   16.4). Gzip takes the debug build from ~150 MB of base64 to ~40 MB.
@@ -28,11 +29,12 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the sources
-from post_build import ESBUILD, only_wasm, trunk_loader
+from post_build import ESBUILD, only_wasm, trunk_loader, worker_files
 
 SUPPORT = re.compile(r'<script src="\./(support-[^"]+\.js)"[^>]*></script>')
 PRELOADS = re.compile(r'<link rel="(?:modulepreload|preload)" href="\./[^"]*"[^>]*>')
 DATA_ID = "firecraft_wasm"
+WORKER_GLUE_ID, WORKER_WASM_ID = "firecraft_png_worker_js", "firecraft_png_worker_wasm"
 
 
 def fail(message: str) -> None:
@@ -49,29 +51,42 @@ def inline_safe(js: str, what: str) -> str:
     return js
 
 
+def packed(element: str, file: Path) -> str:
+    """`file` in a script element with that id, gzipped and then base64."""
+    text = base64.b64encode(gzip.compress(file.read_bytes(), compresslevel=9, mtime=0)).decode()
+    return f'<script type="application/octet-stream" id="{element}">{text}</script>\n'
+
+
 def bundle(build: Path, glue: str, rest: str) -> str:
     """wasm-bindgen's glue and snippets, and the loader, as one ES module."""
     entry = build / "single-entry.js"
     entry.write_text(f"""import init, * as bindings from "./{glue}";
 
 // The .wasm is in the page (gzipped, base64): see single_file.py.
-function wasmSource() {{
+function unpack(id, type) {{
   if (typeof DecompressionStream !== "function") {{
     throw new Error("This one-file build of FireCraft needs a browser with DecompressionStream " +
       "(Chrome 80, Firefox 113, Safari 16.4 or newer). The served web build works in older ones.");
   }}
-  const data = document.getElementById("{DATA_ID}");
+  const data = document.getElementById(id);
   const text = data.textContent;
   data.remove();
   const binary = atob(text.trim());
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   const unpacked = new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
-  return new Response(unpacked, {{ headers: {{ "Content-Type": "application/wasm" }} }});
+  return new Response(unpacked, {{ headers: {{ "Content-Type": type }} }});
 }}
 
+// The PNG optimizer's files, unpacked when it's first used.
+let worker = null;
+window.firecraftPngWorker = () => worker ??= Promise.all([
+  unpack("{WORKER_GLUE_ID}", "text/javascript").blob(),
+  unpack("{WORKER_WASM_ID}", "application/wasm").arrayBuffer(),
+]).then(([glue, wasm]) => ({{ glue, wasm }}));
+
 Promise.resolve()
-  .then(() => init({{ module_or_path: wasmSource() }}))
+  .then(() => init({{ module_or_path: unpack("{DATA_ID}", "application/wasm") }}))
   .then((wasm) => {{{rest.rstrip()}
 }})
   .catch((e) => {{ if (window.firecraftFailed) window.firecraftFailed(e); else throw e; }});
@@ -118,8 +133,8 @@ def main() -> None:
     if re.search(r'(?:src|href)="\./', html):
         fail("the page still refers to another file: " + re.search(r'(?:src|href)="\./[^"]*"', html).group(0))
 
-    packed = base64.b64encode(gzip.compress(wasm.read_bytes(), compresslevel=9, mtime=0)).decode()
-    data = f'<script type="application/octet-stream" id="{DATA_ID}">{packed}</script>\n'
+    worker_glue, worker_wasm = worker_files(build)
+    data = packed(DATA_ID, wasm) + packed(WORKER_GLUE_ID, worker_glue) + packed(WORKER_WASM_ID, worker_wasm)
     if html.count("</body>") != 1:
         fail("expected one </body> in the page")
     html = html.replace("</body>", data + "</body>")

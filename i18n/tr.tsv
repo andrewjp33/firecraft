@@ -1463,3 +1463,10 @@ anti-alias	Classic	Klasik
 	You can paint, erase, fill, and select pixels on its instances on the canvas, at the symbol's resolution. The symbol keeps its own objects as they are, and what you paint on a layer above them.	Tuvaldeki örnekler üzerinde doğrudan ve sembolün çözünürlüğünde boyayabilir, silebilir, doldurabilir ve piksel seçebilirsiniz. Sembolün kendi nesneleri olduğu gibi kalır; boyadıklarınız bunların üzerindeki bir katmanda durur.
 	Properties...	Özellikler...
 	The symbol's name and type	Sembolün adı ve türü
+	Export	Dışa Aktar
+	Optimizing {name}...	{name} iyileştiriliyor...
+	Optimizing {name} ({number} of {count})...	{name} iyileştiriliyor ({number}/{count})...
+	{name} is ready to save.	{name} kaydedilmeye hazır.
+	Optimized from {before} to {after}.	Boyut {before} iken {after} oldu.
+	The PNG optimizer stopped, so this isn't fully optimized: {error}	PNG iyileştirici durdu, bu yüzden sonuç tam olarak iyileştirilmedi: {error}
+	FireCraft's version for older browsers doesn't have the PNG optimizer.	FireCraft'ın eski tarayıcılar için olan sürümünde PNG iyileştirici yoktur.

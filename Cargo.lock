@@ -1457,6 +1457,7 @@ dependencies = [
  "jixel",
  "jpeg-encoder",
  "jxl-oxide",
+ "log",
  "moxcms",
  "oxipng",
  "png",
