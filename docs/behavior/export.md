@@ -99,16 +99,29 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   right of the document window's status bar. Until it's done the tab shows the last preview, without a file
   size, or the document. A change gives the work up and begins anew, but not during a drag. It goes on
   while the Original tab is open. One preview is made at a time.
-* **Where the work happens.** On the desktop, a thread draws (on several threads) and encodes. In the
-  browser, the page draws the frames, for 30 ms or one frame between two screen updates, and a second program
-  (`apps/firecraft-web/src/bin/export_worker.rs`) encodes them in a Web Worker, loaded when it's first needed; the
-  pictures and the answer go over as bytes (`export/wire.rs`). It needs no threads, so no special server
-  settings. If it fails, the plain PNG can be saved, and everything else is made in the page.
-  tubes.png as an animated GIF with Maximize colors per frame (103 frames; debug build, Chromium): 20 s, half of it
-  drawing, with no frame of the app longer than 0.21 s.
+* **Where the work happens.** On the desktop, a thread draws and encodes, with several threads' help. In the
+  browser, the page draws the frames between two screen updates, and a second program
+  (`apps/firecraft-web/src/bin/export_worker.rs`) encodes them in a Web Worker, started with the first frame; the
+  pictures go over one by one and the answer comes back as bytes (`export/wire.rs`). It needs no threads, so
+  no special server settings. If it fails, the plain PNG can be saved, and everything else is made in the page.
+* **How long it takes.** An animated GIF with Maximize colors per frame is encoded while its next frames are
+  still being drawn: what a frame needs depends only on the frames beside it (`export/gif_frames.rs`).
+  With one color table, the colors of each frame are counted meanwhile, and the rest waits for the last
+  frame. Frames are drawn for 30 ms between two screen updates while the app is being used, and for
+  150 ms otherwise. The first version drew everything first, one frame for each screen update, and was
+  slower than doing it all in the page (the user, 2027-01-02). tubes.png (103 frames; debug build, Chromium
+  drawing in software):
+
+  | | in the page | first version | now |
+  |---|---|---|---|
+  | Maximize colors per frame | 14.0 s | 20.5 s | 10.0 s |
+  | one color table | 9.8 s (now 8.7 s) | 13.1 s | 10.9 s |
+
+  On the desktop the frames with their own tables are also coded on several threads: 0.9 s instead of 5 s
+  on one (8 threads). The files are the same as before all this, byte for byte (5,280 exports compared).
 * **The progress.** While frames are drawn, their time so far says what the rest takes. For the encoding:
-  * An animated GIF counts its frames: with a color table per frame, within 2-5% of the time really
-    taken; with one table for all, the palette comes first and is only estimated.
+  * An animated GIF counts its frames: with a color table per frame, as they're encoded (drawing them
+    happens at the same time); with one table for all, the palette comes first and is only estimated.
   * `oxipng` logs each compression it tries. Most of the time goes into one last compression (level 2:
     about 70%, 6.5: 93%, measured on two pictures), during which the bar moves by an estimate from the
     time the rest took.

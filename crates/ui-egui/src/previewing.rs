@@ -101,10 +101,10 @@ fn begin(app: &mut FireCraftApp, ctx: &egui::Context) {
             let making = if app.platform.slow_exports() == SlowExports::Direct {
                 Making::in_thread(WorkFor::Preview, drawing, ctx)
             } else {
-                Making::export(WorkFor::Preview, drawing)
+                Making::export(&mut *app.platform, WorkFor::Preview, drawing)
             };
             #[cfg(target_arch = "wasm32")]
-            let making = Making::export(WorkFor::Preview, drawing);
+            let making = Making::export(&mut *app.platform, WorkFor::Preview, drawing);
             app.previewing.current = Some(Current { doc, key, frame, making });
             ctx.request_repaint();
         }
@@ -124,11 +124,12 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    /// The browser's worker, which does its work when asked for the news.
+    /// The browser's worker, which does its work once asked for the news a few times.
     #[derive(Default)]
     struct Worker {
-        job: Option<firecraft_io::export::Job>,
+        work: Option<firecraft_io::export::Encoding>,
         started: usize,
+        asked: usize,
         broken: bool,
     }
 
@@ -146,27 +147,33 @@ mod tests {
         }
         fn start_work(&mut self, what: WorkFor, task: Task<'_>) {
             assert_eq!(what, WorkFor::Preview);
-            if let (Some(w), Task::Encode(job)) = (&self.0, task) {
-                let mut w = w.borrow_mut();
-                w.job = Some(job.clone());
-                w.started += 1;
+            let Some(w) = &self.0 else { return };
+            let mut w = w.borrow_mut();
+            match task {
+                Task::Encode(plan) => {
+                    w.work = Some(firecraft_io::export::Encoding::new(plan.clone()));
+                    (w.started, w.asked) = (w.started + 1, 0);
+                }
+                Task::Picture(p) => w.work.as_mut().unwrap().add(p.clone(), &|_| true).unwrap(),
+                Task::Optimize { .. } => panic!("no PNG here"),
             }
         }
         fn work_news(&mut self, _: WorkFor) -> Vec<WorkNews> {
             let Some(w) = &self.0 else { return Vec::new() };
             let mut w = w.borrow_mut();
-            let broken = w.broken;
-            let done = |job: firecraft_io::export::Job| {
-                if broken {
-                    return WorkNews::Failed("not found".to_owned());
-                }
-                job.encode(&|_| true).map_or_else(|e| WorkNews::Failed(e.to_string()), |e| WorkNews::Encoded(Box::new(e)))
+            if w.broken && w.work.take().is_some() {
+                return vec![WorkNews::Failed("not found".to_owned())];
+            }
+            let done = |work: firecraft_io::export::Encoding| {
+                work.finish(&|_| true).map_or_else(|e| WorkNews::Failed(e.to_string()), |e| WorkNews::Encoded(Box::new(e)))
             };
-            w.job.take().map(done).into_iter().collect()
+            w.asked += 1;
+            let all = w.asked > 10 && w.work.as_ref().is_some_and(|e| e.complete().is_some());
+            w.work.take_if(|_| all).map(done).into_iter().collect()
         }
         fn stop_work(&mut self, _: WorkFor) {
             if let Some(w) = &self.0 {
-                w.borrow_mut().job = None;
+                w.borrow_mut().work = None;
             }
         }
     }

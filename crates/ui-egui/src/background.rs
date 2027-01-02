@@ -2,7 +2,8 @@
 //! (`exporting.rs`) and the Preview tab (`previewing.rs`).
 //!
 //! In the browser the frames are drawn here, a few between two screen updates, as drawing needs the
-//! document; a worker then encodes them ([`Platform::start_work`]). On the desktop a thread does both.
+//! document, and go to a worker one by one ([`Platform::start_work`]), which encodes them as they come or once
+//! all are there. On the desktop a thread does it all.
 
 use firecraft_io::export::{Drawing, ExportStep, Exported};
 
@@ -18,12 +19,14 @@ pub(crate) struct Making {
     guess: f64,
     /// How much of the rest goes by before the first news.
     first: ExportStep,
+    /// When there was input last (egui's time).
+    input: f64,
 }
 
 enum Stage {
     /// The frames are being drawn here, for so many seconds now.
     Drawing(Box<Drawing>, f64),
-    /// The platform has the work.
+    /// The platform has all of the work.
     Platform,
     #[cfg(not(target_arch = "wasm32"))]
     Thread(thread::Thread),
@@ -38,21 +41,28 @@ pub(crate) enum Made {
     Failed(String),
 }
 
-/// How long frames are drawn in one screen update (at least one frame is), in seconds.
-const DRAWING_TIME: f64 = 0.03;
+/// How long frames are drawn in one screen update (at least one frame is), in seconds: while the app is
+/// being used, and otherwise. A screen update costs time too, and the browser waits for the screen with
+/// each: one for every frame made drawing tubes.png take half as long again.
+const DRAWING_TIME: (f64, f64) = (0.03, 0.15);
+/// Used: there was input this recently, in seconds.
+const IN_USE: f64 = 0.5;
 
 impl Making {
     /// Have the platform optimize a PNG file.
     pub fn optimize(platform: &mut dyn Platform, what: WorkFor, png: &[u8], level: u8) -> Self {
         platform.start_work(what, Task::Optimize { png, level });
         let nothing = ExportStep { from: 0.0, to: 0.0 };
-        Self { what, stage: Stage::Platform, bar: Bar::default(), drawing: 0.0, guess: 4.0, first: nothing }
+        Self { what, stage: Stage::Platform, bar: Bar::default(), drawing: 0.0, guess: 4.0, first: nothing, input: 0.0 }
     }
 
     /// Draw here, and have the platform encode.
-    pub fn export(what: WorkFor, drawing: Drawing) -> Self {
+    pub fn export(platform: &mut dyn Platform, what: WorkFor, drawing: Drawing) -> Self {
+        // (At once, so that the worker is ready when the first frame is.)
+        platform.start_work(what, Task::Encode(&drawing.plan()));
         let (guess, first) = (drawing.encoding_time(), drawing.first_step());
-        Self { what, stage: Stage::Drawing(Box::new(drawing), 0.0), bar: Bar::default(), drawing: 0.0, guess, first }
+        let stage = Stage::Drawing(Box::new(drawing), 0.0);
+        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, first, input: 0.0 }
     }
 
     /// Do all of it in a thread.
@@ -60,7 +70,7 @@ impl Making {
     pub fn in_thread(what: WorkFor, drawing: Drawing, ctx: &egui::Context) -> Self {
         let (guess, first) = (drawing.encoding_time(), drawing.first_step());
         let stage = Stage::Thread(thread::Thread::new(drawing, ctx.clone()));
-        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, first }
+        Self { what, stage, bar: Bar::default(), drawing: 0.0, guess, first, input: 0.0 }
     }
 
     /// Go on with it, and take in the news. Call once per frame.
@@ -69,38 +79,30 @@ impl Making {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         match &mut self.stage {
             Stage::Drawing(drawing, spent) => {
+                if ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) {
+                    self.input = now;
+                }
+                let time = if now - self.input < IN_USE { DRAWING_TIME.0 } else { DRAWING_TIME.1 };
                 let start = instant::Instant::now();
-                while drawing.drawn().0 < drawing.drawn().1 {
-                    drawing.draw_next();
-                    if start.elapsed().as_secs_f64() > DRAWING_TIME {
+                while let Some(picture) = drawing.draw_next() {
+                    platform.start_work(self.what, Task::Picture(&picture));
+                    if start.elapsed().as_secs_f64() > time {
                         break;
                     }
                 }
                 *spent += start.elapsed().as_secs_f64();
-                let (drawn, spent) = (drawing.drawn(), *spent);
+                let (drawn, spent, streams) = (drawing.drawn(), *spent, drawing.streams());
                 ctx.request_repaint();
-                if drawn.0 == drawn.1
-                    && let Stage::Drawing(drawing, _) = std::mem::replace(&mut self.stage, Stage::Platform)
-                {
-                    match drawing.finish(&|_| true) {
-                        Ok(job) => platform.start_work(self.what, Task::Encode(&job)),
-                        Err(e) => return Some(Made::Failed(e.to_string())),
-                    }
+                if drawn.0 == drawn.1 {
+                    self.stage = Stage::Platform;
                 }
-                self.drew(drawn, spent, now);
-                None
-            }
-            Stage::Platform => {
-                for news in platform.work_news(self.what) {
-                    match news {
-                        WorkNews::Step { step, elapsed } => self.step(step, elapsed, now),
-                        WorkNews::Optimized(bytes) => return Some(Made::Optimized(bytes)),
-                        WorkNews::Encoded(e) => return Some(Made::Encoded(e)),
-                        WorkNews::Failed(e) => return Some(Made::Failed(e)),
-                    }
+                // Encoded meanwhile, the frames are counted when that's done.
+                if !streams {
+                    self.drew(drawn, spent, now);
                 }
-                None
+                self.hear(platform, now)
             }
+            Stage::Platform => self.hear(platform, now),
             #[cfg(not(target_arch = "wasm32"))]
             Stage::Thread(thread) => {
                 for news in thread.news() {
@@ -113,6 +115,19 @@ impl Making {
                 None
             }
         }
+    }
+
+    /// Take in what the platform says.
+    fn hear(&mut self, platform: &mut dyn Platform, now: f64) -> Option<Made> {
+        for news in platform.work_news(self.what) {
+            match news {
+                WorkNews::Step { step, elapsed } => self.step(step, elapsed, now),
+                WorkNews::Optimized(bytes) => return Some(Made::Optimized(bytes)),
+                WorkNews::Encoded(e) => return Some(Made::Encoded(e)),
+                WorkNews::Failed(e) => return Some(Made::Failed(e)),
+            }
+        }
+        None
     }
 
     /// How much of it is done, 0 to 1.
@@ -148,8 +163,7 @@ impl Making {
     /// Give it up. What comes back is a thread that takes a moment to end.
     pub fn stop(self, platform: &mut dyn Platform) -> Ending {
         match self.stage {
-            Stage::Drawing(..) => Ending::default(),
-            Stage::Platform => {
+            Stage::Drawing(..) | Stage::Platform => {
                 platform.stop_work(self.what);
                 Ending::default()
             }
@@ -276,7 +290,16 @@ mod tests {
     fn the_bar_only_goes_forward_and_waits_for_the_step_to_end() {
         let doc = firecraft_doc::Document::new(10, 10, 72.0, None);
         let drawing = Drawing::new(&doc, &doc.export, true).unwrap();
-        let mut m = Making::export(WorkFor::Preview, drawing);
+        struct Nothing;
+        impl Platform for Nothing {
+            fn open_file(&mut self) -> Option<(String, Vec<u8>)> {
+                None
+            }
+            fn save_file(&mut self, _: &str, _: &[u8]) -> crate::SaveStatus {
+                crate::SaveStatus::Cancelled
+            }
+        }
+        let mut m = Making::export(&mut Nothing, WorkFor::Preview, drawing);
         m.guess = 4.0;
         // Four frames at a second each, then 4 seconds of encoding: each half of the whole.
         let mut last = 0.0;

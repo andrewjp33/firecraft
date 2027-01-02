@@ -195,7 +195,7 @@ fields!(ExportSettings {
     quality, alpha_quality, lossless, ico_sizes, remove_unused, table, sort; skip raw
 });
 fields!(Matte { blend, background });
-fields!(Job { settings, matte, resolution, frames, exported, show, preview });
+fields!(Job { settings, matte, resolution, pictures, delays, exported, show, preview });
 fields!(FrameTable { palette, transparent, usage });
 fields!(AnimatedPreview { frames, size, exported, tables });
 
@@ -280,9 +280,23 @@ macro_rules! sent {
 }
 sent!(Job, Exported);
 
+/// How many bytes [`write_picture`] writes.
+pub fn picture_len(p: &RgbaImage) -> usize {
+    8 + p.pixels().len() * 4
+}
+
+/// Write a picture for the worker's side to [`read_picture`].
+pub fn write_picture(p: &RgbaImage, w: &mut dyn Write) -> Result<()> {
+    p.put(w)
+}
+
+pub fn read_picture(r: &mut dyn Read) -> Result<RgbaImage> {
+    Wire::get(r)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::{Drawing, export};
+    use super::super::{Drawing, Encoding, export};
     use super::*;
     use firecraft_doc::{Document, Frame};
 
@@ -301,13 +315,24 @@ mod tests {
             for palette in [PaletteKind::Adaptive, PaletteKind::Custom] {
                 let s = ExportSettings { format, palette, frame_palettes: palette == PaletteKind::Adaptive, table: vec![entry], ..doc.export.clone() };
                 doc.export = s;
-                let job = Drawing::new(&doc, &doc.export, true).and_then(|d| d.finish(&|_| true)).unwrap();
+                // As the browser version does it: the plan, then one picture after another.
+                let mut drawing = Drawing::new(&doc, &doc.export, true).unwrap();
+                let plan = drawing.plan();
                 let mut sent = Vec::new();
-                job.write(&mut sent).unwrap();
-                assert_eq!(sent.len(), job.written_len().unwrap());
+                plan.write(&mut sent).unwrap();
+                assert_eq!(sent.len(), plan.written_len().unwrap());
                 let arrived = Job::read(&mut sent.as_slice()).unwrap();
-                assert!(arrived == job, "{format:?}");
-                let made = arrived.encode(&|_| true).unwrap();
+                assert!(arrived == plan, "{format:?}");
+                let mut encoding = Encoding::new(arrived);
+                while let Some(picture) = drawing.draw_next() {
+                    assert!(encoding.complete().is_none());
+                    let mut sent = Vec::new();
+                    write_picture(&picture, &mut sent).unwrap();
+                    assert_eq!(sent.len(), picture_len(&picture));
+                    encoding.add(read_picture(&mut sent.as_slice()).unwrap(), &|_| true).unwrap();
+                }
+                assert!(encoding.complete().is_some());
+                let made = encoding.finish(&|_| true).unwrap();
                 let mut back = Vec::new();
                 made.write(&mut back).unwrap();
                 let (made, direct) = (Exported::read(&mut back.as_slice()).unwrap(), export(&doc, &doc.export).unwrap());

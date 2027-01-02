@@ -11,7 +11,7 @@ mod js_bytes;
 mod worker {
     use std::cell::RefCell;
 
-    use firecraft_io::export::{AvifProgress, ExportStep, Job, PNG_LOG_TARGET, PngProgress};
+    use firecraft_io::export::{AvifProgress, Encoding, ExportStep, Job, PNG_LOG_TARGET, PngProgress, read_picture};
     use js_sys::{Function, Uint8Array};
     use tracing::span;
     use tracing::subscriber::Interest;
@@ -29,6 +29,7 @@ mod worker {
     thread_local! {
         /// The work under way, and the JavaScript function told how far it is.
         static PROGRESS: RefCell<Option<(Progress, Function)>> = const { RefCell::new(None) };
+        static ENCODING: RefCell<Option<Encoding>> = const { RefCell::new(None) };
     }
 
     /// Pass on the new step, if what was heard is one.
@@ -104,21 +105,39 @@ mod worker {
         out
     }
 
-    /// Encode a [`Job`]; the answer is an `Exported`, both as they write themselves. `tell`: as for
-    /// [`optimize_png`].
+    /// Begin to encode a [`Job`] whose pictures follow, each given to [`picture`]. True: they are encoded as
+    /// they come, so the time counts from here; false: from the last one.
     #[wasm_bindgen]
-    pub fn encode(job: Uint8Array, tell: Function) -> Result<Uint8Array, JsError> {
+    pub fn encode(plan: Uint8Array) -> Result<bool, JsError> {
         let _ = tracing::subscriber::set_global_default(Spans);
-        let job = Job::read(&mut JsBytes::new(job))?;
-        PROGRESS.set(Some((job.avif_progress().map_or(Progress::Other, Progress::Avif), tell)));
-        let made = job.encode(&|step| {
+        let encoding = Encoding::new(Job::read(&mut JsBytes::new(plan))?);
+        let streams = encoding.streams();
+        ENCODING.set(Some(encoding));
+        Ok(streams)
+    }
+
+    /// The next picture; after the last one the answer, an `Exported`. The plan, the pictures and the answer
+    /// are as they write themselves. `tell`: as for [`optimize_png`].
+    #[wasm_bindgen]
+    pub fn picture(picture: Uint8Array, tell: Function) -> Result<Option<Uint8Array>, JsError> {
+        let mut encoding = ENCODING.take().ok_or_else(|| JsError::new("a picture without a plan"))?;
+        PROGRESS.set(Some((Progress::Other, tell.clone())));
+        let step = |step| {
             heard(|_| Some(step));
             true
-        });
+        };
+        encoding.add(read_picture(&mut JsBytes::new(picture))?, &step)?;
+        let Some(job) = encoding.complete() else {
+            ENCODING.set(Some(encoding));
+            return Ok(None);
+        };
+        if let Some(avif) = job.avif_progress() {
+            PROGRESS.set(Some((Progress::Avif(avif), tell)));
+        }
+        let made = encoding.finish(&step);
         PROGRESS.set(None);
-        drop(job);
         let made = made?;
-        Ok(JsBytes::filled(made.written_len()?, |w| made.write(w))?)
+        Ok(Some(JsBytes::filled(made.written_len()?, |w| made.write(w))?))
     }
 }
 

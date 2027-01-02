@@ -191,7 +191,10 @@ pub enum WorkFor {
 pub enum Task<'a> {
     /// The PNG optimizer.
     Optimize { png: &'a [u8], level: u8 },
+    /// Encode this, whose pictures follow one by one ([`firecraft_io::export::Encoding`]).
     Encode(&'a firecraft_io::export::Job),
+    /// The next picture.
+    Picture(&'a firecraft_raster::RgbaImage),
 }
 
 /// What the work in the background has to say ([`Platform::work_news`]).

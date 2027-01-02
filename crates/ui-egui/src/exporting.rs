@@ -52,7 +52,7 @@ impl Exporting {
             let making = match &f.content {
                 Content::Done(_) => return None,
                 Content::Png { bytes, level } => Making::optimize(platform, WorkFor::Export, bytes, *level),
-                Content::Export(drawing) => Making::export(WorkFor::Export, (**drawing).clone()),
+                Content::Export(drawing) => Making::export(platform, WorkFor::Export, (**drawing).clone()),
             };
             Some(Work { file, making })
         });
@@ -247,6 +247,7 @@ mod tests {
         news: Vec<WorkNews>,
         /// The PNG levels (0: another export).
         started: Vec<u8>,
+        pictures: usize,
         running: bool,
         /// The next save is cancelled.
         cancels: bool,
@@ -272,7 +273,11 @@ mod tests {
         }
         fn start_work(&mut self, _: WorkFor, task: Task<'_>) {
             let mut h = self.0.borrow_mut();
-            h.started.push(if let Task::Optimize { level, .. } = task { level } else { 0 });
+            match task {
+                Task::Optimize { level, .. } => h.started.push(level),
+                Task::Encode(_) => h.started.push(0),
+                Task::Picture(_) => h.pictures += 1,
+            }
             h.running = true;
         }
         fn work_news(&mut self, _: WorkFor) -> Vec<WorkNews> {
@@ -361,9 +366,8 @@ mod tests {
     fn avif_is_encoded_in_the_background_or_else_here() {
         let (mut app, host) = app(Host { background: true, ..Host::default() });
         start(&mut app, vec![avif()], None);
-        // (Drawn first.)
         frame(&mut app, &host, Vec::new());
-        assert_eq!(host.borrow().started, [0]);
+        assert_eq!((host.borrow().started.as_slice(), host.borrow().pictures), (&[0][..], 1));
         frame(&mut app, &host, vec![encoded(vec![5])]);
         save(&mut app);
         assert_eq!(host.borrow().saved, [("a.avif".to_owned(), vec![5])]);

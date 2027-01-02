@@ -195,10 +195,32 @@ fn unkey(k: u32) -> Entry {
 /// How often each colour occurs.
 pub fn histogram(pixels: &[Entry]) -> HashMap<u32, u32> {
     let mut h = HashMap::default();
-    for &p in pixels {
-        *h.entry(key(p)).or_insert(0) += 1;
-    }
+    count(&mut h, pixels.iter().copied());
     h
+}
+
+/// Count more pixels into a [`histogram`].
+pub fn count(hist: &mut HashMap<u32, u32>, pixels: impl IntoIterator<Item = Entry>) {
+    // (Runs of one colour at once: looking it up takes the most time.)
+    let (mut last, mut run) = (0, 0);
+    for p in pixels {
+        let k = key(p);
+        if k != last && run > 0 {
+            *hist.entry(last).or_insert(0) += run;
+            run = 0;
+        }
+        (last, run) = (k, run + 1);
+    }
+    if run > 0 {
+        *hist.entry(last).or_insert(0) += run;
+    }
+}
+
+/// Whether a [`histogram`] has clear pixels, which it then loses.
+pub fn take_clear(hist: &mut HashMap<u32, u32>) -> bool {
+    let before = hist.len();
+    hist.retain(|&k, _| unkey(k)[3] != 0);
+    hist.len() < before
 }
 
 /// The `n` greys that fit grey pixels best (least squared error): the sorted levels split into

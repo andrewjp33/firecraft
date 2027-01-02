@@ -3,6 +3,7 @@
 
 pub(crate) mod bmp;
 pub(crate) mod expv;
+mod gif_frames;
 mod ico;
 mod job;
 pub mod palette_file;
@@ -21,7 +22,8 @@ use firecraft_raster::{Rgba, RgbaImage};
 use crate::{Error, Result};
 
 use job::Teller;
-pub use job::{Drawing, Job, encoding_time, slow};
+pub use job::{Drawing, Encoding, Job, encoding_time, slow};
+pub use wire::{picture_len, read_picture, write_picture};
 pub use progress::{AvifProgress, ExportStep, PNG_LOG_TARGET, PngProgress};
 
 /// An encoded export.
@@ -301,7 +303,7 @@ fn opaque_index(img: &RgbaImage, s: &ExportSettings, matte: Matte) -> Indexed {
     for e in &mut s.table {
         e.transparent = false;
     }
-    index(&[img], &s, matte, false, false, None, &Teller::silent())
+    index(&[img], &s, matte, false, false, Pixels::All, &Teller::silent())
 }
 
 /// The image made fully opaque with `matte`.
@@ -389,23 +391,18 @@ fn entry(c: Rgba) -> Entry {
 /// Exact the opaque colors lightest first with the clear ones after. A reduced Adaptive palette
 /// without alpha keeps the median cut's order (Fireworks MX's own has an order of its own), fixed
 /// palettes their own, a custom palette the table's.
-fn palette_for(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
-    let mut palette = unsorted_palette(pixels, s, n, alpha);
+fn palette_for(hist: &Histogram, s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
+    let mut palette = unsorted_palette(hist, s, n, alpha);
     let adaptive = matches!(s.palette, PaletteKind::Adaptive | PaletteKind::WebAdaptive);
     if !adaptive && s.palette != PaletteKind::Exact {
         return palette;
     }
-    let fits = || {
-        let used: Vec<Entry> = pixels.iter().copied().filter(|p| alpha || p[3] != 0).collect();
-        quantize::histogram(&used).len() <= n
-    };
+    let fits = hist.len() <= n;
     let light = |c: &Entry| 299 * u32::from(c[0]) + 587 * u32::from(c[1]) + 114 * u32::from(c[2]);
-    let exact = s.palette == PaletteKind::Exact && fits();
+    let exact = s.palette == PaletteKind::Exact && fits;
     // Sort by Popularity reorders an Exact palette's file, most used first (Fireworks MX; an
     // Adaptive file keeps its order, and Luminance is Exact's order already).
     if exact && s.sort == firecraft_doc::PaletteSort::Popularity {
-        let used: Vec<Entry> = pixels.iter().copied().filter(|p| alpha || p[3] != 0).collect();
-        let hist = quantize::histogram(&used);
         let count = |c: &Entry| hist.get(&u32::from_be_bytes(*c)).copied().unwrap_or(0);
         palette.sort_by_key(|c| (std::cmp::Reverse(count(c)), std::cmp::Reverse(light(c))));
         return palette;
@@ -414,7 +411,7 @@ fn palette_for(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> V
         (true, false) => palette.sort_by_key(|c| (c[3], std::cmp::Reverse(light(c)))),
         (true, true) => palette.sort_by_key(|c| (std::cmp::Reverse(c[3]), std::cmp::Reverse(light(c)))),
         (false, true) => palette.sort_by_key(|c| std::cmp::Reverse(light(c))),
-        (false, false) if adaptive && fits() => {
+        (false, false) if adaptive && fits => {
             if s.format == ExportFormat::AnimatedGif {
                 palette.sort_by_key(|c| std::cmp::Reverse(light(c)));
             } else {
@@ -426,13 +423,13 @@ fn palette_for(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> V
     palette
 }
 
-fn unsorted_palette(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
+fn unsorted_palette(hist: &Histogram, s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
     if s.palette == PaletteKind::Custom {
         return s.table.iter().take(n).map(|e| entry(e.source())).collect();
     }
     let locked: Vec<Entry> = s.locked().map(|e| entry(e.source())).collect();
     if locked.is_empty() {
-        return made_palette(pixels, s, n, alpha);
+        return made_palette(hist, s, n, alpha);
     }
     let mut palette: Vec<Entry> = Vec::with_capacity(n);
     for c in locked {
@@ -440,7 +437,7 @@ fn unsorted_palette(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool)
             palette.push(c);
         }
     }
-    let rest = made_palette(pixels, s, n.saturating_sub(palette.len()).max(1), alpha);
+    let rest = made_palette(hist, s, n.saturating_sub(palette.len()).max(1), alpha);
     for c in rest {
         if palette.len() < n && !palette.contains(&c) {
             palette.push(c);
@@ -450,14 +447,12 @@ fn unsorted_palette(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool)
 }
 
 /// The palette `s.palette` makes for these pixels, at most `n` colors.
-fn made_palette(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
-    let opaque: Vec<Entry> = pixels.iter().copied().filter(|p| alpha || p[3] != 0).collect();
-    let hist = quantize::histogram(&opaque);
+fn made_palette(hist: &Histogram, s: &ExportSettings, n: usize, alpha: bool) -> Vec<Entry> {
     match s.palette {
         PaletteKind::Custom => s.table.iter().take(n).map(|e| entry(e.source())).collect(),
-        PaletteKind::Adaptive | PaletteKind::Exact => quantize::adaptive(&hist, n, alpha),
+        PaletteKind::Adaptive | PaletteKind::Exact => quantize::adaptive(hist, n, alpha),
         PaletteKind::WebAdaptive => {
-            let mut p = quantize::adaptive(&hist, n, alpha);
+            let mut p = quantize::adaptive(hist, n, alpha);
             quantize::web_snap(&mut p, s.websnap_tolerance);
             p.dedup();
             p
@@ -472,19 +467,55 @@ fn made_palette(pixels: &[Entry], s: &ExportSettings, n: usize, alpha: bool) -> 
                 PaletteKind::Windows => quantize::windows(),
                 _ => quantize::macintosh(),
             };
-            quantize::best_subset(&fixed, &hist, n)
+            quantize::best_subset(&fixed, hist, n)
         }
-        PaletteKind::Web216 => quantize::most_used(&quantize::web216(), &hist, n),
+        PaletteKind::Web216 => quantize::most_used(&quantize::web216(), hist, n),
         // Each frame's own grid, over its colors' range.
-        PaletteKind::Uniform if s.frame_palettes_apply() => quantize::uniform_fitted(&hist, n),
+        PaletteKind::Uniform if s.frame_palettes_apply() => quantize::uniform_fitted(hist, n),
         PaletteKind::Uniform => quantize::uniform(n),
-        PaletteKind::Windows => quantize::most_used(&quantize::windows(), &hist, n),
-        PaletteKind::Macintosh => quantize::most_used(&quantize::macintosh(), &hist, n),
+        PaletteKind::Windows => quantize::most_used(&quantize::windows(), hist, n),
+        PaletteKind::Macintosh => quantize::most_used(&quantize::macintosh(), hist, n),
         // Each frame's best grays (its pixels are greys already: see `luma`).
-        PaletteKind::Grayscale if s.frame_palettes_apply() => quantize::grays_best_fit(&hist, n),
+        PaletteKind::Grayscale if s.frame_palettes_apply() => quantize::grays_best_fit(hist, n),
         PaletteKind::Grayscale => quantize::grayscale(n),
         PaletteKind::BlackWhite => quantize::grayscale(2),
     }
+}
+
+/// How many pixels have each color ([`quantize::histogram`]); without the clear ones, but for palettes with
+/// alpha.
+type Histogram = quantize::HashMap<u32, u32>;
+
+/// The pixels a palette is made for.
+enum Pixels<'a> {
+    All,
+    /// These of one image (the others are mapped too, and may be replaced by the caller).
+    Only(&'a [bool]),
+    /// All, prepared and counted already.
+    Counted(Counted),
+}
+
+/// An animation's pixels ready for the palette, taken in frame by frame: while the next frames are
+/// still being drawn, in the browser version.
+#[derive(Default)]
+struct Counted {
+    prepared: Vec<Vec<Entry>>,
+    hist: Histogram,
+}
+
+impl Counted {
+    fn add(&mut self, img: &RgbaImage, job: &Job) {
+        let px = prepared(img, &job.settings, job.matte, clear_mode(&job.settings, false));
+        quantize::count(&mut self.hist, px.iter().copied());
+        self.prepared.push(px);
+    }
+}
+
+/// [`prepare`], in grey for the palettes of greys.
+fn prepared(img: &RgbaImage, s: &ExportSettings, matte: Matte, mode: Clear) -> Vec<Entry> {
+    let px = prepare(img, matte, mode);
+    let grey = matches!(s.palette, PaletteKind::Grayscale | PaletteKind::BlackWhite);
+    if grey { px.into_iter().map(luma).collect() } else { px }
 }
 
 /// Palette indices for several frames sharing one palette.
@@ -507,18 +538,16 @@ impl Indexed {
 }
 
 /// `reserve`: keep a transparent entry even if no pixel needs one (an animation's Auto Difference).
-/// `only`: for one image, the pixels the palette is made for (the others are mapped too, and
-/// may be replaced by the caller).
 fn index(
     images: &[&RgbaImage],
     s: &ExportSettings,
     matte: Matte,
     png8: bool,
     reserve: bool,
-    only: Option<&[bool]>,
+    pixels: Pixels<'_>,
     tell: &Teller<'_>,
 ) -> Indexed {
-    let mut ix = index_colors(images, s, matte, png8, reserve, only, tell);
+    let mut ix = index_colors(images, s, matte, png8, reserve, pixels, tell);
     apply_table(&mut ix, s);
     if s.remove_unused {
         drop_unused(&mut ix, s);
@@ -622,32 +651,36 @@ fn index_colors(
     matte: Matte,
     png8: bool,
     reserve: bool,
-    only: Option<&[bool]>,
+    pixels: Pixels<'_>,
     tell: &Teller<'_>,
 ) -> Indexed {
     let mut mode = clear_mode(s, png8);
     let alpha_palette = matches!(mode, Clear::Palette { .. });
-    let grey = matches!(s.palette, PaletteKind::Grayscale | PaletteKind::BlackWhite);
-    let prep = |mode, matte| -> Vec<Vec<Entry>> {
-        images
-            .iter()
-            .map(|img| prepare(img, matte, mode))
-            .map(|px| if grey { px.into_iter().map(luma).collect() } else { px })
-            .collect()
+    let prep = |mode, matte| -> Vec<Vec<Entry>> { images.iter().map(|img| prepared(img, s, matte, mode)).collect() };
+    let (mut prepared, only, mut counted) = match pixels {
+        Pixels::All => (prep(mode, matte), None, None),
+        Pixels::Only(only) => (prep(mode, matte), Some(only), None),
+        Pixels::Counted(c) => (c.prepared, None, Some(c.hist)),
     };
-    let mut prepared = prep(mode, matte);
+    let count = |px: &[Vec<Entry>]| {
+        let mut hist = Histogram::default();
+        px.iter().for_each(|px| quantize::count(&mut hist, px.iter().copied()));
+        hist
+    };
     let limit_colors = s.color_limit();
     // Alpha stays exact when every color+alpha combination fits the color count (each gets its
     // own entry: nothing is lost). Otherwise the palette is a median cut, and alpha rounded to
     // Fireworks MX's 16 levels spends fewer entries on alpha (on a soft-shadowed image: as good at
     // 256 colors, better at 64 and 16), unless Smoother Alpha keeps it. Fireworks MX itself always
     // rounds with Adaptive, and keeps only clear and opaque pixels with Exact.
-    let fits = |px: &[Vec<Entry>]| {
-        quantize::histogram(&px.iter().flatten().copied().collect::<Vec<_>>()).len() <= limit_colors
-    };
-    if mode == (Clear::Palette { exact: true }) && !s.smooth_alpha && !fits(&prepared) {
-        mode = Clear::Palette { exact: false };
-        prepared = prep(mode, matte);
+    if mode == (Clear::Palette { exact: true }) && !s.smooth_alpha {
+        let hist = count(&prepared);
+        if hist.len() <= limit_colors {
+            counted = Some(hist);
+        } else {
+            mode = Clear::Palette { exact: false };
+            prepared = prep(mode, matte);
+        }
     }
     // A fixed palette keeps alpha (exact, else rounded) when its colors with their alphas fit;
     // otherwise Fireworks MX's cut at alpha 16.
@@ -680,15 +713,22 @@ fn index_colors(
         }
     }
     let cut = mode == Clear::Cut || only.is_some();
-    let all: Vec<Entry> = prepared
-        .iter()
-        .flat_map(|px| px.iter().enumerate().filter(|&(i, _)| counts(i)).map(|(_, &p)| p))
-        .collect();
-    let has_cut = cut && all.iter().any(|p| p[3] == 0);
+    let mut hist = counted.unwrap_or_else(|| match only {
+        None => count(&prepared),
+        Some(_) => {
+            let mut hist = Histogram::default();
+            for px in &prepared {
+                quantize::count(&mut hist, px.iter().enumerate().filter(|&(i, _)| counts(i)).map(|(_, &p)| p));
+            }
+            hist
+        }
+    });
+    // (Not in a palette without alpha.)
+    let has_cut = !alpha_palette && quantize::take_clear(&mut hist) && cut;
     let limit = limit_colors;
     if alpha_palette {
         // Transparency is in the palette itself.
-        let mut palette = palette_for(&all, s, limit, true);
+        let mut palette = palette_for(&hist, s, limit, true);
         if palette.is_empty() {
             palette.push([0, 0, 0, 0]);
         }
@@ -708,7 +748,7 @@ fn index_colors(
     } else {
         limit.saturating_sub(extra)
     };
-    let mut palette = palette_for(&all, s, room.max(1), false);
+    let mut palette = palette_for(&hist, s, room.max(1), false);
     if palette.is_empty() {
         palette.push([0, 0, 0, 255]);
     }
@@ -767,7 +807,7 @@ fn fixed_with_alpha(
         .filter(|p| p[3] > 0)
         .map(|p| [p[0], p[1], p[2], 255])
         .collect();
-    let base = palette_for(&opaque, s, limit, false);
+    let base = palette_for(&quantize::histogram(&opaque), s, limit, false);
     if base.is_empty() {
         return None;
     }
@@ -824,10 +864,11 @@ fn map_frames(
 }
 
 /// The parts of an animated GIF's encoding with one color table that map its frames to the table and that
-/// write them. The palette is made before. (Measured with five animations, 2027-01-02: 20-51% and 59-94%
-/// of the time had gone by then.)
-const GIF_MAPPING: (f32, f32) = (0.4, 0.75);
-const GIF_WRITING: (f32, f32) = (0.75, 1.0);
+/// write them. The palette is made before; in the browser version the colors are counted by then
+/// ([`Counted`]). (Measured with three animations, 2027-01-02: mapping began at 18-61% of the time and
+/// ended at 32-84%, with the colors counted at 2-16% and 32-77%.)
+const GIF_MAPPING: (f32, f32) = if cfg!(target_arch = "wasm32") { (0.1, 0.55) } else { (0.35, 0.65) };
+const GIF_WRITING: (f32, f32) = (GIF_MAPPING.1, 1.0);
 
 /// A pixel as grey: Fireworks MX's grayscale palette maps colors by Rec. 709 luma, truncated
 /// (97.3% of an RGB cube exactly as Fireworks MX exports it, the rest within one level).
@@ -850,24 +891,29 @@ fn render_indexed(idx: &[u8], palette: &[Entry], w: u32, h: u32) -> RgbaImage {
 // --- GIF ---------------------------------------------------------------------------------------
 
 /// `show`: the frame the preview shows.
-fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usize, tell: &Teller<'_>) -> Result<Exported> {
-    let err = |e: gif::EncodingError| Error::Png(format!("GIF: {e}"));
-    let Some(first) = frames.first() else {
-        return Err(Error::Unsupported("no frame to export".into()));
-    };
-    let (w, h) = (first.0.width(), first.0.height());
-    let (gw, gh) = (u16::try_from(w), u16::try_from(h));
-    let (Ok(gw), Ok(gh)) = (gw, gh) else {
-        return Err(Error::Unsupported("GIF images are at most 65535 pixels wide and high".into()));
-    };
-    let images: Vec<&RgbaImage> = frames.iter().map(|f| &f.0).collect();
-    let animated = frames.len() > 1;
-    if animated && s.frame_palettes_apply() {
-        return gif_frame_palettes(frames, s, matte, show, (gw, gh), tell);
+fn gif_size(w: u32, h: u32) -> Result<(u16, u16)> {
+    match (u16::try_from(w), u16::try_from(h)) {
+        (Ok(w), Ok(h)) => Ok((w, h)),
+        _ => Err(Error::Unsupported("GIF images are at most 65535 pixels wide and high".into())),
     }
+}
+
+/// How often an animation plays.
+fn gif_repeat(s: &ExportSettings) -> gif::Repeat {
+    if s.loops == 0 { gif::Repeat::Infinite } else { gif::Repeat::Finite(s.loops) }
+}
+
+/// A GIF with one color table for all its frames. `counted`: these, if they are already.
+fn gif(pictures: &[RgbaImage], job: &Job, counted: Option<Counted>, tell: &Teller<'_>) -> Result<Exported> {
+    let err = |e: gif::EncodingError| Error::Png(format!("GIF: {e}"));
+    let (s, matte) = (&job.settings, job.matte);
+    let (w, h) = pictures.first().map_or((0, 0), |p| (p.width(), p.height()));
+    let (gw, gh) = gif_size(w, h)?;
+    let images: Vec<&RgbaImage> = pictures.iter().collect();
+    let animated = pictures.len() > 1;
     // Auto Difference marks unchanged pixels with the transparent entry: keep one for it.
     let reserve = animated && s.auto_difference;
-    let ix = index(&images, s, matte, false, reserve, None, tell);
+    let ix = index(&images, s, matte, false, reserve, counted.map_or(Pixels::All, Pixels::Counted), tell);
     tell.check()?;
     let mut rgb: Vec<u8> = ix.palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
     // GIF color tables hold a power of two of entries.
@@ -895,12 +941,7 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
     {
         let mut enc = gif::Encoder::new(&mut out, gw, gh, &rgb).map_err(err)?;
         if animated {
-            let repeat = if s.loops == 0 {
-                gif::Repeat::Infinite
-            } else {
-                gif::Repeat::Finite(s.loops)
-            };
-            enc.set_repeat(repeat).map_err(err)?;
+            enc.set_repeat(gif_repeat(s)).map_err(err)?;
         }
         for (j, data) in ix.frames.iter().enumerate() {
             let clear_after = clears_next.get(j).copied().unwrap_or(false);
@@ -936,7 +977,7 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
                 height: fh as u16,
                 buffer: Cow::Owned(buf),
                 transparent: t,
-                delay: frames.get(j).map_or(0, |f| f.1.min(65535) as u16),
+                delay: job.delays.get(j).map_or(0, |&d| d.min(65535) as u16),
                 dispose: if clear_after {
                     gif::DisposalMethod::Background
                 } else {
@@ -958,7 +999,7 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
     let usage = usage(&ix.frames, ix.palette.len());
     let shown = ix.shown();
     let preview = render_indexed(
-        ix.frames.get(show).or(ix.frames.first()).map_or(&[][..], |f| f),
+        ix.frames.get(job.show).or(ix.frames.first()).map_or(&[][..], |f| f),
         &shown,
         w,
         h,
@@ -980,180 +1021,6 @@ fn gif(frames: &[(RgbaImage, u32)], s: &ExportSettings, matte: Matte, show: usiz
         transparent: ix.transparent.map(usize::from),
         usage,
         palette: ix.palette,
-    })
-}
-
-/// An animated GIF with a color table per frame ("Maximize colors per frame"), each made for the
-/// pixels that frame draws: with Auto Crop the area that changed, with Auto Difference only the
-/// pixels that changed (the rest stay transparent and keep the previous frame's). Whether a pixel
-/// changed is decided on the colors themselves (frames' palette indices mean different colors).
-fn gif_frame_palettes(
-    frames: &[(RgbaImage, u32)],
-    s: &ExportSettings,
-    matte: Matte,
-    show: usize,
-    (gw, gh): (u16, u16),
-    tell: &Teller<'_>,
-) -> Result<Exported> {
-    let err = |e: gif::EncodingError| Error::Png(format!("GIF: {e}"));
-    let (w, h) = (u32::from(gw), u32::from(gh));
-    let len = (w * h) as usize;
-    let mode = clear_mode(s, false);
-    let grey = matches!(s.palette, PaletteKind::Grayscale);
-    let key = matte.key();
-    // Each frame as palette-ready colors, `None` where it is transparent.
-    let target: Vec<Vec<Option<Entry>>> = frames
-        .iter()
-        .map(|(img, _)| {
-            prepare(img, matte, mode)
-                .into_iter()
-                .map(|p| {
-                    let p = if grey { luma(p) } else { p };
-                    let keyed = mode == Clear::Key && [p[0], p[1], p[2]] == [key.r, key.g, key.b];
-                    (p[3] != 0 && !keyed).then_some(p)
-                })
-                .collect()
-        })
-        .collect();
-    // As with one palette: where the next frame turns a shown pixel transparent, this frame is
-    // cleared afterwards (and so covers everything it shows).
-    let clears_next: Vec<bool> = (0..target.len())
-        .map(|j| match (target.get(j), target.get(j + 1)) {
-            (Some(a), Some(b)) => a.iter().zip(b).any(|(x, y)| x.is_some() && y.is_none()),
-            _ => false,
-        })
-        .collect();
-    // What the viewer shows: the colors as meant, and as drawn.
-    let mut screen: Vec<Option<Entry>> = vec![None; len];
-    let mut drawn: Vec<Rgba> = vec![Rgba::TRANSPARENT; len];
-    let mut pictures = Vec::with_capacity(frames.len());
-    let mut palettes: Vec<Vec<Entry>> = Vec::with_capacity(frames.len());
-    // Each frame's table (for the Optimize panel's color table).
-    let mut tables: Vec<FrameTable> = Vec::with_capacity(frames.len());
-    let mut out = Vec::new();
-    {
-        let mut enc = gif::Encoder::new(&mut out, gw, gh, &[]).map_err(err)?;
-        let repeat = if s.loops == 0 {
-            gif::Repeat::Infinite
-        } else {
-            gif::Repeat::Finite(s.loops)
-        };
-        enc.set_repeat(repeat).map_err(err)?;
-        for (j, ((img, delay), want)) in frames.iter().zip(&target).enumerate() {
-            let clear_after = clears_next.get(j).copied().unwrap_or(false);
-            let changed: Vec<bool> = screen.iter().zip(want).map(|(a, b)| a != b).collect();
-            // The first frame covers the whole image: with no global color table, decoders fill
-            // what it leaves uncovered with an opaque background (ImageMagick, PIL).
-            let full = !s.auto_crop || j == 0;
-            let (left, top, fw, fh) = if full {
-                (0, 0, w, h)
-            } else {
-                let rect = bounding(w, h, |i| changed.get(i).copied().unwrap_or(false));
-                let rect = if clear_after {
-                    union(rect, bounding(w, h, |i| want.get(i).is_some_and(Option::is_some)))
-                } else {
-                    rect
-                };
-                rect.unwrap_or((0, 0, 1, 1))
-            };
-            // The frame's pixels: those it writes (all, or only the changed ones with Auto
-            // Difference), and of those the ones that need a color.
-            let at = |x: u32, y: u32| (y * w + x) as usize;
-            let mut crop = RgbaImage::new(fw, fh, Rgba::TRANSPARENT);
-            let mut writes = Vec::with_capacity((fw * fh) as usize);
-            let mut colored = Vec::with_capacity((fw * fh) as usize);
-            for y in top..top + fh {
-                for x in left..left + fw {
-                    let i = at(x, y);
-                    let write = !(s.auto_difference && j > 0) || changed.get(i).copied().unwrap_or(true);
-                    let visible = want.get(i).is_some_and(Option::is_some);
-                    writes.push(write);
-                    colored.push(write && visible);
-                    crop.set(i64::from(x - left), i64::from(y - top), img.get(i64::from(x), i64::from(y)).unwrap_or(Rgba::TRANSPARENT));
-                }
-            }
-            let reserve = colored.iter().any(|c| !c);
-            let ix = index(&[&crop], s, matte, false, reserve, Some(&colored), &Teller::silent());
-            let t = ix.transparent;
-            let mut buf = ix.frames.into_iter().next().unwrap_or_default();
-            for (k, v) in buf.iter_mut().enumerate() {
-                if !writes.get(k).copied().unwrap_or(false)
-                    && let Some(t) = t
-                {
-                    *v = t;
-                }
-            }
-            let mut rgb: Vec<u8> = ix.palette.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
-            rgb.resize(ix.palette.len().next_power_of_two().max(2) * 3, 0);
-            let frame = gif::Frame {
-                left: left as u16,
-                top: top as u16,
-                width: fw as u16,
-                height: fh as u16,
-                buffer: Cow::Borrowed(&buf),
-                palette: Some(rgb),
-                transparent: t,
-                delay: (*delay).min(65535) as u16,
-                dispose: if clear_after {
-                    gif::DisposalMethod::Background
-                } else {
-                    gif::DisposalMethod::Keep
-                },
-                interlaced: s.interlaced,
-                ..gif::Frame::default()
-            };
-            enc.write_frame(&frame).map_err(err)?;
-            // What the viewer now shows.
-            let mut k = 0;
-            for y in top..top + fh {
-                for x in left..left + fw {
-                    let i = at(x, y);
-                    if writes.get(k).copied().unwrap_or(false)
-                        && let (Some(sc), Some(dr)) = (screen.get_mut(i), drawn.get_mut(i))
-                    {
-                        let v = buf.get(k).copied().unwrap_or(0);
-                        if Some(v) == t {
-                            (*sc, *dr) = (None, Rgba::TRANSPARENT);
-                        } else {
-                            let c = ix.palette.get(usize::from(v)).copied().unwrap_or([0, 0, 0, 255]);
-                            (*sc, *dr) = (want.get(i).copied().flatten(), Rgba::new(c[0], c[1], c[2], 255));
-                        }
-                    }
-                    k += 1;
-                }
-            }
-            pictures.push(RgbaImage::from_pixels(w, h, drawn.clone()).unwrap_or_else(|| RgbaImage::new(w, h, Rgba::TRANSPARENT)));
-            tables.push(FrameTable {
-                palette: ix.palette.clone(),
-                transparent: t.map(usize::from),
-                usage: usage(std::slice::from_ref(&buf), ix.palette.len()),
-            });
-            palettes.push(ix.palette);
-            if clear_after {
-                screen.iter_mut().for_each(|c| *c = None);
-                drawn.iter_mut().for_each(|c| *c = Rgba::TRANSPARENT);
-            }
-            tell.reached((0.0, 1.0), j + 1, frames.len());
-            tell.check()?;
-        }
-    }
-    let preview = pictures
-        .get(show)
-        .or(pictures.first())
-        .cloned()
-        .unwrap_or_else(|| RgbaImage::new(w, h, Rgba::TRANSPARENT));
-    Ok(Exported {
-        bytes: out,
-        preview,
-        palette: palettes.into_iter().nth(show).unwrap_or_default(),
-        transparent: tables.get(show).and_then(|t| t.transparent),
-        usage: tables.get(show).map(|t| t.usage.clone()).unwrap_or_default(),
-        animation: Some(std::sync::Arc::new(AnimatedPreview {
-            frames: PreviewFrames::Pictures(pictures),
-            size: (w, h),
-            exported: Vec::new(),
-            tables,
-        })),
     })
 }
 
@@ -1226,7 +1093,7 @@ fn png_rgb(img: &RgbaImage, res: crate::Resolution, alpha: bool) -> Result<Vec<u
 
 fn png8(img: &RgbaImage, s: &ExportSettings, matte: Matte, res: crate::Resolution) -> Result<Exported> {
     let err = |e: png::EncodingError| Error::Png(e.to_string());
-    let ix = index(&[img], s, matte, true, false, None, &Teller::silent());
+    let ix = index(&[img], s, matte, true, false, Pixels::All, &Teller::silent());
     let (w, h) = (img.width(), img.height());
     let n = ix.palette.len();
     // The smallest bit depth that holds the palette.

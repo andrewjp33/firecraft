@@ -15,7 +15,7 @@ mod web {
     use std::collections::{HashMap, HashSet};
     use std::rc::Rc;
 
-    use firecraft_io::export::{ExportStep, Exported};
+    use firecraft_io::export::{ExportStep, Exported, picture_len, write_picture};
     use firecraft_text::font::borrow::Cjk;
     use firecraft_ui_egui::{
         ClipboardPicture, FireCraftApp, FolderKind, FontAccess, FontDownload, FontLoading, HostPaste, KeptFonts,
@@ -717,11 +717,11 @@ export function hasExportWorker() {
   return typeof window.firecraftExportWorker === "function" && typeof Worker === "function";
 }
 
-// One message starts it: { glue, wasm, work, args }: the function to call and what it's given. `glue`
-// and `wasm`: addresses, or for the one-file build a Blob and bytes (opened from disk, a worker can't load
-// an address its page made).
+// Each message is a function to call and what it's given: { glue, wasm, work, args }. Its answer, if it
+// has one, is the finished file. `glue` and `wasm`: addresses, or for the one-file build a Blob and bytes
+// (opened from disk, a worker can't load an address its page made).
 const EXPORT_WORKER = `
-  let ready = null;
+  let ready = null, start = 0, goes = false;
   onmessage = async (e) => {
     try {
       const { glue, wasm, work, args } = e.data;
@@ -730,10 +730,12 @@ const EXPORT_WORKER = `
         ready = wasm_bindgen({ module_or_path: wasm });
       }
       await ready;
-      const start = performance.now();
+      // (From the first message, if it's all one piece of work.)
+      if (!goes) start = performance.now();
       const tell = (from, to) => postMessage({ from, to, elapsed: (performance.now() - start) / 1000 });
       const done = wasm_bindgen[work](...args, tell);
-      postMessage({ done }, [done.buffer]);
+      goes = done === true || (goes && !done);
+      if (done && done.buffer) postMessage({ done }, [done.buffer]);
     } catch (error) {
       postMessage({ error: String((error && error.message) || error) });
     }
@@ -769,7 +771,9 @@ export function startExportWork(what, work, args, onStep, onDone, onError) {
     e.preventDefault();
     onError(e.message || "the worker stopped");
   });
-  window.firecraftExportWorker().then(
+  // (One promise for all its messages, which so keep their order.)
+  worker.files = worker.files || window.firecraftExportWorker();
+  worker.files.then(
     current(({ glue, wasm }) => worker.postMessage({ glue, wasm, work, args }, [args[0].buffer])),
     current((e) => onError(String((e && e.message) || e))));
 }
@@ -1771,26 +1775,37 @@ export async function writeTo(handle, bytes) {
         }
 
         fn start_work(&mut self, what: WorkFor, task: Task<'_>) {
-            self.shared.work_news.borrow_mut().retain(|(w, _)| *w != what);
             let calls = match what {
                 WorkFor::Export => &self.export_worker,
                 WorkFor::Preview => &self.preview_worker,
             };
-            let (work, args, done) = match task {
+            let mut done = &calls.encoded;
+            // (A picture goes on with the work begun before.)
+            if !matches!(task, Task::Picture(_)) {
+                self.shared.work_news.borrow_mut().retain(|(w, _)| *w != what);
+            }
+            let args = match &task {
                 Task::Optimize { png, level } => {
-                    let args = js_sys::Array::of2(&Uint8Array::from(png), &level.into());
-                    ("optimizePng", args, &calls.optimized)
+                    done = &calls.optimized;
+                    Ok(js_sys::Array::of2(&Uint8Array::from(*png), &(*level).into()))
                 }
-                Task::Encode(job) => {
-                    let bytes = job.written_len().and_then(|len| JsBytes::filled(len, |w| job.write(w)));
-                    match bytes {
-                        Ok(bytes) => ("encode", js_sys::Array::of1(&bytes), &calls.encoded),
-                        Err(e) => {
-                            self.shared.work_news.borrow_mut().push((what, WorkNews::Failed(e.to_string())));
-                            return;
-                        }
-                    }
+                Task::Encode(plan) => plan
+                    .written_len()
+                    .and_then(|len| JsBytes::filled(len, |w| plan.write(w)))
+                    .map(|bytes| js_sys::Array::of1(&bytes)),
+                Task::Picture(p) => JsBytes::filled(picture_len(p), |w| write_picture(p, w)).map(|b| js_sys::Array::of1(&b)),
+            };
+            let args = match args {
+                Ok(args) => args,
+                Err(e) => {
+                    self.shared.work_news.borrow_mut().push((what, WorkNews::Failed(e.to_string())));
+                    return;
                 }
+            };
+            let work = match task {
+                Task::Optimize { .. } => "optimizePng",
+                Task::Encode(_) => "encode",
+                Task::Picture(_) => "picture",
             };
             start_export_work(worker_name(what), work, &args, &calls.step, done, &calls.error);
         }
