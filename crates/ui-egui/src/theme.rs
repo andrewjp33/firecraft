@@ -917,6 +917,18 @@ pub fn mode_tab(ui: &mut egui::Ui, state: TabState, text: &str) -> egui::Respons
     }
 }
 
+/// A progress bar: rounded in Modern; in Classic square with an outline, as the fields are.
+pub fn progress_bar(ui: &mut egui::Ui, bar: egui::ProgressBar) -> egui::Response {
+    let p = pal();
+    if p.modern {
+        return ui.add(bar);
+    }
+    let resp = ui.add(bar.corner_radius(p.r_widget));
+    let line = Stroke::new(1.0, p.button_border);
+    ui.painter().rect_stroke(resp.rect, CornerRadius::same(p.r_widget), line, egui::StrokeKind::Inside);
+    resp
+}
+
 /// Modern popup colours: a visible grey under the pointer, dark grey for the selected row
 /// (orange is kept for modes).
 fn popup_colors(s: &mut egui::Style) {

@@ -197,7 +197,12 @@ pub(crate) fn show(app: &mut FireCraftApp, ctx: &egui::Context) {
                     (false, true) => crate::i18n::trf("Exporting {name} ({number} of {count})...", &args),
                 });
                 let part = (e.done as f32 + work.making.part(now)) / e.count.max(1) as f32;
-                ui.add(egui::ProgressBar::new(part).desired_width(WIDTH).show_percentage());
+                // (The percentage beside the bar, as in the Preview tab: inside, its white text can't be read
+                // on a light bar until the filled part is behind it.)
+                ui.horizontal(|ui| {
+                    crate::theme::progress_bar(ui, egui::ProgressBar::new(part).desired_width(WIDTH - 40.0));
+                    ui.label(format!("{:.0}%", part * 100.0));
+                });
             } else {
                 ui.label(crate::i18n::trf("{name} is ready to save.", &[("name", &e.name())]));
                 if let Some(error) = &e.failed {

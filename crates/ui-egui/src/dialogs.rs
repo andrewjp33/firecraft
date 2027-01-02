@@ -1087,7 +1087,8 @@ fn font_import(app: &mut FireCraftApp, ctx: &egui::Context, loading: crate::Font
         ui.set_max_width(440.0);
         ui.label(crate::font_picker::fonts_loading_text(loading));
         if loading.total > 0 {
-            ui.add(egui::ProgressBar::new(loading.done as f32 / loading.total as f32).desired_width(420.0));
+            let part = loading.done as f32 / loading.total as f32;
+            crate::theme::progress_bar(ui, egui::ProgressBar::new(part).desired_width(420.0));
         }
         ui.add_space(4.0);
         ui.weak(tl!("This happens once: FireCraft keeps your fonts in this browser for later visits."));

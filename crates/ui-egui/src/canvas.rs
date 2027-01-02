@@ -597,7 +597,7 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                         let done = if d.is_some_and(|d| d.symbol_link.is_some()) { 60.0 } else { 0.0 };
                         let width = (ui.available_width() - 40.0 - done).min(120.0);
                         if width >= 24.0 {
-                            ui.add(egui::ProgressBar::new(part).desired_width(width));
+                            theme::progress_bar(ui, egui::ProgressBar::new(part).desired_width(width));
                         }
                         ui.label(format!("{:.0}%", part * 100.0));
                     }
