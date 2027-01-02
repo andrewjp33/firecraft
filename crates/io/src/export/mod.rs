@@ -221,9 +221,14 @@ impl Content {
     }
 }
 
-/// An AVIF file, with the qualities from 0 to 100.
-pub fn encode_avif(picture: &RgbaImage, quality: u8, alpha_quality: u8) -> Result<Vec<u8>> {
-    crate::avif::write(picture, quality, alpha_quality)
+/// An AVIF file, with the qualities (of the colors, and of the transparency) from 0 to 100. `tell` hears how
+/// far it is and may stop it with `false`, but in the browser version.
+pub fn encode_avif(
+    picture: &RgbaImage,
+    qualities: (u8, u8),
+    tell: &(dyn Fn(ExportStep) -> bool + Sync),
+) -> Result<Vec<u8>> {
+    crate::avif::write(picture, qualities, tell)
 }
 
 /// The PNG optimizer levels to choose from. The browser version has [`PNG_LEVEL_6_5`] instead of 7:
@@ -1257,8 +1262,14 @@ fn jxl(img: &RgbaImage, s: &ExportSettings, preview: bool) -> Result<Exported> {
 
 // --- AVIF --------------------------------------------------------------------------------------
 
-fn avif(img: &RgbaImage, s: &ExportSettings, preview: bool) -> Result<Exported> {
-    let bytes = encode_avif(img, s.quality, s.alpha_quality)?;
+fn avif(img: &RgbaImage, s: &ExportSettings, preview: bool, tell: &(dyn Fn(ExportStep) -> bool + Sync)) -> Result<Exported> {
+    // (Decoding it for the preview took 4-9% of the time.)
+    let end = if preview { 0.93 } else { 1.0 };
+    let encoding = |s: ExportStep| tell(ExportStep { from: s.from * end, to: s.to * end });
+    let bytes = encode_avif(img, (s.quality, s.alpha_quality), &encoding)?;
+    if preview && !cfg!(target_arch = "wasm32") {
+        tell(ExportStep { from: end, to: 1.0 });
+    }
     let preview = if preview { crate::avif::read(&bytes)?.pop() } else { None }.map_or_else(|| img.clone(), |f| f.0);
     Ok(Exported {
         animation: None,

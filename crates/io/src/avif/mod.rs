@@ -5,6 +5,8 @@
 //! management is FireCraft's.
 
 mod container;
+#[cfg(not(target_arch = "wasm32"))]
+mod watched;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -12,6 +14,7 @@ use container::{Coding, Property, Stills};
 use firecraft_raster::RgbaImage;
 use rav1d::{Decoder, PixelLayout, PlanarImageComponent, Rav1dError, Settings};
 
+use crate::export::ExportStep;
 use crate::formats::{MAX_ANIMATION_PIXELS, MAX_PIXELS, check_size};
 use crate::{Error, Result};
 
@@ -464,27 +467,42 @@ pub(crate) fn read(file: &[u8]) -> Result<Vec<(RgbaImage, u32)>> {
 /// half as long, but its pictures are clearly less like the original (measured 2026-12-26).
 const SPEED: u8 = 8;
 
-/// The parts a picture is split into, so that they can be encoded at the same time. Fixed, so
-/// that every computer and the browser version (which has no threads) write the same file.
+/// The parts a picture is split into, so that they can be encoded at the same time. Fixed, so that the file
+/// doesn't depend on how many threads there are (the browser version has none). It still isn't the same
+/// everywhere: Windows and Linux files differed by 0.05% in size, probably as their math functions round
+/// differently (2027-01-02).
 const PARTS: usize = 8;
 
-/// An AVIF file, with `quality` and `alpha_quality` from 0 to 100.
+/// An AVIF file, with `quality` and `alpha_quality` from 0 to 100. `tell` hears how far it is and may
+/// stop it with `false` (not in the browser version, whose worker listens to the encoder itself).
 ///
 /// 8 bits per channel: `ravif` advises 10 for quality, but at the highest quality those files were
 /// up to 75% larger, and up to about 80 the two were equally close to the picture.
-pub(crate) fn write(img: &RgbaImage, quality: u8, alpha_quality: u8) -> Result<Vec<u8>> {
+pub(crate) fn write(
+    img: &RgbaImage,
+    (quality, alpha_quality): (u8, u8),
+    tell: &(dyn Fn(ExportStep) -> bool + Sync),
+) -> Result<Vec<u8>> {
     let pixels: Vec<ravif::RGBA8> =
         img.pixels().iter().map(|p| ravif::RGBA8::new(p.r, p.g, p.b, p.a)).collect();
     let q = |v: u8| f32::from(v.clamp(1, 100));
-    ravif::Encoder::new()
+    let encoder = ravif::Encoder::new()
         .with_quality(q(quality))
         .with_alpha_quality(q(alpha_quality))
         .with_speed(SPEED)
         .with_bit_depth(ravif::BitDepth::Eight)
-        .with_num_threads(Some(PARTS))
-        .encode_rgba(ravif::Img::new(&pixels, img.width() as usize, img.height() as usize))
-        .map(|f| f.avif_file)
-        .map_err(|e| Error::Png(format!("AVIF: {e}")))
+        // (None: the threads it is called on, as many as parts.)
+        .with_num_threads(if cfg!(target_arch = "wasm32") { Some(PARTS) } else { None });
+    let encode = || encoder.encode_rgba(ravif::Img::new(&pixels, img.width() as usize, img.height() as usize));
+    #[cfg(target_arch = "wasm32")]
+    let made = {
+        let _ = tell;
+        encode()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let made = watched::run(PARTS, crate::export::AvifProgress::on_threads(img), tell, encode)
+        .ok_or_else(|| Error::Unsupported("the export was stopped".into()))?;
+    made.map(|f| f.avif_file).map_err(|e| Error::Png(format!("AVIF: {e}")))
 }
 
 #[cfg(test)]
@@ -575,7 +593,7 @@ mod tests {
         for (i, p) in img.pixels_mut().iter_mut().enumerate() {
             p.a = (i as u32 % w * 255 / (w - 1)) as u8;
         }
-        let file = |q, aq| write(&img, q, aq).unwrap_or_else(|e| unreachable!("{e}"));
+        let file = |q, aq| write(&img, (q, aq), &|_| true).unwrap_or_else(|e| unreachable!("{e}"));
         let (best, coarse, rough) = (file(100, 100), file(30, 100), file(100, 0));
         assert!(coarse.len() < best.len() && rough.len() < best.len());
         let alpha = |f: &[u8]| difference(&one(f), &img).1;
@@ -593,7 +611,7 @@ mod tests {
     /// The AV1 data of a one-colored picture, cut out of a file.
     fn tile(color: Rgba) -> Vec<u8> {
         let img = RgbaImage::new(64, 64, color);
-        let file = write(&img, 90, 100).unwrap_or_else(|e| unreachable!("{e}"));
+        let file = write(&img, (90, 100), &|_| true).unwrap_or_else(|e| unreachable!("{e}"));
         let stills = Stills::parse(&file).ok().flatten().unwrap_or_else(|| unreachable!());
         stills.data(stills.primary).unwrap_or_else(|e| unreachable!("{e}"))
     }

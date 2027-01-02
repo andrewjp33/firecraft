@@ -892,6 +892,31 @@ pub fn mode_value<V: PartialEq>(ui: &mut egui::Ui, current: &mut V, value: V, te
     resp
 }
 
+/// How a tab that takes a while to open looks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TabState {
+    /// Filled: what is shown.
+    Shown,
+    /// Outlined: chosen, and not ready yet.
+    Coming,
+    Other,
+}
+
+/// As [`mode_value`], for such a tab.
+pub fn mode_tab(ui: &mut egui::Ui, state: TabState, text: &str) -> egui::Response {
+    if state == TabState::Coming {
+        let line = Stroke::new(1.0, pal().select);
+        return ui.add(egui::Button::new(text).fill(Color32::TRANSPARENT).stroke(line));
+    }
+    // (`mode_value` switches at once: here the click only asks.)
+    let mut shown = state == TabState::Shown;
+    if shown {
+        mode_value(ui, &mut shown, true, text)
+    } else {
+        ui.add(egui::Button::selectable(false, text))
+    }
+}
+
 /// Modern popup colours: a visible grey under the pointer, dark grey for the selected row
 /// (orange is kept for modes).
 fn popup_colors(s: &mut egui::Style) {

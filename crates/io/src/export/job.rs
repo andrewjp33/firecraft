@@ -138,8 +138,8 @@ impl Drawing {
             ExportFormat::AnimatedGif if self.frames.len() > 1 => {
                 if s.frame_palettes_apply() { 1.0 / self.frames.len() as f32 } else { super::GIF_MAPPING.0 }
             }
-            // (The browser version's worker follows its encoder.)
-            ExportFormat::Avif if cfg!(target_arch = "wasm32") => 0.01,
+            // (Its encoder is followed.)
+            ExportFormat::Avif => 0.01,
             _ => 1.0,
         };
         ExportStep { from: 0.0, to }
@@ -218,7 +218,7 @@ pub struct Job {
 }
 
 impl Job {
-    /// The file. `tell` is called with how far it is, if the format says so (an animated GIF), and may
+    /// The file. `tell` is called with how far it is, if the format says so (an animated GIF, AVIF), and may
     /// stop it with `false`.
     pub fn encode(&self, tell: &(dyn Fn(ExportStep) -> bool + Sync)) -> Result<Exported> {
         let Some(img) = self.pictures.first() else {
@@ -244,7 +244,7 @@ impl Job {
             ExportFormat::Png32 => super::still(super::png_rgb(img, res, true)?, img.clone()),
             ExportFormat::Jpeg => super::jpeg(img, s, m, res, self.preview)?,
             ExportFormat::WebP => super::webp(img, s, self.preview)?,
-            ExportFormat::Avif => super::avif(img, s, self.preview)?,
+            ExportFormat::Avif => super::avif(img, s, self.preview, tell)?,
             ExportFormat::JpegXl => super::jxl(img, s, self.preview)?,
             ExportFormat::Tiff8 => super::tiff::tiff8(img, s, m, res)?,
             ExportFormat::Tiff24 => super::tiff::tiff24(img, m, res)?,

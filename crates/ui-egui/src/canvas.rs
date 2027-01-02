@@ -558,19 +558,32 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
     let Some(id) = app.session.docs.get(index).map(|d| d.id) else {
         return;
     };
-    let mut preview = app.views.get(&id).is_some_and(|v| v.preview);
+    let (chosen, shown) = app.views.get(&id).map_or((false, false), |v| (v.preview, v.preview && v.preview_shown));
+    let mut preview = chosen;
     egui::Panel::top(egui::Id::unique(("doc_tabs", id)))
         .frame(egui::Frame::new())
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                theme::mode_value(ui, &mut preview, false, tl!("Original"));
-                theme::mode_value(ui, &mut preview, true, tl!("Preview"));
+                // The filled tab is the one whose pixels are shown.
+                use theme::TabState::{Coming, Other, Shown};
+                if theme::mode_tab(ui, if shown { Other } else { Shown }, tl!("Original")).clicked() {
+                    preview = false;
+                }
+                let state = match (chosen, shown) {
+                    (_, true) => Shown,
+                    (true, false) => Coming,
+                    (false, false) => Other,
+                };
+                if theme::mode_tab(ui, state, tl!("Preview")).clicked() {
+                    preview = true;
+                }
                 ui.add_enabled(false, egui::Button::new(tl!("2-Up")))
                     .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
                 ui.add_enabled(false, egui::Button::new(tl!("4-Up")))
                     .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
                 // Preview: the export's format and file size, as Fireworks shows them.
                 if preview
+                    && shown
                     && let Some(o) = app.views.get(&id).and_then(|v| v.optimized.as_ref())
                     && let Some(d) = app.session.docs.get(index)
                 {
@@ -610,6 +623,9 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
         });
     if let Some(v) = app.views.get_mut(&id) {
         v.preview = preview;
+    }
+    if chosen && !preview {
+        crate::previewing::cancel(app, id);
     }
     // Status bar: frame controls and document size, like Fireworks' document window footer.
     // Modern: room left of the first frame button (inside the rounded corner), and above the
@@ -1250,6 +1266,11 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
     if view.preview {
         refresh_optimized(view, d, background, &ctx);
     }
+    if view.preview_shown != preview_shows(view, d) {
+        view.preview_shown = !view.preview_shown;
+        // (The tabs are drawn already.)
+        ctx.request_repaint();
+    }
     // A color table swatch held down: the Preview with that color's pixels in the highlight
     // color, each keeping its opacity (Fireworks MX), in place of the export's picture.
     let held = app.optimize_table.held.filter(|&(doc, _)| doc == d.id && view.preview);
@@ -1274,7 +1295,7 @@ fn canvas(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize, rect: Rect, r
         }
     }
     let highlighted = held.and(view.optimized.as_ref()).and_then(|o| o.highlight.as_ref()).map(|h| &h.2);
-    let shown = view.optimized.as_ref().filter(|o| view.preview && o.fits(d)).and_then(|o| o.texture.as_ref());
+    let shown = view.optimized.as_ref().filter(|_| view.preview_shown).and_then(|o| o.texture.as_ref());
     if let Some(tex) = highlighted.or(shown).or(view.texture.as_ref().map(|t| &t.1)) {
         tex.paint(&p, canvas_rect);
     }
@@ -2850,6 +2871,13 @@ pub(crate) fn refresh_optimized(view: &mut crate::View, d: &firecraft_engine::Do
     view.wants_preview = false;
     let made = firecraft_io::export::export(&d.doc, &d.doc.export);
     view.optimized = Some(Optimized::new(d, key, frame, made, ctx));
+}
+
+/// Whether the Preview tab shows its picture, rather than the document: the one made for the document as it is
+/// or, if that tab showed it before, the last one until then.
+fn preview_shows(view: &crate::View, d: &firecraft_engine::DocState) -> bool {
+    let fits = view.optimized.as_ref().is_some_and(|o| o.fits(d));
+    view.preview && fits && (view.preview_shown || optimized_current(view, d))
 }
 
 /// Whether the kept export still shows the document as it is (else the Optimize panel's color

@@ -14,6 +14,8 @@ pub(crate) struct Previewing {
     current: Option<Current>,
     /// The one given up before.
     ending: Ending,
+    /// The next one waits: for that one's end, or for the mouse button to be let go.
+    waiting: Option<u64>,
 }
 
 struct Current {
@@ -25,9 +27,21 @@ struct Current {
 }
 
 impl Previewing {
-    /// How far the document's preview is, if one is being made.
+    /// How far the document's preview is, if one is being made or about to be.
     pub fn part(&self, doc: u64, now: f64) -> Option<f32> {
-        self.current.as_ref().filter(|c| c.doc == doc).map(|c| c.making.part(now))
+        let making = self.current.as_ref().filter(|c| c.doc == doc).map(|c| c.making.part(now));
+        making.or((self.waiting == Some(doc)).then_some(0.0))
+    }
+}
+
+/// The Original tab was clicked: give up the document's preview, if one is being made.
+pub(crate) fn cancel(app: &mut FireCraftApp, doc: u64) {
+    if let Some(c) = app.previewing.current.take_if(|c| c.doc == doc) {
+        app.previewing.ending = c.making.stop(&mut *app.platform);
+    }
+    app.previewing.waiting.take_if(|w| *w == doc);
+    if let Some(v) = app.views.get_mut(&doc) {
+        v.wants_preview = false;
     }
 }
 
@@ -42,6 +56,7 @@ pub(crate) fn possible(app: &FireCraftApp) -> bool {
 
 /// Go on with the preview being made, or begin one. Call once per frame, before the documents are drawn.
 pub(crate) fn update(app: &mut FireCraftApp, ctx: &egui::Context) {
+    app.previewing.waiting = None;
     if let Some(mut c) = app.previewing.current.take() {
         let doc = app.session.docs.iter().find(|d| d.id == c.doc).filter(|d| optimize_key(d) == c.key);
         if let Some(d) = doc {
@@ -71,7 +86,7 @@ pub(crate) fn update(app: &mut FireCraftApp, ctx: &egui::Context) {
             }
         }
     }
-    if app.previewing.ending.ended() && possible(app) {
+    if possible(app) {
         begin(app, ctx);
     }
 }
@@ -83,14 +98,18 @@ fn begin(app: &mut FireCraftApp, ctx: &egui::Context) {
     let waits = |d: &&firecraft_engine::DocState| {
         app.views.get(&d.id).is_some_and(|v| {
             v.wants_preview
-                // Not for every step of a slider's drag, only once the mouse button is up.
-                && !(held && v.optimized.is_some())
                 // (While a still export's frames play, each would be given up for the next.)
                 && !(v.playing && d.doc.export.format != firecraft_doc::ExportFormat::AnimatedGif)
         })
     };
     let docs = || app.session.docs.iter().filter(waits);
     let Some(d) = docs().find(|d| Some(d.id) == active).or_else(|| docs().next()) else { return };
+    // Not for every step of a slider's drag, only once the mouse button is up.
+    if held || !app.previewing.ending.ended() {
+        app.previewing.waiting = Some(d.id);
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        return;
+    }
     let (doc, key, frame) = (d.id, optimize_key(d), d.doc.current_frame);
     let drawing = Drawing::new(&d.doc, &d.doc.export, true);
     let view = app.views.entry(doc).or_default();
@@ -284,5 +303,47 @@ mod tests {
         app.session.docs[0].doc.export.colors = 16;
         until_done(&mut app, &ctx, id);
         assert!(app.views[&id].optimized.as_ref().is_some_and(|o| o.result.is_ok()));
+    }
+
+    /// A change, or the mouse button held: the bar is there at once, at 0, until the next one begins.
+    /// Clicking Original gives it up.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_bar_shows_while_the_next_one_waits() {
+        let ctx = egui::Context::default();
+        let (mut app, id) = app(None);
+        frame(&mut app, &ctx);
+        frame(&mut app, &ctx);
+        for colors in [16, 32, 64] {
+            app.session.docs[0].doc.export.colors = colors;
+            for _ in 0..3 {
+                frame(&mut app, &ctx);
+                assert!(done(&app, id) || app.previewing.part(id, 0.0).is_some(), "{colors}");
+            }
+        }
+        until_done(&mut app, &ctx, id);
+        assert!(app.previewing.part(id, 0.0).is_none());
+
+        app.session.docs[0].doc.export.colors = 8;
+        let press = egui::Event::PointerButton {
+            pos: egui::pos2(5.0, 5.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut held = egui::RawInput { events: vec![press], ..egui::RawInput::default() };
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(std::mem::take(&mut held), |ui| {
+                update(&mut app, ui.ctx());
+                let view = app.views.entry(id).or_default();
+                crate::canvas::refresh_optimized(view, &app.session.docs[0], true, ui.ctx());
+            });
+            out.textures_delta.clear();
+        }
+        assert!(app.previewing.current.is_none() && app.previewing.part(id, 0.0) == Some(0.0));
+        app.views.get_mut(&id).unwrap().preview = false;
+        cancel(&mut app, id);
+        frame(&mut app, &ctx);
+        assert!(app.previewing.current.is_none() && app.previewing.part(id, 0.0).is_none());
     }
 }

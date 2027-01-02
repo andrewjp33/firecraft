@@ -82,14 +82,15 @@ impl PngProgress {
     }
 }
 
-/// Follows one AVIF encoding by the spans of `rav1e`, one picture part after another as it works
-/// without threads.
+/// Follows one AVIF encoding by the spans of `rav1e`.
 pub struct AvifProgress {
     /// 64 x 64 blocks in the picture: as its area, and counted with the cut ones at the edges.
     area: f32,
     blocks: f32,
     /// How much of the work the colors are; transparency is encoded after them.
     colors: f32,
+    /// The transparency is encoded at the same time as the colors: both are counted together.
+    together: bool,
     /// The pictures begun: 1 colors, 2 transparency.
     pass: u16,
     decisions: f32,
@@ -112,6 +113,16 @@ impl AvifProgress {
     const FINISHING: f32 = 0.04;
     const DECISIONS: f32 = 80.0;
 
+    /// An encoding on several threads.
+    pub fn on_threads(picture: &RgbaImage) -> Self {
+        let one = Self::new(picture);
+        if one.colors == 1.0 {
+            return one;
+        }
+        Self { area: one.area * 2.0, blocks: one.blocks * 2.0, colors: 1.0, together: true, ..one }
+    }
+
+    /// An encoding on one thread.
     pub fn new(picture: &RgbaImage) -> Self {
         let (w, h) = (picture.width(), picture.height());
         let transparent = picture.pixels().iter().any(|p| p.a != 255);
@@ -120,6 +131,7 @@ impl AvifProgress {
             blocks: w.div_ceil(64) as f32 * h.div_ceil(64) as f32,
             // (73-82%)
             colors: if transparent { 0.77 } else { 1.0 },
+            together: false,
             pass: 0,
             decisions: 0.0,
             filtered: 0.0,
@@ -132,6 +144,7 @@ impl AvifProgress {
     /// Take in a span that began; the new step about once per percent.
     pub fn entered(&mut self, span: &str) -> Option<ExportStep> {
         match span {
+            "encode_tile_group" if self.together => self.pass = 1,
             "encode_tile_group" => {
                 self.pass += 1;
                 (self.decisions, self.filtered, self.finished, self.finishing) = (0.0, 0.0, 0.0, false);

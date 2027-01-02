@@ -86,6 +86,12 @@ opt-level = 3
 [profile.dev.package.firecraft-io]
 opt-level = 3
 
+# The AVIF decoder checks every access to its shared buffers in debug builds, which took twice as long
+# as encoding the picture it shows in the Preview tab.
+[profile.dev.package.sqzer-rav1d]
+opt-level = 3
+debug-assertions = false
+
 # Release builds are what users download: whole-program optimization (slower to build, smaller and
 # faster to run) and no symbol tables.
 [profile.release]

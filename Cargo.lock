@@ -1463,6 +1463,7 @@ dependencies = [
  "png",
  "profiling",
  "ravif",
+ "rayon",
  "sqzer-rav1d",
  "thiserror 2.0.21",
  "tiff",

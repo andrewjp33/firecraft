@@ -41,6 +41,10 @@ webp = "0.3"
 # JPEG XL, colour-managed to sRGB (moxcms is pure Rust). Multi-threaded on the desktop; the browser build decodes on one thread.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
+# The AVIF encoder's threads, and its functions as spans, for its progress (src/avif/watched.rs).
+rayon = "1"
+profiling = { workspace = true }
+tracing = { workspace = true }
 jxl-oxide = { version = "0.12", features = ["moxcms"] }
 oxipng = { version = "10.2", default-features = false, features = ["zopfli", "parallel"] }
 
@@ -51,8 +55,6 @@ firecraft-wasm-libc = { workspace = true }
 
 # The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
 [dev-dependencies]
-# For the test of the export progress: what the encoders log, and rav1e's functions as spans.
+# For the test of the export progress: what the PNG optimizer logs.
 log = { workspace = true }
-profiling = { workspace = true }
-tracing = { workspace = true }
 firecraft-engine = { workspace = true }

@@ -130,9 +130,9 @@ impl Making {
         None
     }
 
-    /// How much of it is done, 0 to 1.
+    /// How much of it is done, 0 to 1 (never quite 1: then it's gone).
     pub fn part(&self, now: f64) -> f32 {
-        self.bar.part(now)
+        self.bar.part(now).min(0.99)
     }
 
     /// So many frames of all are drawn, which took `spent` seconds: that says what the others take, and with
@@ -202,10 +202,11 @@ impl Default for Bar {
 
 impl Bar {
     /// Known at the start of each step, estimated during one (most of the PNG optimizer's time goes
-    /// into one long compression), slower and slower towards its end.
+    /// into one long compression), slower and slower towards its end: after twice the time expected at 97%,
+    /// after five times at 99%.
     fn part(&self, now: f64) -> f32 {
         let x = ((now - self.since) / self.expected.max(1e-3)).max(0.0);
-        let x = if x < 0.8 { x } else { 1.0 - 0.2 * (-(x - 0.8) / 0.2).exp() };
+        let x = if x < 0.8 { x } else { 1.0 - 0.2 / (1.0 + (x - 0.8) / 0.2) };
         self.step.from + (self.step.to - self.step.from) * x as f32
     }
 }

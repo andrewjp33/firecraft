@@ -96,9 +96,11 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   meanwhile; the file is the document as it was when the export began. Canceling the browser's
   window keeps the file, and a new export takes its place. The desktop version exports at once.
 * **The Preview tab**, in the browser and on the desktop (`previewing.rs`; the user, 2027-01-02): the progress is at the
-  right of the document window's status bar. Until it's done the tab shows the last preview, without a file
-  size, or the document. A change gives the work up and begins anew, but not during a drag. It goes on
-  while the Original tab is open. One preview is made at a time.
+  right of the document window's status bar. Until it's done, the document still shows, Original stays filled,
+  and Preview is only outlined: the filled tab is the one whose pixels are shown. Once a preview was shown,
+  it stays until the next one is done, without a file size. Clicking Original gives the work up. So does a
+  change, and the next preview begins, but not during a drag. The bar is there meanwhile, at 0%. One
+  preview is made at a time.
 * **Where the work happens.** On the desktop, a thread draws and encodes, with several threads' help. In the
   browser, the page draws the frames between two screen updates, and a second program
   (`apps/firecraft-web/src/bin/export_worker.rs`) encodes them in a Web Worker, started with the first frame; the
@@ -129,9 +131,14 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
     for it is on, so its work on each block of 64 x 64 pixels can be counted. Measured on 11 pictures:
     about 54% of the time decides how to encode the blocks, 42% chooses filters, 4% applies them, and
     transparency, a second picture, takes about 23% of the whole. (Timing a small sample of the picture
-    first was tried instead; its predictions were 1.3 to 4.7 times the real time.) Only the browser
-    version listens: on several threads the order is another.
+    first was tried instead; its predictions were 1.3 to 4.7 times the real time.) On the desktop the
+    encoder's threads are its own (`avif/watched.rs`), where colors and transparency are encoded at the
+    same time and counted together. The spans are also where it can be stopped, within 6 ms; before
+    that, a preview given up went on to its end, and the next one waited for it without a sign. Decoding
+    the file for the preview takes the last 4-9%. (The decoder's checks for debug builds took twice as
+    long as the encoding, with the bar at 100%; they're off in `Cargo.toml`.)
   * The other encoders say nothing: the bar follows the expected time, slower and slower towards the end.
+    It never says 100%. They can't be stopped either, so the next preview waits for them at 0%.
 
   `crates/io/tests/export_progress.rs` fails if an update of `oxipng` or `rav1e` breaks this.
 * The build for older browsers leaves the worker out (the user, 2027-01-01, for the optimizer): Optimize

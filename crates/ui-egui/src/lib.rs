@@ -873,7 +873,10 @@ struct View {
     lasso: Option<lasso_tool::Drawing>,
     /// The Selection Brush stroke in progress.
     selection_brush: Option<selection_brush::Brushing>,
+    /// The Preview tab is chosen.
     preview: bool,
+    /// And its picture shows: until then the document does, and the Original tab stays filled.
+    preview_shown: bool,
     /// The Preview tab's picture: the document exported with its Optimize settings.
     optimized: Option<canvas::Optimized>,
     /// It's out of date, and slow to make: one is to be made in the background.
