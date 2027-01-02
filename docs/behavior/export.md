@@ -78,7 +78,9 @@ OptiPNG-style optimizer linking libdeflate, in C, compiled for the browser build
 levels 1-6 are its presets 0-5, 7 its strongest with Zopfli. 7 is for the smallest file at any cost in time, so Zopfli runs for every filter:
 running it only for the one a quick compression finds best is up to 8 times faster, but made 5 of 41
 pictures larger (up to 0.32%, 2026-12-26). That is level 6.5 (`FCOi` 8), which the browser version has
-instead of 7: it has one thread, and 7 took it 17 s for 400 x 225. It takes about 0.6 s
+instead of 7: it has one thread, and 7 took it 17 s for 400 x 225. (Before 2027-01-02: since then a faster copy of
+Zopfli, with the same output, takes a half to a quarter of the time; see `vendor/README.md`. On the desktop
+6.5 is hardly quicker than 7 any more: 11 s and 14 s for 1000 x 1000 on 14 threads.) It takes about 0.6 s
 for 1280 x 720 at level 3, 2 s at 6, and 8 s at 6.5, and its files are the same as the desktop's. A
 document set to 7 exports at 6.5 there and keeps its 7. The desktop version uses 6.5 for a document set
 to it, but doesn't list it. The Preview shows the plain encoding (fast); the export is smaller.

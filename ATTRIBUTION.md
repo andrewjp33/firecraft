@@ -111,7 +111,8 @@ their notices; among them:
   (`vendor/README.md`). Their Brotli decoder, `brotli-decompressor`: BSD-3-Clause or MIT.
 - `ravif` and `avif-serialize` (AVIF export): BSD-3-Clause, with the encoder `rav1e` (BSD-2-Clause).
   `sqzer-rav1d` (AVIF import; the Rust port of dav1d): BSD-2-Clause.
-- `oxipng` (PNG optimizer): MIT, with libdeflate (MIT) and `zopfli` (Apache-2.0).
+- `oxipng` (PNG optimizer): MIT, with libdeflate (MIT) and `zopfli` (Apache-2.0), vendored
+  in `vendor/` and made faster (`vendor/README.md`).
 - `egui_system_font_provider` and `fontique` (finding installed fonts): MIT or Apache-2.0, with
   `yeslogic-fontconfig-sys` (MIT) on Linux.
 

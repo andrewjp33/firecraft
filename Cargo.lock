@@ -1473,6 +1473,7 @@ dependencies = [
  "tracing",
  "webp",
  "weezl",
+ "zopfli",
 ]
 
 [[package]]
@@ -5889,8 +5890,6 @@ checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 [[package]]
 name = "zopfli"
 version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
 dependencies = [
  "bumpalo",
  "crc32fast",

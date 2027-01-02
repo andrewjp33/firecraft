@@ -95,7 +95,8 @@ impl PngProgress {
             (4, true) => 0.36,
             (5, false) => 0.46,
             (5, true) => 0.3,
-            (PNG_LEVEL_6_5, false) => 0.07,
+            (PNG_LEVEL_6_5, false) => 0.18,
+            (PNG_LEVEL_6_5, true) => 0.14,
             (_, false) => 0.05,
             (_, true) => 0.01,
         };

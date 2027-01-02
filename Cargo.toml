@@ -92,6 +92,12 @@ opt-level = 3
 opt-level = 3
 debug-assertions = false
 
+# The PNG optimizer's thorough compressor: its checks for programming errors run for every match it looks at.
+[profile.dev.package.zopfli]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
 # Release builds are what users download: whole-program optimization (slower to build, smaller and
 # faster to run) and no symbol tables.
 [profile.release]
@@ -167,3 +173,6 @@ winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457
 # vendor/README.md.
 jxl-oxide = { path = "vendor/jxl-oxide" }
 jxl-jbr = { path = "vendor/jxl-jbr" }
+# zopfli 0.8.4, 2 to 4 times faster with the same output (the PNG optimizer's levels 6.5 and 7). See
+# vendor/README.md.
+zopfli = { path = "vendor/zopfli" }

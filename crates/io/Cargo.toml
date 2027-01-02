@@ -57,6 +57,8 @@ firecraft-wasm-libc = { workspace = true }
 
 # The examples (parity report, export) draw texts in symbols with the text engine, as the program does.
 [dev-dependencies]
+# For the test that the faster copy in vendor/ makes the same files.
+zopfli = "0.8.4"
 # For the test of the export progress: what the PNG optimizer logs.
 log = { workspace = true }
 firecraft-engine = { workspace = true }
