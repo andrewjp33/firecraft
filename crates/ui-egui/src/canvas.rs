@@ -560,6 +560,7 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
     };
     let (chosen, shown) = app.views.get(&id).map_or((false, false), |v| (v.preview, v.preview && v.preview_shown));
     let mut preview = chosen;
+    let making = app.previewing.part(id, ui.ctx().input(|i| i.time));
     egui::Panel::top(egui::Id::unique(("doc_tabs", id)))
         .frame(egui::Frame::new())
         .show(ui, |ui| {
@@ -581,23 +582,34 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                     .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
                 ui.add_enabled(false, egui::Button::new(tl!("4-Up")))
                     .on_disabled_hover_text(tl!("Coming soon (Preview works)"));
-                // Preview: the export's format and file size, as Fireworks shows them.
-                if preview
-                    && shown
-                    && let Some(o) = app.views.get(&id).and_then(|v| v.optimized.as_ref())
-                    && let Some(d) = app.session.docs.get(index)
-                {
-                    let current = o.key == optimize_key(d);
-                    match &o.result {
-                        Ok((bytes, _)) if current => {
-                            ui.label(format!("{}  {}", crate::i18n::tr_any(d.doc.export.format.label()), file_size(*bytes)));
+                // Preview: the export's format and file size, as Fireworks shows them; while it is being
+                // made, how far it is in place of the size.
+                let d = app.session.docs.get(index);
+                let optimized = app.views.get(&id).and_then(|v| v.optimized.as_ref()).filter(|_| preview && shown);
+                let current = d.zip(optimized).filter(|(d, o)| o.key == optimize_key(d)).map(|(_, o)| &o.result);
+                let format = d.map_or("", |d| crate::i18n::tr_any(d.doc.export.format.label()));
+                match (making, current) {
+                    (Some(part), _) => {
+                        ui.label(format);
+                        // (The percentage beside the bar: inside, it's cut off where the filled part ends. In a
+                        // narrow window it's there alone.)
+                        // (The Symbol Editor's Done needs its place too.)
+                        let done = if d.is_some_and(|d| d.symbol_link.is_some()) { 60.0 } else { 0.0 };
+                        let width = (ui.available_width() - 40.0 - done).min(120.0);
+                        if width >= 24.0 {
+                            ui.add(egui::ProgressBar::new(part).desired_width(width));
                         }
-                        // (Being made: its size isn't known yet.)
-                        Ok(_) => {
-                            ui.label(crate::i18n::tr_any(d.doc.export.format.label()));
-                        }
-                        Err(e) => {
-                            ui.colored_label(theme::pal().error, e);
+                        ui.label(format!("{:.0}%", part * 100.0));
+                    }
+                    (None, Some(Ok((bytes, _)))) => {
+                        ui.label(format!("{format}  {}", file_size(*bytes)));
+                    }
+                    (None, Some(Err(e))) => {
+                        ui.colored_label(theme::pal().error, e);
+                    }
+                    (None, None) => {
+                        if optimized.is_some() {
+                            ui.label(format);
                         }
                     }
                 }
@@ -635,7 +647,6 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
     } else {
         egui::Frame::new()
     };
-    let making = app.previewing.part(id, ui.ctx().input(|i| i.time));
     egui::Panel::bottom(egui::Id::unique(("doc_status", id)))
         .frame(status_frame)
         .show(ui, |ui| {
@@ -728,15 +739,6 @@ fn document_view(app: &mut FireCraftApp, ui: &mut egui::Ui, index: usize) {
                                 ui.selectable_value(&mut d.zoom, z, format!("{:.0}%", z * 100.0));
                             }
                         });
-                    // The Preview being made in the background.
-                    if let Some(part) = making {
-                        ui.separator();
-                        ui.label(tl!("Preview"));
-                        // (The percentage beside the bar: inside, it's cut off where the filled part ends.)
-                        let width = (ui.available_width() - 40.0).clamp(30.0, 160.0);
-                        ui.add(egui::ProgressBar::new(part).desired_width(width));
-                        ui.label(format!("{:.0}%", part * 100.0));
-                    }
                 }
             });
         });

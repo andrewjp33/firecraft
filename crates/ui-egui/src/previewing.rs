@@ -1,5 +1,5 @@
 //! The Preview tab's slow exports, made in the background: the tab shows the last one (or the document)
-//! until then, and the document window's status bar how far it is. Quick ones are made at once
+//! until then, and beside the tabs how far it is. Quick ones are made at once
 //! ([`crate::canvas::refresh_optimized`]).
 
 use firecraft_io::export::Drawing;

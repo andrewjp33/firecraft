@@ -95,8 +95,9 @@ formats. Quicker ones are made at once, as before, so the Preview still follows 
   Cancel, and the finished file waits for a Save button, a click of its own. The document can be edited
   meanwhile; the file is the document as it was when the export began. Canceling the browser's
   window keeps the file, and a new export takes its place. The desktop version exports at once.
-* **The Preview tab**, in the browser and on the desktop (`previewing.rs`; the user, 2027-01-02): the progress is at the
-  right of the document window's status bar. Until it's done, the document still shows, Original stays filled,
+* **The Preview tab**, in the browser and on the desktop (`previewing.rs`; the user, 2027-01-02): the progress is
+  beside the tabs, after the format's name, where the file size comes once it's done (the user's idea; first
+  it was in the status bar). Until then, the document still shows, Original stays filled,
   and Preview is only outlined: the filled tab is the one whose pixels are shown. Once a preview was shown,
   it stays until the next one is done, without a file size. Clicking Original gives the work up. So does a
   change, and the next preview begins, but not during a drag. The bar is there meanwhile, at 0%. One
