@@ -469,8 +469,10 @@ const SPEED: u8 = 8;
 
 /// The parts a picture is split into, so that they can be encoded at the same time. Fixed, so that the file
 /// doesn't depend on how many threads there are (the browser version has none). It still isn't the same
-/// everywhere: Windows and Linux files differed by 0.05% in size, probably as their math functions round
-/// differently (2027-01-02).
+/// everywhere: Windows and Linux files differ a little, probably as their math functions round differently,
+/// and the encoder then decides otherwise here and there. Of 16 pairs (4 pictures at 4 qualities, 2027-01-02), 15
+/// had other pixels, 2-45% of them, by less than 0.5 levels on average and up to 65 at single ones; sizes were
+/// within 0.2%, and both were equally close to the original (within 0.02 dB).
 const PARTS: usize = 8;
 
 /// An AVIF file, with `quality` and `alpha_quality` from 0 to 100. `tell` hears how far it is and may
